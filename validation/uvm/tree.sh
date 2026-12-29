@@ -1,3 +1,4 @@
+#!/bin/sh
 ###################################################################################
 ##                                            __ _      _     _                  ##
 ##                                           / _(_)    | |   | |                 ##
@@ -41,6 +42,8 @@
 ##   Paco Reina Campo <pacoreinacampo@queenfield.tech>                           ##
 ##                                                                               ##
 ###################################################################################
+set -eu
+cd -- "$(dirname -- "$0")"
 
-tree -P '*.sv' application > TREE-UVM-APPLICATION.txt
-tree -P '*.sv' library > TREE-UVM-LIBRARY.txt
+tree -P '*.sv|*.svh' library > TREE-UVM-LIBRARY.txt
+tree -P '*.sv|*.svh' application > TREE-UVM-APPLICATION.txt

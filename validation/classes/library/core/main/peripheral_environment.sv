@@ -9,8 +9,8 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              PU-RISCV                                                      //
+//              Processor verification                                        //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -37,33 +37,25 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Lifecycle checks cover all class handles before the first active edge.
 class peripheral_environment;
-  // Agent method instantiation
-  peripheral_agent      agent;
+  // Guard against reporting success before the verifier has drained.
+  bit initialized;
 
-  // ScoreBoard method instantiation
-  peripheral_scoreboard scoreboard;
-
-  mailbox monitor_to_scoreboard;
-
-  // Constructor
-  function new(virtual peripheral_design_if vif);
-    monitor_to_scoreboard = new();
-
-    // Create agent method
-    agent                 = new(vif, monitor_to_scoreboard);
-
-    // Create scoreboard method
-    scoreboard            = new(monitor_to_scoreboard);
+  // Check that every class handle was allocated.
+  function void configure(input bit ready);  // All required objects are available.
+    if (!ready) begin
+      $fatal(1, "* FAILED: missing class component");
+    end
+    initialized = 1'b1;
   endfunction
 
-  task run();
-    fork
-      agent.run();
-      scoreboard.run();
-    join_any
-
-    wait (agent.generator.count == scoreboard.compare_cnt);
+  // Require a drained checker before reporting success.
+  function void finish_run(input bit pending);  // Outstanding completion expectation.
+    if (!initialized || pending) begin
+      $fatal(1, "* FAILED: outstanding expectation at shutdown");
+    end
+    $display("* PASSED 1");
     $finish;
-  endtask
+  endfunction
 endclass

@@ -47,33 +47,41 @@ use work.pu_riscv_vhdl_pkg.all;
 use work.peripheral_biu_vhdl_pkg.all;
 use work.vhdl_pkg.all;
 
+-- Load result alignment, exception and writeback control.
 entity pu_riscv_writeback is
   generic (
+    -- Processor word size and interface dimensions.
     XLEN : integer := 64;
     ILEN : integer := 64;
 
+    -- Exception vector width.
     EXCEPTION_SIZE : integer := 16;
 
+    -- Startup addresses and processor configuration.
     PC_INIT : std_logic_vector(63 downto 0) := X"0000000080000000"
     );
   port (
+    -- Reset and clock connections.
     rst_ni : in std_logic;              -- Reset
-    clk_i  : in std_logic;              -- Clock
+    clk_i  : in std_logic;              -- Pipeline clock
 
     wb_stall_o : out std_logic;         -- Stall on memory-wait
 
     mem_pc_i : in  std_logic_vector(XLEN-1 downto 0);
     wb_pc_o  : out std_logic_vector(XLEN-1 downto 0);
 
+    -- Memory stage instruction.
     mem_instr_i  : in  std_logic_vector(ILEN-1 downto 0);
     mem_bubble_i : in  std_logic;
     wb_instr_o   : out std_logic_vector(ILEN-1 downto 0);
     wb_bubble_o  : out std_logic;
 
+    -- Memory exception vector.
     mem_exception_i : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
     wb_exception_o  : out std_logic_vector(EXCEPTION_SIZE-1 downto 0);
     wb_badaddr_o    : out std_logic_vector(XLEN-1 downto 0);
 
+    -- Memory result and writeback data.
     mem_r_i      : in std_logic_vector(XLEN-1 downto 0);
     mem_memadr_i : in std_logic_vector(XLEN-1 downto 0);
 
@@ -91,24 +99,23 @@ entity pu_riscv_writeback is
     );
 end pu_riscv_writeback;
 
+-- Choose between execution results and aligned memory data for register updates.
 architecture rtl of pu_riscv_writeback is
   ------------------------------------------------------------------------------
   -- Variables
   ------------------------------------------------------------------------------
+  -- Instruction fields used for operation selection.
   signal opcode : std_logic_vector(6 downto 2);
   signal func3  : std_logic_vector(2 downto 0);
-  signal func7  : std_logic_vector(6 downto 0);
   signal dst    : std_logic_vector(4 downto 0);
 
+  -- Selected exception state.
   signal exception : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
 
+  -- Memory result before register writeback.
   signal m_data : std_logic_vector(XLEN-1 downto 0);
-  signal m_qb   : std_logic_vector(7 downto 0);
-  signal m_qh   : std_logic_vector(15 downto 0);
-  signal m_qw   : std_logic_vector(XLEN-1 downto 0);
 
-  signal m_qd : std_logic_vector(XLEN-1 downto 0);
-
+  -- Writeback stall and completion.
   signal wb_stall : std_logic;
 
 begin
@@ -117,19 +124,19 @@ begin
   ------------------------------------------------------------------------------
 
   -- Program Counter
-  processing_0 : process (clk_i, rst_ni, mem_pc_i, wb_stall)
+  p_pipeline_pc : process (clk_i, rst_ni, mem_pc_i, wb_stall)
   begin
     if (rst_ni = '0') then
-      wb_pc_o <= PC_INIT;
+      wb_pc_o <= PC_INIT(XLEN-1 downto 0);
     elsif (rising_edge(clk_i) or falling_edge(rst_ni)) then
       if (wb_stall = '0') then
         wb_pc_o <= mem_pc_i;
       end if;
     end if;
-  end process;
+  end process p_pipeline_pc;
 
-  -- Instruction
-  processing_1 : process (clk_i, rst_ni, mem_instr_i, wb_stall)
+  -- On the rising edge of clk_i, pipeline instruction.
+  p_pipeline_instruction : process (clk_i, rst_ni, mem_instr_i, wb_stall)
   begin
     if (rst_ni = '0') then
       wb_instr_o <= INSTR_NOP;
@@ -138,15 +145,14 @@ begin
         wb_instr_o <= mem_instr_i;
       end if;
     end if;
-  end process;
+  end process p_pipeline_instruction;
 
-  func7  <= mem_instr_i(31 downto 25);
   func3  <= mem_instr_i(14 downto 12);
   opcode <= mem_instr_i(6 downto 2);
   dst    <= mem_instr_i(11 downto 7);
 
-  -- Exception
-  processing_2 : process (dmem_err_i, dmem_misaligned_i, dmem_page_fault_i, mem_bubble_i, mem_exception_i, opcode)
+  -- Select exception.
+  p_select_exception : process (dmem_err_i, dmem_misaligned_i, dmem_page_fault_i, mem_bubble_i, mem_exception_i, opcode)
   begin
     exception <= mem_exception_i;
 
@@ -173,9 +179,10 @@ begin
     if (opcode = OPC_STORE and mem_bubble_i = '0') then
       exception(CAUSE_STORE_PAGE_FAULT) <= dmem_page_fault_i;
     end if;
-  end process;
+  end process p_select_exception;
 
-  processing_3 : process (clk_i, rst_ni, exception, wb_stall)
+  -- On the rising edge of clk_i, pipeline exception.
+  p_pipeline_exception : process (clk_i, rst_ni, exception, wb_stall)
   begin
     if (rst_ni = '0') then
       wb_exception_o <= (others => '0');
@@ -184,9 +191,10 @@ begin
         wb_exception_o <= exception;
       end if;
     end if;
-  end process;
+  end process p_pipeline_exception;
 
-  processing_4 : process (clk_i, rst_ni, exception, mem_memadr_i, mem_pc_i)
+  -- On the rising edge of clk_i, capture bad address.
+  p_capture_bad_address : process (clk_i, rst_ni)
   begin
     if (rst_ni = '0') then
       wb_badaddr_o <= (others => '0');
@@ -198,14 +206,19 @@ begin
           exception(CAUSE_LOAD_PAGE_FAULT) = '1' or
           exception(CAUSE_STORE_PAGE_FAULT) = '1') then
         wb_badaddr_o <= mem_memadr_i;
+      elsif (exception(CAUSE_INSTRUCTION_PAGE_FAULT) = '1' or
+             exception(CAUSE_INSTRUCTION_ACCESS_FAULT) = '1') and mem_instr_i(31 downto 0) = x"00200013" then
+        -- IF marks the second parcel with ADDI x0,x0,2 on split fetch faults.
+        wb_badaddr_o <= std_logic_vector(unsigned(mem_pc_i) + 2);
       else
         wb_badaddr_o <= mem_pc_i;
       end if;
     end if;
-  end process;
+  end process p_capture_bad_address;
 
   -- From Memory
-  processing_5 : process (dmem_ack_i, dmem_err_i, dmem_misaligned_i, dmem_page_fault_i, mem_bubble_i, mem_exception_i, opcode)
+  p_memory_stall : process (dmem_ack_i, dmem_err_i, dmem_misaligned_i, dmem_page_fault_i, mem_bubble_i, mem_exception_i, opcode)
+    -- Pending load state.
     variable from_memory : std_logic_vector(6 downto 0);
   begin
     from_memory := mem_bubble_i & reduce_or(mem_exception_i) & opcode;
@@ -217,80 +230,61 @@ begin
       when others =>
         wb_stall <= '0';
     end case;
-  end process;
+  end process p_memory_stall;
 
   wb_stall_o <= wb_stall;
 
-  -- data from memory
-  generating_0 : if (XLEN = 64) generate
-    m_qb <= std_logic_vector(unsigned(dmem_q_i(7 downto 0)) srl (8*to_integer(unsigned(mem_memadr_i(1 downto 0)))));
-    m_qh <= std_logic_vector(unsigned(dmem_q_i(15 downto 0)) srl (8*to_integer(unsigned(mem_memadr_i(1 downto 0)))));
-    m_qw <= std_logic_vector(unsigned(dmem_q_i) srl (8*to_integer(unsigned(mem_memadr_i(1 downto 0)))));
-    m_qd <= dmem_q_i;
-
-    processing_6 : process (func3, func7, m_qb, m_qd, m_qh, m_qw, opcode)
-      variable data_from_memory : std_logic_vector(15 downto 0);
-    begin
-      data_from_memory := 'X' & func7 & func3 & opcode;
-      case (data_from_memory) is
-        when LB =>
-          m_data <= (XLEN-1 downto 8 => m_qb(7)) & m_qb;
-        when LH =>
-          m_data <= (XLEN-1 downto 16 => m_qh(15)) & m_qh;
-        when LW =>
-          m_data <= m_qw;
-        when LD =>
-          m_data <= (m_qd);
-        when LBU =>
-          m_data <= (XLEN-1 downto 8 => m_qb(7)) & m_qb;
-        when LHU =>
-          m_data <= (XLEN-1 downto 16 => m_qh(15)) & m_qh;
-        when LWU =>
-          m_data <= m_qw;
-        when others =>
-          m_data <= (others => 'X');
-      end case;
-    end process;
-  elsif (XLEN /= 64) generate
-    m_qb <= std_logic_vector(unsigned(dmem_q_i) srl (8*to_integer(unsigned(mem_memadr_i(1 downto 0)))));
-    m_qh <= std_logic_vector(unsigned(dmem_q_i) srl (8*to_integer(unsigned(mem_memadr_i(1 downto 0)))));
-    m_qw <= dmem_q_i;
-
-    processing_7 : process (func3, func7, m_qb, m_qh, m_qw, opcode)
-      variable data_from_memory : std_logic_vector(15 downto 0);
-    begin
-      data_from_memory := 'X' & func7 & func3 & opcode;
-      case (data_from_memory) is
-        when LB =>
-          m_data <= (XLEN-1 downto 8 => m_qb(7)) & m_qb;
-        when LH =>
-          m_data <= (XLEN-1 downto 16 => m_qh(15)) & m_qh;
-        when LW =>
-          m_data <= (m_qw);
-        when LBU =>
-          m_data <= (XLEN-1 downto 8 => '0') & m_qb;
-        when LHU =>
-          m_data <= (XLEN-1 downto 16 => '0') & m_qh;
-        when others =>
-          m_data <= (others => 'X');
-      end case;
-    end process;
-  end generate;
+  -- Align the whole response first so every byte lane is addressable.
+  p_load_result : process (all)
+    variable aligned : unsigned(XLEN-1 downto 0);
+    variable lane : natural;
+  begin
+    lane := 0;
+    if opcode = OPC_LOAD and mem_bubble_i = '0' then
+      -- The byte sequencer returns unaligned values in the low lanes.
+      lane := to_integer(unsigned(mem_memadr_i(2 downto 0))) mod (XLEN/8);
+      if (func3(1 downto 0) = "01" and mem_memadr_i(0) = '1') or
+         (func3(1 downto 0) = "10" and mem_memadr_i(1 downto 0) /= "00") or
+         func3 = "011" then
+        lane := 0;
+      end if;
+    end if;
+    aligned := shift_right(unsigned(dmem_q_i), 8 * lane);
+    case func3 is
+      when "000" =>
+        m_data <= std_logic_vector(resize(signed(aligned(7 downto 0)), XLEN));
+      when "001" =>
+        m_data <= std_logic_vector(resize(signed(aligned(15 downto 0)), XLEN));
+      when "010" =>
+        m_data <= std_logic_vector(resize(signed(aligned(31 downto 0)), XLEN));
+      when "011" =>
+        m_data <= std_logic_vector(aligned);
+      when "100" =>
+        m_data <= std_logic_vector(resize(aligned(7 downto 0), XLEN));
+      when "101" =>
+        m_data <= std_logic_vector(resize(aligned(15 downto 0), XLEN));
+      when "110" =>
+        m_data <= std_logic_vector(resize(aligned(31 downto 0), XLEN));
+      when others =>
+        m_data <= (others => 'X');
+    end case;
+  end process p_load_result;
 
   -- Register File Write Back
 
   -- Destination register
-  processing_8 : process (clk_i)
+  p_select_destination : process (clk_i)
   begin
     if (rising_edge(clk_i)) then
       if (wb_stall = '0') then
         wb_dst_o <= dst;
       end if;
     end if;
-  end process;
+  end process p_select_destination;
 
   -- Result
-  processing_9 : process (clk_i)
+  -- On the rising edge of clk_i, select result.
+  p_select_result : process (clk_i)
   begin
     if (rising_edge(clk_i)) then
       if (wb_stall = '0') then
@@ -302,10 +296,10 @@ begin
         end case;
       end if;
     end if;
-  end process;
+  end process p_select_result;
 
   -- Register File Write
-  processing_10 : process (clk_i, rst_ni, dst, exception, mem_bubble_i, opcode, wb_stall)
+  p_write_enable : process (clk_i, rst_ni, dst, exception, mem_bubble_i, opcode, wb_stall)
   begin
     if (rst_ni = '0') then
       wb_we_o <= '0';
@@ -330,10 +324,10 @@ begin
         end case;
       end if;
     end if;
-  end process;
+  end process p_write_enable;
 
   -- Write Back Bubble
-  processing_11 : process (clk_i, rst_ni, mem_bubble_i, wb_stall)
+  p_pipeline_bubble : process (clk_i, rst_ni, mem_bubble_i, wb_stall)
   begin
     if (rst_ni = '0') then
       wb_bubble_o <= '1';
@@ -342,5 +336,5 @@ begin
         wb_bubble_o <= mem_bubble_i;
       end if;
     end if;
-  end process;
+  end process p_pipeline_bubble;
 end rtl;

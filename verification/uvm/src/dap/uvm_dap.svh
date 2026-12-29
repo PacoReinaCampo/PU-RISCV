@@ -1,4 +1,4 @@
-// 
+//
 //------------------------------------------------------------------------------
 //   Copyright 2007-2011 Mentor Graphics Corporation
 //   Copyright 2007-2011 Cadence Design Systems, Inc.
@@ -22,13 +22,12 @@
 //------------------------------------------------------------------------------
 
 `ifndef UVM_DAP_SVH
- `define UVM_DAP_SVH
+`define UVM_DAP_SVH
 
 // Set/Get DAPS
- `include "dap/uvm_set_get_dap_base.svh"
- `include "dap/uvm_simple_lock_dap.svh"
- `include "dap/uvm_get_to_lock_dap.svh"
- `include "dap/uvm_set_before_get_dap.svh"
+`include "dap/uvm_set_get_dap_base.svh"
+`include "dap/uvm_simple_lock_dap.svh"
+`include "dap/uvm_get_to_lock_dap.svh"
+`include "dap/uvm_set_before_get_dap.svh"
 
-`endif // UVM_DAP_SVH
-
+`endif  // UVM_DAP_SVH

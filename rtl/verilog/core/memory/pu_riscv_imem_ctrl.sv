@@ -41,29 +41,37 @@
 import pu_riscv_verilog_pkg::*;
 import peripheral_biu_verilog_pkg::*;
 
+// Check fetch addresses and return instruction parcels with their program counters.
 module pu_riscv_imem_ctrl #(
+  // Processor word width in bits.
   parameter XLEN = 64,
   parameter PLEN = 64,
 
+  // Instruction fetch parcel width in bits.
   parameter PARCEL_SIZE = 64,
 
+  // Supported instruction set extensions.
   parameter HAS_RVC = 1,
 
+  // Physical memory attribute region count.
   parameter PMA_CNT = 4,
   parameter PMP_CNT = 16,
 
+  // Instruction cache capacity in KiB.
   parameter ICACHE_SIZE        = 64,
   parameter ICACHE_BLOCK_SIZE  = 64,
   parameter ICACHE_WAYS        = 2,
   parameter ICACHE_REPLACE_ALG = 2,
   parameter ITCM_SIZE          = 0,
 
+  // Memory implementation selected by the platform.
   parameter TECHNOLOGY = "GENERIC"
 ) (
+  // Active-low reset and rising-edge clock.
   input wire rst_ni,
   input wire clk_i,
 
-  // Configuration
+  // Physical memory region configuration.
   input wire [PMA_CNT-1:0][    13:0] pma_cfg_i,
   input      [PMA_CNT-1:0][XLEN-1:0] pma_adr_i,
 
@@ -81,6 +89,7 @@ module pu_riscv_imem_ctrl #(
   input  wire                      cache_flush_i,
   input  wire                      dcflush_rdy_i,
 
+  // Memory protection configuration and region bounds.
   input      [PMP_CNT-1:0][     7:0] st_pmpcfg_i,
   input wire [PMP_CNT-1:0][XLEN-1:0] st_pmpaddr_i,
   input wire [        1:0]           st_prv_i,
@@ -99,17 +108,21 @@ module pu_riscv_imem_ctrl #(
   output reg  [XLEN          -1:0] biu_d_o,
   input  wire [XLEN          -1:0] biu_q_i,
   input  wire                      biu_ack_i,
-  input  wire                      biu_err_i
+  input  wire                      biu_err_i,
+  input  wire [          XLEN+4:0] vm_context_i
 );
 
   //////////////////////////////////////////////////////////////////////////////
   // Constants
   //////////////////////////////////////////////////////////////////////////////
 
+  // Width of the transfer identifier.
   localparam TID_SIZE = 3;
 
-  localparam MUX_PORTS = (ICACHE_SIZE > 0) ? 2 : 1;
+  // Number of competing request paths.
+  localparam MUX_PORTS = 3;
 
+  // Memory routing selections.
   localparam EXT = 0;
   localparam CACHE = 1;
   localparam TCM = 2;
@@ -121,101 +134,129 @@ module pu_riscv_imem_ctrl #(
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
+  // The walker retains the virtual address and all write attributes during a miss.
+  wire              raw_req;
+  wire [2*XLEN+4:0] raw_data;
+  wire [2*XLEN+4:0] translated_data;
+  wire [  PLEN-1:0] translated_address;
+  wire              translation_fault;
+  wire              walk_access_error;
+  wire              walk_request;
+  wire              walk_pmp_error;
+  wire              walk_pma_error;
+  wire [  PLEN-1:0] walk_pointer;
+  wire [       2:0] walk_size;
+  wire [       1:0] access_mode;
+  wire [  XLEN-1:0] raw_pc;
+
   // Buffered memory request signals
   // Virtual memory access signals
-  logic                                              buf_req;
-  logic                                              buf_ack;
-  logic [                        XLEN-1:0]           buf_adr;
-  logic [                        XLEN-1:0]           buf_adr_dly;
-  logic [                             2:0]           buf_size;
-  logic                                              buf_lock;
-  logic [                             2:0]           buf_prot;
+  logic            buf_req;
+  logic            buf_ack;
+  logic [XLEN-1:0] buf_adr;
+  logic [XLEN-1:0] buf_adr_dly;
+  logic [     2:0] buf_size;
+  logic            buf_lock;
+  logic [     2:0] buf_prot;
 
-  logic                                              nxt_pc_queue_req;
-  logic                                              nxt_pc_queue_empty;
-  logic                                              nxt_pc_queue_full;
+  // Queue control for pending fetch addresses.
+  logic nxt_pc_queue_req;
+  logic nxt_pc_queue_empty;
+  logic nxt_pc_queue_full;
 
   // Misalignment check
-  logic                                              misaligned;
+  logic misaligned;
 
   // MMU signals
   // Physical memory access signals
-  logic                                              preq;
-  logic [                        PLEN-1:0]           padr;
-  logic [                             2:0]           psize;
-  logic                                              plock;
-  logic [                             2:0]           pprot;
-  logic                                              page_fault;
+  logic            preq;
+  logic [PLEN-1:0] padr;
+  logic [     2:0] psize;
+  logic            plock;
+  logic [     2:0] pprot;
+  logic            page_fault;
 
   // from PMA check
-  logic                                              pma_exception;
-  logic                                              pma_misaligned;
-  logic                                              is_cache_access;
-  logic                                              is_ext_access;
-  logic                                              ext_access_req;
-  logic                                              is_tcm_access;
+  logic pma_exception;
+  logic pma_misaligned;
+  logic is_cache_access;
+  logic is_ext_access;
+  logic ext_access_req;
+  logic is_tcm_access;
 
   // from PMP check
-  logic                                              pmp_exception;
+  logic pmp_exception;
 
   // From Cache Controller Core
-  logic [                 PARCEL_SIZE-1:0]           cache_q;
-  logic                                              cache_ack;
-  logic                                              cache_err;
+  logic [PARCEL_SIZE-1:0] cache_q;
+  logic                   cache_ack;
+  logic                   cache_err;
 
   // From TCM
-  logic [                        XLEN-1:0]           tcm_q;
-  logic                                              tcm_ack;
+  logic [XLEN-1:0] tcm_q;
+  logic            tcm_ack;
 
   // From IO
-  logic [                        XLEN-1:0]           ext_vadr;
-  logic [                        XLEN-1:0]           ext_q;
-  logic                                              ext_access_ack;  // address transfer acknowledge
-  logic                                              ext_ack;  // data transfer acknowledge
-  logic                                              ext_err;
+  logic [XLEN-1:0] ext_vadr;
+  logic [XLEN-1:0] ext_q;
+  logic            ext_access_ack;  // address transfer acknowledge
+  logic            ext_ack;  // data transfer acknowledge
+  logic            ext_err;
 
   // BIU ports
-  logic [                   MUX_PORTS-1:0]           biu_stb;
-  logic [                   MUX_PORTS-1:0]           biu_stb_ack;
-  logic [                   MUX_PORTS-1:0]           biu_d_ack;
-  logic [                   MUX_PORTS-1:0][PLEN-1:0] biu_adro;
-  logic [                   MUX_PORTS-1:0][PLEN-1:0] biu_adri;
-  logic [                   MUX_PORTS-1:0][     2:0] biu_size;
-  logic [                   MUX_PORTS-1:0][     2:0] biu_type;
-  logic [                   MUX_PORTS-1:0]           biu_we;
-  logic [                   MUX_PORTS-1:0]           biu_lock;
-  logic [                   MUX_PORTS-1:0][     2:0] biu_prot;
-  logic [                   MUX_PORTS-1:0][XLEN-1:0] biu_d;
-  logic [                   MUX_PORTS-1:0][XLEN-1:0] biu_q;
-  logic [                   MUX_PORTS-1:0]           biu_ack;
-  logic [                   MUX_PORTS-1:0]           biu_err;
+  logic [MUX_PORTS-1:0]           biu_stb;
+  logic [MUX_PORTS-1:0]           biu_stb_ack;
+  logic [MUX_PORTS-1:0]           biu_d_ack;
+  logic [MUX_PORTS-1:0][PLEN-1:0] biu_adro;
+  logic [MUX_PORTS-1:0][PLEN-1:0] biu_adri;
+  logic [MUX_PORTS-1:0][     2:0] biu_size;
+  logic [MUX_PORTS-1:0][     2:0] biu_type;
+  logic [MUX_PORTS-1:0]           biu_we;
+  logic [MUX_PORTS-1:0]           biu_lock;
+  logic [MUX_PORTS-1:0][     2:0] biu_prot;
+  logic [MUX_PORTS-1:0][XLEN-1:0] biu_d;
+  logic [MUX_PORTS-1:0][XLEN-1:0] biu_q;
+  logic [MUX_PORTS-1:0]           biu_ack;
+  logic [MUX_PORTS-1:0]           biu_err;
 
   // to CPU
-  logic [              PARCEL_SIZE/16-1:0]           parcel_valid;
+  logic [PARCEL_SIZE/16-1:0] parcel_valid;
 
-  logic [              XLEN          -1:0]           parcel_queue_d_pc;
-  logic [              PARCEL_SIZE   -1:0]           parcel_queue_d_parcel;
-  logic [              PARCEL_SIZE/16-1:0]           parcel_queue_d_valid;
-  logic                                              parcel_queue_d_misaligned;
-  logic                                              parcel_queue_d_page_fault;
-  logic                                              parcel_queue_d_error;
+  // Address metadata written into the parcel queue.
+  logic [XLEN          -1:0] parcel_queue_d_pc;
+  logic [PARCEL_SIZE   -1:0] parcel_queue_d_parcel;
+  logic [PARCEL_SIZE/16-1:0] parcel_queue_d_valid;
+  logic                      parcel_queue_d_misaligned;
+  logic                      parcel_queue_d_page_fault;
+  logic                      parcel_queue_d_error;
 
-  logic [              XLEN          -1:0]           parcel_queue_q_pc;
-  logic [              PARCEL_SIZE   -1:0]           parcel_queue_q_parcel;
-  logic [              PARCEL_SIZE/16-1:0]           parcel_queue_q_valid;
-  logic                                              parcel_queue_q_misaligned;
-  logic                                              parcel_queue_q_page_fault;
-  logic                                              parcel_queue_q_error;
+  // Address metadata read from the parcel queue.
+  logic [XLEN          -1:0] parcel_queue_q_pc;
+  logic [PARCEL_SIZE   -1:0] parcel_queue_q_parcel;
+  logic [PARCEL_SIZE/16-1:0] parcel_queue_q_valid;
+  logic                      parcel_queue_q_misaligned;
+  logic                      parcel_queue_q_page_fault;
+  logic                      parcel_queue_q_error;
 
-  logic [XLEN+PARCEL_SIZE*(1+1/16)+3 -1:0]           parcel_queue_d;
-  logic [XLEN+PARCEL_SIZE*(1+1/16)+3 -1:0]           parcel_queue_q;
+  // Instruction parcels entering the queue.
+  logic [XLEN + PARCEL_SIZE + PARCEL_SIZE/16 + 3 -1:0] parcel_queue_d;
+  logic [XLEN + PARCEL_SIZE + PARCEL_SIZE/16 + 3 -1:0] parcel_queue_q;
 
-  logic                                              parcel_queue_empty;
-  logic                                              parcel_queue_full;
+  // Instruction queue occupancy flags.
+  logic parcel_queue_empty;
+  logic parcel_queue_full;
 
-  assign parcel_queue_d = {parcel_queue_d_pc, parcel_queue_d_parcel, parcel_queue_d_valid, parcel_queue_d_misaligned, parcel_queue_d_page_fault, parcel_queue_d_error};
+  assign parcel_queue_d = {
+    parcel_queue_d_pc,
+    parcel_queue_d_parcel,
+    parcel_queue_d_valid,
+    parcel_queue_d_misaligned,
+    parcel_queue_d_page_fault,
+    parcel_queue_d_error
+  };
 
-  assign {parcel_queue_q_pc, parcel_queue_q_parcel, parcel_queue_q_valid, parcel_queue_q_misaligned, parcel_queue_q_page_fault, parcel_queue_q_error} = parcel_queue_q;
+  assign {parcel_queue_q_pc, parcel_queue_q_parcel, parcel_queue_q_valid, parcel_queue_q_misaligned,
+          parcel_queue_q_page_fault, parcel_queue_q_error} = parcel_queue_q;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
@@ -245,7 +286,7 @@ module pu_riscv_imem_ctrl #(
   pu_riscv_membuf #(
     .DEPTH(2),
     .DBITS(XLEN)
-  ) nxt_pc_queue_inst (
+  ) u_nxt_pc_queue (
     .rst_ni(rst_ni),
     .clk_i (clk_i),
 
@@ -255,8 +296,8 @@ module pu_riscv_imem_ctrl #(
     .req_i(~stall_nxt_pc_o),
     .d_i  (nxt_pc_i),
 
-    .req_o(buf_req),
-    .q_o  (buf_adr),
+    .req_o(raw_req),
+    .q_o  (raw_pc),
     .ack_i(buf_ack),
 
     .empty_o(),
@@ -266,16 +307,97 @@ module pu_riscv_imem_ctrl #(
   // stall nxt_pc when queues full, or when DCACHE is flushing
   assign stall_nxt_pc_o = nxt_pc_queue_full | parcel_queue_full | ~dcflush_rdy_i;
 
-  assign buf_ack        = ext_access_ack | cache_ack | tcm_ack;
-  assign buf_size       = WORD;
-  assign buf_lock       = 1'b0;
-  assign buf_prot       = (PROT_DATA | st_prv_i == PRV_U ? PROT_USER : PROT_PRIVILEGED);
+  assign page_fault = translation_fault;
+  assign buf_ack    = parcel_queue_d_error | page_fault | ext_access_ack | cache_ack | tcm_ack;
+  assign buf_size   = WORD;
+  assign buf_lock   = 1'b0;
+  assign buf_prot   = PROT_INSTRUCTION | ((access_mode == PRV_U) ? PROT_USER : PROT_PRIVILEGED);
+
+  assign raw_data    = {raw_pc, WORD, 2'b00, {XLEN{1'b0}}};
+  assign buf_adr     = translated_data[2*XLEN+4:XLEN+5];
+  assign access_mode = st_prv_i;
+
+  pu_riscv_page_walk #(
+    .XLEN       (XLEN),
+    .PLEN       (PLEN),
+    .INSTRUCTION(1)
+  ) u_page_walk (
+    .clk_i         (clk_i),
+    .rst_ni        (rst_ni),
+    .clear_i       (flush_i),
+    .fence_i       (cache_flush_i),
+    .context_i     (vm_context_i),
+    .privilege_i   (st_prv_i),
+    .request_i     (raw_req),
+    .payload_i     (raw_data),
+    .valid_o       (buf_req),
+    .payload_o     (translated_data),
+    .address_o     (translated_address),
+    .fault_o       (translation_fault),
+    .access_error_o(walk_access_error),
+    .denied_i      (walk_pma_error | walk_pmp_error),
+    .read_o        (walk_request),
+    .pointer_o     (walk_pointer),
+    .grant_i       (biu_stb_ack[2]),
+    .done_i        (biu_ack[2]),
+    .error_i       (biu_err[2]),
+    .entry_i       (biu_q[2])
+  );
+
+  // Page table entries are naturally aligned, single-beat supervisor reads.
+  assign walk_size   = XLEN == 32 ? WORD : DWORD;
+  assign biu_size[2] = walk_size;
+  assign biu_stb[2]  = walk_request && !walk_pma_error && !walk_pmp_error;
+  assign biu_adri[2] = walk_pointer;
+
+  // Implicit page-table reads obey supervisor physical memory protection.
+  pu_riscv_pmpchk #(
+    .XLEN   (XLEN),
+    .PLEN   (PLEN),
+    .PMP_CNT(PMP_CNT)
+  ) u_walk_pmp (
+    .st_pmpcfg_i  (st_pmpcfg_i),
+    .st_pmpaddr_i (st_pmpaddr_i),
+    .st_prv_i     (pu_riscv_verilog_pkg::PRV_S),
+    .instruction_i(1'b0),
+    .req_i        (walk_request),
+    .adr_i        (walk_pointer),
+    .size_i       (walk_size),
+    .we_i         (1'b0),
+    .exception_o  (walk_pmp_error)
+  );
+  pu_riscv_pmachk #(
+    .XLEN   (XLEN),
+    .PLEN   (PLEN),
+    .PMA_CNT(PMA_CNT)
+  ) u_walk_pma (
+    .pma_cfg_i        (pma_cfg_i),
+    .pma_adr_i        (pma_adr_i),
+    .misaligned_i     (1'b0),
+    .instruction_i    (1'b0),
+    .req_i            (walk_request),
+    .adr_i            (walk_pointer),
+    .size_i           (walk_size),
+    .lock_i           (1'b0),
+    .we_i             (1'b0),
+    .exception_o      (walk_pma_error),
+    .pma_o            (),
+    .misaligned_o     (),
+    .is_cache_access_o(),
+    .is_ext_access_o  (),
+    .is_tcm_access_o  ()
+  );
+  assign biu_type[2] = SINGLE;
+  assign biu_lock[2] = 1'b0;
+  assign biu_we[2]   = 1'b0;
+  assign biu_prot[2] = PROT_DATA | PROT_PRIVILEGED;
+  assign biu_d[2]    = '0;
 
   // Hookup misalignment check
   pu_riscv_memmisaligned #(
     .XLEN   (XLEN),
     .HAS_RVC(HAS_RVC)
-  ) misaligned_inst (
+  ) u_misaligned (
     .clk_i        (clk_i),
     .instruction_i(1'b1),       // instruction access
     .req_i        (buf_req),
@@ -284,24 +406,23 @@ module pu_riscv_imem_ctrl #(
     .misaligned_o (misaligned)
   );
 
-  // Hookup MMU
-  // TO-DO:
- 
+  // Register the translated physical request.
+
   pu_riscv_mmu #(
     .XLEN(XLEN),
     .PLEN(PLEN)
-  ) mmu_inst (
+  ) u_mmu (
     .rst_ni(rst_ni),
     .clk_i (clk_i),
     .clr_i (flush_i),
 
     .vreq_i (buf_req),
-    .vadr_i (buf_adr),
+    .vadr_i (translated_address),
     .vsize_i(buf_size),
     .vlock_i(buf_lock),
     .vprot_i(buf_prot),
-    .vwe_i  (1'b0),         // instructions only read
-    .vd_i   ({XLEN{1'b0}}), // no write data
+    .vwe_i  (1'b0),                // instructions only read
+    .vd_i   ({XLEN{1'b0}}),        // no write data
 
     .preq_o (preq),
     .padr_o (padr),
@@ -313,7 +434,7 @@ module pu_riscv_imem_ctrl #(
     .pq_i   ({XLEN{1'b0}}),
     .pack_i (1'b0),
 
-    .page_fault_o(page_fault)
+    .page_fault_o()
   );
 
   // Hookup Physical Memory Atrributes Unit
@@ -321,7 +442,7 @@ module pu_riscv_imem_ctrl #(
     .XLEN   (XLEN),
     .PLEN   (PLEN),
     .PMA_CNT(PMA_CNT)
-  ) pmachk_inst (
+  ) u_pmachk (
     // Configuration
     .pma_cfg_i(pma_cfg_i),
     .pma_adr_i(pma_adr_i),
@@ -351,10 +472,10 @@ module pu_riscv_imem_ctrl #(
     .XLEN   (XLEN),
     .PLEN   (PLEN),
     .PMP_CNT(PMP_CNT)
-  ) pmpchk_inst (
+  ) u_pmpchk (
     .st_pmpcfg_i (st_pmpcfg_i),
     .st_pmpaddr_i(st_pmpaddr_i),
-    .st_prv_i    (st_prv_i),
+    .st_prv_i    (access_mode),
 
     .instruction_i(1'b1),   // Instruction access
     .req_i        (preq),   // Memory access request
@@ -367,7 +488,8 @@ module pu_riscv_imem_ctrl #(
 
   // Hookup Cache, TCM, external-interface
   generate
-    if (ICACHE_SIZE > 0) begin
+    // Route eligible memory accesses through the cache.
+    if (ICACHE_SIZE > 0) begin : gen_cache
       // Instantiate Data Cache Core
       pu_riscv_icache_core #(
         .XLEN(XLEN),
@@ -381,7 +503,7 @@ module pu_riscv_imem_ctrl #(
         .ICACHE_REPLACE_ALG(ICACHE_REPLACE_ALG),
 
         .TECHNOLOGY(TECHNOLOGY)
-      ) icache_inst (
+      ) u_icache (
         // common signals
         .rst_ni(rst_ni),
         .clk_i (clk_i),
@@ -389,7 +511,7 @@ module pu_riscv_imem_ctrl #(
 
         // from MMU/PMA
         .mem_vreq_i(buf_req),
-        .mem_preq_i(is_cache_access),
+        .mem_preq_i(is_cache_access & ~pmp_exception),
         .mem_vadr_i(buf_adr),
         .mem_padr_i(padr),
         .mem_size_i(buf_size),
@@ -399,7 +521,7 @@ module pu_riscv_imem_ctrl #(
         .mem_ack_o (cache_ack),
         .mem_err_o (cache_err),
         .flush_i   (cache_flush_i),
-        .flushrdy_i(1'b1),             // handled by stall_nxt_pc
+        .flushrdy_i(1'b1),                              // handled by stall_nxt_pc
 
         // To BIU
         .biu_stb_o    (biu_stb[CACHE]),
@@ -417,49 +539,53 @@ module pu_riscv_imem_ctrl #(
         .biu_ack_i    (biu_ack[CACHE]),
         .biu_err_i    (biu_err[CACHE])
       );
-    end else begin
+    end else begin : gen_no_cache  // Use the uncached memory path.
       // No cache
-      assign cache_q   = 'h0;
-      assign cache_ack = 1'b0;
-      assign cache_err = 1'b0;
+      assign cache_q        = 'h0;
+      assign cache_ack      = 1'b0;
+      assign biu_stb[CACHE] = 1'b0;
+      assign cache_err      = 1'b0;
     end
 
     // Instantiate TCM block
-    if (ITCM_SIZE > 0) begin
-    end else begin
+    if (ITCM_SIZE > 0) begin : gen_tcm
+    end else begin : gen_no_tcm  // Route accesses without tightly coupled memory.
       // No TCM
       assign tcm_q   = 'h0;
       assign tcm_ack = 1'b0;
     end
 
     // Instantiate EXT block
-    if (ICACHE_SIZE > 0) begin
-      if (ITCM_SIZE > 0) begin
+    if (ICACHE_SIZE > 0) begin : gen_cached_routing
+      // Include the tightly coupled memory path.
+      if (ITCM_SIZE > 0) begin : gen_with_tcm
         assign ext_access_req = is_ext_access;
-      end else begin
+      end else begin : gen_without_tcm  // Disable tightly coupled memory routing.
         assign ext_access_req = is_ext_access | is_tcm_access;
       end
-    end else begin
-      if (ITCM_SIZE > 0) begin
+    end else begin : gen_uncached_routing  // Forward requests directly to the external interface.
+      // Include the tightly coupled memory path.
+      if (ITCM_SIZE > 0) begin : gen_with_tcm
         assign ext_access_req = is_ext_access | is_cache_access;
-      end else begin
+      end else begin : gen_without_tcm  // Disable tightly coupled memory routing.
         assign ext_access_req = is_ext_access | is_cache_access | is_tcm_access;
       end
     end
 
+    // Route uncached accesses to the external data interface.
     pu_riscv_dext #(
       .XLEN (XLEN),
       .PLEN (PLEN),
       .DEPTH(2)
-    ) dext_inst (
+    ) u_dext (
       .rst_ni(rst_ni),
       .clk_i (clk_i),
       .clr_i (flush_i),
 
-      .mem_req_i    (ext_access_req),
+      .mem_req_i    (ext_access_req & ~pmp_exception),
       .mem_adr_i    (padr),
       .mem_size_i   (psize),
-      .mem_type_i   (SINGLE),
+      .mem_type_i   (peripheral_biu_verilog_pkg::SINGLE),
       .mem_lock_i   (plock),
       .mem_prot_i   (pprot),
       .mem_we_i     (1'b0),
@@ -491,14 +617,14 @@ module pu_riscv_imem_ctrl #(
       .DBITS                 (XLEN),
       .ALMOST_FULL_THRESHOLD (4),
       .ALMOST_EMPTY_THRESHOLD(0)
-    ) ext_vadr_queue_inst (
+    ) u_ext_vadr_queue (
       .rst_ni(rst_ni),
       .clk_i (clk_i),
 
       .clr_i(flush_i),
       .ena_i(1'b1),
 
-      .we_i(ext_access_req),
+      .we_i(ext_access_req & ~pmp_exception),
       .d_i (buf_adr_dly),
 
       .re_i(ext_ack),
@@ -516,7 +642,7 @@ module pu_riscv_imem_ctrl #(
     .XLEN (XLEN),
     .PLEN (PLEN),
     .PORTS(MUX_PORTS)
-  ) pu_riscv_mux_inst (
+  ) u_pu_riscv_mux (
     .rst_ni(rst_ni),
     .clk_i (clk_i),
 
@@ -552,19 +678,22 @@ module pu_riscv_imem_ctrl #(
   );
 
   // Results back to CPU
-  assign parcel_valid = {2{ext_ack | cache_ack | tcm_ack}};
+  assign parcel_valid = {2{ext_ack | cache_ack | tcm_ack | page_fault | parcel_queue_d_error}};
 
   // Instruction Queue
-  always @(posedge clk_i) begin
+  always @(posedge clk_i) begin : p_delay_fetch_address
     if (buf_req) begin
       buf_adr_dly <= buf_adr;
     end
   end
 
-  assign parcel_queue_d_pc = ext_ack ? ext_vadr : buf_adr_dly;
+  assign parcel_queue_d_pc = (page_fault || walk_access_error) ? buf_adr : ext_ack ? ext_vadr : buf_adr_dly;
 
-  always @(*) begin
-    case ({ ext_ack, cache_ack, tcm_ack })
+  // Select the returning instruction parcel for the fetch queue.
+  always @(*) begin : p_select_parcel
+    case ({
+      ext_ack, cache_ack, tcm_ack
+    })
       3'b001: begin
         parcel_queue_d_parcel = tcm_q;
       end
@@ -572,7 +701,7 @@ module pu_riscv_imem_ctrl #(
         parcel_queue_d_parcel = cache_q;
       end
       default: begin
-        parcel_queue_d_parcel = ext_q >> (16 * parcel_queue_d_pc[1 +: $clog2(XLEN/16)]);
+        parcel_queue_d_parcel = ext_q >> (16 * parcel_queue_d_pc[1+:$clog2(XLEN/16)]);
       end
     endcase
   end
@@ -580,16 +709,16 @@ module pu_riscv_imem_ctrl #(
   assign parcel_queue_d_valid      = parcel_valid;
   assign parcel_queue_d_misaligned = pma_misaligned;
   assign parcel_queue_d_page_fault = page_fault;
-  assign parcel_queue_d_error      = ext_err | cache_err | pma_exception | pmp_exception;
+  assign parcel_queue_d_error      = ext_err | cache_err | pma_exception | pmp_exception | walk_access_error;
 
   // Instruction queue
   // Add some extra words for inflight instructions
   pu_riscv_ram_queue #(
     .DEPTH                 (8),
-    .DBITS                 (XLEN + PARCEL_SIZE * (1 + 1 / 16) + 3),
+    .DBITS                 (XLEN + PARCEL_SIZE + PARCEL_SIZE / 16 + 3),
     .ALMOST_FULL_THRESHOLD (4),
     .ALMOST_EMPTY_THRESHOLD(0)
-  ) parcel_queue_inst (
+  ) u_parcel_queue (
     .rst_ni(rst_ni),
     .clk_i (clk_i),
 

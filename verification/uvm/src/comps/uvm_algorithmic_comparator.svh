@@ -26,7 +26,7 @@
 // equivalence. For example, a testbench may compare a stream of transactions
 // from a DUT with expected results.
 //
-// The UVM library provides a base class called 
+// The UVM library provides a base class called
 // <uvm_in_order_comparator #(T,comp_type,convert,pair_type)> and two
 // derived classes, which are <uvm_in_order_built_in_comparator #(T)> for comparing
 // streams of built-in types and <uvm_in_order_class_comparator #(T)> for comparing
@@ -59,22 +59,22 @@
 //|    function AFTER transform (BEFORE b);
 //
 // Matches and mismatches are reported in terms of the ~AFTER~ transactions.
-// For more information, see the 
+// For more information, see the
 // <uvm_in_order_comparator #(T,comp_type,convert,pair_type)> class.
 //
 //------------------------------------------------------------------------------
 
 
-class uvm_algorithmic_comparator #( type BEFORE=int,
-                                    type AFTER=int,
-                                    type TRANSFORMER=int) extends uvm_component;
+class uvm_algorithmic_comparator #(
+  type BEFORE      = int,
+  type AFTER       = int,
+  type TRANSFORMER = int
+) extends uvm_component;
 
   const static string type_name = "uvm_algorithmic_comparator #(BEFORE,AFTER,TRANSFORMER)";
 
-  typedef uvm_algorithmic_comparator #( BEFORE , 
-                                        AFTER , 
-                                        TRANSFORMER ) this_type;
-  
+  typedef uvm_algorithmic_comparator#(BEFORE, AFTER, TRANSFORMER) this_type;
+
   `uvm_component_param_utils(this_type)
 
 
@@ -96,10 +96,10 @@ class uvm_algorithmic_comparator #( type BEFORE=int,
 
   uvm_analysis_export #(AFTER) after_export;
 
- 
+
   local uvm_in_order_class_comparator #(AFTER) comp;
   local TRANSFORMER m_transformer;
-     
+
   // Function: new
   //
   // Creates an instance of a specialization of this class.
@@ -108,15 +108,15 @@ class uvm_algorithmic_comparator #( type BEFORE=int,
   // which must already be allocated (handles can't be ~null~) and must implement
   // the transform() method.
 
- function new(string name, uvm_component parent=null, TRANSFORMER transformer=null);
+  function new(string name, uvm_component parent = null, TRANSFORMER transformer = null);
 
-    super.new( name , parent );
-     
+    super.new(name, parent);
+
     m_transformer = transformer;
-    comp = new("comp", this );
-    
-    before_export = new("before_analysis_export" , this );
-    after_export = new("after_analysis_export" , this );
+    comp          = new("comp", this);
+
+    before_export = new("before_analysis_export", this);
+    after_export  = new("after_analysis_export", this);
   endfunction
 
   virtual function string get_type_name();
@@ -124,11 +124,11 @@ class uvm_algorithmic_comparator #( type BEFORE=int,
   endfunction
 
   virtual function void connect_phase(uvm_phase phase);
-    after_export.connect( comp.after_export );
+    after_export.connect(comp.after_export);
   endfunction
 
-  function void write( input BEFORE b );
-    comp.before_export.write( m_transformer.transform( b ) );
+  function void write(input BEFORE b);
+    comp.before_export.write(m_transformer.transform(b));
   endfunction
-      
+
 endclass

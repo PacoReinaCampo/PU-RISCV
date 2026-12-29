@@ -9,8 +9,6 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -37,23 +35,19 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// A monitor creates a new item for each accepted event, including the final host write.
 class peripheral_uvm_sequence_item extends uvm_sequence_item;
-  rand bit [7:0] ip1;
-  rand bit [7:0] ip2;
+  `uvm_object_utils(peripheral_uvm_sequence_item)
 
-  bit      [8:0] out;
+  // Simulation cycle relative to reset release.
+  longint unsigned cycle;
+  logic valid;
+  logic [63:0] pc;
+  logic [31:0] instr;
+  logic done;
+  logic [31:0] status;
 
-  function new(string name = "peripheral_uvm_sequence_item");
+  function new(string name = "retirement");  // Instance name for the UVM hierarchy.
     super.new(name);
   endfunction
-
-  `uvm_object_utils_begin(peripheral_uvm_sequence_item)
-    `uvm_field_int(ip1, UVM_ALL_ON)
-    `uvm_field_int(ip2, UVM_ALL_ON)
-  `uvm_object_utils_end
-
-  constraint ip_c {
-    ip1 < 100;
-    ip2 < 100;
-  }
 endclass

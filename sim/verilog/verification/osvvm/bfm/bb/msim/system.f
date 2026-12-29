@@ -42,10 +42,6 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../verification/osvvm/application/bfm/bb/peripheral_osvvm_design.vhd
-../../../../../../../verification/osvvm/application/bfm/bb/peripheral_osvvm_design_pkg.vhd
-
-../../../../../../../verification/osvvm/library/bfm/bb/peripheral_osvvm_model.vhd
-../../../../../../../verification/osvvm/library/bfm/bb/peripheral_osvvm_model_pkg.vhd
-
-../../../../../../../verification/osvvm/library/bfm/bb/peripheral_osvvm_testbench.vhd
+# Mixed HDL source order for ModelSim. Use make for libraries, generics and elaboration.
+vcom -2008 ../../../../../../../verification/osvvm/library/bfm/bb/pu_riscv_bfm_pkg.vhd ../../../../../../../verification/osvvm/library/bfm/bb/peripheral_model_pkg.vhd ../../../../../../../verification/osvvm/application/bfm/bb/peripheral_testbench.vhd
+vlog -sv ../../../../../../../rtl/verilog/pkg/core/peripheral_biu_verilog_pkg.sv ../../../../../../../rtl/verilog/pkg/core/pu_riscv_verilog_pkg.sv ../../../../../../../rtl/verilog/module/bb/pu_riscv_biu2bb.sv ../../../../../../../rtl/verilog/bfm/bb/peripheral_bfm_slave_generic_bb.sv ../../../../../../../rtl/verilog/bfm/bb/peripheral_bfm_slave_bb.sv

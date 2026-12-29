@@ -1,7 +1,7 @@
 //
 //------------------------------------------------------------------------------
 //   Copyright 2007-2011 Mentor Graphics Corporation
-//   Copyright 2007-2010 Cadence Design Systems, Inc. 
+//   Copyright 2007-2010 Cadence Design Systems, Inc.
 //   Copyright 2010 Synopsys, Inc.
 //   All Rights Reserved Worldwide
 //
@@ -41,8 +41,10 @@ typedef class uvm_sequence_item;
 //
 //------------------------------------------------------------------------------
 
-class uvm_driver #(type REQ=uvm_sequence_item,
-                   type RSP=REQ) extends uvm_component;
+class uvm_driver #(
+  type REQ = uvm_sequence_item,
+  type RSP = REQ
+) extends uvm_component;
 
 
   // Port: seq_item_port
@@ -52,7 +54,7 @@ class uvm_driver #(type REQ=uvm_sequence_item,
 
   uvm_seq_item_pull_port #(REQ, RSP) seq_item_port;
 
-  uvm_seq_item_pull_port #(REQ, RSP) seq_item_prod_if; // alias
+  uvm_seq_item_pull_port #(REQ, RSP) seq_item_prod_if;  // alias
 
   // Port: rsp_port
   //
@@ -71,18 +73,17 @@ class uvm_driver #(type REQ=uvm_sequence_item,
   // constructor arguments for <uvm_component>: ~name~ is the name of the
   // instance, and ~parent~ is the handle to the hierarchical parent, if any.
 
-  function new (string name, uvm_component parent);
+  function new(string name, uvm_component parent);
     super.new(name, parent);
     seq_item_port    = new("seq_item_port", this);
     rsp_port         = new("rsp_port", this);
     seq_item_prod_if = seq_item_port;
-  endfunction // new
+  endfunction  // new
 
   const static string type_name = "uvm_driver #(REQ,RSP)";
 
-  virtual function string get_type_name ();
+  virtual function string get_type_name();
     return type_name;
   endfunction
 
 endclass
-

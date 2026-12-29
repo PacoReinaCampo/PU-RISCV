@@ -42,10 +42,25 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../validation/types/application/core/ahb4/peripheral_types_design.vhd
-../../../../../../../validation/types/application/core/ahb4/peripheral_types_design_pkg.vhd
-
-../../../../../../../validation/types/library/core/ahb4/peripheral_types_model.vhd
-../../../../../../../validation/types/library/core/ahb4/peripheral_types_model_pkg.vhd
-
-../../../../../../../validation/types/library/core/ahb4/peripheral_types_testbench.vhd
++define+PU_RISCV_VHDL
+../../../../../../../rtl/vhdl/pkg/core/vhdl_pkg.vhd
+../../../../../../../rtl/vhdl/pkg/core/peripheral_biu_vhdl_pkg.vhd
+../../../../../../../rtl/vhdl/pkg/core/pu_riscv_vhdl_pkg.vhd
+../../../../../../../rtl/vhdl/memory/pu_riscv_ram_1rw_generic.vhd
+../../../../../../../rtl/vhdl/memory/pu_riscv_ram_1rw.vhd
+../../../../../../../rtl/vhdl/core/cache/pu_riscv_dcache_core.vhd
+../../../../../../../validation/types/library/core/cache/pu_riscv_dcache_core_unit_types_pkg.vhd
+../../../../../../../validation/types/library/core/cache/pu_riscv_dcache_core_unit_vhdl.vhd
+../../../../../../../validation/types/application/core/cache/pu_riscv_dcache_core_unit_testbench.vhd
+../../../../../../../rtl/vhdl/core/cache/pu_riscv_dext.vhd
+../../../../../../../validation/types/library/core/cache/pu_riscv_dext_unit_types_pkg.vhd
+../../../../../../../validation/types/library/core/cache/pu_riscv_dext_unit_vhdl.vhd
+../../../../../../../validation/types/application/core/cache/pu_riscv_dext_unit_testbench.vhd
+../../../../../../../rtl/vhdl/core/cache/pu_riscv_icache_core.vhd
+../../../../../../../validation/types/library/core/cache/pu_riscv_icache_core_unit_types_pkg.vhd
+../../../../../../../validation/types/library/core/cache/pu_riscv_icache_core_unit_vhdl.vhd
+../../../../../../../validation/types/application/core/cache/pu_riscv_icache_core_unit_testbench.vhd
+../../../../../../../rtl/vhdl/core/cache/pu_riscv_noicache_core.vhd
+../../../../../../../validation/types/library/core/cache/pu_riscv_noicache_core_unit_types_pkg.vhd
+../../../../../../../validation/types/library/core/cache/pu_riscv_noicache_core_unit_vhdl.vhd
+../../../../../../../validation/types/application/core/cache/pu_riscv_noicache_core_unit_testbench.vhd

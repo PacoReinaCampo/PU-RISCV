@@ -40,109 +40,65 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_vhdl_pkg.all;
+  use work.vhdl_pkg.all;
 
-use work.pu_riscv_vhdl_pkg.all;
-use work.vhdl_pkg.all;
+-- Compute integer multiply results for the execution stage.
 
 entity pu_riscv_multiplier is
   generic (
+    -- Operand and instruction widths in bits.
     XLEN : integer := 64;
     ILEN : integer := 64
-    );
+  );
   port (
-    rstn : in std_logic;
-    clk  : in std_logic;
+    -- Active-low asynchronous control reset and rising-edge clock.
+    rstn : in    std_logic;
+    clk  : in    std_logic;
 
-    ex_stall  : in  std_logic;
-    mul_stall : out std_logic;
+    -- Freeze the input stage and request a stall while the product is pending.
+    ex_stall  : in    std_logic;
+    mul_stall : out   std_logic;
 
-    -- Instruction
-    id_bubble : in std_logic;
-    id_instr  : in std_logic_vector(ILEN-1 downto 0);
+    -- Instruction presented by decode and its bubble flag.
+    id_bubble : in    std_logic;
+    id_instr  : in    std_logic_vector(ILEN - 1 downto 0);
 
-    -- Operands
-    opA : in std_logic_vector(XLEN-1 downto 0);
-    opB : in std_logic_vector(XLEN-1 downto 0);
+    -- Source registers for the unsigned magnitude multiplier.
+    opa : in    std_logic_vector(XLEN - 1 downto 0);
+    opb : in    std_logic_vector(XLEN - 1 downto 0);
 
     -- from State
-    st_xlen : in std_logic_vector(1 downto 0);
+    st_xlen : in    std_logic_vector(1 downto 0);
 
     -- to WB
-    mul_bubble : out std_logic;
-    mul_r      : out std_logic_vector(XLEN-1 downto 0)
-    );
+    mul_bubble : out   std_logic;
+    mul_r      : out   std_logic_vector(XLEN - 1 downto 0)
+  );
 end pu_riscv_multiplier;
 
+-- Select operand magnitudes, pipeline the unsigned product and select the result slice.
+
 architecture rtl of pu_riscv_multiplier is
-  ------------------------------------------------------------------------------
-  -- Constants
-  ------------------------------------------------------------------------------
-  constant DXLEN : integer := 2*XLEN;
 
+  -- The full product occupies twice the operand width.
+  constant DXLEN : integer := 2 * XLEN;
+
+  -- The stall counter reloads with the selected pipeline depth.
   constant MAX_LATENCY : integer := 3;
-  constant LATENCY     : integer := MAX_LATENCY;
+  constant LATENCY     : integer := minimum(MULT_LATENCY, MAX_LATENCY);
 
-  ------------------------------------------------------------------------------
-  -- functions
-  ------------------------------------------------------------------------------
-  function sext32 (
-    operand : std_logic_vector(31 downto 0)
+  -- Accept an operation when idle and hold the stall until the counter expires.
+  constant STATE_IDLE : std_logic := '0';
+  constant STATE_WAIT : std_logic := '1';
 
-    ) return std_logic_vector is
-    variable sign          : std_logic;
-    variable sext32_return : std_logic_vector (XLEN-1 downto 0);
-  begin
-    sign          := operand(31);
-    sext32_return := ((XLEN-1 downto 31 => sign) & operand(30 downto 0));
-    return sext32_return;
-  end sext32;
-
-  function twos (
-    a : std_logic_vector(XLEN-1 downto 0)
-    ) return std_logic_vector is
-    variable twos_return : std_logic_vector (XLEN-1 downto 0);
-  begin
-    twos_return := std_logic_vector(unsigned(not a)+X"0000000000000001");
-    return twos_return;
-  end twos;
-
-  function twos_dxlen (
-    a : std_logic_vector(DXLEN-1 downto 0)
-    ) return std_logic_vector is
-    variable twos_dxlen_return : std_logic_vector (DXLEN-1 downto 0);
-  begin
-    twos_dxlen_return := std_logic_vector(unsigned(not a)+X"00000000000000000000000000000001");
-    return twos_dxlen_return;
-  end twos_dxlen;
-
-  function absolute (
-    a : std_logic_vector(XLEN-1 downto 0)
-    ) return std_logic_vector is
-    variable abs_return : std_logic_vector (XLEN-1 downto 0);
-  begin
-    if (a(XLEN-1) = '1') then
-      abs_return := twos(a);
-    else
-      abs_return := a;
-    end if;
-
-    return abs_return;
-  end absolute;
-
-  ------------------------------------------------------------------------------
-  -- Constants
-  ------------------------------------------------------------------------------
-  constant ST_IDLE : std_logic := '0';
-  constant ST_WAIT : std_logic := '1';
-
-  ------------------------------------------------------------------------------
-  -- Variables
-  ------------------------------------------------------------------------------
+  -- Execution mode and instruction used for output selection.
   signal xlen32    : std_logic;
-  signal mul_instr : std_logic_vector(ILEN-1 downto 0);
+  signal mul_instr : std_logic_vector(ILEN - 1 downto 0);
 
+  -- Decode fields from the incoming instruction and its pipeline copy.
   signal opcode     : std_logic_vector(6 downto 2);
   signal mul_opcode : std_logic_vector(6 downto 2);
   signal func3      : std_logic_vector(2 downto 0);
@@ -151,24 +107,98 @@ architecture rtl of pu_riscv_multiplier is
   signal mul_func7  : std_logic_vector(6 downto 0);
 
   -- Operand generation
-  signal opA32 : std_logic_vector(31 downto 0);
-  signal opB32 : std_logic_vector(31 downto 0);
+  signal opa32 : std_logic_vector(31 downto 0);
+  signal opb32 : std_logic_vector(31 downto 0);
 
-  signal mult_neg          : std_logic;
-  signal mult_neg_reg      : std_logic;
-  signal mult_opA          : std_logic_vector(XLEN-1 downto 0);
-  signal mult_opA_reg      : std_logic_vector(XLEN-1 downto 0);
-  signal mult_opB          : std_logic_vector(XLEN-1 downto 0);
-  signal mult_opB_reg      : std_logic_vector(XLEN-1 downto 0);
-  signal mult_r            : std_logic_vector(DXLEN-1 downto 0);
-  signal mult_r_reg        : std_logic_vector(DXLEN-1 downto 0);
-  signal mult_r_signed     : std_logic_vector(DXLEN-1 downto 0);
-  signal mult_r_signed_reg : std_logic_vector(DXLEN-1 downto 0);
+  -- Operand signs and magnitudes before and after the input stage.
+  signal mult_neg     : std_logic;
+  signal mult_neg_reg : std_logic;
+  signal mult_opa     : std_logic_vector(XLEN - 1 downto 0);
+  signal mult_opa_reg : std_logic_vector(XLEN - 1 downto 0);
+  signal mult_opb     : std_logic_vector(XLEN - 1 downto 0);
+  signal mult_opb_reg : std_logic_vector(XLEN - 1 downto 0);
+
+  -- Full-width product and the value selected by the sign control.
+  signal mult_r            : std_logic_vector(DXLEN - 1 downto 0);
+  signal mult_r_reg        : std_logic_vector(DXLEN - 1 downto 0);
+  signal mult_r_signed     : std_logic_vector(DXLEN - 1 downto 0);
+  signal mult_r_signed_reg : std_logic_vector(DXLEN - 1 downto 0);
 
   -- FSM (bubble, stall generation)
   signal is_mul : std_logic;
   signal cnt    : std_logic_vector(1 downto 0);
   signal state  : std_logic;
+
+  -- Extend a word result to the register width.
+
+  function sext32 (
+    -- The sign bit is bit 31 for word operations.
+    operand : std_logic_vector(31 downto 0)
+  ) return std_logic_vector is
+
+    -- Replicate the sign above the low 31 bits.
+    variable sign          : std_logic;
+    variable sext32_return : std_logic_vector(XLEN - 1 downto 0);
+
+  begin
+    sign          := operand(31);
+    sext32_return := ((XLEN - 1 downto 31 => sign) & operand(30 downto 0));
+    return sext32_return;
+
+  end sext32;
+
+  -- Negate one register using modular arithmetic.
+
+  function twos (
+    -- Input bit pattern at the current register width.
+    a : std_logic_vector(XLEN - 1 downto 0)
+  ) return std_logic_vector is
+
+    -- The carry out of XLEN bits is discarded.
+    variable twos_return : std_logic_vector(XLEN - 1 downto 0);
+
+  begin
+    twos_return := std_logic_vector(unsigned(not a) + 1);
+    return twos_return;
+
+  end twos;
+
+  -- Negate the complete product before selecting either half.
+
+  function twos_dxlen (
+    -- Both halves of the unsigned product.
+    a : std_logic_vector(DXLEN - 1 downto 0)
+  ) return std_logic_vector is
+
+    -- Keep the carry between halves and discard overflow beyond DXLEN.
+    variable twos_dxlen_return : std_logic_vector(DXLEN - 1 downto 0);
+
+  begin
+    twos_dxlen_return := std_logic_vector(unsigned(not a) + 1);
+    return twos_dxlen_return;
+
+  end twos_dxlen;
+
+  -- Convert a signed operand to an unsigned magnitude.
+
+  function absolute (
+    -- Two's complement input from the operand selector.
+    a : std_logic_vector(XLEN - 1 downto 0)
+  ) return std_logic_vector is
+
+    -- The most negative input is representable as an unsigned magnitude.
+    variable abs_return : std_logic_vector(XLEN - 1 downto 0);
+
+  begin
+    if (a(XLEN - 1) = '1') then
+      abs_return := twos(a);
+    else
+      abs_return := a;
+    end if;
+
+    return abs_return;
+
+  end absolute;
 
 begin
   ------------------------------------------------------------------------------
@@ -186,232 +216,244 @@ begin
 
   xlen32 <= to_stdlogic(st_xlen = RV32I);
 
-  -- 32bit operands
-  opA32 <= opA(31 downto 0);
-  opB32 <= opB(31 downto 0);
+  -- Low words for MULW.
+  opa32 <= opa(31 downto 0);
+  opb32 <= opb(31 downto 0);
 
-  --   *  Multiply operations
-  --   *
-  --   * Transform all multiplications into 1 unsigned multiplication
-  --   * This avoids building multiple multipliers (signed x signed, signed x unsigned, unsigned x unsigned)
-  --   *   at the expense of potentially making the path slower
-  -- multiplier operand-A
-  processing_0 : process (func3, func7, opA, opA32, opcode)
+  -- Use signed magnitudes for the first source except in MULHU.
+  p_select_operand_a : process (func3, func7, opa, opa32, opcode)
+
+    -- Packed instruction fields select the first operand interpretation.
     variable multiplier_a : std_logic_vector(15 downto 0);
+
   begin
     multiplier_a := 'X' & func7 & func3 & opcode;
-    case (multiplier_a) is
-      when MULW =>
-        -- RV64
-        mult_opA <= absolute(sext32(opA32));
-      when MULHU =>
-        mult_opA <= opA;
-      when others =>
-        mult_opA <= absolute(opA);
-    end case;
-  end process;
 
-  -- multiplier operand-B
-  processing_1 : process (func3, func7, opB, opB32, opcode)
+    if instruction_matches(multiplier_a, MULW) then
+        -- RV64
+        mult_opa <= absolute(sext32(opa32));
+    elsif instruction_matches(multiplier_a, MULHU) then
+        mult_opa <= opa;
+    else
+        mult_opa <= absolute(opa);
+    end if;
+  end process p_select_operand_a;
+
+  -- MULHSU and MULHU both use an unsigned second operand.
+  p_select_operand_b : process (func3, func7, opb, opb32, opcode)
+
+    -- Packed instruction fields select the second operand interpretation.
     variable multiplier_b : std_logic_vector(15 downto 0);
+
   begin
     multiplier_b := 'X' & func7 & func3 & opcode;
-    case (multiplier_b) is
-      when MULW =>
-        -- RV64
-        mult_opB <= absolute(sext32(opB32));
-      when MULHSU =>
-        mult_opB <= opB;
-      when MULHU =>
-        mult_opB <= opB;
-      when others =>
-        mult_opB <= absolute(opB);
-    end case;
-  end process;
 
-  -- negate multiplier output?
-  processing_2 : process (func3, func7, opA, opA32, opB, opB32, opcode)
+    if instruction_matches(multiplier_b, MULW) then
+        -- RV64
+        mult_opb <= absolute(sext32(opb32));
+    elsif instruction_matches(multiplier_b, MULHSU) then
+        mult_opb <= opb;
+    elsif instruction_matches(multiplier_b, MULHU) then
+        mult_opb <= opb;
+    else
+        mult_opb <= absolute(opb);
+    end if;
+  end process p_select_operand_b;
+
+  -- Derive the sign control from the operand types and widths.
+  p_determine_sign : process (func3, func7, opa, opa32, opb, opb32, opcode)
+
+    -- Instruction fields determine which operand signs contribute.
     variable multiplier_negate : std_logic_vector(15 downto 0);
+
   begin
     multiplier_negate := 'X' & func7 & func3 & opcode;
-    case (multiplier_negate) is
-      when MUL =>
-        mult_neg <= opA(XLEN-1) xor opB(XLEN-1);
-      when MULH =>
-        mult_neg <= opA(XLEN-1) xor opB(XLEN-1);
-      when MULHSU =>
-        mult_neg <= opA(XLEN-1);
-      when MULHU =>
+
+    if instruction_matches(multiplier_negate, MUL) then
+        mult_neg <= opa(XLEN - 1) xor opb(XLEN - 1);
+    elsif instruction_matches(multiplier_negate, MULH) then
+        mult_neg <= opa(XLEN - 1) xor opb(XLEN - 1);
+    elsif instruction_matches(multiplier_negate, MULHSU) then
+        mult_neg <= opa(XLEN - 1);
+    elsif instruction_matches(multiplier_negate, MULHU) then
         mult_neg <= '0';
-      when MULW =>
+    elsif instruction_matches(multiplier_negate, MULW) then
         -- RV64
-        mult_neg <= opA32(31) xor opB32(31);
-      when others =>
+        mult_neg <= opa32(31) xor opb32(31);
+    else
         mult_neg <= 'X';
-    end case;
-  end process;
+    end if;
+  end process p_determine_sign;
 
   -- Actual multiplier
-  mult_r <= std_logic_vector(unsigned(mult_opA_reg)*unsigned(mult_opB_reg));
+  mult_r <= std_logic_vector(unsigned(mult_opa_reg) * unsigned(mult_opb_reg));
 
-  -- Correct sign
+  -- Select the product or its modular negation.
   mult_r_signed <= twos_dxlen(mult_r_reg)
-                   when (mult_neg_reg = '0') else mult_r_reg;
+                   when (mult_neg_reg = '1') else mult_r_reg;
 
-  generating_0 : if (LATENCY = 0) generate
-    --  * Single cycle multiplier
-    --  *
-    --  * Registers at: - output
+  -- Bypass internal stages when only the output is registered.
 
-    -- Register holding instruction for multiplier-output-selector
+  gen_single_cycle : if gen_bypass : (LATENCY = 0) generate
     mul_instr <= id_instr;
 
-    -- Registers holding multiplier operands
-    mult_opA_reg <= mult_opA;
-    mult_opB_reg <= mult_opB;
+    mult_opa_reg <= mult_opa;
+    mult_opb_reg <= mult_opb;
     mult_neg_reg <= mult_neg;
 
-    -- Register holding multiplier output
     mult_r_reg <= mult_r;
 
-    -- Register holding sign correction
     mult_r_signed_reg <= mult_r_signed;
-  end generate;
-  generating_1 : if (LATENCY /= 0) generate
+  end generate gen_single_cycle;
 
-    --  * Multi cycle multiplier
-    --  *
-    --  * Registers at: - input
-    --  *               - output
+  -- Hold the input stage while execution is stalled.
+
+  gen_pipelined : if gen_registered : (LATENCY /= 0) generate
 
     -- Register holding instruction for multiplier-output-selector
-    processing_3 : process (clk)
+    p_capture_instruction : process (clk)
     begin
       if (rising_edge(clk)) then
         if (ex_stall = '0') then
           mul_instr <= id_instr;
         end if;
       end if;
-    end process;
+    end process p_capture_instruction;
 
     -- Registers holding multiplier operands
-    processing_4 : process (clk)
+    p_capture_operands : process (clk)
     begin
       if (rising_edge(clk)) then
         if (ex_stall = '0') then
-          mult_opA_reg <= mult_opA;
-          mult_opB_reg <= mult_opB;
+          mult_opa_reg <= mult_opa;
+          mult_opb_reg <= mult_opb;
           mult_neg_reg <= mult_neg;
         end if;
       end if;
-    end process;
+    end process p_capture_operands;
 
-    generating_2 : if (LATENCY = 1) generate
-      -- Register holding multiplier output
+    -- Forward the raw and sign-adjusted products without intermediate registers.
+
+    gen_input_only : if gen_operands : (LATENCY = 1) generate
       mult_r_reg <= mult_r;
 
-      -- Register holding sign correction
       mult_r_signed_reg <= mult_r_signed;
-    end generate;
-    generating_3 : if (LATENCY = 2) generate
+    end generate gen_input_only;
+
+    -- Register only the unsigned product between input and output.
+
+    gen_product_stage : if gen_product : (LATENCY = 2) generate
       -- Register holding multiplier output
-      processing_5 : process (clk)
+      p_capture_product : process (clk)
       begin
         if (rising_edge(clk)) then
           mult_r_reg <= mult_r;
         end if;
-      end process;
+      end process p_capture_product;
 
-      -- Register holding sign correction
       mult_r_signed_reg <= mult_r_signed;
-    end generate;
-    generating_4 : if (LATENCY /= 1 and LATENCY /= 2) generate  -- Register holding multiplier output
-      processing_6 : process (clk)
+    end generate gen_product_stage;
+
+    -- Separate multiplication and sign selection into registered stages.
+
+    gen_sign_stage : if gen_signed_product : (LATENCY /= 1 and LATENCY /= 2) generate
+      -- Capture the full-width magnitude product.
+      p_capture_product : process (clk)
       begin
         if (rising_edge(clk)) then
           mult_r_reg <= mult_r;
         end if;
-      end process;
+      end process p_capture_product;
 
       -- Register holding sign correction
-      processing_7 : process (clk)
+      p_register_sign_result : process (clk)
       begin
         if (rising_edge(clk)) then
           mult_r_signed_reg <= mult_r_signed;
         end if;
-      end process;
-    end generate;
-  end generate;
+      end process p_register_sign_result;
+
+    end generate gen_sign_stage;
+
+  end generate gen_pipelined;
 
   -- Final output register
-  processing_8 : process (clk)
+  p_register_output : process (clk)
+
+    -- The delayed instruction selects the low half, high half or sign-extended word.
     variable output_register : std_logic_vector(15 downto 0);
+
   begin
     if (rising_edge(clk)) then
       output_register := 'X' & mul_func7 & mul_func3 & mul_opcode;
-      case (output_register) is
-        when MUL =>
-          mul_r <= mult_r_signed_reg(XLEN-1 downto 0);
-        when MULW =>
+
+      if instruction_matches(output_register, MUL) then
+          mul_r <= mult_r_signed_reg(XLEN - 1 downto 0);
+      elsif instruction_matches(output_register, MULW) then
           -- RV64
           mul_r <= sext32(mult_r_signed_reg(31 downto 0));
-        when others =>
-          mul_r <= mult_r_signed_reg(DXLEN-1 downto XLEN);
-      end case;
+      else
+          mul_r <= mult_r_signed_reg(DXLEN - 1 downto XLEN);
+      end if;
     end if;
-  end process;
+  end process p_register_output;
 
   -- Stall / Bubble generation
-  processing_9 : process (mul_func3, mul_func7, mul_opcode, xlen32)
-    variable generation : std_logic_vector(15 downto 0);
-  begin
-    generation := 'X' & mul_func7 & mul_func3 & mul_opcode;
-    case (generation) is
-      when MUL =>
-        is_mul <= '1';
-      when MULH =>
-        is_mul <= '1';
-      when MULW =>
-        is_mul <= not xlen32;
-      when MULHSU =>
-        is_mul <= '1';
-      when MULHU =>
-        is_mul <= '1';
-      when others =>
-        is_mul <= '0';
-    end case;
-  end process;
+  p_decode_multiply : process (func3, func7, opcode, xlen32)
 
-  processing_10 : process (clk, rstn)
+    -- Decode the incoming operation and reject MULW in 32-bit mode.
+    variable generation : std_logic_vector(15 downto 0);
+
+  begin
+    generation := 'X' & func7 & func3 & opcode;
+
+    if instruction_matches(generation, MUL) then
+        is_mul <= '1';
+    elsif instruction_matches(generation, MULH) then
+        is_mul <= '1';
+    elsif instruction_matches(generation, MULW) then
+        is_mul <= not xlen32;
+    elsif instruction_matches(generation, MULHSU) then
+        is_mul <= '1';
+    elsif instruction_matches(generation, MULHU) then
+        is_mul <= '1';
+    else
+        is_mul <= '0';
+    end if;
+  end process p_decode_multiply;
+
+  -- Reset asynchronously and release the result after the wait counter expires.
+  p_control_stall : process (clk, rstn)
   begin
     if (rstn = '0') then
-      state      <= ST_IDLE;
-      cnt        <= "11";               -- LATENCY
+      state      <= STATE_IDLE;
+      cnt        <= std_logic_vector(to_unsigned(LATENCY, cnt'length));
       mul_bubble <= '1';
       mul_stall  <= '0';
     elsif (rising_edge(clk)) then
       mul_bubble <= '1';
+
       case (state) is
-        when ST_IDLE =>
+        when STATE_IDLE =>
           if (ex_stall = '0') then
             if (id_bubble = '0' and is_mul = '1') then
               if (LATENCY = 0) then
                 mul_bubble <= '0';
                 mul_stall  <= '0';
               else
-                state      <= ST_WAIT;
-                cnt        <= std_logic_vector(unsigned(cnt)-"01");
+                state      <= STATE_WAIT;
+                cnt        <= std_logic_vector(unsigned(cnt) - "01");
                 mul_bubble <= '1';
                 mul_stall  <= '1';
               end if;
             end if;
           end if;
-        when ST_WAIT =>
+        when STATE_WAIT =>
           if (reduce_or(cnt) = '1') then
-            cnt <= std_logic_vector(unsigned(cnt)-"01");
+            cnt <= std_logic_vector(unsigned(cnt) - "01");
           else
-            state      <= ST_IDLE;
-            cnt        <= "11";         -- LATENCY
+            state      <= STATE_IDLE;
+            cnt        <= std_logic_vector(to_unsigned(LATENCY, cnt'length));
             mul_bubble <= '0';
             mul_stall  <= '0';
           end if;
@@ -419,5 +461,6 @@ begin
           null;
       end case;
     end if;
-  end process;
+  end process p_control_stall;
+
 end rtl;

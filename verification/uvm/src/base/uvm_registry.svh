@@ -1,7 +1,7 @@
 //
 //------------------------------------------------------------------------------
 //   Copyright 2007-2010 Mentor Graphics Corporation
-//   Copyright 2007-2010 Cadence Design Systems, Inc. 
+//   Copyright 2007-2010 Cadence Design Systems, Inc.
 //   Copyright 2010 Synopsys, Inc.
 //   All Rights Reserved Worldwide
 //
@@ -32,7 +32,7 @@
 // factory. To avoid the overhead of creating an instance of every component
 // and object that get registered, the factory holds lightweight wrappers,
 // or proxies. When a request for a new object is made, the factory calls upon
-// the proxy to create the object it represents. 
+// the proxy to create the object it represents.
 //------------------------------------------------------------------------------
 
 //------------------------------------------------------------------------------
@@ -48,9 +48,11 @@
 //
 //------------------------------------------------------------------------------
 
-class uvm_component_registry #(type T=uvm_component, string Tname="<unknown>")
-                                           extends uvm_object_wrapper;
-  typedef uvm_component_registry #(T,Tname) this_type;
+class uvm_component_registry #(
+  type   T     = uvm_component,
+  string Tname = "<unknown>"
+) extends uvm_object_wrapper;
+  typedef uvm_component_registry#(T, Tname) this_type;
 
 
   // Function: create_component
@@ -60,8 +62,7 @@ class uvm_component_registry #(type T=uvm_component, string Tname="<unknown>")
   // called by the factory after determining the type of object to create.
   // You should not call this method directly. Call <create> instead.
 
-  virtual function uvm_component create_component (string name,
-                                                   uvm_component parent);
+  virtual function uvm_component create_component(string name, uvm_component parent);
     T obj;
     obj = new(name, parent);
     return obj;
@@ -85,12 +86,12 @@ class uvm_component_registry #(type T=uvm_component, string Tname="<unknown>")
   // Function: get
   //
   // Returns the singleton instance of this type. Type-based factory operation
-  // depends on there being a single proxy instance for each registered type. 
+  // depends on there being a single proxy instance for each registered type.
 
   static function this_type get();
     if (me == null) begin
-  	  uvm_coreservice_t cs = uvm_coreservice_t::get();                                                     
-  	  uvm_factory factory=cs.get_factory();
+      uvm_coreservice_t cs = uvm_coreservice_t::get();
+      uvm_factory       factory = cs.get_factory();
       me = new;
       factory.register(me);
     end
@@ -106,19 +107,26 @@ class uvm_component_registry #(type T=uvm_component, string Tname="<unknown>")
   // ~parent~'s context. The new instance will have the given leaf ~name~
   // and ~parent~.
 
-  static function T create(string name, uvm_component parent, string contxt="");
-    uvm_object obj;
-    uvm_coreservice_t cs = uvm_coreservice_t::get();                                                     
-    uvm_factory factory=cs.get_factory();
-    if (contxt == "" && parent != null)
-      contxt = parent.get_full_name();
-    obj = factory.create_component_by_type(get(),contxt,name,parent);
+  static function T create(string name, uvm_component parent, string contxt = "");
+    uvm_object        obj;
+    uvm_coreservice_t cs = uvm_coreservice_t::get();
+    uvm_factory       factory = cs.get_factory();
+    if (contxt == "" && parent != null) contxt = parent.get_full_name();
+    obj = factory.create_component_by_type(get(), contxt, name, parent);
     if (!$cast(create, obj)) begin
       string msg;
-      msg = {"Factory did not return a component of type '",type_name,
-        "'. A component of type '",obj == null ? "null" : obj.get_type_name(),
-        "' was returned instead. Name=",name," Parent=",
-        parent==null?"null":parent.get_type_name()," contxt=",contxt};
+      msg = {
+        "Factory did not return a component of type '",
+        type_name,
+        "'. A component of type '",
+        obj == null ? "null" : obj.get_type_name(),
+        "' was returned instead. Name=",
+        name,
+        " Parent=",
+        parent == null ? "null" : parent.get_type_name(),
+        " contxt=",
+        contxt
+      };
       uvm_report_fatal("FCTTYP", msg, UVM_NONE);
     end
   endfunction
@@ -129,13 +137,12 @@ class uvm_component_registry #(type T=uvm_component, string Tname="<unknown>")
   // Configures the factory to create an object of the type represented by
   // ~override_type~ whenever a request is made to create an object of the type,
   // ~T~, represented by this proxy, provided no instance override applies. The
-  // original type, ~T~, is typically a super class of the override type. 
+  // original type, ~T~, is typically a super class of the override type.
 
-  static function void set_type_override (uvm_object_wrapper override_type,
-                                          bit replace=1);
+  static function void set_type_override(uvm_object_wrapper override_type, bit replace = 1);
     uvm_coreservice_t cs = uvm_coreservice_t::get();
-    uvm_factory factory=cs.get_factory();                                          
-    factory.set_type_override_by_type(get(),override_type,replace);
+    uvm_factory       factory = cs.get_factory();
+    factory.set_type_override_by_type(get(), override_type, replace);
   endfunction
 
 
@@ -154,20 +161,17 @@ class uvm_component_registry #(type T=uvm_component, string Tname="<unknown>")
   // registered with the override. The ~inst_path~ may contain wildcards for
   // matching against multiple contexts.
 
-  static function void set_inst_override(uvm_object_wrapper override_type,
-                                         string inst_path,
-                                         uvm_component parent=null);
-    string full_inst_path;
-    uvm_coreservice_t cs = uvm_coreservice_t::get();                                                     
-    uvm_factory factory=cs.get_factory();
-    
+  static function void set_inst_override(uvm_object_wrapper override_type, string inst_path,
+                                         uvm_component parent = null);
+    string            full_inst_path;
+    uvm_coreservice_t cs = uvm_coreservice_t::get();
+    uvm_factory       factory = cs.get_factory();
+
     if (parent != null) begin
-      if (inst_path == "")
-        inst_path = parent.get_full_name();
-      else
-        inst_path = {parent.get_full_name(),".",inst_path};
+      if (inst_path == "") inst_path = parent.get_full_name();
+      else inst_path = {parent.get_full_name(), ".", inst_path};
     end
-    factory.set_inst_override_by_type(get(),override_type,inst_path);
+    factory.set_inst_override_by_type(get(), override_type, inst_path);
   endfunction
 
 endclass
@@ -186,9 +190,11 @@ endclass
 //
 //------------------------------------------------------------------------------
 
-class uvm_object_registry #(type T=uvm_object, string Tname="<unknown>")
-                                        extends uvm_object_wrapper;
-  typedef uvm_object_registry #(T,Tname) this_type;
+class uvm_object_registry #(
+  type   T     = uvm_object,
+  string Tname = "<unknown>"
+) extends uvm_object_wrapper;
+  typedef uvm_object_registry#(T, Tname) this_type;
 
   // Function: create_object
   //
@@ -197,14 +203,13 @@ class uvm_object_registry #(type T=uvm_object, string Tname="<unknown>")
   // It is called by the factory after determining the type of object to create.
   // You should not call this method directly. Call <create> instead.
 
-  virtual function uvm_object create_object(string name="");
+  virtual function uvm_object create_object(string name = "");
     T obj;
 `ifdef UVM_OBJECT_DO_NOT_NEED_CONSTRUCTOR
     obj = new();
-    if (name!="")
-      obj.set_name(name);
+    if (name != "") obj.set_name(name);
 `else
-    if (name=="") obj = new();
+    if (name == "") obj = new();
     else obj = new(name);
 `endif
     return obj;
@@ -226,12 +231,12 @@ class uvm_object_registry #(type T=uvm_object, string Tname="<unknown>")
   // Function: get
   //
   // Returns the singleton instance of this type. Type-based factory operation
-  // depends on there being a single proxy instance for each registered type. 
+  // depends on there being a single proxy instance for each registered type.
 
   static function this_type get();
     if (me == null) begin
-      uvm_coreservice_t cs = uvm_coreservice_t::get();                                                     
-      uvm_factory factory=cs.get_factory();
+      uvm_coreservice_t cs = uvm_coreservice_t::get();
+      uvm_factory       factory = cs.get_factory();
       me = new;
       factory.register(me);
     end
@@ -247,21 +252,27 @@ class uvm_object_registry #(type T=uvm_object, string Tname="<unknown>")
   // ~parent~'s context. The new instance will have the given leaf ~name~,
   // if provided.
 
-  static function T create (string name="", uvm_component parent=null,
-                            string contxt="");
-    uvm_object obj;
-    uvm_coreservice_t cs = uvm_coreservice_t::get();                                                     
-    uvm_factory factory=cs.get_factory();
-  
-    if (contxt == "" && parent != null)
-      contxt = parent.get_full_name();
-    obj = factory.create_object_by_type(get(),contxt,name);
+  static function T create(string name = "", uvm_component parent = null, string contxt = "");
+    uvm_object        obj;
+    uvm_coreservice_t cs = uvm_coreservice_t::get();
+    uvm_factory       factory = cs.get_factory();
+
+    if (contxt == "" && parent != null) contxt = parent.get_full_name();
+    obj = factory.create_object_by_type(get(), contxt, name);
     if (!$cast(create, obj)) begin
       string msg;
-      msg = {"Factory did not return an object of type '",type_name,
-        "'. A component of type '",obj == null ? "null" : obj.get_type_name(),
-        "' was returned instead. Name=",name," Parent=",
-        parent==null?"null":parent.get_type_name()," contxt=",contxt};
+      msg = {
+        "Factory did not return an object of type '",
+        type_name,
+        "'. A component of type '",
+        obj == null ? "null" : obj.get_type_name(),
+        "' was returned instead. Name=",
+        name,
+        " Parent=",
+        parent == null ? "null" : parent.get_type_name(),
+        " contxt=",
+        contxt
+      };
       uvm_report_fatal("FCTTYP", msg, UVM_NONE);
     end
   endfunction
@@ -272,13 +283,12 @@ class uvm_object_registry #(type T=uvm_object, string Tname="<unknown>")
   // Configures the factory to create an object of the type represented by
   // ~override_type~ whenever a request is made to create an object of the type
   // represented by this proxy, provided no instance override applies. The
-  // original type, ~T~, is typically a super class of the override type. 
+  // original type, ~T~, is typically a super class of the override type.
 
-  static function void set_type_override (uvm_object_wrapper override_type,
-                                          bit replace=1);
+  static function void set_type_override(uvm_object_wrapper override_type, bit replace = 1);
     uvm_coreservice_t cs = uvm_coreservice_t::get();
-    uvm_factory factory=cs.get_factory();
-    factory.set_type_override_by_type(get(),override_type,replace);
+    uvm_factory       factory = cs.get_factory();
+    factory.set_type_override_by_type(get(), override_type, replace);
   endfunction
 
 
@@ -297,20 +307,17 @@ class uvm_object_registry #(type T=uvm_object, string Tname="<unknown>")
   // registered with the override. The ~inst_path~ may contain wildcards for
   // matching against multiple contexts.
 
-  static function void set_inst_override(uvm_object_wrapper override_type,
-                                         string inst_path,
-                                         uvm_component parent=null);
-    string full_inst_path;
-    uvm_coreservice_t cs = uvm_coreservice_t::get();                                                     
-    uvm_factory factory=cs.get_factory();
-    
+  static function void set_inst_override(uvm_object_wrapper override_type, string inst_path,
+                                         uvm_component parent = null);
+    string            full_inst_path;
+    uvm_coreservice_t cs = uvm_coreservice_t::get();
+    uvm_factory       factory = cs.get_factory();
+
     if (parent != null) begin
-      if (inst_path == "")
-        inst_path = parent.get_full_name();
-      else
-        inst_path = {parent.get_full_name(),".",inst_path};
+      if (inst_path == "") inst_path = parent.get_full_name();
+      else inst_path = {parent.get_full_name(), ".", inst_path};
     end
-    factory.set_inst_override_by_type(get(),override_type,inst_path);
+    factory.set_inst_override_by_type(get(), override_type, inst_path);
   endfunction
 
 endclass
@@ -344,7 +351,7 @@ endclass
 //
 // The <`uvm_component_utils> macro is for non-parameterized classes. In this
 // example, the typedef underlying the macro specifies the ~Tname~
-// parameter as "mycomp", and ~mycomp~'s get_type_name() is defined to return 
+// parameter as "mycomp", and ~mycomp~'s get_type_name() is defined to return
 // the same. With ~Tname~ defined, you can use the factory's name-based methods to
 // set overrides and create objects and components of non-parameterized types.
 //
@@ -376,5 +383,4 @@ endclass
 // of errors associated with string-based factory usage. Thus, use of name-based
 // lookup in <uvm_factory> is no longer recommended.
 
-`endif // UVM_REGISTRY_SVH
-
+`endif  // UVM_REGISTRY_SVH

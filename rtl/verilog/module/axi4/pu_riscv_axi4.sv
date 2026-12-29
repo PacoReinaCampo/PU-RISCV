@@ -38,20 +38,26 @@
 // Author(s):
 //   Francisco Javier Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Connect the processor and its instruction and data memory controllers to separate AXI4 links.
 module pu_riscv_axi4 #(
+  // Transaction identifier width in bits.
   parameter AXI_ID_WIDTH   = 10,
   parameter AXI_ADDR_WIDTH = 64,
   parameter AXI_DATA_WIDTH = 64,
-  parameter AXI_STRB_WIDTH = 10,
+  parameter AXI_STRB_WIDTH = AXI_DATA_WIDTH / 8,
   parameter AXI_USER_WIDTH = 10,
 
+  // Address and data geometry for the bridge ports.
   parameter AHB_ADDR_WIDTH = 64,
   parameter AHB_DATA_WIDTH = 64,
 
+  // Processor word width in bits.
   parameter XLEN = 64,
   parameter PLEN = 64,
 
+  // Reset program counter.
   parameter [XLEN-1:0] PC_INIT   = 'h8000_0000,
+  // Privilege levels and optional processor features.
   parameter            HAS_USER  = 1,
   parameter            HAS_SUPER = 1,
   parameter            HAS_HYPER = 1,
@@ -63,6 +69,7 @@ module pu_riscv_axi4 #(
   parameter            HAS_RVC   = 1,
   parameter            IS_RV32E  = 0,
 
+  // Multiplier pipeline configuration.
   parameter MULT_LATENCY = 1,
 
   parameter BREAKPOINTS = 8,  // Number of hardware breakpoints
@@ -87,24 +94,32 @@ module pu_riscv_axi4 #(
   parameter DTCM_SIZE          = 0,
   parameter WRITEBUFFER_SIZE   = 8,
 
+  // Memory implementation selected by the platform.
   parameter TECHNOLOGY = "GENERIC",
 
+  // Initial trap vectors for each privilege level.
   parameter [XLEN-1:0] MNMIVEC_DEFAULT = PC_INIT - 'h004,
   parameter [XLEN-1:0] MTVEC_DEFAULT   = PC_INIT - 'h040,
   parameter [XLEN-1:0] HTVEC_DEFAULT   = PC_INIT - 'h080,
   parameter [XLEN-1:0] STVEC_DEFAULT   = PC_INIT - 'h0C0,
   parameter [XLEN-1:0] UTVEC_DEFAULT   = PC_INIT - 'h100,
 
+  // Vendor identification fields.
   parameter JEDEC_BANK            = 10,
   parameter JEDEC_MANUFACTURER_ID = 'h6e,
 
+  // Identifier for this hardware thread.
   parameter HARTID = 0,
 
+  // Instruction fetch parcel width in bits.
   parameter PARCEL_SIZE = 32
 ) (
+  // Active-low reset for the bus interface.
   input HRESETn,
+  // Clock for the processor and memory links.
   input HCLK,
 
+  // Physical memory attributes and region boundaries.
   input wire [PMA_CNT-1:0][    13:0] pma_cfg_i,
   input wire [PMA_CNT-1:0][XLEN-1:0] pma_adr_i,
 
@@ -123,6 +138,7 @@ module pu_riscv_axi4 #(
   output reg                         axi4_ins_aw_valid,
   input  wire                        axi4_ins_aw_ready,
 
+  // AXI read address channel.
   output reg  [AXI_ID_WIDTH    -1:0] axi4_ins_ar_id,
   output reg  [AXI_ADDR_WIDTH  -1:0] axi4_ins_ar_addr,
   output reg  [                 7:0] axi4_ins_ar_len,
@@ -137,6 +153,7 @@ module pu_riscv_axi4 #(
   output reg                         axi4_ins_ar_valid,
   input  wire                        axi4_ins_ar_ready,
 
+  // AXI write data channel.
   output reg  [AXI_DATA_WIDTH  -1:0] axi4_ins_w_data,
   output reg  [AXI_STRB_WIDTH  -1:0] axi4_ins_w_strb,
   output reg                         axi4_ins_w_last,
@@ -144,6 +161,7 @@ module pu_riscv_axi4 #(
   output reg                         axi4_ins_w_valid,
   input  wire                        axi4_ins_w_ready,
 
+  // AXI read response channel.
   input  wire [AXI_ID_WIDTH    -1:0] axi4_ins_r_id,
   input  wire [AXI_DATA_WIDTH  -1:0] axi4_ins_r_data,
   input  wire [                 1:0] axi4_ins_r_resp,
@@ -152,6 +170,7 @@ module pu_riscv_axi4 #(
   input  wire                        axi4_ins_r_valid,
   output reg                         axi4_ins_r_ready,
 
+  // AXI write response channel.
   input  wire [AXI_ID_WIDTH    -1:0] axi4_ins_b_id,
   input  wire [                 1:0] axi4_ins_b_resp,
   input  wire [AXI_USER_WIDTH  -1:0] axi4_ins_b_user,
@@ -173,6 +192,7 @@ module pu_riscv_axi4 #(
   output reg                         axi4_dat_aw_valid,
   input  wire                        axi4_dat_aw_ready,
 
+  // AXI read address channel.
   output reg  [AXI_ID_WIDTH    -1:0] axi4_dat_ar_id,
   output reg  [AXI_ADDR_WIDTH  -1:0] axi4_dat_ar_addr,
   output reg  [                 7:0] axi4_dat_ar_len,
@@ -187,6 +207,7 @@ module pu_riscv_axi4 #(
   output reg                         axi4_dat_ar_valid,
   input  wire                        axi4_dat_ar_ready,
 
+  // AXI write data channel.
   output reg  [AXI_DATA_WIDTH  -1:0] axi4_dat_w_data,
   output reg  [AXI_STRB_WIDTH  -1:0] axi4_dat_w_strb,
   output reg                         axi4_dat_w_last,
@@ -194,6 +215,7 @@ module pu_riscv_axi4 #(
   output reg                         axi4_dat_w_valid,
   input  wire                        axi4_dat_w_ready,
 
+  // AXI read response channel.
   input  wire [AXI_ID_WIDTH    -1:0] axi4_dat_r_id,
   input  wire [AXI_DATA_WIDTH  -1:0] axi4_dat_r_data,
   input  wire [                 1:0] axi4_dat_r_resp,
@@ -202,13 +224,14 @@ module pu_riscv_axi4 #(
   input  wire                        axi4_dat_r_valid,
   output reg                         axi4_dat_r_ready,
 
+  // AXI write response channel.
   input  wire [AXI_ID_WIDTH    -1:0] axi4_dat_b_id,
   input  wire [                 1:0] axi4_dat_b_resp,
   input  wire [AXI_USER_WIDTH  -1:0] axi4_dat_b_user,
   input  wire                        axi4_dat_b_valid,
   output reg                         axi4_dat_b_ready,
 
-  // Interrupts
+  // External interrupt sources.
   input       ext_nmi,
   input       ext_tint,
   input       ext_sint,
@@ -229,65 +252,73 @@ module pu_riscv_axi4 #(
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
-  logic                                if_stall_nxt_pc;
-  logic [XLEN          -1:0]           if_nxt_pc;
-  logic                                if_stall;
-  logic                                if_flush;
-  logic [PARCEL_SIZE   -1:0]           if_parcel;
-  logic [XLEN          -1:0]           if_parcel_pc;
-  logic [PARCEL_SIZE/16-1:0]           if_parcel_valid;
-  logic                                if_parcel_misaligned;
-  logic                                if_parcel_page_fault;
+  // Fetch flow control and the next program counter.
+  logic                      if_stall_nxt_pc;
+  logic [XLEN          -1:0] if_nxt_pc;
+  // Front-end stall and pipeline flush requests.
+  logic                      if_stall;
+  logic                      if_flush;
+  // Instruction bits, validity and fetch exception status.
+  logic [PARCEL_SIZE   -1:0] if_parcel;
+  logic [XLEN          -1:0] if_parcel_pc;
+  logic [PARCEL_SIZE/16-1:0] if_parcel_valid;
+  logic                      if_parcel_misaligned;
+  logic                      if_parcel_page_fault;
 
-  logic                                dmem_req;
-  logic [XLEN          -1:0]           dmem_adr;
-  logic [               2:0]           dmem_size;
-  logic                                dmem_we;
-  logic [XLEN          -1:0]           dmem_d;
-  logic [XLEN          -1:0]           dmem_q;
-  logic                                dmem_ack;
-  logic                                dmem_err;
-  logic                                dmem_misaligned;
-  logic                                dmem_page_fault;
+  // Load and store requests with their completion status.
+  logic                      dmem_req;
+  logic [XLEN          -1:0] dmem_adr;
+  logic [               2:0] dmem_size;
+  logic                      dmem_we;
+  logic [XLEN          -1:0] dmem_d;
+  logic [XLEN          -1:0] dmem_q;
+  logic                      dmem_ack;
+  logic                      dmem_err;
+  logic                      dmem_misaligned;
+  logic                      dmem_page_fault;
 
-  logic [               1:0]           st_prv;
-  logic [       PMP_CNT-1:0][     7:0] st_pmpcfg;
-  logic [       PMP_CNT-1:0][XLEN-1:0] st_pmpaddr;
+  // Privilege and protection settings used for address checks.
+  logic [        1:0]           st_prv;
+  wire                          if_parcel_error;
+  wire  [   XLEN+4:0]           vm_context;
+  logic [PMP_CNT-1:0][     7:0] st_pmpcfg;
+  logic [PMP_CNT-1:0][XLEN-1:0] st_pmpaddr;
 
-  logic                                cacheflush;
-  logic                                dcflush_rdy;
+  // Coordinate cache flushes with instruction fetch.
+  logic cacheflush;
+  logic dcflush_rdy;
 
   // Instruction Memory BIU connections
-  logic                                ibiu_stb;
-  logic                                ibiu_stb_ack;
-  logic                                ibiu_d_ack;
-  logic [PLEN          -1:0]           ibiu_adri;
-  logic [PLEN          -1:0]           ibiu_adro;
-  logic [               2:0]           ibiu_size;
-  logic [               2:0]           ibiu_type;
-  logic                                ibiu_we;
-  logic                                ibiu_lock;
-  logic [               2:0]           ibiu_prot;
-  logic [XLEN          -1:0]           ibiu_d;
-  logic [XLEN          -1:0]           ibiu_q;
-  logic                                ibiu_ack;
-  logic                                ibiu_err;
+  logic                      ibiu_stb;
+  logic                      ibiu_stb_ack;
+  logic                      ibiu_d_ack;
+  logic [PLEN          -1:0] ibiu_adri;
+  logic [PLEN          -1:0] ibiu_adro;
+  logic [               2:0] ibiu_size;
+  logic [               2:0] ibiu_type;
+  logic                      ibiu_we;
+  logic                      ibiu_lock;
+  logic [               2:0] ibiu_prot;
+  logic [XLEN          -1:0] ibiu_d;
+  logic [XLEN          -1:0] ibiu_q;
+  logic                      ibiu_ack;
+  logic                      ibiu_err;
 
   // Data Memory BIU connections
-  logic                                dbiu_stb;
-  logic                                dbiu_stb_ack;
-  logic                                dbiu_d_ack;
-  logic [PLEN          -1:0]           dbiu_adri;
-  logic [PLEN          -1:0]           dbiu_adro;
-  logic [               2:0]           dbiu_size;
-  logic [               2:0]           dbiu_type;
-  logic                                dbiu_we;
-  logic                                dbiu_lock;
-  logic [               2:0]           dbiu_prot;
-  logic [XLEN          -1:0]           dbiu_d;
-  logic [XLEN          -1:0]           dbiu_q;
-  logic                                dbiu_ack;
-  logic                                dbiu_err;
+  logic                      dbiu_stb;
+  logic                      dbiu_stb_ack;
+  logic                      dbiu_d_ack;
+  logic [PLEN          -1:0] dbiu_adri;
+  logic [PLEN          -1:0] dbiu_adro;
+  logic [               2:0] dbiu_size;
+  logic [               2:0] dbiu_type;
+  logic                      dbiu_we;
+  logic                      dbiu_lock;
+  logic [               2:0] dbiu_prot;
+  logic [XLEN          -1:0] dbiu_d;
+  logic [XLEN          -1:0] dbiu_q;
+  logic                      dbiu_ack;
+  logic                      dbiu_err;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
@@ -355,6 +386,8 @@ module pu_riscv_axi4 #(
     .dmem_misaligned     (dmem_misaligned),
     .dmem_page_fault     (dmem_page_fault),
     .st_prv              (st_prv),
+    .vm_context_o        (vm_context),
+    .if_parcel_error     (if_parcel_error),
     .st_pmpcfg           (st_pmpcfg),
     .st_pmpaddr          (st_pmpaddr),
 
@@ -395,7 +428,7 @@ module pu_riscv_axi4 #(
     .ITCM_SIZE         (ITCM_SIZE),
 
     .TECHNOLOGY(TECHNOLOGY)
-  ) imem_ctrl (
+  ) u_imem_ctrl (
     .rst_ni(HRESETn),
     .clk_i (HCLK),
 
@@ -409,7 +442,7 @@ module pu_riscv_axi4 #(
     .parcel_pc_o   (if_parcel_pc),
     .parcel_o      (if_parcel),
     .parcel_valid_o(if_parcel_valid),
-    .err_o         (),
+    .err_o         (if_parcel_error),
     .misaligned_o  (if_parcel_misaligned),
     .page_fault_o  (if_parcel_page_fault),
 
@@ -417,6 +450,7 @@ module pu_riscv_axi4 #(
     .dcflush_rdy_i(dcflush_rdy),
 
     .st_prv_i    (st_prv),
+    .vm_context_i(vm_context),
     .st_pmpcfg_i (st_pmpcfg),
     .st_pmpaddr_i(st_pmpaddr),
 
@@ -453,7 +487,7 @@ module pu_riscv_axi4 #(
     .DTCM_SIZE         (DTCM_SIZE),
 
     .TECHNOLOGY(TECHNOLOGY)
-  ) dmem_ctrl (
+  ) u_dmem_ctrl (
     .rst_ni(HRESETn),
     .clk_i (HCLK),
 
@@ -463,7 +497,7 @@ module pu_riscv_axi4 #(
     .mem_req_i       (dmem_req),
     .mem_adr_i       (dmem_adr),
     .mem_size_i      (dmem_size),
-    .mem_lock_i      (),
+    .mem_lock_i      (1'b0),
     .mem_we_i        (dmem_we),
     .mem_d_i         (dmem_d),
     .mem_q_o         (dmem_q),
@@ -476,6 +510,7 @@ module pu_riscv_axi4 #(
     .dcflush_rdy_o(dcflush_rdy),
 
     .st_prv_i    (st_prv),
+    .vm_context_i(vm_context),
     .st_pmpcfg_i (st_pmpcfg),
     .st_pmpaddr_i(st_pmpaddr),
 
@@ -578,6 +613,7 @@ module pu_riscv_axi4 #(
     .biu_err_o    (ibiu_err)
   );
 
+  // Translate data accesses to external bus transactions.
   pu_riscv_biu2axi4 #(
     .XLEN(XLEN),
     .PLEN(PLEN),

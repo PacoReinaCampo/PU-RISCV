@@ -20,26 +20,26 @@
 //----------------------------------------------------------------------
 
 // Title: UVM Common Phases
-// 
+//
 // The common phases are the set of function and task phases that all
 // <uvm_component>s execute together.
 // All <uvm_component>s are always synchronized
 // with respect to the common phases.
-// 
+//
 // The names of the UVM phases (which will be returned by get_name() for a
 // phase instance) match the class names specified below with the "uvm_"
-// and "_phase" removed.  For example, the build phase corresponds to the 
-// uvm_build_phase class below and has the name "build", which means that 
-// the following can be used to call foo() at the end of the build phase 
+// and "_phase" removed.  For example, the build phase corresponds to the
+// uvm_build_phase class below and has the name "build", which means that
+// the following can be used to call foo() at the end of the build phase
 // (after all lower levels have finished build):
 //
 // | function void phase_ended(uvm_phase phase) ;
 // |    if (phase.get_name()=="build") foo() ;
 // | endfunction
-// 
+//
 // The common phases are executed in the sequence they are specified below.
-// 
-// 
+//
+//
 // Class: uvm_build_phase
 //
 // Create and configure of testbench structure
@@ -61,26 +61,26 @@
 //  - All <uvm_component>s have been instantiated.
 
 class uvm_build_phase extends uvm_topdown_phase;
-   virtual function void exec_func(uvm_component comp, uvm_phase phase);
-      comp.build_phase(phase); 
-   endfunction
-   local static uvm_build_phase m_inst;
-   static const string type_name = "uvm_build_phase";
+  virtual function void exec_func(uvm_component comp, uvm_phase phase);
+    comp.build_phase(phase);
+  endfunction
+  local static uvm_build_phase m_inst;
+  static const string type_name = "uvm_build_phase";
 
-   // Function: get
-   // Returns the singleton phase handle
-   //
-   static function uvm_build_phase get();
-      if(m_inst == null)
-         m_inst = new();
-      return m_inst; 
-   endfunction
-   protected function new(string name="build");
-      super.new(name); 
-   endfunction
-   virtual function string get_type_name();
-      return type_name;
-   endfunction
+  // Function: get
+  // Returns the singleton phase handle
+  //
+  static function uvm_build_phase get();
+    if (m_inst == null) m_inst = new();
+    return m_inst;
+  endfunction
+  protected
+  function new(string name = "build");
+    super.new(name);
+  endfunction
+  virtual function string get_type_name();
+    return type_name;
+  endfunction
 endclass
 
 // Class: uvm_connect_phase
@@ -107,25 +107,25 @@ endclass
 //
 
 class uvm_connect_phase extends uvm_bottomup_phase;
-   virtual function void exec_func(uvm_component comp, uvm_phase phase);
-      comp.connect_phase(phase); 
-   endfunction
-   local static uvm_connect_phase m_inst;
-   static const string type_name = "uvm_connect_phase";
+  virtual function void exec_func(uvm_component comp, uvm_phase phase);
+    comp.connect_phase(phase);
+  endfunction
+  local static uvm_connect_phase m_inst;
+  static const string type_name = "uvm_connect_phase";
 
-   // Function: get
-   // Returns the singleton phase handle 
-   static function uvm_connect_phase get();
-      if(m_inst == null)
-         m_inst = new();
-      return m_inst; 
-   endfunction
-   protected function new(string name="connect");
-      super.new(name); 
-   endfunction
-   virtual function string get_type_name();
-      return type_name;
-   endfunction
+  // Function: get
+  // Returns the singleton phase handle
+  static function uvm_connect_phase get();
+    if (m_inst == null) m_inst = new();
+    return m_inst;
+  endfunction
+  protected
+  function new(string name = "connect");
+    super.new(name);
+  endfunction
+  virtual function string get_type_name();
+    return type_name;
+  endfunction
 endclass
 
 // Class: uvm_end_of_elaboration_phase
@@ -149,26 +149,27 @@ endclass
 // - None.
 
 class uvm_end_of_elaboration_phase extends uvm_bottomup_phase;
-   virtual function void exec_func(uvm_component comp, uvm_phase phase);
-      comp.end_of_elaboration_phase(phase); 
-   endfunction
-   local static uvm_end_of_elaboration_phase m_inst;
-   static const string type_name = "uvm_end_of_elaboration_phase";
+  virtual function void exec_func(uvm_component comp, uvm_phase phase);
+    comp.end_of_elaboration_phase(phase);
+  endfunction
+  local static uvm_end_of_elaboration_phase m_inst;
+  static const string type_name = "uvm_end_of_elaboration_phase";
 
-   // Function: get
-   // Returns the singleton phase handle 
-   static function uvm_end_of_elaboration_phase get();
-      if(m_inst == null) begin 
-         m_inst = new();
-      end
-      return m_inst; 
-   endfunction
-   protected function new(string name="end_of_elaboration");
-      super.new(name); 
-   endfunction
-   virtual function string get_type_name();
-      return type_name;
-   endfunction
+  // Function: get
+  // Returns the singleton phase handle
+  static function uvm_end_of_elaboration_phase get();
+    if (m_inst == null) begin
+      m_inst = new();
+    end
+    return m_inst;
+  endfunction
+  protected
+  function new(string name = "end_of_elaboration");
+    super.new(name);
+  endfunction
+  virtual function string get_type_name();
+    return type_name;
+  endfunction
 endclass
 
 // Class: uvm_start_of_simulation_phase
@@ -196,25 +197,25 @@ endclass
 
 
 class uvm_start_of_simulation_phase extends uvm_bottomup_phase;
-   virtual function void exec_func(uvm_component comp, uvm_phase phase);
-      comp.start_of_simulation_phase(phase); 
-   endfunction
-   local static uvm_start_of_simulation_phase m_inst;
-   static const string type_name = "uvm_start_of_simulation_phase";
+  virtual function void exec_func(uvm_component comp, uvm_phase phase);
+    comp.start_of_simulation_phase(phase);
+  endfunction
+  local static uvm_start_of_simulation_phase m_inst;
+  static const string type_name = "uvm_start_of_simulation_phase";
 
-   // Function: get
-   // Returns the singleton phase handle 
-   static function uvm_start_of_simulation_phase get();
-      if(m_inst == null)
-         m_inst = new();
-      return m_inst; 
-   endfunction
-   protected function new(string name="start_of_simulation");
-      super.new(name); 
-   endfunction
-   virtual function string get_type_name();
-      return type_name;
-   endfunction
+  // Function: get
+  // Returns the singleton phase handle
+  static function uvm_start_of_simulation_phase get();
+    if (m_inst == null) m_inst = new();
+    return m_inst;
+  endfunction
+  protected
+  function new(string name = "start_of_simulation");
+    super.new(name);
+  endfunction
+  virtual function string get_type_name();
+    return type_name;
+  endfunction
 endclass
 
 // Class: uvm_run_phase
@@ -241,7 +242,7 @@ endclass
 // - Backward compatibility with OVM.
 //
 // Exit Criteria:
-// - The DUT no longer needs to be simulated, and 
+// - The DUT no longer needs to be simulated, and
 // - The <uvm_post_shutdown_phase> is ready to end
 //
 // The run phase terminates in one of two ways.
@@ -252,7 +253,7 @@ endclass
 //   the phase ends and all of its threads are killed.
 //   If no component raises a run_phase objection immediately upon
 //   entering the phase, the phase ends immediately.
-//   
+//
 //
 // 2. Timeout:
 //
@@ -264,26 +265,26 @@ endclass
 //   ends despite completion of your test stimulus, then it usually indicates
 //   that a component continues to object to the end of a phase.
 //
-class uvm_run_phase extends uvm_task_phase; 
-   virtual task exec_task(uvm_component comp, uvm_phase phase); 
-      comp.run_phase(phase); 
-   endtask
-   local static uvm_run_phase m_inst; 
-   static const string type_name = "uvm_run_phase"; 
+class uvm_run_phase extends uvm_task_phase;
+  virtual task exec_task(uvm_component comp, uvm_phase phase);
+    comp.run_phase(phase);
+  endtask
+  local static uvm_run_phase m_inst;
+  static const string type_name = "uvm_run_phase";
 
-   // Function: get
-   // Returns the singleton phase handle 
-   static function uvm_run_phase get(); 
-      if(m_inst == null)
-         m_inst = new; 
-      return m_inst; 
-   endfunction
-   protected function new(string name="run"); 
-      super.new(name); 
-   endfunction
-   virtual function string get_type_name(); 
-      return type_name; 
-   endfunction
+  // Function: get
+  // Returns the singleton phase handle
+  static function uvm_run_phase get();
+    if (m_inst == null) m_inst = new;
+    return m_inst;
+  endfunction
+  protected
+  function new(string name = "run");
+    super.new(name);
+  endfunction
+  virtual function string get_type_name();
+    return type_name;
+  endfunction
 endclass
 
 
@@ -311,25 +312,25 @@ endclass
 // - All data has been collected and summarized.
 //
 class uvm_extract_phase extends uvm_bottomup_phase;
-   virtual function void exec_func(uvm_component comp, uvm_phase phase);
-      comp.extract_phase(phase); 
-   endfunction
-   local static uvm_extract_phase m_inst;
-   static const string type_name = "uvm_extract_phase";
+  virtual function void exec_func(uvm_component comp, uvm_phase phase);
+    comp.extract_phase(phase);
+  endfunction
+  local static uvm_extract_phase m_inst;
+  static const string type_name = "uvm_extract_phase";
 
-   // Function: get
-   // Returns the singleton phase handle 
-   static function uvm_extract_phase get();
-      if(m_inst == null)
-         m_inst = new();
-      return m_inst; 
-   endfunction
-   protected function new(string name="extract");
-      super.new(name); 
-   endfunction
-   virtual function string get_type_name();
-      return type_name;
-   endfunction
+  // Function: get
+  // Returns the singleton phase handle
+  static function uvm_extract_phase get();
+    if (m_inst == null) m_inst = new();
+    return m_inst;
+  endfunction
+  protected
+  function new(string name = "extract");
+    super.new(name);
+  endfunction
+  virtual function string get_type_name();
+    return type_name;
+  endfunction
 endclass
 
 // Class: uvm_check_phase
@@ -349,25 +350,25 @@ endclass
 // - Test is known to have passed or failed.
 //
 class uvm_check_phase extends uvm_bottomup_phase;
-   virtual function void exec_func(uvm_component comp, uvm_phase phase);
-      comp.check_phase(phase); 
-   endfunction
-   local static uvm_check_phase m_inst;
-   static const string type_name = "uvm_check_phase";
+  virtual function void exec_func(uvm_component comp, uvm_phase phase);
+    comp.check_phase(phase);
+  endfunction
+  local static uvm_check_phase m_inst;
+  static const string type_name = "uvm_check_phase";
 
-   // Function: get
-   // Returns the singleton phase handle 
-   static function uvm_check_phase get();
-      if(m_inst == null)
-         m_inst = new();
-      return m_inst; 
-   endfunction
-   protected function new(string name="check");
-      super.new(name); 
-   endfunction
-   virtual function string get_type_name();
-      return type_name;
-   endfunction
+  // Function: get
+  // Returns the singleton phase handle
+  static function uvm_check_phase get();
+    if (m_inst == null) m_inst = new();
+    return m_inst;
+  endfunction
+  protected
+  function new(string name = "check");
+    super.new(name);
+  endfunction
+  virtual function string get_type_name();
+    return type_name;
+  endfunction
 endclass
 
 // Class: uvm_report_phase
@@ -388,25 +389,25 @@ endclass
 // - End of test.
 //
 class uvm_report_phase extends uvm_bottomup_phase;
-   virtual function void exec_func(uvm_component comp, uvm_phase phase);
-      comp.report_phase(phase); 
-   endfunction
-   local static uvm_report_phase m_inst;
-   static const string type_name = "uvm_report_phase";
+  virtual function void exec_func(uvm_component comp, uvm_phase phase);
+    comp.report_phase(phase);
+  endfunction
+  local static uvm_report_phase m_inst;
+  static const string type_name = "uvm_report_phase";
 
-   // Function: get
-   // Returns the singleton phase handle 
-   static function uvm_report_phase get();
-      if(m_inst == null)
-         m_inst = new();
-      return m_inst; 
-   endfunction
-   protected function new(string name="report");
-      super.new(name); 
-   endfunction
-   virtual function string get_type_name();
-      return type_name;
-   endfunction
+  // Function: get
+  // Returns the singleton phase handle
+  static function uvm_report_phase get();
+    if (m_inst == null) m_inst = new();
+    return m_inst;
+  endfunction
+  protected
+  function new(string name = "report");
+    super.new(name);
+  endfunction
+  virtual function string get_type_name();
+    return type_name;
+  endfunction
 endclass
 
 
@@ -429,23 +430,23 @@ endclass
 //
 
 class uvm_final_phase extends uvm_topdown_phase;
-   virtual function void exec_func(uvm_component comp, uvm_phase phase);
-      comp.final_phase(phase); 
-   endfunction
-   local static uvm_final_phase m_inst;
-   static const string type_name = "uvm_final_phase";
+  virtual function void exec_func(uvm_component comp, uvm_phase phase);
+    comp.final_phase(phase);
+  endfunction
+  local static uvm_final_phase m_inst;
+  static const string type_name = "uvm_final_phase";
 
-   // Function: get
-   // Returns the singleton phase handle 
-   static function uvm_final_phase get();
-      if(m_inst == null)
-         m_inst = new();
-      return m_inst; 
-   endfunction
-   protected function new(string name="final");
-      super.new(name); 
-   endfunction
-   virtual function string get_type_name();
-      return type_name;
-   endfunction
+  // Function: get
+  // Returns the singleton phase handle
+  static function uvm_final_phase get();
+    if (m_inst == null) m_inst = new();
+    return m_inst;
+  endfunction
+  protected
+  function new(string name = "final");
+    super.new(name);
+  endfunction
+  virtual function string get_type_name();
+    return type_name;
+  endfunction
 endclass

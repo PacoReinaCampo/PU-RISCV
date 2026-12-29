@@ -1,7 +1,7 @@
 //
 //------------------------------------------------------------------------------
 //   Copyright 2007-2011 Mentor Graphics Corporation
-//   Copyright 2007-2010 Cadence Design Systems, Inc. 
+//   Copyright 2007-2010 Cadence Design Systems, Inc.
 //   Copyright 2010 Synopsys, Inc.
 //   All Rights Reserved Worldwide
 //
@@ -38,7 +38,7 @@
 // such as
 //
 //|  initial run_test();
-// 
+//
 // Multiple tests, identified by their type name, are compiled in and then
 // selected for execution from the command line without need for recompilation.
 // Random seed selection is also available on the command line.
@@ -60,22 +60,21 @@
 //------------------------------------------------------------------------------
 
 virtual class uvm_test extends uvm_component;
-  
+
   // Function: new
   //
   // Creates and initializes an instance of this class using the normal
   // constructor arguments for <uvm_component>: ~name~ is the name of the
   // instance, and ~parent~ is the handle to the hierarchical parent, if any.
 
-  function new (string name, uvm_component parent);
-    super.new(name,parent);
+  function new(string name, uvm_component parent);
+    super.new(name, parent);
   endfunction
 
   const static string type_name = "uvm_test";
 
-  virtual function string get_type_name ();
+  virtual function string get_type_name();
     return type_name;
   endfunction
 
 endclass
-

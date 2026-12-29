@@ -33,11 +33,13 @@
 // demand, and passed and stored by reference.
 //------------------------------------------------------------------------------
 
-class uvm_queue #(type T=int) extends uvm_object;
+class uvm_queue #(
+  type T = int
+) extends uvm_object;
 
   const static string type_name = "uvm_queue";
 
-  typedef uvm_queue #(T) this_type;
+  typedef uvm_queue#(T) this_type;
 
   static local this_type m_global_queue;
   protected T queue[$];
@@ -46,32 +48,31 @@ class uvm_queue #(type T=int) extends uvm_object;
   //
   // Creates a new queue with the given ~name~.
 
-  function new (string name="");
+  function new(string name = "");
     super.new(name);
   endfunction
 
 
   // Function: get_global_queue
   //
-  // Returns the singleton global queue for the item type, T. 
+  // Returns the singleton global queue for the item type, T.
   //
   // This allows items to be shared amongst components throughout the
   // verification environment.
 
-  static function this_type get_global_queue ();
-    if (m_global_queue==null)
-      m_global_queue = new("global_queue");
+  static function this_type get_global_queue();
+    if (m_global_queue == null) m_global_queue = new("global_queue");
     return m_global_queue;
   endfunction
 
 
   // Function: get_global
   //
-  // Returns the specified item instance from the global item queue. 
+  // Returns the specified item instance from the global item queue.
 
-  static function T get_global (int index);
+  static function T get_global(int index);
     this_type gqueue;
-    gqueue = get_global_queue(); 
+    gqueue = get_global_queue();
     return gqueue.get(index);
   endfunction
 
@@ -83,22 +84,22 @@ class uvm_queue #(type T=int) extends uvm_object;
   // If no item exists by that key, a new item is created with that key
   // and returned.
 
-  virtual function T get (int index);
+  virtual function T get(int index);
     T default_value;
     if (index >= size() || index < 0) begin
-      uvm_report_warning("QUEUEGET",
-        $sformatf("get: given index out of range for queue of size %0d. Ignoring get request",size()));
+      uvm_report_warning("QUEUEGET", $sformatf(
+                         "get: given index out of range for queue of size %0d. Ignoring get request", size()));
       return default_value;
     end
     return queue[index];
   endfunction
-  
+
 
   // Function: size
   //
   // Returns the number of items stored in the queue.
 
-  virtual function int size ();
+  virtual function int size();
     return queue.size();
   endfunction
 
@@ -107,13 +108,13 @@ class uvm_queue #(type T=int) extends uvm_object;
   //
   // Inserts the item at the given ~index~ in the queue.
 
-  virtual function void insert (int index, T item);
+  virtual function void insert(int index, T item);
     if (index >= size() || index < 0) begin
-      uvm_report_warning("QUEUEINS",
-        $sformatf("insert: given index out of range for queue of size %0d. Ignoring insert request",size()));
+      uvm_report_warning("QUEUEINS", $sformatf(
+                         "insert: given index out of range for queue of size %0d. Ignoring insert request", size()));
       return;
     end
-    queue.insert(index,item);
+    queue.insert(index, item);
   endfunction
 
 
@@ -122,16 +123,14 @@ class uvm_queue #(type T=int) extends uvm_object;
   // Removes the item at the given ~index~ from the queue; if ~index~ is
   // not provided, the entire contents of the queue are deleted.
 
-  virtual function void delete (int index=-1);
+  virtual function void delete(int index = -1);
     if (index >= size() || index < -1) begin
-      uvm_report_warning("QUEUEDEL",
-        $sformatf("delete: given index out of range for queue of size %0d. Ignoring delete request",size()));
+      uvm_report_warning("QUEUEDEL", $sformatf(
+                         "delete: given index out of range for queue of size %0d. Ignoring delete request", size()));
       return;
     end
-    if (index == -1)
-      queue.delete();
-    else
-      queue.delete(index);
+    if (index == -1) queue.delete();
+    else queue.delete(index);
   endfunction
 
 
@@ -173,31 +172,29 @@ class uvm_queue #(type T=int) extends uvm_object;
   endfunction
 
 
-  virtual function uvm_object create (string name=""); 
+  virtual function uvm_object create(string name = "");
     this_type v;
-    v=new(name);
+    v = new(name);
     return v;
   endfunction
 
-  virtual function string get_type_name ();
+  virtual function string get_type_name();
     return type_name;
   endfunction
 
-  virtual function void do_copy (uvm_object rhs);
+  virtual function void do_copy(uvm_object rhs);
     this_type p;
     super.do_copy(rhs);
-    if (rhs == null || !$cast(p, rhs))
-      return;
+    if (rhs == null || !$cast(p, rhs)) return;
     queue = p.queue;
   endfunction
-  
+
   virtual function string convert2string();
-      return $sformatf("%p",queue);
+    return $sformatf("%p", queue);
   endfunction
 
 
 endclass
 
 
-`endif // UVM_QUEUE_SVH
-
+`endif  // UVM_QUEUE_SVH

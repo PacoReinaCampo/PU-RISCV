@@ -9,8 +9,8 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              PU-RISCV                                                      //
+//              Processor verification                                        //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -37,21 +37,33 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-module peripheral_design (
-  input clk,
-  input rst,
-
-  input [7:0] in1,
-  input [7:0] in2,
-
-  output reg [8:0] out
-);
-
-  always @(posedge clk or posedge rst) begin
-    if (rst) begin
-      out <= 0;
-    end else begin
-      out <= in1 + in2;
-    end
-  end
+// The local harness drives the processor, bus memory and debug interface.
+module peripheral_design #(
+  // Register width, workload image and memory response delay.
+  parameter integer XLEN        = 32,
+  parameter         HEX_FILE    = "test.hex",
+  parameter integer MEM_LATENCY = 1
+) ();
+  // Forward the workload settings to the selected processor configuration.
+`ifdef PU_RISCV_MODULE
+  // Instantiate the wrapper with its debug-aware observer.
+  pu_riscv_module_testbench_apb4 #(
+    .XLEN       (XLEN),
+    .PLEN       (XLEN),
+    .ICACHE_SIZE(4),
+    .DCACHE_SIZE(4),
+    .MEM_LATENCY(MEM_LATENCY),
+    .HEX_FILE   (HEX_FILE)
+  ) u_processor ();
+`else
+  // Exercise the processor directly with the same cache and memory settings.
+  pu_riscv_testbench_apb4 #(
+    .XLEN       (XLEN),
+    .PLEN       (XLEN),
+    .ICACHE_SIZE(4),
+    .DCACHE_SIZE(4),
+    .MEM_LATENCY(MEM_LATENCY),
+    .HEX_FILE   (HEX_FILE)
+  ) u_processor ();
+`endif
 endmodule

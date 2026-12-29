@@ -40,21 +40,24 @@
 
 package peripheral_ahb4_verilog_pkg;
 
+  // AHB address and transfer field widths.
   localparam HADDR_SIZE = 64;
   localparam HDATA_SIZE = 64;
 
-  // HTRANS
+  // AHB transfer control widths.
   localparam HTRANS_SIZE = 2;
-  localparam HSIZE_SIZE  = 3;
+  localparam HSIZE_SIZE = 3;
   localparam HBURST_SIZE = 3;
-  localparam HPROT_SIZE  = 4;
+  localparam HPROT_SIZE = 4;
 
+  // AHB transfer type encodings.
   localparam HTRANS_IDLE = 2'b00;
   localparam HTRANS_BUSY = 2'b01;
   localparam HTRANS_NONSEQ = 2'b10;
   localparam HTRANS_SEQ = 2'b11;
 
   // HSIZE
+  // AHB transfer size encodings.
   localparam HSIZE_B8 = 3'b000;
   localparam HSIZE_B16 = 3'b001;
   localparam HSIZE_B32 = 3'b010;
@@ -69,6 +72,7 @@ package peripheral_ahb4_verilog_pkg;
   localparam HSIZE_DWORD = HSIZE_B64;
 
   // HBURST
+  // AHB burst type encodings.
   localparam HBURST_SINGLE = 3'b000;
   localparam HBURST_INCR = 3'b001;
   localparam HBURST_WRAP4 = 3'b010;
@@ -78,7 +82,7 @@ package peripheral_ahb4_verilog_pkg;
   localparam HBURST_WRAP16 = 3'b110;
   localparam HBURST_INCR16 = 3'b111;
 
-  // HPROT
+  // Encodings for AHB protection attributes.
   localparam HPROT_OPCODE = 4'b0000;
   localparam HPROT_DATA = 4'b0001;
   localparam HPROT_USER = 4'b0000;
@@ -89,6 +93,7 @@ package peripheral_ahb4_verilog_pkg;
   localparam HPROT_CACHEABLE = 4'b1000;
 
   // HRESP
+  // AHB response encodings.
   localparam HRESP_OKAY = 1'b0;
   localparam HRESP_ERROR = 1'b1;
 

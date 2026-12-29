@@ -26,11 +26,11 @@
 //
 // TLM imps bind a TLM interface with the object that contains the
 // interface implementation.
-// In addition to the transaction type and the phase type, the imps 
+// In addition to the transaction type and the phase type, the imps
 // are parameterized with the type of the object that will provide the
-// implementation. Most often this will be the type of the component 
-// where the imp resides. The constructor of the imp takes as an argument 
-// an object of type IMP and installs it as the implementation object. 
+// implementation. Most often this will be the type of the component
+// where the imp resides. The constructor of the imp takes as an argument
+// an object of type IMP and installs it as the implementation object.
 // Most often the imp constructor argument is "this".
 //----------------------------------------------------------------------
 
@@ -43,17 +43,17 @@
 // The macro wraps the forward path call function nb_transport_fw()
 //
 // The first call to this method for a transaction marks the initial timing point.
-// Every call to this method may mark a timing point in the execution of the 
+// Every call to this method may mark a timing point in the execution of the
 // transaction. The timing annotation argument allows the timing points
 // to be offset from the simulation times at which the forward path is used.
 // The final timing point of a transaction may be marked by a call
-// to nb_transport_bw() within <`UVM_TLM_NB_TRANSPORT_BW_IMP> or a return from this 
+// to nb_transport_bw() within <`UVM_TLM_NB_TRANSPORT_BW_IMP> or a return from this
 // or subsequent call to nb_transport_fw().
 //
 // See <TLM2 Interfaces, Ports, Exports and Transport Interfaces Subset>
 // for more details on the semantics and rules of the nonblocking
 // transport interface.
-   
+
 `define UVM_TLM_NB_TRANSPORT_FW_IMP(imp, T, P, t, p, delay)              \
   function uvm_tlm_sync_e nb_transport_fw(T t, ref P p, input uvm_tlm_time delay);  \
     if (delay == null) begin \
@@ -78,7 +78,7 @@
 // The timing annotation argument allows the timing point
 // to be offset from the simulation times at which the backward path is used.
 // The final timing point of a transaction may be marked by a call
-// to nb_transport_fw() within <`UVM_TLM_NB_TRANSPORT_FW_IMP> or a return from 
+// to nb_transport_fw() within <`UVM_TLM_NB_TRANSPORT_FW_IMP> or a return from
 // this or subsequent call to nb_transport_bw().
 //
 // See <TLM2 Interfaces, Ports, Exports and Transport Interfaces Subset>
@@ -129,7 +129,7 @@
 // The callee may modify or update the transaction object, subject
 // to any constraints imposed by the transaction class. The
 // initiator may re-use a transaction object from one call to
-// the next and across calls to b_transport(). 
+// the next and across calls to b_transport().
 //
 // The call to b_transport shall mark the first timing point of the
 // transaction. The return from b_transport() shall mark the final
@@ -157,14 +157,15 @@
 //----------------------------------------------------------------------
 // Class: uvm_tlm_b_transport_imp
 //
-// Used like exports, except an additional class parameter specifies 
+// Used like exports, except an additional class parameter specifies
 // the type of the implementation object.  When the
 // imp is instantiated the implementation object is bound.
 //----------------------------------------------------------------------
 
-class uvm_tlm_b_transport_imp #(type T=uvm_tlm_generic_payload,
-                            type IMP=int)
-  extends uvm_port_base #(uvm_tlm_if #(T));
+class uvm_tlm_b_transport_imp #(
+  type T   = uvm_tlm_generic_payload,
+  type IMP = int
+) extends uvm_port_base #(uvm_tlm_if #(T));
   `UVM_IMP_COMMON(`UVM_TLM_B_MASK, "uvm_tlm_b_transport_imp", IMP)
   `UVM_TLM_B_TRANSPORT_IMP(m_imp, T, t, delay)
 endclass
@@ -172,15 +173,16 @@ endclass
 //----------------------------------------------------------------------
 // Class: uvm_tlm_nb_transport_fw_imp
 //
-// Used like exports, except an additional class parameter specifies 
+// Used like exports, except an additional class parameter specifies
 // the type of the implementation object.  When the
 // imp is instantiated the implementation object is bound.
 //----------------------------------------------------------------------
 
-class uvm_tlm_nb_transport_fw_imp #(type T=uvm_tlm_generic_payload,
-                                type P=uvm_tlm_phase_e,
-                                type IMP=int)
-  extends uvm_port_base #(uvm_tlm_if #(T,P));
+class uvm_tlm_nb_transport_fw_imp #(
+  type T   = uvm_tlm_generic_payload,
+  type P   = uvm_tlm_phase_e,
+  type IMP = int
+) extends uvm_port_base #(uvm_tlm_if #(T, P));
   `UVM_IMP_COMMON(`UVM_TLM_NB_FW_MASK, "uvm_tlm_nb_transport_fw_imp", IMP)
   `UVM_TLM_NB_TRANSPORT_FW_IMP(m_imp, T, P, t, p, delay)
 endclass
@@ -188,15 +190,16 @@ endclass
 //----------------------------------------------------------------------
 // Class: uvm_tlm_nb_transport_bw_imp
 //
-// Used like exports, except an additional class parameter specifies 
+// Used like exports, except an additional class parameter specifies
 // the type of the implementation object.  When the
 // imp is instantiated the implementation object is bound.
 //----------------------------------------------------------------------
 
-class uvm_tlm_nb_transport_bw_imp #(type T=uvm_tlm_generic_payload,
-                                type P=uvm_tlm_phase_e,
-                                type IMP=int)
-  extends uvm_port_base #(uvm_tlm_if #(T,P));
+class uvm_tlm_nb_transport_bw_imp #(
+  type T   = uvm_tlm_generic_payload,
+  type P   = uvm_tlm_phase_e,
+  type IMP = int
+) extends uvm_port_base #(uvm_tlm_if #(T, P));
   `UVM_IMP_COMMON(`UVM_TLM_NB_BW_MASK, "uvm_tlm_nb_transport_bw_imp", IMP)
   `UVM_TLM_NB_TRANSPORT_BW_IMP(m_imp, T, P, t, p, delay)
 endclass

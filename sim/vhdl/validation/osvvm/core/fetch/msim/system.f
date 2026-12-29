@@ -42,10 +42,11 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../validation/osvvm/application/core/bb/peripheral_osvvm_design.vhd
-../../../../../../../validation/osvvm/application/core/bb/peripheral_osvvm_design_pkg.vhd
-
-../../../../../../../validation/osvvm/library/core/bb/peripheral_osvvm_model.vhd
-../../../../../../../validation/osvvm/library/core/bb/peripheral_osvvm_model_pkg.vhd
-
-../../../../../../../validation/osvvm/library/core/bb/peripheral_osvvm_testbench.vhd
++define+PU_RISCV_VHDL
+../../../../../../../rtl/vhdl/pkg/core/vhdl_pkg.vhd
+../../../../../../../rtl/vhdl/pkg/core/peripheral_biu_vhdl_pkg.vhd
+../../../../../../../rtl/vhdl/pkg/core/pu_riscv_vhdl_pkg.vhd
+../../../../../../../rtl/vhdl/core/fetch/pu_riscv_if.vhd
+../../../../../../../validation/osvvm/library/core/fetch/pu_riscv_if_unit_osvvm_pkg.vhd
+../../../../../../../validation/osvvm/library/core/fetch/pu_riscv_if_unit_vhdl.vhd
+../../../../../../../validation/osvvm/application/core/fetch/pu_riscv_if_unit_testbench.vhd

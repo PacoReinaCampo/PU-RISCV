@@ -9,8 +9,6 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -37,49 +35,40 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-`include "uvm_macros.svh"
-import uvm_pkg::*;
-
+// The local harness supplies clocks, program image, reset, debug and bus responders.
 `include "peripheral_uvm_interface.sv"
-`include "peripheral_uvm_test.sv"
+`include "peripheral_uvm_package.sv"
 
-module peripheral_uvm_testbench;
-  bit clk;
-  bit rst;
+// Check processor writebacks and accepted host completions.
+module pu_riscv_observer (
+  // Sample retirement and host completion on the rising edge.
+  input logic        clk_i,
+  input logic        rst_ni,
+  input logic        valid_i,
+  input logic [63:0] pc_i,
+  input logic [31:0] instr_i,
+  input logic        done_i,
+  input logic [31:0] status_i
+);
+  import uvm_pkg::*;
+  import pu_riscv_uvm_pkg::*;
 
-  always #2 clk = ~clk;
-
-  initial begin
-    // clk = 0;
-    rst = 1;
-    #5;
-    rst = 0;
-  end
-
-  peripheral_design_if vif (
-    clk,
-    rst
+  // Connect the passive monitor to the processor writeback stream.
+  pu_riscv_retire_if u_observations (
+    .clk_i   (clk_i),
+    .rst_ni  (rst_ni),
+    .valid_i (valid_i),
+    .pc_i    (pc_i),
+    .instr_i (instr_i),
+    .done_i  (done_i),
+    .status_i(status_i)
   );
 
-  peripheral_design dut (
-    .clk(vif.clk),
-    .rst(vif.rst),
-
-    .in1(vif.ip1),
-    .in2(vif.ip2),
-
-    .out(vif.out)
-  );
-
-  initial begin
-    // set interface in config_db
-    uvm_config_db#(virtual peripheral_design_if)::set(uvm_root::get(), "*", "vif", vif);
-    // Dump waves
-    $dumpfile("dump.vcd");
-    $dumpvars(0);
-  end
-
-  initial begin
-    run_test("base_test");
+  // Publish the interface before UVM builds the monitor and driver.
+  initial begin : p_run_uvm
+    // Bind the writeback stream to the agent before construction.
+    uvm_config_db#(virtual pu_riscv_retire_if)::set(null, "uvm_test_top.environment.agent.*", "vif", u_observations);
+    // Start the configured test through the UVM factory.
+    run_test("peripheral_uvm_test");
   end
 endmodule

@@ -44,8 +44,10 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 use ieee.math_real.all;
 
+-- Shared definitions for APB4.
 package peripheral_apb4_vhdl_pkg is
 
+  -- APB signal widths.
   constant PADDR_SIZE : integer := 64;
   constant PDATA_SIZE : integer := 64;
 

@@ -42,8 +42,6 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../rtl/verilog/pkg/peripheral/axi4/peripheral_axi4_pkg.sv
-
-../../../../../../../validation/classes/application/bfm/axi4/peripheral_design.sv
-
-../../../../../../../validation/classes/library/bfm/axi4/peripheral_testbench.sv
+# Mixed HDL source order for ModelSim. Use make for libraries, generics and elaboration.
+vcom -2008 ../../../../../../../rtl/vhdl/pkg/core/vhdl_pkg.vhd ../../../../../../../rtl/vhdl/pkg/core/peripheral_biu_vhdl_pkg.vhd ../../../../../../../rtl/vhdl/pkg/core/pu_riscv_vhdl_pkg.vhd ../../../../../../../rtl/vhdl/pkg/module/peripheral_axi4_vhdl_pkg.vhd ../../../../../../../rtl/vhdl/module/axi4/pu_riscv_biu2axi4.vhd
+vlog -sv +define+PU_RISCV_BFM +define+PU_RISCV_OBSERVER +define+PU_RISCV_VHDL +incdir+../../../../../../../validation/classes/library/bfm/axi4 ../../../../../../../validation/classes/library/bfm/axi4/pu_riscv_memory_model_axi4.sv ../../../../../../../validation/classes/library/bfm/axi4/peripheral_bfm_testbench_axi4.sv ../../../../../../../validation/classes/application/bfm/axi4/peripheral_testbench.sv

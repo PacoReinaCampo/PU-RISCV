@@ -43,14 +43,14 @@ class uvm_comparer;
   // Variable: show_max
   //
   // Sets the maximum number of messages to send to the printer for miscompares
-  // of an object. 
+  // of an object.
 
   int unsigned show_max = 1;
 
 
   // Variable: verbosity
   //
-  // Sets the verbosity for printed messages. 
+  // Sets the verbosity for printed messages.
   //
   // The verbosity setting is used by the messaging mechanism to determine
   // whether messages should be suppressed or shown.
@@ -60,7 +60,7 @@ class uvm_comparer;
 
   // Variable: sev
   //
-  // Sets the severity for printed messages. 
+  // Sets the severity for printed messages.
   //
   // The severity setting is used by the messaging mechanism for printing and
   // filtering messages.
@@ -70,7 +70,7 @@ class uvm_comparer;
 
   // Variable: miscompares
   //
-  // This string is reset to an empty string when a comparison is started. 
+  // This string is reset to an empty string when a comparison is started.
   //
   // The string holds the last set of miscompares that occurred during a
   // comparison.
@@ -80,7 +80,7 @@ class uvm_comparer;
 
   // Variable: physical
   //
-  // This bit provides a filtering mechanism for fields. 
+  // This bit provides a filtering mechanism for fields.
   //
   // The abstract and physical settings allow an object to distinguish between
   // two different classes of fields.
@@ -93,7 +93,7 @@ class uvm_comparer;
 
   // Variable: abstract
   //
-  // This bit provides a filtering mechanism for fields. 
+  // This bit provides a filtering mechanism for fields.
   //
   // The abstract and physical settings allow an object to distinguish between
   // two different classes of fields.
@@ -107,7 +107,7 @@ class uvm_comparer;
   // Variable: check_type
   //
   // This bit determines whether the type, given by <uvm_object::get_type_name>,
-  // is used to verify that the types of two objects are the same. 
+  // is used to verify that the types of two objects are the same.
   //
   // This bit is used by the <compare_object> method. In some cases it is useful
   // to set this to 0 when the two operands are related by inheritance but are
@@ -117,7 +117,7 @@ class uvm_comparer;
 
 
   // Variable: result
-  // 
+  //
   // This bit stores the number of miscompares for a given compare operation.
   // You can use the result to determine the number of miscompares that
   // were found.
@@ -127,63 +127,52 @@ class uvm_comparer;
 
   // Function: compare_field
   //
-  // Compares two integral values. 
+  // Compares two integral values.
   //
   // The ~name~ input is used for purposes of storing and printing a miscompare.
   //
   // The left-hand-side ~lhs~ and right-hand-side ~rhs~ objects are the two
-  // objects used for comparison. 
+  // objects used for comparison.
   //
   // The size variable indicates the number of bits to compare; size must be
-  // less than or equal to 4096. 
+  // less than or equal to 4096.
   //
   // The radix is used for reporting purposes, the default radix is hex.
 
-  virtual function bit compare_field (string name, 
-                                      uvm_bitstream_t lhs, 
-                                      uvm_bitstream_t rhs, 
-                                      int size,
-                                      uvm_radix_enum radix=UVM_NORADIX); 
+  virtual function bit compare_field(string name, uvm_bitstream_t lhs, uvm_bitstream_t rhs, int size,
+                                     uvm_radix_enum radix = UVM_NORADIX);
     uvm_bitstream_t mask;
-    string msg;
-  
-    if(size <= 64)
-      return compare_field_int(name, lhs, rhs, size, radix);
-  
+    string          msg;
+
+    if (size <= 64) return compare_field_int(name, lhs, rhs, size, radix);
+
     mask = -1;
-    mask >>= (UVM_STREAMBITS-size);
-    if((lhs & mask) !== (rhs & mask)) begin
+    mask >>= (UVM_STREAMBITS - size);
+    if ((lhs & mask) !== (rhs & mask)) begin
       uvm_object::__m_uvm_status_container.scope.set_arg(name);
       case (radix)
         UVM_BIN: begin
-              $swrite(msg, "lhs = 'b%0b : rhs = 'b%0b", 
-                       lhs&mask, rhs&mask);
-             end
+          $swrite(msg, "lhs = 'b%0b : rhs = 'b%0b", lhs & mask, rhs & mask);
+        end
         UVM_OCT: begin
-              $swrite(msg, "lhs = 'o%0o : rhs = 'o%0o", 
-                       lhs&mask, rhs&mask);
-             end
+          $swrite(msg, "lhs = 'o%0o : rhs = 'o%0o", lhs & mask, rhs & mask);
+        end
         UVM_DEC: begin
-              $swrite(msg, "lhs = %0d : rhs = %0d", 
-                       lhs&mask, rhs&mask);
-             end
+          $swrite(msg, "lhs = %0d : rhs = %0d", lhs & mask, rhs & mask);
+        end
         UVM_TIME: begin
-            $swrite(msg, "lhs = %0t : rhs = %0t", 
-               lhs&mask, rhs&mask);
+          $swrite(msg, "lhs = %0t : rhs = %0t", lhs & mask, rhs & mask);
         end
         UVM_STRING: begin
-              $swrite(msg, "lhs = %0s : rhs = %0s", 
-                       lhs&mask, rhs&mask);
-             end
+          $swrite(msg, "lhs = %0s : rhs = %0s", lhs & mask, rhs & mask);
+        end
         UVM_ENUM: begin
-              //Printed as decimal, user should cuse compare string for enum val
-              $swrite(msg, "lhs = %0d : rhs = %0d", 
-                       lhs&mask, rhs&mask);
-              end
+          //Printed as decimal, user should cuse compare string for enum val
+          $swrite(msg, "lhs = %0d : rhs = %0d", lhs & mask, rhs & mask);
+        end
         default: begin
-              $swrite(msg, "lhs = 'h%0x : rhs = 'h%0x", 
-                       lhs&mask, rhs&mask);
-             end
+          $swrite(msg, "lhs = 'h%0x : rhs = 'h%0x", lhs & mask, rhs & mask);
+        end
       endcase
       print_msg(msg);
       return 0;
@@ -191,56 +180,46 @@ class uvm_comparer;
     return 1;
   endfunction
 
-  
-  
+
+
   // Function: compare_field_int
   //
   // This method is the same as <compare_field> except that the arguments are
   // small integers, less than or equal to 64 bits. It is automatically called
   // by <compare_field> if the operand size is less than or equal to 64.
 
-  virtual function bit compare_field_int (string name, 
-                                          uvm_integral_t lhs, 
-                                          uvm_integral_t rhs, 
-                                          int size,
-                                          uvm_radix_enum radix=UVM_NORADIX); 
-    logic [63:0] mask;
-    string msg;
-  
+  virtual function bit compare_field_int(string name, uvm_integral_t lhs, uvm_integral_t rhs, int size,
+                                         uvm_radix_enum radix = UVM_NORADIX);
+    logic  [63:0] mask;
+    string        msg;
+
     mask = -1;
-    mask >>= (64-size);
-    if((lhs & mask) !== (rhs & mask)) begin
+    mask >>= (64 - size);
+    if ((lhs & mask) !== (rhs & mask)) begin
       uvm_object::__m_uvm_status_container.scope.set_arg(name);
       case (radix)
         UVM_BIN: begin
-              $swrite(msg, "lhs = 'b%0b : rhs = 'b%0b", 
-                       lhs&mask, rhs&mask);
-             end
+          $swrite(msg, "lhs = 'b%0b : rhs = 'b%0b", lhs & mask, rhs & mask);
+        end
         UVM_OCT: begin
-              $swrite(msg, "lhs = 'o%0o : rhs = 'o%0o", 
-                       lhs&mask, rhs&mask);
-             end
+          $swrite(msg, "lhs = 'o%0o : rhs = 'o%0o", lhs & mask, rhs & mask);
+        end
         UVM_DEC: begin
-              $swrite(msg, "lhs = %0d : rhs = %0d", 
-                       lhs&mask, rhs&mask);
-             end
+          $swrite(msg, "lhs = %0d : rhs = %0d", lhs & mask, rhs & mask);
+        end
         UVM_TIME: begin
-            $swrite(msg, "lhs = %0t : rhs = %0t", 
-               lhs&mask, rhs&mask);
+          $swrite(msg, "lhs = %0t : rhs = %0t", lhs & mask, rhs & mask);
         end
         UVM_STRING: begin
-              $swrite(msg, "lhs = %0s : rhs = %0s", 
-                       lhs&mask, rhs&mask);
-             end
+          $swrite(msg, "lhs = %0s : rhs = %0s", lhs & mask, rhs & mask);
+        end
         UVM_ENUM: begin
-              //Printed as decimal, user should cuse compare string for enum val
-              $swrite(msg, "lhs = %0d : rhs = %0d", 
-                       lhs&mask, rhs&mask);
-              end
+          //Printed as decimal, user should cuse compare string for enum val
+          $swrite(msg, "lhs = %0d : rhs = %0d", lhs & mask, rhs & mask);
+        end
         default: begin
-              $swrite(msg, "lhs = 'h%0x : rhs = 'h%0x", 
-                       lhs&mask, rhs&mask);
-             end
+          $swrite(msg, "lhs = 'h%0x : rhs = 'h%0x", lhs & mask, rhs & mask);
+        end
       endcase
       print_msg(msg);
       return 0;
@@ -254,12 +233,10 @@ class uvm_comparer;
   // This method is the same as <compare_field> except that the arguments are
   // real numbers.
 
-  virtual function bit compare_field_real (string name, 
-                                          real lhs, 
-                                          real rhs);
+  virtual function bit compare_field_real(string name, real lhs, real rhs);
     string msg;
-  
-    if(lhs != rhs) begin
+
+    if (lhs != rhs) begin
       uvm_object::__m_uvm_status_container.scope.set_arg(name);
       $swrite(msg, "lhs = ", lhs, " : rhs = ", rhs);
       print_msg(msg);
@@ -272,21 +249,18 @@ class uvm_comparer;
   // Function: compare_object
   //
   // Compares two class objects using the <policy> knob to determine whether the
-  // comparison should be deep, shallow, or reference. 
+  // comparison should be deep, shallow, or reference.
   //
-  // The name input is used for purposes of storing and printing a miscompare. 
+  // The name input is used for purposes of storing and printing a miscompare.
   //
-  // The ~lhs~ and ~rhs~ objects are the two objects used for comparison. 
+  // The ~lhs~ and ~rhs~ objects are the two objects used for comparison.
   //
   // The ~check_type~ determines whether or not to verify the object
   // types match (the return from ~lhs.get_type_name()~ matches
   // ~rhs.get_type_name()~).
 
-  virtual function bit compare_object (string name,
-                                       uvm_object lhs,
-                                       uvm_object rhs);
-    if (rhs == lhs)
-      return 1;
+  virtual function bit compare_object(string name, uvm_object lhs, uvm_object rhs);
+    if (rhs == lhs) return 1;
 
     if (policy == UVM_REFERENCE && lhs != rhs) begin
       uvm_object::__m_uvm_status_container.scope.set_arg(name);
@@ -305,23 +279,21 @@ class uvm_comparer;
     uvm_object::__m_uvm_status_container.scope.up();
 
   endfunction
-  
-  
+
+
   // Function: compare_string
   //
-  // Compares two string variables. 
+  // Compares two string variables.
   //
-  // The ~name~ input is used for purposes of storing and printing a miscompare. 
+  // The ~name~ input is used for purposes of storing and printing a miscompare.
   //
   // The ~lhs~ and ~rhs~ objects are the two objects used for comparison.
 
-  virtual function bit compare_string (string name,
-                                       string lhs,
-                                       string rhs);
+  virtual function bit compare_string(string name, string lhs, string rhs);
     string msg;
-    if(lhs != rhs) begin
+    if (lhs != rhs) begin
       uvm_object::__m_uvm_status_container.scope.set_arg(name);
-      msg = { "lhs = \"", lhs, "\" : rhs = \"", rhs, "\""};
+      msg = {"lhs = \"", lhs, "\" : rhs = \"", rhs, "\""};
       print_msg(msg);
       return 0;
     end
@@ -333,24 +305,24 @@ class uvm_comparer;
   //
   // Causes the error count to be incremented and the message, ~msg~, to be
   // appended to the <miscompares> string (a newline is used to separate
-  // messages). 
+  // messages).
   //
   // If the message count is less than the <show_max> setting, then the message
   // is printed to standard-out using the current verbosity and severity
   // settings. See the <verbosity> and <sev> variables for more information.
 
-  function void print_msg (string msg);
-    uvm_root root;
+  function void print_msg(string msg);
+    uvm_root          root;
     uvm_coreservice_t cs;
-    cs = uvm_coreservice_t::get();
+    cs   = uvm_coreservice_t::get();
     root = cs.get_root();
-     
+
     result++;
-    if(result <= show_max) begin
-       msg = {"Miscompare for ", uvm_object::__m_uvm_status_container.scope.get(), ": ", msg};
-       root.uvm_report(sev, "MISCMP", msg, verbosity, `uvm_file, `uvm_line);
+    if (result <= show_max) begin
+      msg = {"Miscompare for ", uvm_object::__m_uvm_status_container.scope.get(), ": ", msg};
+      root.uvm_report(sev, "MISCMP", msg, verbosity, `uvm_file, `uvm_line);
     end
-    miscompares = { miscompares, uvm_object::__m_uvm_status_container.scope.get(), ": ", msg, "\n" };
+    miscompares = {miscompares, uvm_object::__m_uvm_status_container.scope.get(), ": ", msg, "\n"};
   endfunction
 
 
@@ -362,24 +334,22 @@ class uvm_comparer;
 
   //Need this function because sformat doesn't support objects
   function void print_rollup(uvm_object rhs, uvm_object lhs);
-    uvm_root root;
+    uvm_root          root;
     uvm_coreservice_t cs;
 
     string msg;
-    cs = uvm_coreservice_t::get();
+    cs   = uvm_coreservice_t::get();
     root = cs.get_root();
-    if(uvm_object::__m_uvm_status_container.scope.depth() == 0) begin
-      if(result && (show_max || (uvm_severity'(sev) != UVM_INFO))) begin
-        if(show_max < result) 
-           $swrite(msg, "%0d Miscompare(s) (%0d shown) for object ",
-             result, show_max);
+    if (uvm_object::__m_uvm_status_container.scope.depth() == 0) begin
+      if (result && (show_max || (uvm_severity'(sev) != UVM_INFO))) begin
+        if (show_max < result) $swrite(msg, "%0d Miscompare(s) (%0d shown) for object ", result, show_max);
         else begin
-           $swrite(msg, "%0d Miscompare(s) for object ", result);
+          $swrite(msg, "%0d Miscompare(s) for object ", result);
         end
 
-        root.uvm_report(sev, "MISCMP", $sformatf("%s%s@%0d vs. %s@%0d", msg,
-                        lhs.get_name(), lhs.get_inst_id(), rhs.get_name(), rhs.get_inst_id()),
-			verbosity, `uvm_file, `uvm_line);
+        root.uvm_report(sev, "MISCMP", $sformatf(
+                        "%s%s@%0d vs. %s@%0d", msg, lhs.get_name(), lhs.get_inst_id(), rhs.get_name(), rhs.get_inst_id()
+                        ), verbosity, `uvm_file, `uvm_line);
       end
     end
   endfunction
@@ -389,19 +359,22 @@ class uvm_comparer;
   // ----------------
 
   function void print_msg_object(uvm_object lhs, uvm_object rhs);
-      uvm_root root;
-  uvm_coreservice_t cs;
-  cs = uvm_coreservice_t::get();
-  root = cs.get_root();
+    uvm_root          root;
+    uvm_coreservice_t cs;
+    cs   = uvm_coreservice_t::get();
+    root = cs.get_root();
 
     result++;
-    if(result <= show_max) begin
-       root.uvm_report(sev, "MISCMP",
-         $sformatf("Miscompare for %0s: lhs = @%0d : rhs = @%0d",
-         uvm_object::__m_uvm_status_container.scope.get(), (lhs!=null ? lhs.get_inst_id() : 0), 	(rhs != null ? rhs.get_inst_id() : 0)), verbosity, `uvm_file, `uvm_line);
+    if (result <= show_max) begin
+      root.uvm_report(sev, "MISCMP", $sformatf(
+                      "Miscompare for %0s: lhs = @%0d : rhs = @%0d",
+                      uvm_object::__m_uvm_status_container.scope.get(),
+                      (lhs != null ? lhs.get_inst_id() : 0),
+                      (rhs != null ? rhs.get_inst_id() : 0)
+                      ), verbosity, `uvm_file, `uvm_line);
     end
-    $swrite(miscompares, "%s%s: lhs = @%0d : rhs = @%0d",
-        miscompares, uvm_object::__m_uvm_status_container.scope.get(), (lhs != null ? lhs.get_inst_id() : 0), (rhs != null ? rhs.get_inst_id() : 0));
+    $swrite(miscompares, "%s%s: lhs = @%0d : rhs = @%0d", miscompares, uvm_object::__m_uvm_status_container.scope.get(),
+            (lhs != null ? lhs.get_inst_id() : 0), (rhs != null ? rhs.get_inst_id() : 0));
   endfunction
 
 
@@ -409,14 +382,13 @@ class uvm_comparer;
   // init ??
 
   static function uvm_comparer init();
-    if(uvm_default_comparer==null) uvm_default_comparer=new;
+    if (uvm_default_comparer == null) uvm_default_comparer = new;
     return uvm_default_comparer;
   endfunction
 
- 
-  int depth;                      //current depth of objects
-  uvm_object compare_map[uvm_object];
-  uvm_scope_stack scope    = new;
+
+  int             depth;  //current depth of objects
+  uvm_object      compare_map                       [uvm_object];
+  uvm_scope_stack scope                                           = new;
 
 endclass
-

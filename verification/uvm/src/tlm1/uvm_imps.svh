@@ -1,7 +1,7 @@
 //
 //------------------------------------------------------------------------------
 //   Copyright 2007-2011 Mentor Graphics Corporation
-//   Copyright 2007-2010 Cadence Design Systems, Inc. 
+//   Copyright 2007-2010 Cadence Design Systems, Inc.
 //   Copyright 2010 Synopsys, Inc.
 //   All Rights Reserved Worldwide
 //
@@ -70,85 +70,109 @@
 
 
 // Function: new
-// 
+//
 // Creates a new unidirectional imp port with the given ~name~ and ~parent~.
 // The ~parent~ must implement the interface associated with this port.
-// Its type must be the type specified in the imp's type-parameter, ~IMP~. 
+// Its type must be the type specified in the imp's type-parameter, ~IMP~.
 //
 //|  function new (string name, IMP parent);
 
 
 
-class uvm_blocking_put_imp #(type T=int, type IMP=int)
-  extends uvm_port_base #(uvm_tlm_if_base #(T,T));
-  `UVM_IMP_COMMON(`UVM_TLM_BLOCKING_PUT_MASK,"uvm_blocking_put_imp",IMP)
-  `UVM_BLOCKING_PUT_IMP (m_imp, T, t)
+class uvm_blocking_put_imp #(
+  type T   = int,
+  type IMP = int
+) extends uvm_port_base #(uvm_tlm_if_base #(T, T));
+  `UVM_IMP_COMMON(`UVM_TLM_BLOCKING_PUT_MASK, "uvm_blocking_put_imp", IMP)
+  `UVM_BLOCKING_PUT_IMP(m_imp, T, t)
 endclass
 
-class uvm_nonblocking_put_imp #(type T=int, type IMP=int)
-  extends uvm_port_base #(uvm_tlm_if_base #(T,T));
-  `UVM_IMP_COMMON(`UVM_TLM_NONBLOCKING_PUT_MASK,"uvm_nonblocking_put_imp",IMP)
-  `UVM_NONBLOCKING_PUT_IMP (m_imp, T, t)
+class uvm_nonblocking_put_imp #(
+  type T   = int,
+  type IMP = int
+) extends uvm_port_base #(uvm_tlm_if_base #(T, T));
+  `UVM_IMP_COMMON(`UVM_TLM_NONBLOCKING_PUT_MASK, "uvm_nonblocking_put_imp", IMP)
+  `UVM_NONBLOCKING_PUT_IMP(m_imp, T, t)
 endclass
 
-class uvm_put_imp #(type T=int, type IMP=int)
-  extends uvm_port_base #(uvm_tlm_if_base #(T,T));
-  `UVM_IMP_COMMON(`UVM_TLM_PUT_MASK,"uvm_put_imp",IMP)
-  `UVM_PUT_IMP (m_imp, T, t)
+class uvm_put_imp #(
+  type T   = int,
+  type IMP = int
+) extends uvm_port_base #(uvm_tlm_if_base #(T, T));
+  `UVM_IMP_COMMON(`UVM_TLM_PUT_MASK, "uvm_put_imp", IMP)
+  `UVM_PUT_IMP(m_imp, T, t)
 endclass
 
-class uvm_blocking_get_imp #(type T=int, type IMP=int)
-  extends uvm_port_base #(uvm_tlm_if_base #(T,T));
-  `UVM_IMP_COMMON(`UVM_TLM_BLOCKING_GET_MASK,"uvm_blocking_get_imp",IMP)
-  `UVM_BLOCKING_GET_IMP (m_imp, T, t)
+class uvm_blocking_get_imp #(
+  type T   = int,
+  type IMP = int
+) extends uvm_port_base #(uvm_tlm_if_base #(T, T));
+  `UVM_IMP_COMMON(`UVM_TLM_BLOCKING_GET_MASK, "uvm_blocking_get_imp", IMP)
+  `UVM_BLOCKING_GET_IMP(m_imp, T, t)
 endclass
 
-class uvm_nonblocking_get_imp #(type T=int, type IMP=int)
-  extends uvm_port_base #(uvm_tlm_if_base #(T,T));
-  `UVM_IMP_COMMON(`UVM_TLM_NONBLOCKING_GET_MASK,"uvm_nonblocking_get_imp",IMP)
-  `UVM_NONBLOCKING_GET_IMP (m_imp, T, t)
+class uvm_nonblocking_get_imp #(
+  type T   = int,
+  type IMP = int
+) extends uvm_port_base #(uvm_tlm_if_base #(T, T));
+  `UVM_IMP_COMMON(`UVM_TLM_NONBLOCKING_GET_MASK, "uvm_nonblocking_get_imp", IMP)
+  `UVM_NONBLOCKING_GET_IMP(m_imp, T, t)
 endclass
 
-class uvm_get_imp #(type T=int, type IMP=int)
-  extends uvm_port_base #(uvm_tlm_if_base #(T,T));
-  `UVM_IMP_COMMON(`UVM_TLM_GET_MASK,"uvm_get_imp",IMP)
-  `UVM_GET_IMP (m_imp, T, t)
+class uvm_get_imp #(
+  type T   = int,
+  type IMP = int
+) extends uvm_port_base #(uvm_tlm_if_base #(T, T));
+  `UVM_IMP_COMMON(`UVM_TLM_GET_MASK, "uvm_get_imp", IMP)
+  `UVM_GET_IMP(m_imp, T, t)
 endclass
 
-class uvm_blocking_peek_imp #(type T=int, type IMP=int)
-  extends uvm_port_base #(uvm_tlm_if_base #(T,T));
-  `UVM_IMP_COMMON(`UVM_TLM_BLOCKING_PEEK_MASK,"uvm_blocking_peek_imp",IMP)
-  `UVM_BLOCKING_PEEK_IMP (m_imp, T, t)
+class uvm_blocking_peek_imp #(
+  type T   = int,
+  type IMP = int
+) extends uvm_port_base #(uvm_tlm_if_base #(T, T));
+  `UVM_IMP_COMMON(`UVM_TLM_BLOCKING_PEEK_MASK, "uvm_blocking_peek_imp", IMP)
+  `UVM_BLOCKING_PEEK_IMP(m_imp, T, t)
 endclass
 
-class uvm_nonblocking_peek_imp #(type T=int, type IMP=int)
-  extends uvm_port_base #(uvm_tlm_if_base #(T,T));
-  `UVM_IMP_COMMON(`UVM_TLM_NONBLOCKING_PEEK_MASK,"uvm_nonblocking_peek_imp",IMP)
-  `UVM_NONBLOCKING_PEEK_IMP (m_imp, T, t)
+class uvm_nonblocking_peek_imp #(
+  type T   = int,
+  type IMP = int
+) extends uvm_port_base #(uvm_tlm_if_base #(T, T));
+  `UVM_IMP_COMMON(`UVM_TLM_NONBLOCKING_PEEK_MASK, "uvm_nonblocking_peek_imp", IMP)
+  `UVM_NONBLOCKING_PEEK_IMP(m_imp, T, t)
 endclass
 
-class uvm_peek_imp #(type T=int, type IMP=int)
-  extends uvm_port_base #(uvm_tlm_if_base #(T,T));
-  `UVM_IMP_COMMON(`UVM_TLM_PEEK_MASK,"uvm_peek_imp",IMP)
-  `UVM_PEEK_IMP (m_imp, T, t)
+class uvm_peek_imp #(
+  type T   = int,
+  type IMP = int
+) extends uvm_port_base #(uvm_tlm_if_base #(T, T));
+  `UVM_IMP_COMMON(`UVM_TLM_PEEK_MASK, "uvm_peek_imp", IMP)
+  `UVM_PEEK_IMP(m_imp, T, t)
 endclass
 
-class uvm_blocking_get_peek_imp #(type T=int, type IMP=int)
-  extends uvm_port_base #(uvm_tlm_if_base #(T,T));
-  `UVM_IMP_COMMON(`UVM_TLM_BLOCKING_GET_PEEK_MASK,"uvm_blocking_get_peek_imp",IMP)
-  `UVM_BLOCKING_GET_PEEK_IMP (m_imp, T, t)
+class uvm_blocking_get_peek_imp #(
+  type T   = int,
+  type IMP = int
+) extends uvm_port_base #(uvm_tlm_if_base #(T, T));
+  `UVM_IMP_COMMON(`UVM_TLM_BLOCKING_GET_PEEK_MASK, "uvm_blocking_get_peek_imp", IMP)
+  `UVM_BLOCKING_GET_PEEK_IMP(m_imp, T, t)
 endclass
 
-class uvm_nonblocking_get_peek_imp #(type T=int, type IMP=int)
-  extends uvm_port_base #(uvm_tlm_if_base #(T,T));
-  `UVM_IMP_COMMON(`UVM_TLM_NONBLOCKING_GET_PEEK_MASK,"uvm_nonblocking_get_peek_imp",IMP)
-  `UVM_NONBLOCKING_GET_PEEK_IMP (m_imp, T, t)
+class uvm_nonblocking_get_peek_imp #(
+  type T   = int,
+  type IMP = int
+) extends uvm_port_base #(uvm_tlm_if_base #(T, T));
+  `UVM_IMP_COMMON(`UVM_TLM_NONBLOCKING_GET_PEEK_MASK, "uvm_nonblocking_get_peek_imp", IMP)
+  `UVM_NONBLOCKING_GET_PEEK_IMP(m_imp, T, t)
 endclass
 
-class uvm_get_peek_imp #(type T=int, type IMP=int)
-  extends uvm_port_base #(uvm_tlm_if_base #(T,T));
-  `UVM_IMP_COMMON(`UVM_TLM_GET_PEEK_MASK,"uvm_get_peek_imp",IMP)
-  `UVM_GET_PEEK_IMP (m_imp, T, t)
+class uvm_get_peek_imp #(
+  type T   = int,
+  type IMP = int
+) extends uvm_port_base #(uvm_tlm_if_base #(T, T));
+  `UVM_IMP_COMMON(`UVM_TLM_GET_PEEK_MASK, "uvm_get_peek_imp", IMP)
+  `UVM_GET_PEEK_IMP(m_imp, T, t)
 endclass
 
 //------------------------------------------------------------------------------
@@ -179,7 +203,7 @@ endclass
 //
 // REQ  - Request transaction type
 //
-// RSP  - Response transaction type 
+// RSP  - Response transaction type
 //
 // IMP  - Component type that implements the interface methods, typically the
 //        the parent of this imp port.
@@ -197,7 +221,7 @@ endclass
 // The master and slave imps have two modes of operation.
 //
 // - A single component of type IMP implements the entire interface for
-//   both requests and responses. 
+//   both requests and responses.
 //
 // - Two sibling components of type REQ_IMP and RSP_IMP implement the request
 //   and response interfaces, respectively.  In this case, the IMP parent
@@ -224,93 +248,125 @@ endclass
 // The optional ~req_imp~ and ~rsp_imp~ arguments, available to master and
 // slave imp ports, allow the requests and responses to be handled by different
 // subcomponents. If they are specified, they must point to the underlying
-// component that implements the request and response methods, respectively. 
+// component that implements the request and response methods, respectively.
 //
 //|  function new(string name, IMP imp,
 //|                            REQ_IMP req_imp=imp, RSP_IMP rsp_imp=imp)
 
-class uvm_blocking_master_imp #(type REQ=int, type RSP=REQ, type IMP=int,
-                                type REQ_IMP=IMP, type RSP_IMP=IMP)
-  extends uvm_port_base #(uvm_tlm_if_base #(REQ, RSP));
-  typedef IMP     this_imp_type;
+class uvm_blocking_master_imp #(
+  type REQ     = int,
+  type RSP     = REQ,
+  type IMP     = int,
+  type REQ_IMP = IMP,
+  type RSP_IMP = IMP
+) extends uvm_port_base #(uvm_tlm_if_base #(REQ, RSP));
+  typedef IMP this_imp_type;
   typedef REQ_IMP this_req_type;
   typedef RSP_IMP this_rsp_type;
-  `UVM_MS_IMP_COMMON(`UVM_TLM_BLOCKING_MASTER_MASK,"uvm_blocking_master_imp")
-  `UVM_BLOCKING_PUT_IMP (m_req_imp, REQ, t)
-  `UVM_BLOCKING_GET_PEEK_IMP (m_rsp_imp, RSP, t)
+  `UVM_MS_IMP_COMMON(`UVM_TLM_BLOCKING_MASTER_MASK, "uvm_blocking_master_imp")
+  `UVM_BLOCKING_PUT_IMP(m_req_imp, REQ, t)
+  `UVM_BLOCKING_GET_PEEK_IMP(m_rsp_imp, RSP, t)
 endclass
 
-class uvm_nonblocking_master_imp #(type REQ=int, type RSP=REQ, type IMP=int,
-                                   type REQ_IMP=IMP, type RSP_IMP=IMP)
-  extends uvm_port_base #(uvm_tlm_if_base #(REQ, RSP));
-  typedef IMP     this_imp_type;
+class uvm_nonblocking_master_imp #(
+  type REQ     = int,
+  type RSP     = REQ,
+  type IMP     = int,
+  type REQ_IMP = IMP,
+  type RSP_IMP = IMP
+) extends uvm_port_base #(uvm_tlm_if_base #(REQ, RSP));
+  typedef IMP this_imp_type;
   typedef REQ_IMP this_req_type;
   typedef RSP_IMP this_rsp_type;
-  `UVM_MS_IMP_COMMON(`UVM_TLM_NONBLOCKING_MASTER_MASK,"uvm_nonblocking_master_imp")
-  `UVM_NONBLOCKING_PUT_IMP (m_req_imp, REQ, t)
-  `UVM_NONBLOCKING_GET_PEEK_IMP (m_rsp_imp, RSP, t)
+  `UVM_MS_IMP_COMMON(`UVM_TLM_NONBLOCKING_MASTER_MASK, "uvm_nonblocking_master_imp")
+  `UVM_NONBLOCKING_PUT_IMP(m_req_imp, REQ, t)
+  `UVM_NONBLOCKING_GET_PEEK_IMP(m_rsp_imp, RSP, t)
 endclass
 
-class uvm_master_imp #(type REQ=int, type RSP=REQ, type IMP=int,
-                       type REQ_IMP=IMP, type RSP_IMP=IMP)
-  extends uvm_port_base #(uvm_tlm_if_base #(REQ, RSP));
-  typedef IMP     this_imp_type;
+class uvm_master_imp #(
+  type REQ     = int,
+  type RSP     = REQ,
+  type IMP     = int,
+  type REQ_IMP = IMP,
+  type RSP_IMP = IMP
+) extends uvm_port_base #(uvm_tlm_if_base #(REQ, RSP));
+  typedef IMP this_imp_type;
   typedef REQ_IMP this_req_type;
   typedef RSP_IMP this_rsp_type;
-  `UVM_MS_IMP_COMMON(`UVM_TLM_MASTER_MASK,"uvm_master_imp")
-  `UVM_PUT_IMP (m_req_imp, REQ, t)
-  `UVM_GET_PEEK_IMP (m_rsp_imp, RSP, t)
+  `UVM_MS_IMP_COMMON(`UVM_TLM_MASTER_MASK, "uvm_master_imp")
+  `UVM_PUT_IMP(m_req_imp, REQ, t)
+  `UVM_GET_PEEK_IMP(m_rsp_imp, RSP, t)
 endclass
 
-class uvm_blocking_slave_imp #(type REQ=int, type RSP=REQ, type IMP=int,
-                               type REQ_IMP=IMP, type RSP_IMP=IMP)
-  extends uvm_port_base #(uvm_tlm_if_base #(RSP, REQ));
-  typedef IMP     this_imp_type;
+class uvm_blocking_slave_imp #(
+  type REQ     = int,
+  type RSP     = REQ,
+  type IMP     = int,
+  type REQ_IMP = IMP,
+  type RSP_IMP = IMP
+) extends uvm_port_base #(uvm_tlm_if_base #(RSP, REQ));
+  typedef IMP this_imp_type;
   typedef REQ_IMP this_req_type;
   typedef RSP_IMP this_rsp_type;
-  `UVM_MS_IMP_COMMON(`UVM_TLM_BLOCKING_SLAVE_MASK,"uvm_blocking_slave_imp")
-  `UVM_BLOCKING_PUT_IMP (m_rsp_imp, RSP, t)
-  `UVM_BLOCKING_GET_PEEK_IMP (m_req_imp, REQ, t)
+  `UVM_MS_IMP_COMMON(`UVM_TLM_BLOCKING_SLAVE_MASK, "uvm_blocking_slave_imp")
+  `UVM_BLOCKING_PUT_IMP(m_rsp_imp, RSP, t)
+  `UVM_BLOCKING_GET_PEEK_IMP(m_req_imp, REQ, t)
 endclass
 
-class uvm_nonblocking_slave_imp #(type REQ=int, type RSP=REQ, type IMP=int,
-                                  type REQ_IMP=IMP, type RSP_IMP=IMP)
-  extends uvm_port_base #(uvm_tlm_if_base #(RSP, REQ));
-  typedef IMP     this_imp_type;
+class uvm_nonblocking_slave_imp #(
+  type REQ     = int,
+  type RSP     = REQ,
+  type IMP     = int,
+  type REQ_IMP = IMP,
+  type RSP_IMP = IMP
+) extends uvm_port_base #(uvm_tlm_if_base #(RSP, REQ));
+  typedef IMP this_imp_type;
   typedef REQ_IMP this_req_type;
   typedef RSP_IMP this_rsp_type;
-  `UVM_MS_IMP_COMMON(`UVM_TLM_NONBLOCKING_SLAVE_MASK,"uvm_nonblocking_slave_imp")
-  `UVM_NONBLOCKING_PUT_IMP (m_rsp_imp, RSP, t)
-  `UVM_NONBLOCKING_GET_PEEK_IMP (m_req_imp, REQ, t)
+  `UVM_MS_IMP_COMMON(`UVM_TLM_NONBLOCKING_SLAVE_MASK, "uvm_nonblocking_slave_imp")
+  `UVM_NONBLOCKING_PUT_IMP(m_rsp_imp, RSP, t)
+  `UVM_NONBLOCKING_GET_PEEK_IMP(m_req_imp, REQ, t)
 endclass
 
-class uvm_slave_imp #(type REQ=int, type RSP=REQ, type IMP=int,
-                      type REQ_IMP=IMP, type RSP_IMP=IMP)
-  extends uvm_port_base #(uvm_tlm_if_base #(RSP, REQ));
-  typedef IMP     this_imp_type;
+class uvm_slave_imp #(
+  type REQ     = int,
+  type RSP     = REQ,
+  type IMP     = int,
+  type REQ_IMP = IMP,
+  type RSP_IMP = IMP
+) extends uvm_port_base #(uvm_tlm_if_base #(RSP, REQ));
+  typedef IMP this_imp_type;
   typedef REQ_IMP this_req_type;
   typedef RSP_IMP this_rsp_type;
-  `UVM_MS_IMP_COMMON(`UVM_TLM_SLAVE_MASK,"uvm_slave_imp")
-  `UVM_PUT_IMP (m_rsp_imp, RSP, t)
-  `UVM_GET_PEEK_IMP (m_req_imp, REQ, t)
+  `UVM_MS_IMP_COMMON(`UVM_TLM_SLAVE_MASK, "uvm_slave_imp")
+  `UVM_PUT_IMP(m_rsp_imp, RSP, t)
+  `UVM_GET_PEEK_IMP(m_req_imp, REQ, t)
 endclass
 
-class uvm_blocking_transport_imp #(type REQ=int, type RSP=REQ, type IMP=int)
-  extends uvm_port_base #(uvm_tlm_if_base #(REQ, RSP));
-  `UVM_IMP_COMMON(`UVM_TLM_BLOCKING_TRANSPORT_MASK,"uvm_blocking_transport_imp",IMP)
-  `UVM_BLOCKING_TRANSPORT_IMP (m_imp, REQ, RSP, req, rsp)
+class uvm_blocking_transport_imp #(
+  type REQ = int,
+  type RSP = REQ,
+  type IMP = int
+) extends uvm_port_base #(uvm_tlm_if_base #(REQ, RSP));
+  `UVM_IMP_COMMON(`UVM_TLM_BLOCKING_TRANSPORT_MASK, "uvm_blocking_transport_imp", IMP)
+  `UVM_BLOCKING_TRANSPORT_IMP(m_imp, REQ, RSP, req, rsp)
 endclass
 
-class uvm_nonblocking_transport_imp #(type REQ=int, type RSP=REQ, type IMP=int)
-  extends uvm_port_base #(uvm_tlm_if_base #(REQ, RSP));
-  `UVM_IMP_COMMON(`UVM_TLM_NONBLOCKING_TRANSPORT_MASK,"uvm_nonblocking_transport_imp",IMP)
-  `UVM_NONBLOCKING_TRANSPORT_IMP (m_imp, REQ, RSP, req, rsp)
+class uvm_nonblocking_transport_imp #(
+  type REQ = int,
+  type RSP = REQ,
+  type IMP = int
+) extends uvm_port_base #(uvm_tlm_if_base #(REQ, RSP));
+  `UVM_IMP_COMMON(`UVM_TLM_NONBLOCKING_TRANSPORT_MASK, "uvm_nonblocking_transport_imp", IMP)
+  `UVM_NONBLOCKING_TRANSPORT_IMP(m_imp, REQ, RSP, req, rsp)
 endclass
 
-class uvm_transport_imp #(type REQ=int, type RSP=REQ, type IMP=int)
-  extends uvm_port_base #(uvm_tlm_if_base #(REQ, RSP));
-  `UVM_IMP_COMMON(`UVM_TLM_TRANSPORT_MASK,"uvm_transport_imp",IMP)
-  `UVM_BLOCKING_TRANSPORT_IMP (m_imp, REQ, RSP, req, rsp)
-  `UVM_NONBLOCKING_TRANSPORT_IMP (m_imp, REQ, RSP, req, rsp)
+class uvm_transport_imp #(
+  type REQ = int,
+  type RSP = REQ,
+  type IMP = int
+) extends uvm_port_base #(uvm_tlm_if_base #(REQ, RSP));
+  `UVM_IMP_COMMON(`UVM_TLM_TRANSPORT_MASK, "uvm_transport_imp", IMP)
+  `UVM_BLOCKING_TRANSPORT_IMP(m_imp, REQ, RSP, req, rsp)
+  `UVM_NONBLOCKING_TRANSPORT_IMP(m_imp, REQ, RSP, req, rsp)
 endclass
-

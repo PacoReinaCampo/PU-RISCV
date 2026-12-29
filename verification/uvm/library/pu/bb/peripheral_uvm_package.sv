@@ -9,8 +9,6 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -37,11 +35,17 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-`include "peripheral_uvm_sequence_item.sv"
-`include "peripheral_uvm_sequencer.sv"
-`include "peripheral_uvm_sequence.sv"
-`include "peripheral_uvm_driver.sv"
-`include "peripheral_uvm_monitor.sv"
-`include "peripheral_uvm_scoreboard.sv"
-`include "peripheral_uvm_agent.sv"
-`include "peripheral_uvm_environment.sv"
+// All protocol adapters publish the same normalized events.
+package pu_riscv_uvm_pkg;
+  import uvm_pkg::*;
+  `include "uvm_macros.svh"
+  `include "peripheral_uvm_sequence_item.sv"
+  `include "peripheral_uvm_sequencer.sv"
+  `include "peripheral_uvm_sequence.sv"
+  `include "peripheral_uvm_driver.sv"
+  `include "peripheral_uvm_monitor.sv"
+  `include "peripheral_uvm_scoreboard.sv"
+  `include "peripheral_uvm_agent.sv"
+  `include "peripheral_uvm_environment.sv"
+  `include "peripheral_uvm_test.sv"
+endpackage

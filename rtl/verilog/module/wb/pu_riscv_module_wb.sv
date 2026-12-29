@@ -38,10 +38,14 @@
 // Author(s):
 //   Francisco Javier Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Expose processor parameters and both Wishbone Classic links at the integration boundary.
 module pu_riscv_module_wb #(
+  // Processor word width in bits.
   parameter            XLEN      = 32,
   parameter            PLEN      = 32,
+  // Reset program counter.
   parameter [XLEN-1:0] PC_INIT   = 'h8000_0000,
+  // Privilege levels and optional processor features.
   parameter            HAS_USER  = 1,
   parameter            HAS_SUPER = 1,
   parameter            HAS_HYPER = 1,
@@ -53,6 +57,7 @@ module pu_riscv_module_wb #(
   parameter            HAS_RVC   = 1,
   parameter            IS_RV32E  = 0,
 
+  // Multiplier pipeline configuration.
   parameter MULT_LATENCY = 1,
 
   parameter BREAKPOINTS = 8,  // Number of hardware breakpoints
@@ -77,31 +82,39 @@ module pu_riscv_module_wb #(
   parameter DTCM_SIZE          = 0,
   parameter WRITEBUFFER_SIZE   = 8,
 
+  // Memory implementation selected by the platform.
   parameter TECHNOLOGY = "GENERIC",
 
+  // Initial trap vectors for each privilege level.
   parameter [XLEN-1:0] MNMIVEC_DEFAULT = PC_INIT - 'h004,
   parameter [XLEN-1:0] MTVEC_DEFAULT   = PC_INIT - 'h040,
   parameter [XLEN-1:0] HTVEC_DEFAULT   = PC_INIT - 'h080,
   parameter [XLEN-1:0] STVEC_DEFAULT   = PC_INIT - 'h0C0,
   parameter [XLEN-1:0] UTVEC_DEFAULT   = PC_INIT - 'h100,
 
+  // Vendor identification fields.
   parameter JEDEC_BANK            = 10,
   parameter JEDEC_MANUFACTURER_ID = 'h6e,
 
+  // Identifier for this hardware thread.
   parameter HARTID = 0,
 
+  // Instruction fetch parcel width in bits.
   parameter PARCEL_SIZE = 32
 ) (
+  // Active-low reset for the bus interface.
   input HRESETn,
+  // Clock for the processor and memory links.
   input HCLK,
 
+  // Physical memory attributes and region boundaries.
   input wire [PMA_CNT-1:0][    13:0] pma_cfg_i,
   input wire [PMA_CNT-1:0][XLEN-1:0] pma_adr_i,
 
   // WB interfaces
   output [PLEN         -1:0] wb_ins_adr_o,
   output [XLEN         -1:0] wb_ins_dat_o,
-  output [              3:0] wb_ins_sel_o,
+  output [       XLEN/8-1:0] wb_ins_sel_o,
   output                     wb_ins_we_o,
   output                     wb_ins_cyc_o,
   output                     wb_ins_stb_o,
@@ -112,9 +125,10 @@ module pu_riscv_module_wb #(
   input                      wb_ins_err_i,
   input  [              2:0] wb_ins_rty_i,
 
+  // Data port transfer signals.
   output [PLEN         -1:0] wb_dat_adr_o,
   output [XLEN         -1:0] wb_dat_dat_o,
-  output [              3:0] wb_dat_sel_o,
+  output [       XLEN/8-1:0] wb_dat_sel_o,
   output                     wb_dat_we_o,
   output                     wb_dat_stb_o,
   output                     wb_dat_cyc_o,
@@ -125,7 +139,7 @@ module pu_riscv_module_wb #(
   input                      wb_dat_err_i,
   input  [              2:0] wb_dat_rty_i,
 
-  // Interrupts
+  // External interrupt sources.
   input       ext_nmi,
   input       ext_tint,
   input       ext_sint,

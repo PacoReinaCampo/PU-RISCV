@@ -46,12 +46,15 @@ use ieee.math_real.all;
 
 use work.vhdl_pkg.all;
 
+-- Pending data access tracking and request buffering.
 entity pu_riscv_membuf is
   generic (
+    -- Storage depth and queue dimensions.
     DEPTH : integer := 2;
     DBITS : integer := 64
     );
   port (
+    -- Reset and clock connections.
     rst_ni : in std_logic;
     clk_i  : in std_logic;
 
@@ -67,14 +70,17 @@ entity pu_riscv_membuf is
     ack_i : in  std_logic;
     q_o   : out std_logic_vector(DBITS-1 downto 0);
 
+    -- Queue status flags.
     empty_o : out std_logic;
     full_o  : out std_logic
     );
 end pu_riscv_membuf;
 
+-- Track acknowledged requests separately from outstanding accesses.
 architecture rtl of pu_riscv_membuf is
   component pu_riscv_ram_queue
     generic (
+      -- Storage depth and queue dimensions.
       DEPTH                  : integer := 2;
       DBITS                  : integer := 32;
       ALMOST_EMPTY_THRESHOLD : integer := 0;
@@ -103,12 +109,15 @@ architecture rtl of pu_riscv_membuf is
   ------------------------------------------------------------------------------
   -- Variables
   ------------------------------------------------------------------------------
+  -- Payload returned by the queue.
   signal queue_q  : std_logic_vector(DBITS-1 downto 0);
   signal queue_we : std_logic;
   signal queue_re : std_logic;
 
+  -- Pending memory access state.
   signal access_pending : std_logic_vector(integer(log2(real(DEPTH))) downto 0);
 
+  -- Queue occupancy indicators.
   signal empty : std_logic;
 
 begin
@@ -116,8 +125,8 @@ begin
   -- Module Body
   ------------------------------------------------------------------------------
 
-  -- Instantiate Queue 
-  ram_queue : pu_riscv_ram_queue
+  -- Instantiate Queue
+  u_ram_queue : pu_riscv_ram_queue
     generic map (
       DEPTH                  => DEPTH,
       DBITS                  => DBITS,
@@ -140,7 +149,8 @@ begin
       );
 
   -- control signals
-  processing_0 : process (clk_i, rst_ni)
+  p_track_pending_access : process (clk_i, rst_ni)
+    -- Memory handshake state.
     variable req_ack : std_logic_vector(1 downto 0);
   begin
     if (rst_ni = '0') then
@@ -161,7 +171,7 @@ begin
         end case;
       end if;
     end if;
-  end process;
+  end process p_track_pending_access;
 
   queue_we <= reduce_or(access_pending) and (req_i and not (empty and ack_i));
   queue_re <= ack_i and not empty;

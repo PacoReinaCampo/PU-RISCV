@@ -1,9 +1,9 @@
 //------------------------------------------------------------------------------
 //   Copyright 2007-2011 Mentor Graphics Corporation
-//   Copyright 2007-2010 Cadence Design Systems, Inc. 
+//   Copyright 2007-2010 Cadence Design Systems, Inc.
 //   Copyright 2010 Synopsys, Inc.
-//   All Rights Reserved Worldwide 
-//  
+//   All Rights Reserved Worldwide
+//
 //   Licensed under the Apache License, Version 2.0 (the
 //   "License"); you may not use this file except in
 //   compliance with the License.  You may obtain a copy of
@@ -28,7 +28,7 @@
 // Group: Sequence Action Macros
 //
 // These macros are used to start sequences and sequence items on the default
-// sequencer, ~m_sequencer~. This is determined a number of ways. 
+// sequencer, ~m_sequencer~. This is determined a number of ways.
 // - the sequencer handle provided in the <uvm_sequence_base::start> method
 // - the sequencer used by the parent sequence
 // - the sequencer that was set using the <uvm_sequence_item::set_sequencer> method
@@ -55,7 +55,7 @@
 // then randomized.
 // In the case of an item, it is randomized after the call to
 // <uvm_sequence_base::start_item()> returns.
-// This is called late-randomization. 
+// This is called late-randomization.
 // In the case of a sequence, the sub-sequence is started using
 // <uvm_sequence_base::start()> with ~call_pre_post~ set to 0.
 // In the case of an item,
@@ -214,7 +214,7 @@
 // Group: Sequence Action Macros for Pre-Existing Sequences
 //
 // These macros are used to start sequences and sequence items that do not
-// need to be created. 
+// need to be created.
 //-----------------------------------------------------------------------------
 
 
@@ -228,7 +228,7 @@
 
 `define uvm_send(SEQ_OR_ITEM) \
   `uvm_send_pri(SEQ_OR_ITEM, -1)
-  
+
 
 // MACRO: `uvm_send_pri
 //
@@ -246,7 +246,7 @@
   end \
   else __seq.start(__seq.get_sequencer(), this, PRIORITY, 0);\
   end
-  
+
 
 // MACRO: `uvm_rand_send
 //
@@ -345,15 +345,16 @@
 //|    `uvm_add_to_seq_lib(seqA, simple_seq_lib_CFG)
 //|
 //|    virtual task body(); \
-//|      `uvm_info("SEQ_START", {"Executing sequence '", get_full_name(),
-//|                             "' (",get_type_name(),")"},UVM_HIGH)
-//|      #10;
-//|    endtask
-//|
-//|  endclass
+  //|      `uvm_info("SEQ_START", {"Executing sequence '", get_full_name(),
+  //|                             "' (",get_type_name(),")"},UVM_HIGH)
+  //|      #10;
+  //|    endtask
+  //|
+  //|  endclass
 
 
-`define uvm_add_to_seq_lib(TYPE,LIBTYPE) \
+`define uvm_add_to_seq_lib(
+TYPE, LIBTYPE) \
    static bit add_``TYPE``_to_seq_lib_``LIBTYPE =\
       LIBTYPE::m_add_typewide_sequence(TYPE::get_type());
 
@@ -362,7 +363,7 @@
 // MACRO: `uvm_sequence_library_utils
 //
 //| `uvm_sequence_library_utils(TYPE)
-// 
+//
 // Declares the infrastructure needed to define extensions to the
 // <uvm_sequence_library> class. You define new sequence library subtypes
 // to statically specify sequence membership from within sequence
@@ -451,5 +452,4 @@
     if( !$cast(p_sequencer, m_sequencer)) \
         `uvm_fatal("DCLPSQ", \
         $sformatf("%m %s Error casting p_sequencer, please verify that this sequence/sequence item is intended to execute on this type of sequencer", get_full_name())) \
-  endfunction  
-
+  endfunction

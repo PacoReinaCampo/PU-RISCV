@@ -40,17 +40,20 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_vhdl_pkg.all;
+  use work.vhdl_pkg.all;
 
-use work.pu_riscv_vhdl_pkg.all;
-use work.vhdl_pkg.all;
+-- Connect the processor and its instruction and data memory controllers to separate AHB-Lite links.
 
 entity pu_riscv_ahb4 is
   generic (
+    -- Processor word width in bits.
     XLEN : integer := 64;
     PLEN : integer := 64;
 
+    -- Privilege levels and optional processor features.
     HAS_USER  : std_logic := '1';
     HAS_SUPER : std_logic := '1';
     HAS_HYPER : std_logic := '1';
@@ -60,435 +63,506 @@ entity pu_riscv_ahb4 is
     HAS_RVM   : std_logic := '1';
     HAS_RVA   : std_logic := '1';
     HAS_RVC   : std_logic := '1';
-    IS_RV32E  : std_logic := '1';
+    IS_RV32E  : std_logic := '0';
 
+    -- Multiplier pipeline configuration.
     MULT_LATENCY : std_logic := '1';
 
-    BREAKPOINTS : integer := 8;         -- Number of hardware breakpoints
+    BREAKPOINTS : integer := 8; -- Number of hardware breakpoints
 
     PMA_CNT : integer := 4;
-    PMP_CNT : integer := 16;  -- Number of Physical Memory Protection entries
+    PMP_CNT : integer := 16; -- Number of Physical Memory Protection entries
 
     BP_GLOBAL_BITS    : integer := 2;
     BP_LOCAL_BITS     : integer := 10;
     BP_LOCAL_BITS_LSB : integer := 2;
 
-    ICACHE_SIZE        : integer := 64;  -- in KBytes
-    ICACHE_BLOCK_SIZE  : integer := 64;  -- in Bytes
-    ICACHE_WAYS        : integer := 2;   -- 'n'-way set associative
+    ICACHE_SIZE        : integer := 64; -- in KBytes
+    ICACHE_BLOCK_SIZE  : integer := 64; -- in Bytes
+    ICACHE_WAYS        : integer := 2;  -- 'n'-way set associative
     ICACHE_REPLACE_ALG : integer := 0;
     ITCM_SIZE          : integer := 0;
 
-    DCACHE_SIZE        : integer := 64;  -- in KBytes
-    DCACHE_BLOCK_SIZE  : integer := 64;  -- in Bytes
-    DCACHE_WAYS        : integer := 2;   -- 'n'-way set associative
+    DCACHE_SIZE        : integer := 64; -- in KBytes
+    DCACHE_BLOCK_SIZE  : integer := 64; -- in Bytes
+    DCACHE_WAYS        : integer := 2;  -- 'n'-way set associative
     DCACHE_REPLACE_ALG : integer := 0;
     DTCM_SIZE          : integer := 0;
     WRITEBUFFER_SIZE   : integer := 8;
 
+    -- Memory implementation selected by the platform.
     TECHNOLOGY : string := "GENERIC";
 
+    -- Reset program counter.
     PC_INIT : std_logic_vector(63 downto 0) := X"0000000080000000";
 
+    -- Initial trap vectors for each privilege level.
     MNMIVEC_DEFAULT : std_logic_vector(63 downto 0) := X"0000000000000004";
     MTVEC_DEFAULT   : std_logic_vector(63 downto 0) := X"0000000000000040";
     HTVEC_DEFAULT   : std_logic_vector(63 downto 0) := X"0000000000000080";
     STVEC_DEFAULT   : std_logic_vector(63 downto 0) := X"00000000000000C0";
     UTVEC_DEFAULT   : std_logic_vector(63 downto 0) := X"0000000000000100";
 
+    -- Vendor identification fields.
     JEDEC_BANK            : integer                      := 10;
     JEDEC_MANUFACTURER_ID : std_logic_vector(7 downto 0) := X"6E";
 
+    -- Identifier for this hardware thread.
     HARTID : integer := 0;
 
+    -- Instruction fetch parcel width in bits.
     PARCEL_SIZE : integer := 64
-    );
+  );
   port (
     -- AHB interfaces
-    HRESETn : in std_logic;
-    HCLK    : in std_logic;
+    hresetn : in    std_logic;
+    hclk    : in    std_logic;
 
-    pma_cfg_i : std_logic_matrix(PMA_CNT-1 downto 0)(13 downto 0);
-    pma_adr_i : std_logic_matrix(PMA_CNT-1 downto 0)(PLEN-1 downto 0);
+    -- Physical memory attributes and region boundaries.
+    pma_cfg_i : std_logic_matrix(PMA_CNT - 1 downto 0)(13 downto 0);
+    pma_adr_i : std_logic_matrix(PMA_CNT - 1 downto 0)(PLEN - 1 downto 0);
 
-    ins_HSEL      : out std_logic;
-    ins_HADDR     : out std_logic_vector(PLEN-1 downto 0);
-    ins_HWDATA    : out std_logic_vector(XLEN-1 downto 0);
-    ins_HRDATA    : in  std_logic_vector(XLEN-1 downto 0);
-    ins_HWRITE    : out std_logic;
-    ins_HSIZE     : out std_logic_vector(2 downto 0);
-    ins_HBURST    : out std_logic_vector(2 downto 0);
-    ins_HPROT     : out std_logic_vector(3 downto 0);
-    ins_HTRANS    : out std_logic_vector(1 downto 0);
-    ins_HMASTLOCK : out std_logic;
-    ins_HREADY    : in  std_logic;
-    ins_HRESP     : in  std_logic;
+    -- Instruction fetch address and data phases.
+    ins_hsel      : out   std_logic;
+    ins_haddr     : out   std_logic_vector(PLEN - 1 downto 0);
+    ins_hwdata    : out   std_logic_vector(XLEN - 1 downto 0);
+    ins_hrdata    : in    std_logic_vector(XLEN - 1 downto 0);
+    ins_hwrite    : out   std_logic;
+    ins_hsize     : out   std_logic_vector(2 downto 0);
+    ins_hburst    : out   std_logic_vector(2 downto 0);
+    ins_hprot     : out   std_logic_vector(3 downto 0);
+    ins_htrans    : out   std_logic_vector(1 downto 0);
+    ins_hmastlock : out   std_logic;
+    ins_hready    : in    std_logic;
+    ins_hresp     : in    std_logic;
 
-    dat_HSEL      : out std_logic;
-    dat_HADDR     : out std_logic_vector(PLEN-1 downto 0);
-    dat_HWDATA    : out std_logic_vector(XLEN-1 downto 0);
-    dat_HRDATA    : in  std_logic_vector(XLEN-1 downto 0);
-    dat_HWRITE    : out std_logic;
-    dat_HSIZE     : out std_logic_vector(2 downto 0);
-    dat_HBURST    : out std_logic_vector(2 downto 0);
-    dat_HPROT     : out std_logic_vector(3 downto 0);
-    dat_HTRANS    : out std_logic_vector(1 downto 0);
-    dat_HMASTLOCK : out std_logic;
-    dat_HREADY    : in  std_logic;
-    dat_HRESP     : in  std_logic;
+    -- Data access address and data phases.
+    dat_hsel      : out   std_logic;
+    dat_haddr     : out   std_logic_vector(PLEN - 1 downto 0);
+    dat_hwdata    : out   std_logic_vector(XLEN - 1 downto 0);
+    dat_hrdata    : in    std_logic_vector(XLEN - 1 downto 0);
+    dat_hwrite    : out   std_logic;
+    dat_hsize     : out   std_logic_vector(2 downto 0);
+    dat_hburst    : out   std_logic_vector(2 downto 0);
+    dat_hprot     : out   std_logic_vector(3 downto 0);
+    dat_htrans    : out   std_logic_vector(1 downto 0);
+    dat_hmastlock : out   std_logic;
+    dat_hready    : in    std_logic;
+    dat_hresp     : in    std_logic;
 
     -- Interrupts
-    ext_nmi  : in std_logic;
-    ext_tint : in std_logic;
-    ext_sint : in std_logic;
-    ext_int  : in std_logic_vector(3 downto 0);
+    -- External interrupt sources.
+    ext_nmi  : in    std_logic;
+    ext_tint : in    std_logic;
+    ext_sint : in    std_logic;
+    ext_int  : in    std_logic_vector(3 downto 0);
 
     -- Debug Interface
-    dbg_stall : in  std_logic;
-    dbg_strb  : in  std_logic;
-    dbg_we    : in  std_logic;
-    dbg_addr  : in  std_logic_vector(PLEN-1 downto 0);
-    dbg_dati  : in  std_logic_vector(XLEN-1 downto 0);
-    dbg_dato  : out std_logic_vector(XLEN-1 downto 0);
-    dbg_ack   : out std_logic;
-    dbg_bp    : out std_logic
-    );
-end pu_riscv_ahb4;
+    dbg_stall : in    std_logic;
+    dbg_strb  : in    std_logic;
+    dbg_we    : in    std_logic;
+    dbg_addr  : in    std_logic_vector(PLEN - 1 downto 0);
+    dbg_dati  : in    std_logic_vector(XLEN - 1 downto 0);
+    dbg_dato  : out   std_logic_vector(XLEN - 1 downto 0);
+    dbg_ack   : out   std_logic;
+    dbg_bp    : out   std_logic
+  );
+end entity pu_riscv_ahb4;
+
+-- The instruction and data paths share the processor clock and active-low reset.
 
 architecture rtl of pu_riscv_ahb4 is
+
   component pu_riscv_core
     generic (
+      -- Processor word width in bits.
       XLEN           : integer   := 64;
       PLEN           : integer   := 64;
       ILEN           : integer   := 64;
       EXCEPTION_SIZE : integer   := 16;
-      HAS_USER       : std_logic := '1';
-      HAS_SUPER      : std_logic := '1';
-      HAS_HYPER      : std_logic := '1';
-      HAS_BPU        : std_logic := '1';
-      HAS_FPU        : std_logic := '1';
-      HAS_MMU        : std_logic := '1';
-      HAS_RVA        : std_logic := '1';
-      HAS_RVM        : std_logic := '1';
-      HAS_RVC        : std_logic := '1';
-      IS_RV32E       : std_logic := '1';
+      -- Privilege levels and optional processor features.
+      HAS_USER  : std_logic := '1';
+      HAS_SUPER : std_logic := '1';
+      HAS_HYPER : std_logic := '1';
+      HAS_BPU   : std_logic := '1';
+      HAS_FPU   : std_logic := '1';
+      HAS_MMU   : std_logic := '1';
+      HAS_RVA   : std_logic := '1';
+      HAS_RVM   : std_logic := '1';
+      HAS_RVC   : std_logic := '1';
+      IS_RV32E  : std_logic := '0';
 
+      -- Multiplier pipeline configuration.
       MULT_LATENCY : std_logic := '1';
 
+      -- Hardware breakpoint capacity.
       BREAKPOINTS : integer := 8;
 
+      -- Physical memory attribute region count.
       PMA_CNT : integer := 4;
       PMP_CNT : integer := 16;
 
+      -- Branch predictor indexing parameters.
       BP_GLOBAL_BITS    : integer := 2;
       BP_LOCAL_BITS     : integer := 10;
       BP_LOCAL_BITS_LSB : integer := 2;
 
+      -- Debug address width.
       DU_ADDR_SIZE    : integer := 12;
       MAX_BREAKPOINTS : integer := 8;
 
+      -- Memory implementation selected by the platform.
       TECHNOLOGY : string := "GENERIC";
 
+      -- Reset program counter.
       PC_INIT : std_logic_vector(63 downto 0) := X"0000000080000000";
 
+      -- Initial trap vectors for each privilege level.
       MNMIVEC_DEFAULT : std_logic_vector(63 downto 0) := X"0000000000000004";
       MTVEC_DEFAULT   : std_logic_vector(63 downto 0) := X"0000000000000040";
       HTVEC_DEFAULT   : std_logic_vector(63 downto 0) := X"0000000000000080";
       STVEC_DEFAULT   : std_logic_vector(63 downto 0) := X"00000000000000C0";
       UTVEC_DEFAULT   : std_logic_vector(63 downto 0) := X"0000000000000100";
 
+      -- Vendor identification fields.
       JEDEC_BANK            : integer                      := 10;
       JEDEC_MANUFACTURER_ID : std_logic_vector(7 downto 0) := X"6E";
 
+      -- Identifier for this hardware thread.
       HARTID : integer := 0;
 
+      -- Instruction fetch parcel width in bits.
       PARCEL_SIZE : integer := 64
-      );
+    );
     port (
-      rstn : in std_logic;              -- Reset
-      clk  : in std_logic;              -- Clock
+      -- Reset and clock connections.
+      rstn : in    std_logic; -- Reset
+      clk  : in    std_logic; -- Pipeline clock
 
       -- Instruction Memory Access bus
-      if_stall_nxt_pc      : in  std_logic;
-      if_nxt_pc            : out std_logic_vector(XLEN-1 downto 0);
-      if_stall             : out std_logic;
-      if_flush             : out std_logic;
-      if_parcel            : in  std_logic_vector(PARCEL_SIZE-1 downto 0);
-      if_parcel_pc         : in  std_logic_vector(XLEN-1 downto 0);
-      if_parcel_valid      : in  std_logic_vector(PARCEL_SIZE/16-1 downto 0);
-      if_parcel_misaligned : in  std_logic;
-      if_parcel_page_fault : in  std_logic;
+      if_stall_nxt_pc      : in    std_logic;
+      if_nxt_pc            : out   std_logic_vector(XLEN - 1 downto 0);
+      if_stall             : out   std_logic;
+      if_flush             : out   std_logic;
+      if_parcel            : in    std_logic_vector(PARCEL_SIZE - 1 downto 0);
+      if_parcel_pc         : in    std_logic_vector(XLEN - 1 downto 0);
+      if_parcel_valid      : in    std_logic_vector(PARCEL_SIZE / 16 - 1 downto 0);
+      if_parcel_misaligned : in    std_logic;
+      if_parcel_page_fault : in    std_logic;
 
       -- Data Memory Access bus
-      dmem_adr        : out std_logic_vector(XLEN-1 downto 0);
-      dmem_d          : out std_logic_vector(XLEN-1 downto 0);
-      dmem_q          : in  std_logic_vector(XLEN-1 downto 0);
-      dmem_we         : out std_logic;
-      dmem_size       : out std_logic_vector(2 downto 0);
-      dmem_req        : out std_logic;
-      dmem_ack        : in  std_logic;
-      dmem_err        : in  std_logic;
-      dmem_misaligned : in  std_logic;
-      dmem_page_fault : in  std_logic;
+      dmem_adr        : out   std_logic_vector(XLEN - 1 downto 0);
+      dmem_d          : out   std_logic_vector(XLEN - 1 downto 0);
+      dmem_q          : in    std_logic_vector(XLEN - 1 downto 0);
+      dmem_we         : out   std_logic;
+      dmem_size       : out   std_logic_vector(2 downto 0);
+      dmem_req        : out   std_logic;
+      dmem_ack        : in    std_logic;
+      dmem_err        : in    std_logic;
+      dmem_misaligned : in    std_logic;
+      dmem_page_fault : in    std_logic;
 
       -- cpu state
-      st_prv     : out std_logic_vector(1 downto 0);
-      st_pmpcfg  : out std_logic_matrix(PMP_CNT-1 downto 0)(7 downto 0);
-      st_pmpaddr : out std_logic_matrix(PMP_CNT-1 downto 0)(PLEN-1 downto 0);
+      st_prv     : out   std_logic_vector(1 downto 0);
+      st_pmpcfg  : out   std_logic_matrix(PMP_CNT - 1 downto 0)(7 downto 0);
+      st_pmpaddr : out   std_logic_matrix(PMP_CNT - 1 downto 0)(PLEN - 1 downto 0);
 
-      bu_cacheflush : out std_logic;
+      -- Cache invalidation controls.
+      bu_cacheflush : out   std_logic;
 
       -- Interrupts
-      ext_nmi  : in std_logic;
-      ext_tint : in std_logic;
-      ext_sint : in std_logic;
-      ext_int  : in std_logic_vector(3 downto 0);
+      -- External interrupt sources.
+      ext_nmi  : in    std_logic;
+      ext_tint : in    std_logic;
+      ext_sint : in    std_logic;
+      ext_int  : in    std_logic_vector(3 downto 0);
 
       -- Debug Interface
-      dbg_stall : in  std_logic;
-      dbg_strb  : in  std_logic;
-      dbg_we    : in  std_logic;
-      dbg_addr  : in  std_logic_vector(PLEN-1 downto 0);
-      dbg_dati  : in  std_logic_vector(XLEN-1 downto 0);
-      dbg_dato  : out std_logic_vector(XLEN-1 downto 0);
-      dbg_ack   : out std_logic;
-      dbg_bp    : out std_logic
-      );
+      dbg_stall : in    std_logic;
+      dbg_strb  : in    std_logic;
+      dbg_we    : in    std_logic;
+      dbg_addr  : in    std_logic_vector(PLEN - 1 downto 0);
+      dbg_dati  : in    std_logic_vector(XLEN - 1 downto 0);
+      dbg_dato  : out   std_logic_vector(XLEN - 1 downto 0);
+      dbg_ack   : out   std_logic;
+      dbg_bp    : out   std_logic;
+      vm_context_o : out std_logic_vector(XLEN+4 downto 0) := (others => '0');
+      if_parcel_error : in std_logic := '0'
+    );
   end component;
 
   component pu_riscv_imem_ctrl
     generic (
+      -- Processor word width in bits.
       XLEN : integer := 64;
       PLEN : integer := 64;
 
+      -- Instruction fetch parcel width in bits.
       PARCEL_SIZE : integer := 64;
 
+      -- Instruction set feature switches.
       HAS_RVC : std_logic := '1';
 
+      -- Physical memory attribute region count.
       PMA_CNT : integer := 4;
       PMP_CNT : integer := 16;
 
+      -- Instruction cache capacity in KiB.
       ICACHE_SIZE        : integer := 64;
       ICACHE_BLOCK_SIZE  : integer := 64;
       ICACHE_WAYS        : integer := 2;
       ICACHE_REPLACE_ALG : integer := 2;
       ITCM_SIZE          : integer := 0;
 
+      -- Memory implementation selected by the platform.
       TECHNOLOGY : string := "GENERIC"
-      );
+    );
     port (
-      rst_ni : in std_logic;
-      clk_i  : in std_logic;
+      -- Active-low reset and rising-edge clock.
+      rst_ni : in    std_logic;
+      clk_i  : in    std_logic;
 
       -- Configuration
-      pma_cfg_i : std_logic_matrix(PMA_CNT-1 downto 0)(13 downto 0);
-      pma_adr_i : std_logic_matrix(PMA_CNT-1 downto 0)(PLEN-1 downto 0);
+      -- Physical memory attribute configuration.
+      pma_cfg_i : std_logic_matrix(PMA_CNT - 1 downto 0)(13 downto 0);
+      pma_adr_i : std_logic_matrix(PMA_CNT - 1 downto 0)(PLEN - 1 downto 0);
 
       -- CPU side
-      nxt_pc_i       : in  std_logic_vector(XLEN-1 downto 0);
-      stall_nxt_pc_o : out std_logic;
-      stall_i        : in  std_logic;
-      flush_i        : in  std_logic;
-      parcel_pc_o    : out std_logic_vector(XLEN-1 downto 0);
-      parcel_o       : out std_logic_vector(PARCEL_SIZE-1 downto 0);
-      parcel_valid_o : out std_logic_vector(PARCEL_SIZE/16-1 downto 0);
-      err_o          : out std_logic;
-      misaligned_o   : out std_logic;
-      page_fault_o   : out std_logic;
-      cache_flush_i  : in  std_logic;
-      dcflush_rdy_i  : in  std_logic;
+      nxt_pc_i       : in    std_logic_vector(XLEN - 1 downto 0);
+      stall_nxt_pc_o : out   std_logic;
+      stall_i        : in    std_logic;
+      flush_i        : in    std_logic;
+      parcel_pc_o    : out   std_logic_vector(XLEN - 1 downto 0);
+      parcel_o       : out   std_logic_vector(PARCEL_SIZE - 1 downto 0);
+      parcel_valid_o : out   std_logic_vector(PARCEL_SIZE / 16 - 1 downto 0);
+      err_o          : out   std_logic;
+      misaligned_o   : out   std_logic;
+      page_fault_o   : out   std_logic;
+      cache_flush_i  : in    std_logic;
+      dcflush_rdy_i  : in    std_logic;
 
-      st_pmpcfg_i  : in std_logic_matrix(PMP_CNT-1 downto 0)(7 downto 0);
-      st_pmpaddr_i : in std_logic_matrix(PMP_CNT-1 downto 0)(PLEN-1 downto 0);
-      st_prv_i     : in std_logic_vector(1 downto 0);
+      -- Memory protection configuration.
+      st_pmpcfg_i  : in    std_logic_matrix(PMP_CNT - 1 downto 0)(7 downto 0);
+      st_pmpaddr_i : in    std_logic_matrix(PMP_CNT - 1 downto 0)(PLEN - 1 downto 0);
+      st_prv_i     : in    std_logic_vector(1 downto 0);
 
       -- BIU ports
-      biu_stb_o     : out std_logic;
-      biu_stb_ack_i : in  std_logic;
-      biu_d_ack_i   : in  std_logic;
-      biu_adri_o    : out std_logic_vector(PLEN-1 downto 0);
-      biu_adro_i    : in  std_logic_vector(PLEN-1 downto 0);
-      biu_size_o    : out std_logic_vector(2 downto 0);
-      biu_type_o    : out std_logic_vector(2 downto 0);
-      biu_we_o      : out std_logic;
-      biu_lock_o    : out std_logic;
-      biu_prot_o    : out std_logic_vector(2 downto 0);
-      biu_d_o       : out std_logic_vector(XLEN-1 downto 0);
-      biu_q_i       : in  std_logic_vector(XLEN-1 downto 0);
-      biu_ack_i     : in  std_logic;
-      biu_err_i     : in  std_logic
-      );
+      biu_stb_o     : out   std_logic;
+      biu_stb_ack_i : in    std_logic;
+      biu_d_ack_i   : in    std_logic;
+      biu_adri_o    : out   std_logic_vector(PLEN - 1 downto 0);
+      biu_adro_i    : in    std_logic_vector(PLEN - 1 downto 0);
+      biu_size_o    : out   std_logic_vector(2 downto 0);
+      biu_type_o    : out   std_logic_vector(2 downto 0);
+      biu_we_o      : out   std_logic;
+      biu_lock_o    : out   std_logic;
+      biu_prot_o    : out   std_logic_vector(2 downto 0);
+      biu_d_o       : out   std_logic_vector(XLEN - 1 downto 0);
+      biu_q_i       : in    std_logic_vector(XLEN - 1 downto 0);
+      biu_ack_i     : in    std_logic;
+      biu_err_i     : in    std_logic;
+      vm_context_i : in std_logic_vector(XLEN+4 downto 0) := (others => '0')
+    );
   end component;
 
   component pu_riscv_dmem_ctrl
     generic (
+      -- Processor word width in bits.
       XLEN : integer := 64;
       PLEN : integer := 64;
 
+      -- Instruction set feature switches.
       HAS_RVC : std_logic := '1';
 
+      -- Physical memory attribute region count.
       PMA_CNT : integer := 4;
       PMP_CNT : integer := 16;
 
+      -- Data cache capacity in KiB.
       DCACHE_SIZE        : integer := 64;
       DCACHE_BLOCK_SIZE  : integer := 64;
       DCACHE_WAYS        : integer := 2;
       DCACHE_REPLACE_ALG : integer := 2;
       DTCM_SIZE          : integer := 0;
 
+      -- Memory implementation selected by the platform.
       TECHNOLOGY : string := "GENERIC"
-      );
+    );
     port (
-      rst_ni : in std_logic;
-      clk_i  : in std_logic;
+      -- Active-low reset and rising-edge clock.
+      rst_ni : in    std_logic;
+      clk_i  : in    std_logic;
 
       -- Configuration
-      pma_cfg_i : std_logic_matrix(PMA_CNT-1 downto 0)(13 downto 0);
-      pma_adr_i : std_logic_matrix(PMA_CNT-1 downto 0)(PLEN-1 downto 0);
+      -- Physical memory attribute configuration.
+      pma_cfg_i : std_logic_matrix(PMA_CNT - 1 downto 0)(13 downto 0);
+      pma_adr_i : std_logic_matrix(PMA_CNT - 1 downto 0)(PLEN - 1 downto 0);
 
       -- CPU side
-      mem_req_i        : in  std_logic;
-      mem_adr_i        : in  std_logic_vector(XLEN-1 downto 0);
-      mem_size_i       : in  std_logic_vector(2 downto 0);
-      mem_lock_i       : in  std_logic;
-      mem_we_i         : in  std_logic;
-      mem_d_i          : in  std_logic_vector(XLEN-1 downto 0);
-      mem_q_o          : out std_logic_vector(XLEN-1 downto 0);
-      mem_ack_o        : out std_logic;
-      mem_err_o        : out std_logic;
-      mem_misaligned_o : out std_logic;
-      mem_page_fault_o : out std_logic;
-      cache_flush_i    : in  std_logic;
-      dcflush_rdy_o    : out std_logic;
+      mem_req_i        : in    std_logic;
+      mem_adr_i        : in    std_logic_vector(XLEN - 1 downto 0);
+      mem_size_i       : in    std_logic_vector(2 downto 0);
+      mem_lock_i       : in    std_logic;
+      mem_we_i         : in    std_logic;
+      mem_d_i          : in    std_logic_vector(XLEN - 1 downto 0);
+      mem_q_o          : out   std_logic_vector(XLEN - 1 downto 0);
+      mem_ack_o        : out   std_logic;
+      mem_err_o        : out   std_logic;
+      mem_misaligned_o : out   std_logic;
+      mem_page_fault_o : out   std_logic;
+      cache_flush_i    : in    std_logic;
+      dcflush_rdy_o    : out   std_logic;
 
-      st_pmpcfg_i  : in std_logic_matrix(PMP_CNT-1 downto 0)(7 downto 0);
-      st_pmpaddr_i : in std_logic_matrix(PMP_CNT-1 downto 0)(PLEN-1 downto 0);
-      st_prv_i     : in std_logic_vector(1 downto 0);
+      -- Memory protection configuration.
+      st_pmpcfg_i  : in    std_logic_matrix(PMP_CNT - 1 downto 0)(7 downto 0);
+      st_pmpaddr_i : in    std_logic_matrix(PMP_CNT - 1 downto 0)(PLEN - 1 downto 0);
+      st_prv_i     : in    std_logic_vector(1 downto 0);
 
       -- BIU ports
-      biu_stb_o     : out std_logic;
-      biu_stb_ack_i : in  std_logic;
-      biu_d_ack_i   : in  std_logic;
-      biu_adri_o    : out std_logic_vector(PLEN-1 downto 0);
-      biu_adro_i    : in  std_logic_vector(PLEN-1 downto 0);
-      biu_size_o    : out std_logic_vector(2 downto 0);
-      biu_type_o    : out std_logic_vector(2 downto 0);
-      biu_we_o      : out std_logic;
-      biu_lock_o    : out std_logic;
-      biu_prot_o    : out std_logic_vector(2 downto 0);
-      biu_d_o       : out std_logic_vector(XLEN-1 downto 0);
-      biu_q_i       : in  std_logic_vector(XLEN-1 downto 0);
-      biu_ack_i     : in  std_logic;
-      biu_err_i     : in  std_logic
-      );
+      biu_stb_o     : out   std_logic;
+      biu_stb_ack_i : in    std_logic;
+      biu_d_ack_i   : in    std_logic;
+      biu_adri_o    : out   std_logic_vector(PLEN - 1 downto 0);
+      biu_adro_i    : in    std_logic_vector(PLEN - 1 downto 0);
+      biu_size_o    : out   std_logic_vector(2 downto 0);
+      biu_type_o    : out   std_logic_vector(2 downto 0);
+      biu_we_o      : out   std_logic;
+      biu_lock_o    : out   std_logic;
+      biu_prot_o    : out   std_logic_vector(2 downto 0);
+      biu_d_o       : out   std_logic_vector(XLEN - 1 downto 0);
+      biu_q_i       : in    std_logic_vector(XLEN - 1 downto 0);
+      biu_ack_i     : in    std_logic;
+      biu_err_i     : in    std_logic;
+      vm_context_i : in std_logic_vector(XLEN+4 downto 0) := (others => '0')
+    );
   end component;
 
   component pu_riscv_biu2ahb4
     generic (
+      -- Processor word width in bits.
       XLEN : integer := 64;
       PLEN : integer := 64
-      );
+    );
     port (
-      HRESETn : in std_logic;
-      HCLK    : in std_logic;
+      -- Active-low reset for the bus interface.
+      hresetn : in    std_logic;
+      -- Clock for the processor and memory links.
+      hclk : in    std_logic;
 
       -- AHB4 Lite Bus
-      HSEL      : out std_logic;
-      HADDR     : out std_logic_vector(PLEN-1 downto 0);
-      HRDATA    : in  std_logic_vector(XLEN-1 downto 0);
-      HWDATA    : out std_logic_vector(XLEN-1 downto 0);
-      HWRITE    : out std_logic;
-      HSIZE     : out std_logic_vector(2 downto 0);
-      HBURST    : out std_logic_vector(2 downto 0);
-      HPROT     : out std_logic_vector(3 downto 0);
-      HTRANS    : out std_logic_vector(1 downto 0);
-      HMASTLOCK : out std_logic;
-      HREADY    : in  std_logic;
-      HRESP     : in  std_logic;
+      hsel      : out   std_logic;
+      haddr     : out   std_logic_vector(PLEN - 1 downto 0);
+      hrdata    : in    std_logic_vector(XLEN - 1 downto 0);
+      hwdata    : out   std_logic_vector(XLEN - 1 downto 0);
+      hwrite    : out   std_logic;
+      hsize     : out   std_logic_vector(2 downto 0);
+      hburst    : out   std_logic_vector(2 downto 0);
+      hprot     : out   std_logic_vector(3 downto 0);
+      htrans    : out   std_logic_vector(1 downto 0);
+      hmastlock : out   std_logic;
+      hready    : in    std_logic;
+      hresp     : in    std_logic;
 
       -- BIU Bus (Core ports)
-      biu_stb_i     : in  std_logic;    -- strobe
-      biu_stb_ack_o : out std_logic;  -- strobe acknowledge; can send new strobe
-      biu_d_ack_o   : out std_logic;  -- data acknowledge (send new biu_d_i); for pipelined buses
-      biu_adri_i    : in  std_logic_vector(PLEN-1 downto 0);
-      biu_adro_o    : out std_logic_vector(PLEN-1 downto 0);
-      biu_size_i    : in  std_logic_vector(2 downto 0);  -- transfer size
-      biu_type_i    : in  std_logic_vector(2 downto 0);  -- burst type
-      biu_prot_i    : in  std_logic_vector(2 downto 0);  -- protection
-      biu_lock_i    : in  std_logic;
-      biu_we_i      : in  std_logic;
-      biu_d_i       : in  std_logic_vector(XLEN-1 downto 0);
-      biu_q_o       : out std_logic_vector(XLEN-1 downto 0);
-      biu_ack_o     : out std_logic;    -- transfer acknowledge
-      biu_err_o     : out std_logic     -- transfer error
-      );
+      biu_stb_i     : in    std_logic;                    -- strobe
+      biu_stb_ack_o : out   std_logic;                    -- strobe acknowledge; can send new strobe
+      biu_d_ack_o   : out   std_logic;                    -- data acknowledge (send new biu_d_i); for pipelined buses
+      biu_adri_i    : in    std_logic_vector(PLEN - 1 downto 0);
+      biu_adro_o    : out   std_logic_vector(PLEN - 1 downto 0);
+      biu_size_i    : in    std_logic_vector(2 downto 0); -- transfer size
+      biu_type_i    : in    std_logic_vector(2 downto 0); -- burst type
+      biu_prot_i    : in    std_logic_vector(2 downto 0); -- protection
+      -- Bus transfer attributes.
+      biu_lock_i    : in    std_logic;
+      biu_we_i      : in    std_logic;
+      biu_d_i       : in    std_logic_vector(XLEN - 1 downto 0);
+      biu_q_o       : out   std_logic_vector(XLEN - 1 downto 0);
+      biu_ack_o     : out   std_logic;                    -- transfer acknowledge
+      biu_err_o     : out   std_logic                     -- transfer error
+    );
   end component;
 
   ------------------------------------------------------------------------------
   -- Variables
   ------------------------------------------------------------------------------
-  signal if_stall_nxt_pc      : std_logic;
-  signal if_nxt_pc            : std_logic_vector(XLEN-1 downto 0);
-  signal if_stall, if_flush   : std_logic;
-  signal if_parcel            : std_logic_vector(PARCEL_SIZE-1 downto 0);
-  signal if_parcel_pc         : std_logic_vector(XLEN-1 downto 0);
-  signal if_parcel_valid      : std_logic_vector(PARCEL_SIZE/16-1 downto 0);
+  -- Address generation stall control.
+  signal if_stall_nxt_pc : std_logic;
+  signal if_nxt_pc       : std_logic_vector(XLEN - 1 downto 0);
+
+  -- Front-end stall and pipeline flush requests.
+  signal if_stall : std_logic;
+  signal if_flush : std_logic;
+
+  -- Instruction bits, validity and fetch exception status.
+  signal if_parcel            : std_logic_vector(PARCEL_SIZE - 1 downto 0);
+  signal if_parcel_pc         : std_logic_vector(XLEN - 1 downto 0);
+  signal if_parcel_valid      : std_logic_vector(PARCEL_SIZE / 16 - 1 downto 0);
   signal if_parcel_misaligned : std_logic;
   signal if_parcel_page_fault : std_logic;
 
-  signal dmem_req           : std_logic;
-  signal dmem_adr           : std_logic_vector(XLEN-1 downto 0);
-  signal dmem_size          : std_logic_vector(2 downto 0);
-  signal dmem_we            : std_logic;
-  signal dmem_d, dmem_q     : std_logic_vector(XLEN-1 downto 0);
-  signal dmem_ack, dmem_err : std_logic;
-  signal dmem_misaligned    : std_logic;
-  signal dmem_page_fault    : std_logic;
+  -- Load and store requests with their completion status.
+  signal dmem_req        : std_logic;
+  signal dmem_adr        : std_logic_vector(XLEN - 1 downto 0);
+  signal dmem_size       : std_logic_vector(2 downto 0);
+  signal dmem_we         : std_logic;
+  signal dmem_d          : std_logic_vector(XLEN - 1 downto 0);
+  signal dmem_q          : std_logic_vector(XLEN - 1 downto 0);
+  signal dmem_ack        : std_logic;
+  signal dmem_err        : std_logic;
+  signal dmem_misaligned : std_logic;
+  signal dmem_page_fault : std_logic;
 
+  -- Privilege and protection settings used for address checks.
   signal st_prv     : std_logic_vector(1 downto 0);
-  signal st_pmpcfg  : std_logic_matrix(PMP_CNT-1 downto 0)(7 downto 0);
-  signal st_pmpaddr : std_logic_matrix(PMP_CNT-1 downto 0)(PLEN-1 downto 0);
+  signal if_parcel_error : std_logic;
+  signal vm_context : std_logic_vector(XLEN+4 downto 0);
+  signal st_pmpcfg  : std_logic_matrix(PMP_CNT - 1 downto 0)(7 downto 0);
+  signal st_pmpaddr : std_logic_matrix(PMP_CNT - 1 downto 0)(PLEN - 1 downto 0);
 
+  -- Coordinate cache flushes with instruction fetch.
   signal cacheflush  : std_logic;
   signal dcflush_rdy : std_logic;
 
   -- Instruction Memory BIU connections
-  signal ibiu_stb             : std_logic;
-  signal ibiu_stb_ack         : std_logic;
-  signal ibiu_d_ack           : std_logic;
-  signal ibiu_adri, ibiu_adro : std_logic_vector(PLEN-1 downto 0);
-  signal ibiu_size            : std_logic_vector(2 downto 0);
-  signal ibiu_type            : std_logic_vector(2 downto 0);
-  signal ibiu_we              : std_logic;
-  signal ibiu_lock            : std_logic;
-  signal ibiu_prot            : std_logic_vector(2 downto 0);
-  signal ibiu_d               : std_logic_vector(XLEN-1 downto 0);
-  signal ibiu_q               : std_logic_vector(XLEN-1 downto 0);
-  signal ibiu_ack, ibiu_err   : std_logic;
+  signal ibiu_stb     : std_logic;
+  signal ibiu_stb_ack : std_logic;
+  signal ibiu_d_ack   : std_logic;
+  signal ibiu_adri    : std_logic_vector(PLEN - 1 downto 0);
+  signal ibiu_adro    : std_logic_vector(PLEN - 1 downto 0);
+  signal ibiu_size    : std_logic_vector(2 downto 0);
+  signal ibiu_type    : std_logic_vector(2 downto 0);
+  signal ibiu_we      : std_logic;
+  signal ibiu_lock    : std_logic;
+  signal ibiu_prot    : std_logic_vector(2 downto 0);
+  signal ibiu_d       : std_logic_vector(XLEN - 1 downto 0);
+  signal ibiu_q       : std_logic_vector(XLEN - 1 downto 0);
+  signal ibiu_ack     : std_logic;
+  signal ibiu_err     : std_logic;
 
   -- Data Memory BIU connections
-  signal dbiu_stb             : std_logic;
-  signal dbiu_stb_ack         : std_logic;
-  signal dbiu_d_ack           : std_logic;
-  signal dbiu_adri, dbiu_adro : std_logic_vector(PLEN-1 downto 0);
-  signal dbiu_size            : std_logic_vector(2 downto 0);
-  signal dbiu_type            : std_logic_vector(2 downto 0);
-  signal dbiu_we              : std_logic;
-  signal dbiu_lock            : std_logic;
-  signal dbiu_prot            : std_logic_vector(2 downto 0);
-  signal dbiu_d               : std_logic_vector(XLEN-1 downto 0);
-  signal dbiu_q               : std_logic_vector(XLEN-1 downto 0);
-  signal dbiu_ack, dbiu_err   : std_logic;
-
-  signal mem_lock_i : std_logic;
+  signal dbiu_stb     : std_logic;
+  signal dbiu_stb_ack : std_logic;
+  signal dbiu_d_ack   : std_logic;
+  signal dbiu_adri    : std_logic_vector(PLEN - 1 downto 0);
+  signal dbiu_adro    : std_logic_vector(PLEN - 1 downto 0);
+  signal dbiu_size    : std_logic_vector(2 downto 0);
+  signal dbiu_type    : std_logic_vector(2 downto 0);
+  signal dbiu_we      : std_logic;
+  signal dbiu_lock    : std_logic;
+  signal dbiu_prot    : std_logic_vector(2 downto 0);
+  signal dbiu_d       : std_logic_vector(XLEN - 1 downto 0);
+  signal dbiu_q       : std_logic_vector(XLEN - 1 downto 0);
+  signal dbiu_ack     : std_logic;
+  signal dbiu_err     : std_logic;
 
 begin
+
   ------------------------------------------------------------------------------
   -- Module Body
   ------------------------------------------------------------------------------
 
   -- Instantiate RISC-V core
-  core : pu_riscv_core
+  u_core : pu_riscv_core
     generic map (
       XLEN           => XLEN,
       PLEN           => PLEN,
@@ -535,10 +609,10 @@ begin
       HARTID => HARTID,
 
       PARCEL_SIZE => PARCEL_SIZE
-      )
+    )
     port map (
-      rstn => HRESETn,
-      clk  => HCLK,
+      rstn => hresetn,
+      clk  => hclk,
 
       if_stall_nxt_pc      => if_stall_nxt_pc,
       if_nxt_pc            => if_nxt_pc,
@@ -560,6 +634,8 @@ begin
       dmem_misaligned      => dmem_misaligned,
       dmem_page_fault      => dmem_page_fault,
       st_prv               => st_prv,
+      vm_context_o => vm_context,
+      if_parcel_error => if_parcel_error,
       st_pmpcfg            => st_pmpcfg,
       st_pmpaddr           => st_pmpaddr,
 
@@ -577,12 +653,12 @@ begin
       dbg_dato  => dbg_dato,
       dbg_ack   => dbg_ack,
       dbg_bp    => dbg_bp
-      );
+    );
 
   -- Instantiate bus interfaces and optional caches
 
   -- Instruction Memory Access Block
-  imem_ctrl : pu_riscv_imem_ctrl
+  u_imem_ctrl : pu_riscv_imem_ctrl
     generic map (
       XLEN => XLEN,
       PLEN => PLEN,
@@ -601,10 +677,10 @@ begin
       ITCM_SIZE          => ITCM_SIZE,
 
       TECHNOLOGY => TECHNOLOGY
-      )
+    )
     port map (
-      rst_ni => HRESETn,
-      clk_i  => HCLK,
+      rst_ni => hresetn,
+      clk_i  => hclk,
 
       pma_cfg_i => pma_cfg_i,
       pma_adr_i => pma_adr_i,
@@ -616,7 +692,7 @@ begin
       parcel_pc_o    => if_parcel_pc,
       parcel_o       => if_parcel,
       parcel_valid_o => if_parcel_valid,
-      err_o          => open,
+      err_o          => if_parcel_error,
       misaligned_o   => if_parcel_misaligned,
       page_fault_o   => if_parcel_page_fault,
 
@@ -624,6 +700,7 @@ begin
       dcflush_rdy_i => dcflush_rdy,
 
       st_prv_i     => st_prv,
+      vm_context_i => vm_context,
       st_pmpcfg_i  => st_pmpcfg,
       st_pmpaddr_i => st_pmpaddr,
 
@@ -641,10 +718,10 @@ begin
       biu_q_i       => ibiu_q,
       biu_ack_i     => ibiu_ack,
       biu_err_i     => ibiu_err
-      );
+    );
 
   -- Data Memory Access Block
-  dmem_ctrl : pu_riscv_dmem_ctrl
+  u_dmem_ctrl : pu_riscv_dmem_ctrl
     generic map (
       XLEN => XLEN,
       PLEN => PLEN,
@@ -661,10 +738,10 @@ begin
       DTCM_SIZE          => DTCM_SIZE,
 
       TECHNOLOGY => TECHNOLOGY
-      )
+    )
     port map (
-      rst_ni => HRESETn,
-      clk_i  => HCLK,
+      rst_ni => hresetn,
+      clk_i  => hclk,
 
       pma_cfg_i => pma_cfg_i,
       pma_adr_i => pma_adr_i,
@@ -672,7 +749,7 @@ begin
       mem_req_i        => dmem_req,
       mem_adr_i        => dmem_adr,
       mem_size_i       => dmem_size,
-      mem_lock_i       => mem_lock_i,
+      mem_lock_i       => '0',
       mem_we_i         => dmem_we,
       mem_d_i          => dmem_d,
       mem_q_o          => dmem_q,
@@ -685,6 +762,7 @@ begin
       dcflush_rdy_o => dcflush_rdy,
 
       st_prv_i     => st_prv,
+      vm_context_i => vm_context,
       st_pmpcfg_i  => st_pmpcfg,
       st_pmpaddr_i => st_pmpaddr,
 
@@ -702,29 +780,29 @@ begin
       biu_q_i       => dbiu_q,
       biu_ack_i     => dbiu_ack,
       biu_err_i     => dbiu_err
-      );
+    );
 
   -- Instantiate BIU
-  ibiu : pu_riscv_biu2ahb4
+  u_ibiu : pu_riscv_biu2ahb4
     generic map (
       XLEN => XLEN,
       PLEN => PLEN
-      )
+    )
     port map (
-      HRESETn   => HRESETn,
-      HCLK      => HCLK,
-      HSEL      => ins_HSEL,
-      HADDR     => ins_HADDR,
-      HWDATA    => ins_HWDATA,
-      HRDATA    => ins_HRDATA,
-      HWRITE    => ins_HWRITE,
-      HSIZE     => ins_HSIZE,
-      HBURST    => ins_HBURST,
-      HPROT     => ins_HPROT,
-      HTRANS    => ins_HTRANS,
-      HMASTLOCK => ins_HMASTLOCK,
-      HREADY    => ins_HREADY,
-      HRESP     => ins_HRESP,
+      hresetn   => hresetn,
+      hclk      => hclk,
+      hsel      => ins_hsel,
+      haddr     => ins_haddr,
+      hwdata    => ins_hwdata,
+      hrdata    => ins_hrdata,
+      hwrite    => ins_hwrite,
+      hsize     => ins_hsize,
+      hburst    => ins_hburst,
+      hprot     => ins_hprot,
+      htrans    => ins_htrans,
+      hmastlock => ins_hmastlock,
+      hready    => ins_hready,
+      hresp     => ins_hresp,
 
       biu_stb_i     => ibiu_stb,
       biu_stb_ack_o => ibiu_stb_ack,
@@ -740,28 +818,29 @@ begin
       biu_q_o       => ibiu_q,
       biu_ack_o     => ibiu_ack,
       biu_err_o     => ibiu_err
-      );
+    );
 
-  dbiu : pu_riscv_biu2ahb4
+  -- Convert load and store requests to data bus transfers.
+  u_dbiu : pu_riscv_biu2ahb4
     generic map (
       XLEN => XLEN,
       PLEN => PLEN
-      )
+    )
     port map (
-      HRESETn   => HRESETn,
-      HCLK      => HCLK,
-      HSEL      => dat_HSEL,
-      HADDR     => dat_HADDR,
-      HWDATA    => dat_HWDATA,
-      HRDATA    => dat_HRDATA,
-      HWRITE    => dat_HWRITE,
-      HSIZE     => dat_HSIZE,
-      HBURST    => dat_HBURST,
-      HPROT     => dat_HPROT,
-      HTRANS    => dat_HTRANS,
-      HMASTLOCK => dat_HMASTLOCK,
-      HREADY    => dat_HREADY,
-      HRESP     => dat_HRESP,
+      hresetn   => hresetn,
+      hclk      => hclk,
+      hsel      => dat_hsel,
+      haddr     => dat_haddr,
+      hwdata    => dat_hwdata,
+      hrdata    => dat_hrdata,
+      hwrite    => dat_hwrite,
+      hsize     => dat_hsize,
+      hburst    => dat_hburst,
+      hprot     => dat_hprot,
+      htrans    => dat_htrans,
+      hmastlock => dat_hmastlock,
+      hready    => dat_hready,
+      hresp     => dat_hresp,
 
       biu_stb_i     => dbiu_stb,
       biu_stb_ack_o => dbiu_stb_ack,
@@ -777,5 +856,6 @@ begin
       biu_q_o       => dbiu_q,
       biu_ack_o     => dbiu_ack,
       biu_err_o     => dbiu_err
-      );
-end rtl;
+    );
+
+end architecture rtl;

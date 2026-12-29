@@ -39,28 +39,34 @@
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 module pu_riscv_memory #(
+  // Processor word size and associated interface widths.
   parameter XLEN = 64,
   parameter ILEN = 64,
 
+  // Exception vector width.
   parameter EXCEPTION_SIZE = 16,
 
+  // Initial program counter and trap vector addresses.
   parameter [XLEN-1:0] PC_INIT = 'h8000_0000
 ) (
+  // Reset and clock inputs.
   input rstn,
   input clk,
 
+  // Backpressure from the writeback stage.
   input wb_stall,
 
   // Program counter
   input      [XLEN          -1:0] ex_pc,
   output reg [XLEN          -1:0] mem_pc,
 
-  // Instruction
+  // Execution stage validity and instruction metadata.
   input                           ex_bubble,
   input      [ILEN          -1:0] ex_instr,
   output reg                      mem_bubble,
   output reg [ILEN          -1:0] mem_instr,
 
+  // Exceptions raised in the execution stage.
   input      [EXCEPTION_SIZE-1:0] ex_exception,
   input      [EXCEPTION_SIZE-1:0] wb_exception,
   output reg [EXCEPTION_SIZE-1:0] mem_exception,
@@ -79,7 +85,7 @@ module pu_riscv_memory #(
   //////////////////////////////////////////////////////////////////////////////
 
   // Program Counter
-  always @(posedge clk, negedge rstn) begin
+  always @(posedge clk, negedge rstn) begin : p_mem_pc
     if (!rstn) begin
       mem_pc <= PC_INIT;
     end else if (!wb_stall) begin
@@ -87,14 +93,15 @@ module pu_riscv_memory #(
     end
   end
 
-  // Instruction
-  always @(posedge clk) begin
+  // Propagate instruction metadata through the memory stage.
+  always @(posedge clk) begin : p_mem_instr
     if (!wb_stall) begin
       mem_instr <= ex_instr;
     end
   end
 
-  always @(posedge clk, negedge rstn) begin
+  // Propagate validity through the memory stage.
+  always @(posedge clk, negedge rstn) begin : p_mem_bubble
     if (!rstn) begin
       mem_bubble <= 1'b1;
     end else if (!wb_stall) begin
@@ -102,21 +109,22 @@ module pu_riscv_memory #(
     end
   end
 
-  // Data
-  always @(posedge clk) begin
+  // Retain the execution result until writeback.
+  always @(posedge clk) begin : p_mem_r
     if (!wb_stall) begin
       mem_r <= ex_r;
     end
   end
 
-  always @(posedge clk) begin
+  // Preserve the effective address for writeback.
+  always @(posedge clk) begin : p_mem_memadr
     if (!wb_stall) begin
       mem_memadr <= dmem_adr;
     end
   end
 
-  // Exception
-  always @(posedge clk, negedge rstn) begin
+  // Accumulate exceptions at the memory stage.
+  always @(posedge clk, negedge rstn) begin : p_mem_exception
     if (!rstn) begin
       mem_exception <= 'h0;
     end else if (|mem_exception || |wb_exception) begin

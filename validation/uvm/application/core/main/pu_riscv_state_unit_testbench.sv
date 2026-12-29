@@ -1,0 +1,300 @@
+////////////////////////////////////////////////////////////////////////////////
+//                                            __ _      _     _               //
+//                                           / _(_)    | |   | |              //
+//                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              //
+//               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              //
+//              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              //
+//               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              //
+//                  | |                                                       //
+//                  |_|                                                       //
+//                                                                            //
+//                                                                            //
+//              MPSoC-RISCV CPU                                               //
+//              Core - Core                                                   //
+//              AMBA4 AHB-Lite Bus Interface                                  //
+//                                                                            //
+////////////////////////////////////////////////////////////////////////////////
+// Copyright (c) 2017-2018 by the author(s)
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+// THE SOFTWARE.
+//
+////////////////////////////////////////////////////////////////////////////////
+// Author(s):
+//   Paco Reina Campo <pacoreinacampo@queenfield.tech>
+
+// Exercise the state component in isolation using the uvm methodology.
+module pu_riscv_state_unit_testbench #(
+  // Architectural width selected at elaboration.
+  parameter integer XLEN = 32
+);
+`ifdef PU_RISCV_MSIM_VHDL
+  // ModelSim maps a driving zero to std_logic enumeration position two.
+  localparam integer LOGIC_ZERO = 2;
+`else
+  // Other bindings consume the binary parameter directly.
+  localparam integer LOGIC_ZERO = 0;
+`endif
+
+  // Match the native port widths and feature configuration.
+  localparam FLEN = 64;
+  localparam ILEN = 64;
+  localparam EXCEPTION_SIZE = 16;
+  localparam [XLEN-1:0] PC_INIT = 'h200;
+  localparam IS_RV32E = 0;
+  localparam HAS_RVN = 1;
+  localparam HAS_RVC = 1;
+  localparam HAS_FPU = 1;
+  localparam HAS_MMU = 1;
+  localparam HAS_RVM = 1;
+  localparam HAS_RVA = 1;
+  localparam HAS_RVB = 1;
+  localparam HAS_RVT = 1;
+  localparam HAS_RVP = 1;
+  localparam HAS_EXT = 1;
+  localparam HAS_USER = 1;
+  localparam HAS_SUPER = 1;
+  localparam HAS_HYPER = 1;
+  localparam MNMIVEC_DEFAULT = PC_INIT - 'h004;
+  localparam MTVEC_DEFAULT = PC_INIT - 'h040;
+  localparam HTVEC_DEFAULT = PC_INIT - 'h080;
+  localparam STVEC_DEFAULT = PC_INIT - 'h0C0;
+  localparam UTVEC_DEFAULT = PC_INIT - 'h100;
+  localparam JEDEC_BANK = 9;
+  localparam JEDEC_MANUFACTURER_ID = 8'h8a;
+  localparam PMP_CNT = 16;
+  localparam HARTID = 0;
+
+  // Drive every request and control input from the directed sequence.
+  logic                      rstn;
+  logic                      clk;
+  logic [          XLEN-1:0] id_pc;
+  logic                      id_bubble;
+  logic [          ILEN-1:0] id_instr;
+  logic                      id_stall;
+  logic                      bu_flush;
+  logic [          XLEN-1:0] bu_nxt_pc;
+  logic [          XLEN-1:0] wb_pc;
+  logic                      wb_bubble;
+  logic [          ILEN-1:0] wb_instr;
+  logic [EXCEPTION_SIZE-1:0] wb_exception;
+  logic [          XLEN-1:0] wb_badaddr;
+  logic [               3:0] ext_int;
+  logic                      ext_tint;
+  logic                      ext_sint;
+  logic                      ext_nmi;
+  logic [              11:0] ex_csr_reg;
+  logic                      ex_csr_we;
+  logic [          XLEN-1:0] ex_csr_wval;
+  logic                      du_stall;
+  logic                      du_flush;
+  logic                      du_we_csr;
+  logic [          XLEN-1:0] du_dato;
+  logic [              11:0] du_addr;
+  logic [              31:0] du_ie;
+
+  // Observe only the DUT response pins.
+  wire                    st_flush;
+  wire [   XLEN-1:0]      st_nxt_pc;
+  wire                    st_interrupt;
+  wire [        1:0]      st_prv;
+  wire [        1:0]      st_xlen;
+  wire                    st_tvm;
+  wire                    st_tw;
+  wire                    st_tsr;
+  wire [   XLEN-1:0]      st_mcounteren;
+  wire [   XLEN-1:0]      st_scounteren;
+  wire [PMP_CNT-1:0][7:0] st_pmpcfg;
+`ifdef PU_RISCV_VHDL
+  // The VHDL state unit uses the package constant PLEN for every PMP address.
+  wire [PMP_CNT-1:0][63:0] st_pmpaddr;
+`else
+  // The native SystemVerilog port follows the active register width.
+  wire [PMP_CNT-1:0][XLEN-1:0] st_pmpaddr;
+`endif
+  // Inspect software-visible CSR data and debug exception flags.
+  wire [XLEN-1:0] st_csr_rval;
+  wire [    31:0] du_exceptions;
+
+  import uvm_pkg::*;
+  import pu_riscv_state_unit_uvm_pkg::*;
+
+  // UVM drives the request and monitors the committed DUT observations.
+  pu_riscv_state_unit_if u_unit ();
+
+  // Bind all pins explicitly so interface changes fail during elaboration.
+  pu_riscv_state #(
+    .XLEN                 (XLEN),
+    .FLEN                 (FLEN),
+    .ILEN                 (ILEN),
+    .EXCEPTION_SIZE       (EXCEPTION_SIZE),
+`ifdef PU_RISCV_VHDL
+    .PC_INIT              (64'(PC_INIT)),
+`else
+    .PC_INIT              (PC_INIT),
+`endif
+    .IS_RV32E             (LOGIC_ZERO + IS_RV32E),
+    .HAS_RVN              (LOGIC_ZERO + HAS_RVN),
+    .HAS_RVC              (LOGIC_ZERO + HAS_RVC),
+    .HAS_FPU              (LOGIC_ZERO + HAS_FPU),
+    .HAS_MMU              (LOGIC_ZERO + HAS_MMU),
+    .HAS_RVM              (LOGIC_ZERO + HAS_RVM),
+    .HAS_RVA              (LOGIC_ZERO + HAS_RVA),
+    .HAS_RVB              (LOGIC_ZERO + HAS_RVB),
+    .HAS_RVT              (LOGIC_ZERO + HAS_RVT),
+    .HAS_RVP              (LOGIC_ZERO + HAS_RVP),
+    .HAS_EXT              (LOGIC_ZERO + HAS_EXT),
+    .HAS_USER             (LOGIC_ZERO + HAS_USER),
+    .HAS_SUPER            (LOGIC_ZERO + HAS_SUPER),
+    .HAS_HYPER            (LOGIC_ZERO + HAS_HYPER),
+`ifdef PU_RISCV_VHDL
+    .MNMIVEC_DEFAULT      (64'(MNMIVEC_DEFAULT)),
+    .MTVEC_DEFAULT        (64'(MTVEC_DEFAULT)),
+    .HTVEC_DEFAULT        (64'(HTVEC_DEFAULT)),
+    .STVEC_DEFAULT        (64'(STVEC_DEFAULT)),
+    .UTVEC_DEFAULT        (64'(UTVEC_DEFAULT)),
+`else
+    .MNMIVEC_DEFAULT      (MNMIVEC_DEFAULT),
+    .MTVEC_DEFAULT        (MTVEC_DEFAULT),
+    .HTVEC_DEFAULT        (HTVEC_DEFAULT),
+    .STVEC_DEFAULT        (STVEC_DEFAULT),
+    .UTVEC_DEFAULT        (UTVEC_DEFAULT),
+`endif
+    .JEDEC_BANK           (JEDEC_BANK),
+    .JEDEC_MANUFACTURER_ID(JEDEC_MANUFACTURER_ID),
+    .PMP_CNT              (PMP_CNT),
+    .HARTID               (HARTID)
+  ) u_dut (
+    .rstn         (rstn),
+    .clk          (clk),
+    .id_pc        (id_pc),
+    .id_bubble    (id_bubble),
+    .id_instr     (id_instr),
+    .id_stall     (id_stall),
+    .bu_flush     (bu_flush),
+    .bu_nxt_pc    (bu_nxt_pc),
+    .st_flush     (st_flush),
+    .st_nxt_pc    (st_nxt_pc),
+    .wb_pc        (wb_pc),
+    .wb_bubble    (wb_bubble),
+    .wb_instr     (wb_instr),
+    .wb_exception (wb_exception),
+    .wb_badaddr   (wb_badaddr),
+    .st_interrupt (st_interrupt),
+    .st_prv       (st_prv),
+    .st_xlen      (st_xlen),
+    .st_tvm       (st_tvm),
+    .st_tw        (st_tw),
+    .st_tsr       (st_tsr),
+    .st_mcounteren(st_mcounteren),
+    .st_scounteren(st_scounteren),
+    .st_pmpcfg    (st_pmpcfg),
+    .st_pmpaddr   (st_pmpaddr),
+    .ext_int      (ext_int),
+    .ext_tint     (ext_tint),
+    .ext_sint     (ext_sint),
+    .ext_nmi      (ext_nmi),
+    .ex_csr_reg   (ex_csr_reg),
+    .ex_csr_we    (ex_csr_we),
+    .ex_csr_wval  (ex_csr_wval),
+    .st_csr_rval  (st_csr_rval),
+    .du_stall     (du_stall),
+    .du_flush     (du_flush),
+    .du_we_csr    (du_we_csr),
+    .du_dato      (du_dato),
+    .du_addr      (du_addr),
+    .du_ie        (du_ie),
+    .du_exceptions(du_exceptions)
+  );
+
+  // Settle responses away from the rising edge, including combinational units.
+  task automatic tick;
+    #4;
+    clk = 1;
+    #5;
+    clk = 0;
+    #1;
+  endtask
+
+  // Publish one observation using a setup interval without clock transitions.
+  task automatic check_value(
+  // Four-state DUT observation.
+                             input logic [63:0] actual,
+                             // Predicted value from the directed test.
+                             input logic [63:0] expected);
+    u_unit.observed   = actual;
+    u_unit.prediction = expected;
+    u_unit.sample_id++;
+    #1;
+  endtask
+
+  // Install the typed interface before UVM constructs the agent.
+  initial begin : p_configure_test
+    u_unit.unit_name    = "state";
+    u_unit.target_count = 49;
+    uvm_config_db#(virtual pu_riscv_state_unit_if)::set(null, "uvm_test_top.environment.agent", "unit_vif", u_unit);
+    run_test("pu_riscv_state_unit_test");
+  end
+
+  // Catch a stalled sequence, lost request or missing completion.
+  initial begin : p_watchdog
+    #100000;
+    $fatal(1, "UVM component timeout");
+  end
+
+  `include "pu_riscv_state_scenario.svh"
+
+  // The sequence driver owns the start of this directed component test.
+  initial begin : p_directed_run
+    wait (u_unit.start_run);
+    rstn         = '0;
+    clk          = '0;
+    id_pc        = '0;
+    id_bubble    = '0;
+    id_instr     = '0;
+    id_stall     = '0;
+    bu_flush     = '0;
+    bu_nxt_pc    = '0;
+    wb_pc        = '0;
+    wb_bubble    = '0;
+    wb_instr     = '0;
+    wb_exception = '0;
+    wb_badaddr   = '0;
+    ext_int      = '0;
+    ext_tint     = '0;
+    ext_sint     = '0;
+    ext_nmi      = '0;
+    ex_csr_reg   = '0;
+    ex_csr_we    = '0;
+    ex_csr_wval  = '0;
+    du_stall     = '0;
+    du_flush     = '0;
+    du_we_csr    = '0;
+    du_dato      = '0;
+    du_addr      = '0;
+    du_ie        = '0;
+    tick();
+    tick();
+    rstn = 1;
+    #1;
+
+    run_component_scenario();
+    // All committed observations have reached the synchronous analysis port.
+    u_unit.run_complete = 1'b1;
+  end
+endmodule

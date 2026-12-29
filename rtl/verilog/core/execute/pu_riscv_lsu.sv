@@ -41,31 +41,37 @@
 import pu_riscv_verilog_pkg::*;
 import peripheral_biu_verilog_pkg::*;
 
+// Issue load and store requests and report address exceptions.
 module pu_riscv_lsu #(
+  // Processor word size and associated interface widths.
   parameter XLEN           = 64,
   parameter ILEN           = 64,
   parameter EXCEPTION_SIZE = 16
 ) (
+  // Reset and clock inputs.
   input rstn,
   input clk,
 
+  // Execution stage backpressure.
   input      ex_stall,
   output reg lsu_stall,
 
-  // Instruction
+  // Instruction validity and decode information.
   input            id_bubble,
   input [ILEN-1:0] id_instr,
 
+  // Load and store stage status.
   output reg                      lsu_bubble,
   output     [XLEN          -1:0] lsu_r,
 
+  // Exceptions propagated from decode.
   input      [EXCEPTION_SIZE-1:0] id_exception,
   input      [EXCEPTION_SIZE-1:0] ex_exception,
   input      [EXCEPTION_SIZE-1:0] mem_exception,
   input      [EXCEPTION_SIZE-1:0] wb_exception,
   output reg [EXCEPTION_SIZE-1:0] lsu_exception,
 
-  // Operands
+  // Arithmetic source operands.
   input [XLEN-1:0] opA,
   input [XLEN-1:0] opB,
 
@@ -83,30 +89,38 @@ module pu_riscv_lsu #(
   input            dmem_ack,
   input [XLEN-1:0] dmem_q,
   input            dmem_misaligned,
-  input            dmem_page_fault
+  input            dmem_page_fault,
+  input            dmem_err
 );
 
   //////////////////////////////////////////////////////////////////////////////
   // Constants
   //////////////////////////////////////////////////////////////////////////////
 
-  localparam IDLE = 2'b00;
+  // Control state encodings.
+  localparam STATE_IDLE = 2'b00;
+  localparam STATE_READ_ATOMIC = 2'b01;
+  localparam STATE_WRITE_ATOMIC = 2'b10;
+  localparam LR_OP = 5'b00010;
+  localparam SC_OP = 5'b00011;
 
   //////////////////////////////////////////////////////////////////////////////
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
-  logic [       6:2] opcode;
-  logic [       2:0] func3;
-  logic [       6:0] func7;
-  logic              xlen32;
+  // Encoded operation and function fields.
+  logic [6:2] opcode;
+  logic [2:0] func3;
+  logic [6:0] func7;
+  logic       xlen32;
 
   // Operand generation
-  logic [XLEN  -1:0] immS;
+  logic [XLEN  -1:0] imm_s;
 
-  // FSM
-  logic [       1:0] state;
+  // Current execution state and control flags.
+  logic [1:0] state;
 
+  // Effective address and transfer attributes.
   logic [XLEN  -1:0] adr;
   logic [XLEN  -1:0] d;
   logic [       2:0] size;
@@ -122,187 +136,364 @@ module pu_riscv_lsu #(
 
   assign xlen32 = (st_xlen == RV32I);
 
-  assign lsu_r  = 'h0;  // for AMO
+  // One hart owns this port. Requests are serialized through the complete
+  // read/modify/write sequence, including both acquire and release variants.
+  logic [     4:0] atomic_op;
+  logic [XLEN-1:0] atomic_operand;
+  logic [XLEN-1:0] atomic_result;
+  logic [XLEN-1:0] reservation_address;
+  logic [     2:0] reservation_size;
+  logic            reservation_valid;
+  wire  [     4:0] operation = id_instr[31:27];
+  wire             misaligned = |opA[1:0] || (func3 == DWORD && opA[2]);
+  wire             sc_valid = reservation_valid && reservation_address == opA && reservation_size == func3;
+  wire  [XLEN-1:0] aligned_word = dmem_q >> (XLEN == 64 && dmem_adr[2] ? 32 : 0);
+  wire  [XLEN-1:0] original = dmem_size == WORD ? {{XLEN - 32{aligned_word[31]}}, aligned_word[31:0]} : dmem_q;
+  logic [XLEN-1:0] modified;
+  assign lsu_r = atomic_result;
+
+  // Sign extension of both word operands preserves their unsigned ordering
+  // too. Only the addressed 32 bits of the computed result are written.
+  always @(*) begin : p_atomic_function
+    case (atomic_op)
+      5'b00000: begin
+        modified = original + atomic_operand;
+      end
+      5'b00001: begin
+        modified = atomic_operand;
+      end
+      5'b00100: begin
+        modified = original ^ atomic_operand;
+      end
+      5'b01000: begin
+        modified = original | atomic_operand;
+      end
+      5'b01100: begin
+        modified = original & atomic_operand;
+      end
+      5'b10000: begin
+        modified = $signed(original) < $signed(atomic_operand) ? original : atomic_operand;
+      end
+      5'b10100: begin
+        modified = $signed(original) > $signed(atomic_operand) ? original : atomic_operand;
+      end
+      5'b11000: begin
+        modified = original < atomic_operand ? original : atomic_operand;
+      end
+      5'b11100: begin
+        modified = original > atomic_operand ? original : atomic_operand;
+      end
+      default: begin
+        modified = original;
+      end
+    endcase
+  end
 
   // Decode Immediates
-  assign immS   = {{XLEN - 11{id_instr[31]}}, id_instr[30:25], id_instr[11:8], id_instr[7]};
+  assign imm_s = {{XLEN - 11{id_instr[31]}}, id_instr[30:25], id_instr[11:8], id_instr[7]};
 
-  // Access Statemachine
-  always @(posedge clk, negedge rstn) begin
+  // The execution stage remains occupied until all required memory responses
+  // have arrived. A failed SC neither sends a write nor keeps a reservation.
+  always @(posedge clk or negedge rstn) begin : p_memory_handshake
     if (!rstn) begin
-      state      <= IDLE;
-      lsu_stall  <= 1'b0;
-      lsu_bubble <= 1'b1;
-      dmem_req   <= 1'b0;
+      state             <= STATE_IDLE;
+      lsu_stall         <= 1'b0;
+      lsu_bubble        <= 1'b1;
+      lsu_exception     <= '0;
+      dmem_req          <= 1'b0;
+      dmem_we           <= 1'b0;
+      reservation_valid <= 1'b0;
+      atomic_result     <= '0;
     end else begin
       dmem_req <= 1'b0;
-
+      if (|wb_exception) begin
+        reservation_valid <= 1'b0;
+      end
       case (state)
-        IDLE: begin
+        STATE_IDLE: begin
           if (!ex_stall) begin
-            if (!id_bubble && ~(|id_exception || |ex_exception || |mem_exception || |wb_exception)) begin
+            lsu_exception <= '0;
+            lsu_bubble    <= 1'b1;
+            atomic_result <= '0;
+            if (!id_bubble && !(|id_exception || |ex_exception || |mem_exception || |wb_exception)) begin
               case (opcode)
-                OPC_LOAD: begin
-                  dmem_req   <= 1'b1;
-                  lsu_stall  <= 1'b0;
+                OPC_LOAD, OPC_STORE: begin
+                  dmem_req  <= 1'b1;
+                  dmem_we   <= opcode == OPC_STORE;
+                  dmem_adr  <= adr;
+                  dmem_size <= size;
+                  // The data controller splits unaligned main-memory stores.
+                  // Preserve all source bytes even when they cross a bus word.
+                  if ((size == HWORD && adr[0]) || (size == WORD && |adr[1:0]) || (size == DWORD && |adr[2:0])) begin
+                    dmem_d <= opB;
+                  end else begin
+                    dmem_d <= d;
+                  end
                   lsu_bubble <= 1'b0;
-                  state      <= IDLE;
+                  if (opcode == OPC_STORE) begin
+                    reservation_valid <= 1'b0;
+                  end
                 end
-                OPC_STORE: begin
-                  dmem_req   <= 1'b1;
-                  lsu_stall  <= 1'b0;
-                  lsu_bubble <= 1'b0;
-                  state      <= IDLE;
+                OPC_AMO: begin
+                  atomic_op         <= operation;
+                  atomic_operand    <= func3 == WORD ? {{XLEN - 32{opB[31]}}, opB[31:0]} : opB;
+                  reservation_valid <= 1'b0;
+                  dmem_adr          <= opA;
+                  dmem_size         <= func3;
+                  dmem_we           <= operation == SC_OP;
+                  dmem_d            <= func3 == WORD ? opB[31:0] << (XLEN == 64 && opA[2] ? 32 : 0) : opB;
+                  if (misaligned) begin
+                    lsu_exception[operation==LR_OP?CAUSE_MISALIGNED_LOAD : CAUSE_MISALIGNED_STORE] <= 1'b1;
+                  end else if (operation == SC_OP && !sc_valid) begin
+                    atomic_result <= 1;
+                    lsu_bubble    <= 1'b0;
+                  end else begin
+                    state     <= operation == SC_OP ? STATE_WRITE_ATOMIC : STATE_READ_ATOMIC;
+                    dmem_req  <= 1'b1;
+                    lsu_stall <= 1'b1;
+                  end
                 end
                 default: begin
-                  dmem_req   <= 1'b0;
-                  lsu_stall  <= 1'b0;
-                  lsu_bubble <= 1'b1;
-                  state      <= IDLE;
+                  // No memory side effects for arithmetic instructions.
                 end
               endcase
+            end
+          end
+        end
+        STATE_READ_ATOMIC, STATE_WRITE_ATOMIC: begin
+          if (dmem_page_fault || dmem_misaligned || dmem_err) begin
+            if (dmem_page_fault) begin
+              lsu_exception[atomic_op==LR_OP?CAUSE_LOAD_PAGE_FAULT : CAUSE_STORE_PAGE_FAULT] <= 1'b1;
+            end else if (dmem_misaligned) begin
+              lsu_exception[atomic_op==LR_OP?CAUSE_MISALIGNED_LOAD : CAUSE_MISALIGNED_STORE] <= 1'b1;
             end else begin
-              dmem_req   <= 1'b0;
+              lsu_exception[atomic_op==LR_OP?CAUSE_LOAD_ACCESS_FAULT : CAUSE_STORE_ACCESS_FAULT] <= 1'b1;
+            end
+            state     <= STATE_IDLE;
+            lsu_stall <= 1'b0;
+          end else if (dmem_ack) begin
+            if (state == STATE_READ_ATOMIC) begin
+              atomic_result <= original;
+            end
+            if (state == STATE_READ_ATOMIC && atomic_op != LR_OP) begin
+              state    <= STATE_WRITE_ATOMIC;
+              dmem_req <= 1'b1;
+              dmem_we  <= 1'b1;
+              dmem_d   <= dmem_size == WORD ? modified[31:0] << (XLEN == 64 && dmem_adr[2] ? 32 : 0) : modified;
+            end else begin
+              if (atomic_op == LR_OP) begin
+                reservation_address <= dmem_adr;
+                reservation_size    <= dmem_size;
+                reservation_valid   <= 1'b1;
+              end
+              state      <= STATE_IDLE;
               lsu_stall  <= 1'b0;
-              lsu_bubble <= 1'b1;
-              state      <= IDLE;
+              lsu_bubble <= 1'b0;
             end
           end
         end
         default: begin
-          dmem_req   <= 1'b0;
+          state      <= STATE_IDLE;
           lsu_stall  <= 1'b0;
           lsu_bubble <= 1'b1;
-          state      <= IDLE;
         end
       endcase
     end
   end
 
-  // Memory Control Signals
-  always @(posedge clk) begin
-    case (state)
-      IDLE: begin
-        if (!id_bubble) begin
-          case (opcode)
-            OPC_LOAD: begin
-              dmem_we   <= 1'b0;
-              dmem_size <= size;
-              dmem_adr  <= adr;
-              dmem_d    <= 'hx;
-            end
-            OPC_STORE: begin
-              dmem_we   <= 1'b1;
-              dmem_size <= size;
-              dmem_adr  <= adr;
-              dmem_d    <= d;
-            end
-            default: begin
-              // do nothing
-            end
-          endcase
-        end
-      end
-      default: begin
-        dmem_we   <= 1'bx;
-        dmem_size <= UNDEF_SIZE;
-        dmem_adr  <= 'hx;
-        dmem_d    <= 'hx;
-      end
-    endcase
-  end
-
   // memory address
-  always @(*) begin
-    casex ({ xlen32, func7, func3, opcode })
-      {1'b?, LB} :  adr = opA + opB;
-      {1'b?, LH} :  adr = opA + opB;
-      {1'b?, LW} :  adr = opA + opB;
-      {1'b0, LD} :  adr = opA + opB;  // RV64
-      {1'b?, LBU} : adr = opA + opB;
-      {1'b?, LHU} : adr = opA + opB;
-      {1'b0, LWU} : adr = opA + opB;  // RV64
-      {1'b?, SB} :  adr = opA + immS;
-      {1'b?, SH} :  adr = opA + immS;
-      {1'b?, SW} :  adr = opA + immS;
-      {1'b0, SD} :  adr = opA + immS;  // RV64
-      default:      adr = opA + opB;  // 'hx;
+  always @(*) begin : p_address
+    casex ({
+      xlen32, func7, func3, opcode
+    })
+      {
+        1'b?, LB
+      } : begin
+        adr = opA + opB;
+      end
+      {
+        1'b?, LH
+      } : begin
+        adr = opA + opB;
+      end
+      {
+        1'b?, LW
+      } : begin
+        adr = opA + opB;
+      end
+      {
+        1'b0, LD
+      } : begin
+        adr = opA + opB;
+      end  // RV64
+      {
+        1'b?, LBU
+      } : begin
+        adr = opA + opB;
+      end
+      {
+        1'b?, LHU
+      } : begin
+        adr = opA + opB;
+      end
+      {
+        1'b0, LWU
+      } : begin
+        adr = opA + opB;
+      end  // RV64
+      {
+        1'b?, SB
+      } : begin
+        adr = opA + imm_s;
+      end
+      {
+        1'b?, SH
+      } : begin
+        adr = opA + imm_s;
+      end
+      {
+        1'b?, SW
+      } : begin
+        adr = opA + imm_s;
+      end
+      {
+        1'b0, SD
+      } : begin
+        adr = opA + imm_s;
+      end  // RV64
+      default: begin
+        adr = opA + opB;
+      end  // 'hx;
     endcase
   end
 
   generate
     // memory byte enable
-    if (XLEN == 64) begin
+    if (XLEN == 64) begin : gen_rv64_store
       // RV64
-      always @(*) begin
-        casex ({ func7, func3, opcode })  // func7 is don't care
-          LB:      size = BYTE;
-          LH:      size = HWORD;
-          LW:      size = WORD;
-          LD:      size = DWORD;
-          LBU:     size = BYTE;
-          LHU:     size = HWORD;
-          LWU:     size = WORD;
-          SB:      size = BYTE;
-          SH:      size = HWORD;
-          SW:      size = WORD;
-          SD:      size = DWORD;
-          default: size = UNDEF_SIZE;
+      // Decode the memory access width.
+      always @(*) begin : p_transfer_size
+        casex ({
+          func7, func3, opcode
+        })  // func7 is don't care
+          LB: begin
+            size = BYTE;
+          end
+          LH: begin
+            size = HWORD;
+          end
+          LW: begin
+            size = WORD;
+          end
+          LD: begin
+            size = DWORD;
+          end
+          LBU: begin
+            size = BYTE;
+          end
+          LHU: begin
+            size = HWORD;
+          end
+          LWU: begin
+            size = WORD;
+          end
+          SB: begin
+            size = BYTE;
+          end
+          SH: begin
+            size = HWORD;
+          end
+          SW: begin
+            size = WORD;
+          end
+          SD: begin
+            size = DWORD;
+          end
+          default: begin
+            size = UNDEF_SIZE;
+          end
         endcase
       end
 
       // memory write data
-      always @(*) begin
-        casex ({ func7, func3, opcode })  // func7 is don't care
-          SB:      d = opB[7:0] << (8 * adr[2:0]);
-          SH:      d = opB[15:0] << (8 * adr[2:0]);
-          SW:      d = opB[31:0] << (8 * adr[2:0]);
-          SD:      d = opB;
-          default: d = 'hx;
+      always @(*) begin : p_store_data
+        casex ({
+          func7, func3, opcode
+        })  // func7 is don't care
+          SB: begin
+            d = opB[7:0] << (8 * adr[2:0]);
+          end
+          SH: begin
+            d = opB[15:0] << (8 * adr[2:0]);
+          end
+          SW: begin
+            d = opB[31:0] << (8 * adr[2:0]);
+          end
+          SD: begin
+            d = opB;
+          end
+          default: begin
+            d = 'hx;
+          end
         endcase
       end
-    end else begin
+    end else begin : gen_narrow_store  // Select byte lanes for the narrower data path.
       // RV32
-      always @(*) begin
-        casex ({ func7, func3, opcode })  // func7 is don't care
-          LB:      size = BYTE;
-          LH:      size = HWORD;
-          LW:      size = WORD;
-          LBU:     size = BYTE;
-          LHU:     size = HWORD;
-          SB:      size = BYTE;
-          SH:      size = HWORD;
-          SW:      size = WORD;
-          default: size = UNDEF_SIZE;
+      // Decode the memory access width.
+      always @(*) begin : p_transfer_size
+        casex ({
+          func7, func3, opcode
+        })  // func7 is don't care
+          LB: begin
+            size = BYTE;
+          end
+          LH: begin
+            size = HWORD;
+          end
+          LW: begin
+            size = WORD;
+          end
+          LBU: begin
+            size = BYTE;
+          end
+          LHU: begin
+            size = HWORD;
+          end
+          SB: begin
+            size = BYTE;
+          end
+          SH: begin
+            size = HWORD;
+          end
+          SW: begin
+            size = WORD;
+          end
+          default: begin
+            size = UNDEF_SIZE;
+          end
         endcase
       end
 
       // memory write data
-      always @(*) begin
-        casex ({ func7, func3, opcode })  // func7 is don't care
-          SB:      d = opB[7:0] << (8 * adr[1:0]);
-          SH:      d = opB[15:0] << (8 * adr[1:0]);
-          SW:      d = opB;
-          default: d = 'hx;
+      always @(*) begin : p_store_data
+        casex ({
+          func7, func3, opcode
+        })  // func7 is don't care
+          SB: begin
+            d = opB[7:0] << (8 * adr[1:0]);
+          end
+          SH: begin
+            d = opB[15:0] << (8 * adr[1:0]);
+          end
+          SW: begin
+            d = opB;
+          end
+          default: begin
+            d = 'hx;
+          end
         endcase
       end
     end
   endgenerate
 
-  // Exceptions
-  // Regular memory exceptions are caught in the WB stage
-  // However AMO accesses handle the 'load' here.
- 
-  always @(posedge clk, negedge rstn) begin
-    if (!rstn) begin
-      lsu_exception <= 'h0;
-    end else if (!lsu_stall) begin
-      lsu_exception <= id_exception;
-    end
-  end
-
-  // Assertions
-
-  // assert that address is known when memory is accessed
-  // assert property ( @(posedge clk)(dmem_req) |-> (!isunknown(dmem_adr)) );
 endmodule

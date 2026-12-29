@@ -39,12 +39,15 @@
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 module pu_riscv_ram_1rw_generic #(
+  // RAM address and data widths.
   parameter ABITS = 10,
   parameter DBITS = 32
 ) (
+  // Reset and clock inputs.
   input rst_ni,
   input clk_i,
 
+  // Address and transfer attributes.
   input      [ ABITS     -1:0] addr_i,
   input                        we_i,
   input      [(DBITS+7)/8-1:0] be_i,
@@ -56,6 +59,7 @@ module pu_riscv_ram_1rw_generic #(
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
+  // Index used to elaborate independent lanes.
   genvar i;
 
   reg [DBITS-1:0] mem_array                         [2**ABITS -1:0];  // memory array
@@ -67,15 +71,19 @@ module pu_riscv_ram_1rw_generic #(
 
   // write side
   generate
-    for (i = 0; i < (DBITS + 7) / 8; i = i + 1) begin : write
-      if (i * 8 + 8 > DBITS) begin
-        always @(posedge clk_i) begin
+    // Partition writes into independently enabled lanes.
+    for (i = 0; i < (DBITS + 7) / 8; i = i + 1) begin : gen_write_lane
+      // Limit the final lane to the remaining data bits.
+      if (i * 8 + 8 > DBITS) begin : gen_partial_byte
+        // Apply an enabled write to this memory lane.
+        always @(posedge clk_i) begin : p_mem_array
           if (we_i && be_i[i]) begin
             mem_array[addr_i][DBITS-1:i*8] <= din_i[DBITS-1:i*8];
           end
         end
-      end else begin
-        always @(posedge clk_i) begin
+      end else begin : gen_full_byte  // Write all eight bits of a complete byte lane.
+        // Apply an enabled write to this memory lane.
+        always @(posedge clk_i) begin : p_mem_array
           if (we_i && be_i[i]) begin
             mem_array[addr_i][i*8+:8] <= din_i[i*8+:8];
           end
@@ -86,7 +94,7 @@ module pu_riscv_ram_1rw_generic #(
 
   // read side
   // per Altera's recommendations; avoids bypass logic
-  always @(posedge clk_i) begin
+  always @(posedge clk_i) begin : p_dout_o
     dout_o <= mem_array[addr_i];
   end
 endmodule

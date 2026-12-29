@@ -40,22 +40,32 @@
 
 import pu_riscv_verilog_pkg::*;
 
+// Decode instruction fields and select register or bypass sources for execution.
 module pu_riscv_id #(
+  // Processor word size and associated interface widths.
   parameter XLEN           = 64,
   parameter ILEN           = 64,
-  parameter EXCEPTION_SIZE = 16
+  parameter EXCEPTION_SIZE = 16,
+  parameter HAS_RVA        = 1,
+  parameter HAS_RVM        = 1,
+  parameter HAS_USER       = 1,
+  parameter HAS_SUPER      = 1
 ) (
+  // Reset and clock inputs.
   input rstn,
   input clk,
 
+  // Pipeline stall and instruction controls.
   output reg id_stall,
   input      ex_stall,
   input      du_stall,
 
+  // Branch resolution and pipeline redirection.
   input bu_flush,
   input st_flush,
   input du_flush,
 
+  // Next fetch address selected by branch resolution.
   input [XLEN-1:0] bu_nxt_pc,
   input [XLEN-1:0] st_nxt_pc,
 
@@ -65,7 +75,7 @@ module pu_riscv_id #(
   input      [     1:0] if_bp_predict,
   output reg [     1:0] id_bp_predict,
 
-  // Instruction
+  // Fetched instruction and decode metadata.
   input      [ILEN-1:0] if_instr,
   input                 if_bubble,
   output reg [ILEN-1:0] id_instr,
@@ -77,7 +87,7 @@ module pu_riscv_id #(
   input      [ILEN-1:0] wb_instr,
   input                 wb_bubble,
 
-  // Exceptions
+  // Fetch exceptions associated with the instruction.
   input      [EXCEPTION_SIZE-1:0] if_exception,
   input      [EXCEPTION_SIZE-1:0] ex_exception,
   input      [EXCEPTION_SIZE-1:0] mem_exception,
@@ -101,6 +111,7 @@ module pu_riscv_id #(
   output reg [XLEN-1:0] id_opA,
   output reg [XLEN-1:0] id_opB,
 
+  // Register file and forwarding selections for the source operands.
   output reg id_userf_opA,
   output reg id_userf_opB,
   output reg id_bypex_opA,
@@ -119,81 +130,89 @@ module pu_riscv_id #(
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
-  logic            id_bubble_r;
-  logic            multi_cycle_instruction;
-  logic            stall;
+  // Track validity through decode.
+  logic id_bubble_r;
+  logic multi_cycle_instruction;
+  logic stall;
 
-  // Immediates
-  logic [XLEN-1:0] immI;
-  logic [XLEN-1:0] immU;
+  // Immediate values extracted from the instruction.
+  logic [XLEN-1:0] imm_i;
+  logic [XLEN-1:0] imm_u;
 
-  // Opcodes
-  logic [     6:2] if_opcode;
-  logic [     6:2] id_opcode;
-  logic [     6:2] ex_opcode;
-  logic [     6:2] mem_opcode;
-  logic [     6:2] wb_opcode;
+  // Opcode field for the fetched instruction.
+  logic [6:2] if_opcode;
+  logic [6:2] id_opcode;
+  logic [6:2] ex_opcode;
+  logic [6:2] mem_opcode;
+  logic [6:2] wb_opcode;
 
-  logic [     2:0] if_func3;
-  logic [     6:0] if_func7;
+  // Instruction function fields used during decode.
+  logic [2:0] if_func3;
+  logic [6:0] if_func7;
 
-  logic            xlen;  // Current CPU state XLEN
-  logic            xlen64;  // Is the CPU state set to RV64?
-  logic            xlen32;  // Is the CPU state set to RV32?
-  logic            has_fpu;
-  logic            has_muldiv;
-  logic            has_amo;
-  logic            has_u;
-  logic            has_s;
-  logic            has_h;
+  logic xlen;  // Current CPU state XLEN
+  logic xlen64;  // Is the CPU state set to RV64?
+  logic xlen32;  // Is the CPU state set to RV32?
+  logic has_fpu;
+  logic has_muldiv;
+  logic has_amo;
+  logic has_u;
+  logic has_s;
+  logic has_h;
 
-  logic [     4:0] if_src1;
-  logic [     4:0] if_src2;
-  logic [     4:0] id_dst;
-  logic [     4:0] ex_dst;
-  logic [     4:0] mem_dst;
-  logic [     4:0] wb_dst;
+  // Register indices for the source operands.
+  logic [4:0] if_src1;
+  logic [4:0] if_src2;
+  logic [4:0] id_dst;
+  logic [4:0] ex_dst;
+  logic [4:0] mem_dst;
+  logic [4:0] wb_dst;
 
-  logic            can_bypex;
-  logic            can_bypmem;
-  logic            can_bypwb;
-  logic            can_ldwb;
+  // Operand forwarding eligibility.
+  logic can_bypex;
+  logic can_bypmem;
+  logic can_bypwb;
+  logic can_ldwb;
 
-  logic            illegal_instr;
-  logic            illegal_alu_instr;
-  logic            illegal_lsu_instr;
-  logic            illegal_muldiv_instr;
-  logic            illegal_csr_rd;
-  logic            illegal_csr_wr;
+  // Instruction validity and decode exception flags.
+  logic illegal_instr;
+  logic illegal_alu_instr;
+  logic illegal_lsu_instr;
+  logic illegal_muldiv_instr;
+  logic illegal_csr_rd;
+  logic illegal_csr_wr;
+
+  // Wait for older memory requests before fences, privilege changes and CSR side effects.
+  logic serialize_memory;
+  assign serialize_memory = if_opcode == OPC_MISC_MEM || if_opcode == OPC_SYSTEM;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
   // Program Counter
-  always @(posedge clk, negedge rstn) begin
+  always @(posedge clk, negedge rstn) begin : p_id_pc
     if (!rstn) begin
       id_pc <= PC_INIT;
     end else if (st_flush) begin
       id_pc <= st_nxt_pc;
     end else if (bu_flush || du_flush) begin
-      id_pc <= bu_nxt_pc;  // Is this required?! 
+      id_pc <= bu_nxt_pc;  // Is this required?!
     end else if (!stall && !id_stall) begin
       id_pc <= if_pc;
     end
   end
 
   // Instruction
-  //
-  // TO-DO: push if-instr upon illegal-instruction
-
-  always @(posedge clk) begin
+  // Retain faulting instructions for trap reporting.
+  always @(posedge clk) begin : p_id_instr
     if (!stall) begin
       id_instr <= if_instr;
     end
   end
 
-  always @(posedge clk, negedge rstn) begin
+  // Track pipeline bubbles during instruction decode.
+  always @(posedge clk, negedge rstn) begin : p_id_bubble_r
     if (!rstn) begin
       id_bubble_r <= 1'b1;
     end else if (bu_flush || st_flush || du_flush) begin
@@ -202,18 +221,19 @@ module pu_riscv_id #(
       if (id_stall) begin
         id_bubble_r <= 1'b1;
       end else begin
-        id_bubble_r <= if_bubble;
+        // Keep exception metadata, but never execute an illegal CSR or memory operation.
+        id_bubble_r <= if_bubble || illegal_instr || |if_exception;
       end
     end
   end
 
   // local stall
-  assign stall      = ex_stall | (du_stall & ~|wb_exception);
-  assign id_bubble  = stall | bu_flush | st_flush | |ex_exception | |mem_exception | |wb_exception | id_bubble_r;
+  assign stall     = ex_stall | (du_stall & ~|wb_exception);
+  assign id_bubble = stall | bu_flush | st_flush | |ex_exception | |mem_exception | |wb_exception | id_bubble_r;
 
-  assign if_opcode  = if_instr[6:2];
-  assign if_func7   = if_instr[31:25];
-  assign if_func3   = if_instr[14:12];
+  assign if_opcode = if_instr[6:2];
+  assign if_func7  = if_instr[31:25];
+  assign if_func3  = if_instr[14:12];
 
   assign id_opcode  = id_instr[6:2];
   assign ex_opcode  = ex_instr[6:2];
@@ -224,31 +244,36 @@ module pu_riscv_id #(
   assign mem_dst    = mem_instr[11:7];
   assign wb_dst     = wb_instr[11:7];
 
-  assign has_fpu    = (HAS_FPU != 0);
+  assign has_fpu    = 1'b0;  // No floating-point unit in this pipeline.
   assign has_muldiv = (HAS_RVM != 0);
   assign has_amo    = (HAS_RVA != 0);
   assign has_u      = (HAS_USER != 0);
   assign has_s      = (HAS_SUPER != 0);
-  assign has_h      = (HAS_HYPER != 0);
+  assign has_h      = 1'b0;  // No hypervisor unit in this pipeline.
 
-  assign xlen64     = st_xlen == RV64I;
-  assign xlen32     = st_xlen == RV32I;
+  assign xlen64 = st_xlen == RV64I;
+  assign xlen32 = st_xlen == RV32I;
 
-  always @(posedge clk) begin
+  // Propagate the prediction alongside the decoded instruction.
+  always @(posedge clk) begin : p_id_bp_predict
     if (!stall && !id_stall) begin
       id_bp_predict <= if_bp_predict;
     end
   end
 
-  // Exceptions
-  always @(posedge clk, negedge rstn) begin
+  // Forward fetch and decode exceptions.
+  always @(posedge clk, negedge rstn) begin : p_id_exception
     if (!rstn) begin
       id_exception <= 'h0;
-    end else if (bu_flush || st_flush) begin
+    end else if (bu_flush || st_flush || du_flush || |ex_exception || |mem_exception || |wb_exception) begin
+      // A younger fault must not replace the cause of the retiring trap.
       id_exception <= 'h0;
     end else if (!stall) begin
-      if (id_stall) begin
+      if (id_stall || if_bubble) begin
         id_exception <= 'h0;
+      end else if (|if_exception) begin
+        // Fetch faults and execute triggers take precedence over decoding.
+        id_exception <= if_exception;
       end else begin
         id_exception                            <= if_exception;
         id_exception[CAUSE_ILLEGAL_INSTRUCTION] <= ~if_bubble & illegal_instr;
@@ -275,31 +300,56 @@ module pu_riscv_id #(
   //
   // 31    30          12           11  10           5  4            1            0
 
-  assign immI    = {{XLEN - 11{if_instr[31]}}, if_instr[30:25], if_instr[24:21], if_instr[20]};
-  assign immU    = {{XLEN - 31{if_instr[31]}}, if_instr[30:12], 12'b0};
+  assign imm_i = {{XLEN - 11{if_instr[31]}}, if_instr[30:25], if_instr[24:21], if_instr[20]};
+  assign imm_u = {{XLEN - 31{if_instr[31]}}, if_instr[30:12], 12'b0};
 
   // Create ALU operands
 
   // generate Load-WB-result
   // result might fall inbetween wb_r and data available in Register File
-  always @(*) begin
+  always @(*) begin : p_can_ldwb
     casex (wb_opcode)
-      OPC_LOAD:     can_ldwb = ~wb_bubble;
-      OPC_OP_IMM:   can_ldwb = ~wb_bubble;
-      OPC_AUIPC:    can_ldwb = ~wb_bubble;
-      OPC_OP_IMM32: can_ldwb = ~wb_bubble;
-      OPC_AMO:      can_ldwb = ~wb_bubble;
-      OPC_OP:       can_ldwb = ~wb_bubble;
-      OPC_LUI:      can_ldwb = ~wb_bubble;
-      OPC_OP32:     can_ldwb = ~wb_bubble;
-      OPC_JALR:     can_ldwb = ~wb_bubble;
-      OPC_JAL:      can_ldwb = ~wb_bubble;
-      OPC_SYSTEM:   can_ldwb = ~wb_bubble;  // TO-DO: not ALL SYSTEM
-      default:      can_ldwb = 'b0;
+      OPC_LOAD: begin
+        can_ldwb = ~wb_bubble;
+      end
+      OPC_OP_IMM: begin
+        can_ldwb = ~wb_bubble;
+      end
+      OPC_AUIPC: begin
+        can_ldwb = ~wb_bubble;
+      end
+      OPC_OP_IMM32: begin
+        can_ldwb = ~wb_bubble;
+      end
+      OPC_AMO: begin
+        can_ldwb = ~wb_bubble;
+      end
+      OPC_OP: begin
+        can_ldwb = ~wb_bubble;
+      end
+      OPC_LUI: begin
+        can_ldwb = ~wb_bubble;
+      end
+      OPC_OP32: begin
+        can_ldwb = ~wb_bubble;
+      end
+      OPC_JALR: begin
+        can_ldwb = ~wb_bubble;
+      end
+      OPC_JAL: begin
+        can_ldwb = ~wb_bubble;
+      end
+      OPC_SYSTEM: begin
+        can_ldwb = ~wb_bubble;
+      end  // TO-DO: not ALL SYSTEM
+      default: begin
+        can_ldwb = 'b0;
+      end
     endcase
   end
 
-  always @(posedge clk) begin
+  // Select the source of the first operand.
+  always @(posedge clk) begin : p_id_userf_op_a
     if (!stall) begin
       casex (if_opcode)
         OPC_OP_IMM: begin
@@ -314,7 +364,7 @@ module pu_riscv_id #(
           id_userf_opA <= ~((if_src1 == wb_dst) & |wb_dst & can_ldwb);
           id_userf_opB <= 'b0;
         end
-        OPC_OP: begin
+        OPC_OP, OPC_AMO: begin
           id_userf_opA <= ~((if_src1 == wb_dst) & |wb_dst & can_ldwb);
           id_userf_opB <= ~((if_src2 == wb_dst) & |wb_dst & can_ldwb);
         end
@@ -354,7 +404,8 @@ module pu_riscv_id #(
     end
   end
 
-  always @(posedge clk) begin
+  // Prepare the first operand for execution.
+  always @(posedge clk) begin : p_id_op_a
     if (!stall) begin
       casex (if_opcode)
         OPC_LOAD_FP: begin
@@ -363,19 +414,19 @@ module pu_riscv_id #(
         end
         OPC_OP_IMM: begin
           id_opA <= wb_r;
-          id_opB <= immI;
+          id_opB <= imm_i;
         end
         OPC_AUIPC: begin
           id_opA <= if_pc;
-          id_opB <= immU;
+          id_opB <= imm_u;
         end
         OPC_OP_IMM32: begin
           id_opA <= wb_r;
-          id_opB <= immI;
+          id_opB <= imm_i;
         end
         OPC_LOAD: begin
           id_opA <= wb_r;
-          id_opB <= immI;
+          id_opB <= imm_i;
         end
         OPC_STORE: begin
           id_opA <= wb_r;
@@ -383,15 +434,13 @@ module pu_riscv_id #(
         end
         OPC_STORE_FP: begin
         end
-        OPC_AMO: begin
-        end
-        OPC_OP: begin
+        OPC_OP, OPC_AMO: begin
           id_opA <= wb_r;
           id_opB <= wb_r;
         end
         OPC_LUI: begin
           id_opA <= 0;
-          id_opB <= immU;
+          id_opB <= imm_u;
         end
         OPC_OP32: begin
           id_opA <= wb_r;
@@ -413,7 +462,7 @@ module pu_riscv_id #(
         end
         OPC_JALR: begin
           id_opA <= wb_r;
-          id_opB <= immI;
+          id_opB <= imm_i;
         end
         OPC_SYSTEM: begin
           id_opA <= wb_r;  // for CSRxx
@@ -427,79 +476,209 @@ module pu_riscv_id #(
     end
   end
 
-  // Bypasses
-  always @(posedge clk, negedge rstn) begin
+  // Detect instructions requiring additional execution cycles.
+  always @(posedge clk, negedge rstn) begin : p_multi_cycle_instruction
     if (!rstn) begin
       multi_cycle_instruction <= 1'b0;
     end else if (!stall) begin
-      casex ({ xlen32, if_func7, if_func3, if_opcode })
-        {1'b?, MUL} :    multi_cycle_instruction <= MULT_LATENCY > 0 ? has_muldiv : 1'b0;
-        {1'b?, MULH} :   multi_cycle_instruction <= MULT_LATENCY > 0 ? has_muldiv : 1'b0;
-        {1'b0, MULW} :   multi_cycle_instruction <= MULT_LATENCY > 0 ? has_muldiv : 1'b0;
-        {1'b?, MULHSU} : multi_cycle_instruction <= MULT_LATENCY > 0 ? has_muldiv : 1'b0;
-        {1'b?, MULHU} :  multi_cycle_instruction <= MULT_LATENCY > 0 ? has_muldiv : 1'b0;
-        {1'b?, DIV} :    multi_cycle_instruction <= has_muldiv;
-        {1'b0, DIVW} :   multi_cycle_instruction <= has_muldiv;
-        {1'b?, DIVU} :   multi_cycle_instruction <= has_muldiv;
-        {1'b0, DIVUW} :  multi_cycle_instruction <= has_muldiv;
-        {1'b?, REM} :    multi_cycle_instruction <= has_muldiv;
-        {1'b0, REMW} :   multi_cycle_instruction <= has_muldiv;
-        {1'b?, REMU} :   multi_cycle_instruction <= has_muldiv;
-        {1'b0, REMUW} :  multi_cycle_instruction <= has_muldiv;
-        default:         multi_cycle_instruction <= 1'b0;
+      casex ({
+        xlen32, if_func7, if_func3, if_opcode
+      })
+        {
+          1'b?, MUL
+        } : begin
+          multi_cycle_instruction <= MULT_LATENCY > 0 ? has_muldiv : 1'b0;
+        end
+        {
+          1'b?, MULH
+        } : begin
+          multi_cycle_instruction <= MULT_LATENCY > 0 ? has_muldiv : 1'b0;
+        end
+        {
+          1'b0, MULW
+        } : begin
+          multi_cycle_instruction <= MULT_LATENCY > 0 ? has_muldiv : 1'b0;
+        end
+        {
+          1'b?, MULHSU
+        } : begin
+          multi_cycle_instruction <= MULT_LATENCY > 0 ? has_muldiv : 1'b0;
+        end
+        {
+          1'b?, MULHU
+        } : begin
+          multi_cycle_instruction <= MULT_LATENCY > 0 ? has_muldiv : 1'b0;
+        end
+        {
+          1'b?, DIV
+        } : begin
+          multi_cycle_instruction <= has_muldiv;
+        end
+        {
+          1'b0, DIVW
+        } : begin
+          multi_cycle_instruction <= has_muldiv;
+        end
+        {
+          1'b?, DIVU
+        } : begin
+          multi_cycle_instruction <= has_muldiv;
+        end
+        {
+          1'b0, DIVUW
+        } : begin
+          multi_cycle_instruction <= has_muldiv;
+        end
+        {
+          1'b?, REM
+        } : begin
+          multi_cycle_instruction <= has_muldiv;
+        end
+        {
+          1'b0, REMW
+        } : begin
+          multi_cycle_instruction <= has_muldiv;
+        end
+        {
+          1'b?, REMU
+        } : begin
+          multi_cycle_instruction <= has_muldiv;
+        end
+        {
+          1'b0, REMUW
+        } : begin
+          multi_cycle_instruction <= has_muldiv;
+        end
+        default: begin
+          multi_cycle_instruction <= 1'b0;
+        end
       endcase
     end
   end
 
   // Check for each stage if the result should be used
-  always @(*) begin
+  always @(*) begin : p_can_bypex
     casex (id_opcode)
-      OPC_LOAD:     can_bypex = ~id_bubble;
-      OPC_OP_IMM:   can_bypex = ~id_bubble;
-      OPC_AUIPC:    can_bypex = ~id_bubble;
-      OPC_OP_IMM32: can_bypex = ~id_bubble;
-      OPC_AMO:      can_bypex = ~id_bubble;
-      OPC_OP:       can_bypex = ~id_bubble;
-      OPC_LUI:      can_bypex = ~id_bubble;
-      OPC_OP32:     can_bypex = ~id_bubble;
-      OPC_JALR:     can_bypex = ~id_bubble;
-      OPC_JAL:      can_bypex = ~id_bubble;
-      OPC_SYSTEM:   can_bypex = ~id_bubble;  // TO-DO: not ALL SYSTEM
-      default:      can_bypex = 1'b0;
+      OPC_LOAD: begin
+        can_bypex = ~id_bubble;
+      end
+      OPC_OP_IMM: begin
+        can_bypex = ~id_bubble;
+      end
+      OPC_AUIPC: begin
+        can_bypex = ~id_bubble;
+      end
+      OPC_OP_IMM32: begin
+        can_bypex = ~id_bubble;
+      end
+      OPC_AMO: begin
+        can_bypex = ~id_bubble;
+      end
+      OPC_OP: begin
+        can_bypex = ~id_bubble;
+      end
+      OPC_LUI: begin
+        can_bypex = ~id_bubble;
+      end
+      OPC_OP32: begin
+        can_bypex = ~id_bubble;
+      end
+      OPC_JALR: begin
+        can_bypex = ~id_bubble;
+      end
+      OPC_JAL: begin
+        can_bypex = ~id_bubble;
+      end
+      OPC_SYSTEM: begin
+        can_bypex = ~id_bubble;
+      end  // TO-DO: not ALL SYSTEM
+      default: begin
+        can_bypex = 1'b0;
+      end
     endcase
   end
 
-  always @(*) begin
+  // Qualify forwarding from the memory stage.
+  always @(*) begin : p_can_bypmem
     casex (ex_opcode)
-      OPC_LOAD:     can_bypmem = ~ex_bubble & ~multi_cycle_instruction;
-      OPC_OP_IMM:   can_bypmem = ~ex_bubble & ~multi_cycle_instruction;
-      OPC_AUIPC:    can_bypmem = ~ex_bubble & ~multi_cycle_instruction;
-      OPC_OP_IMM32: can_bypmem = ~ex_bubble & ~multi_cycle_instruction;
-      OPC_AMO:      can_bypmem = ~ex_bubble & ~multi_cycle_instruction;
-      OPC_OP:       can_bypmem = ~ex_bubble & ~multi_cycle_instruction;
-      OPC_LUI:      can_bypmem = ~ex_bubble & ~multi_cycle_instruction;
-      OPC_OP32:     can_bypmem = ~ex_bubble & ~multi_cycle_instruction;
-      OPC_JALR:     can_bypmem = ~ex_bubble & ~multi_cycle_instruction;
-      OPC_JAL:      can_bypmem = ~ex_bubble & ~multi_cycle_instruction;
-      OPC_SYSTEM:   can_bypmem = ~ex_bubble & ~multi_cycle_instruction;  // TO-DO: not ALL SYSTEM
-      default:      can_bypmem = 1'b0;
+      OPC_LOAD: begin
+        can_bypmem = ~ex_bubble & ~multi_cycle_instruction;
+      end
+      OPC_OP_IMM: begin
+        can_bypmem = ~ex_bubble & ~multi_cycle_instruction;
+      end
+      OPC_AUIPC: begin
+        can_bypmem = ~ex_bubble & ~multi_cycle_instruction;
+      end
+      OPC_OP_IMM32: begin
+        can_bypmem = ~ex_bubble & ~multi_cycle_instruction;
+      end
+      OPC_AMO: begin
+        can_bypmem = ~ex_bubble & ~multi_cycle_instruction;
+      end
+      OPC_OP: begin
+        can_bypmem = ~ex_bubble & ~multi_cycle_instruction;
+      end
+      OPC_LUI: begin
+        can_bypmem = ~ex_bubble & ~multi_cycle_instruction;
+      end
+      OPC_OP32: begin
+        can_bypmem = ~ex_bubble & ~multi_cycle_instruction;
+      end
+      OPC_JALR: begin
+        can_bypmem = ~ex_bubble & ~multi_cycle_instruction;
+      end
+      OPC_JAL: begin
+        can_bypmem = ~ex_bubble & ~multi_cycle_instruction;
+      end
+      OPC_SYSTEM: begin
+        can_bypmem = ~ex_bubble & ~multi_cycle_instruction;
+      end  // TO-DO: not ALL SYSTEM
+      default: begin
+        can_bypmem = 1'b0;
+      end
     endcase
   end
 
-  always @(*) begin
+  // Qualify forwarding from writeback.
+  always @(*) begin : p_can_bypwb
     casex (mem_opcode)
-      OPC_LOAD:     can_bypwb = ~mem_bubble & ~multi_cycle_instruction;
-      OPC_OP_IMM:   can_bypwb = ~mem_bubble & ~multi_cycle_instruction;
-      OPC_AUIPC:    can_bypwb = ~mem_bubble & ~multi_cycle_instruction;
-      OPC_OP_IMM32: can_bypwb = ~mem_bubble & ~multi_cycle_instruction;
-      OPC_AMO:      can_bypwb = ~mem_bubble & ~multi_cycle_instruction;
-      OPC_OP:       can_bypwb = ~mem_bubble & ~multi_cycle_instruction;
-      OPC_LUI:      can_bypwb = ~mem_bubble & ~multi_cycle_instruction;
-      OPC_OP32:     can_bypwb = ~mem_bubble & ~multi_cycle_instruction;
-      OPC_JALR:     can_bypwb = ~mem_bubble & ~multi_cycle_instruction;
-      OPC_JAL:      can_bypwb = ~mem_bubble & ~multi_cycle_instruction;
-      OPC_SYSTEM:   can_bypwb = ~mem_bubble & ~multi_cycle_instruction;  // TO-DO: not ALL SYSTEM
-      default:      can_bypwb = 1'b0;
+      OPC_LOAD: begin
+        can_bypwb = ~mem_bubble & ~multi_cycle_instruction;
+      end
+      OPC_OP_IMM: begin
+        can_bypwb = ~mem_bubble & ~multi_cycle_instruction;
+      end
+      OPC_AUIPC: begin
+        can_bypwb = ~mem_bubble & ~multi_cycle_instruction;
+      end
+      OPC_OP_IMM32: begin
+        can_bypwb = ~mem_bubble & ~multi_cycle_instruction;
+      end
+      OPC_AMO: begin
+        can_bypwb = ~mem_bubble & ~multi_cycle_instruction;
+      end
+      OPC_OP: begin
+        can_bypwb = ~mem_bubble & ~multi_cycle_instruction;
+      end
+      OPC_LUI: begin
+        can_bypwb = ~mem_bubble & ~multi_cycle_instruction;
+      end
+      OPC_OP32: begin
+        can_bypwb = ~mem_bubble & ~multi_cycle_instruction;
+      end
+      OPC_JALR: begin
+        can_bypwb = ~mem_bubble & ~multi_cycle_instruction;
+      end
+      OPC_JAL: begin
+        can_bypwb = ~mem_bubble & ~multi_cycle_instruction;
+      end
+      OPC_SYSTEM: begin
+        can_bypwb = ~mem_bubble & ~multi_cycle_instruction;
+      end  // TO-DO: not ALL SYSTEM
+      default: begin
+        can_bypwb = 1'b0;
+      end
     endcase
   end
 
@@ -507,108 +686,108 @@ module pu_riscv_id #(
   // 'x0' is used as a black hole. It should always be zero, but may contain other values in the pipeline
   // therefore we check if dst is non-zero
 
-  always @(posedge clk) begin
+  always @(posedge clk) begin : p_id_bypex_op_a
     if (!stall) begin
       casex (if_opcode)
         OPC_OP_IMM: begin
-          id_bypex_opA  <= (if_src1 == id_dst) & |id_dst & can_bypex;
-          id_bypex_opB  <= 1'b0;
+          id_bypex_opA <= (if_src1 == id_dst) & |id_dst & can_bypex;
+          id_bypex_opB <= 1'b0;
 
           id_bypmem_opA <= (if_src1 == ex_dst) & |ex_dst & can_bypmem;
           id_bypmem_opB <= 1'b0;
 
-          id_bypwb_opA  <= (if_src1 == mem_dst) & |mem_dst & can_bypwb;
-          id_bypwb_opB  <= 1'b0;
+          id_bypwb_opA <= (if_src1 == mem_dst) & |mem_dst & can_bypwb;
+          id_bypwb_opB <= 1'b0;
         end
         OPC_OP_IMM32: begin
-          id_bypex_opA  <= (if_src1 == id_dst) & |id_dst & can_bypex;
-          id_bypex_opB  <= 1'b0;
+          id_bypex_opA <= (if_src1 == id_dst) & |id_dst & can_bypex;
+          id_bypex_opB <= 1'b0;
 
           id_bypmem_opA <= (if_src1 == ex_dst) & |ex_dst & can_bypmem;
           id_bypmem_opB <= 1'b0;
 
-          id_bypwb_opA  <= (if_src1 == mem_dst) & |mem_dst & can_bypwb;
-          id_bypwb_opB  <= 1'b0;
+          id_bypwb_opA <= (if_src1 == mem_dst) & |mem_dst & can_bypwb;
+          id_bypwb_opB <= 1'b0;
         end
-        OPC_OP: begin
-          id_bypex_opA  <= (if_src1 == id_dst) & |id_dst & can_bypex;
-          id_bypex_opB  <= (if_src2 == id_dst) & |id_dst & can_bypex;
+        OPC_OP, OPC_AMO: begin
+          id_bypex_opA <= (if_src1 == id_dst) & |id_dst & can_bypex;
+          id_bypex_opB <= (if_src2 == id_dst) & |id_dst & can_bypex;
 
           id_bypmem_opA <= (if_src1 == ex_dst) & |ex_dst & can_bypmem;
           id_bypmem_opB <= (if_src2 == ex_dst) & |ex_dst & can_bypmem;
 
-          id_bypwb_opA  <= (if_src1 == mem_dst) & |mem_dst & can_bypwb;
-          id_bypwb_opB  <= (if_src2 == mem_dst) & |mem_dst & can_bypwb;
+          id_bypwb_opA <= (if_src1 == mem_dst) & |mem_dst & can_bypwb;
+          id_bypwb_opB <= (if_src2 == mem_dst) & |mem_dst & can_bypwb;
         end
         OPC_OP32: begin
-          id_bypex_opA  <= (if_src1 == id_dst) & |id_dst & can_bypex;
-          id_bypex_opB  <= (if_src2 == id_dst) & |id_dst & can_bypex;
+          id_bypex_opA <= (if_src1 == id_dst) & |id_dst & can_bypex;
+          id_bypex_opB <= (if_src2 == id_dst) & |id_dst & can_bypex;
 
           id_bypmem_opA <= (if_src1 == ex_dst) & |ex_dst & can_bypmem;
           id_bypmem_opB <= (if_src2 == ex_dst) & |ex_dst & can_bypmem;
 
-          id_bypwb_opA  <= (if_src1 == mem_dst) & |mem_dst & can_bypwb;
-          id_bypwb_opB  <= (if_src2 == mem_dst) & |mem_dst & can_bypwb;
+          id_bypwb_opA <= (if_src1 == mem_dst) & |mem_dst & can_bypwb;
+          id_bypwb_opB <= (if_src2 == mem_dst) & |mem_dst & can_bypwb;
         end
         OPC_BRANCH: begin
-          id_bypex_opA  <= (if_src1 == id_dst) & |id_dst & can_bypex;
-          id_bypex_opB  <= (if_src2 == id_dst) & |id_dst & can_bypex;
+          id_bypex_opA <= (if_src1 == id_dst) & |id_dst & can_bypex;
+          id_bypex_opB <= (if_src2 == id_dst) & |id_dst & can_bypex;
 
           id_bypmem_opA <= (if_src1 == ex_dst) & |ex_dst & can_bypmem;
           id_bypmem_opB <= (if_src2 == ex_dst) & |ex_dst & can_bypmem;
 
-          id_bypwb_opA  <= (if_src1 == mem_dst) & |mem_dst & can_bypwb;
-          id_bypwb_opB  <= (if_src2 == mem_dst) & |mem_dst & can_bypwb;
+          id_bypwb_opA <= (if_src1 == mem_dst) & |mem_dst & can_bypwb;
+          id_bypwb_opB <= (if_src2 == mem_dst) & |mem_dst & can_bypwb;
         end
         OPC_JALR: begin
-          id_bypex_opA  <= (if_src1 == id_dst) & |id_dst & can_bypex;
-          id_bypex_opB  <= 1'b0;
+          id_bypex_opA <= (if_src1 == id_dst) & |id_dst & can_bypex;
+          id_bypex_opB <= 1'b0;
 
           id_bypmem_opA <= (if_src1 == ex_dst) & |ex_dst & can_bypmem;
           id_bypmem_opB <= 1'b0;
 
-          id_bypwb_opA  <= (if_src1 == mem_dst) & |mem_dst & can_bypwb;
-          id_bypwb_opB  <= 1'b0;
+          id_bypwb_opA <= (if_src1 == mem_dst) & |mem_dst & can_bypwb;
+          id_bypwb_opB <= 1'b0;
         end
         OPC_LOAD: begin
-          id_bypex_opA  <= (if_src1 == id_dst) & |id_dst & can_bypex;
-          id_bypex_opB  <= 1'b0;
+          id_bypex_opA <= (if_src1 == id_dst) & |id_dst & can_bypex;
+          id_bypex_opB <= 1'b0;
 
           id_bypmem_opA <= (if_src1 == ex_dst) & |ex_dst & can_bypmem;
           id_bypmem_opB <= 1'b0;
 
-          id_bypwb_opA  <= (if_src1 == mem_dst) & |mem_dst & can_bypwb;
-          id_bypwb_opB  <= 1'b0;
+          id_bypwb_opA <= (if_src1 == mem_dst) & |mem_dst & can_bypwb;
+          id_bypwb_opB <= 1'b0;
         end
         OPC_STORE: begin
-          id_bypex_opA  <= (if_src1 == id_dst) & |id_dst & can_bypex;
-          id_bypex_opB  <= (if_src2 == id_dst) & |id_dst & can_bypex;
+          id_bypex_opA <= (if_src1 == id_dst) & |id_dst & can_bypex;
+          id_bypex_opB <= (if_src2 == id_dst) & |id_dst & can_bypex;
 
           id_bypmem_opA <= (if_src1 == ex_dst) & |ex_dst & can_bypmem;
           id_bypmem_opB <= (if_src2 == ex_dst) & |ex_dst & can_bypmem;
 
-          id_bypwb_opA  <= (if_src1 == mem_dst) & |mem_dst & can_bypwb;
-          id_bypwb_opB  <= (if_src2 == mem_dst) & |mem_dst & can_bypwb;
+          id_bypwb_opA <= (if_src1 == mem_dst) & |mem_dst & can_bypwb;
+          id_bypwb_opB <= (if_src2 == mem_dst) & |mem_dst & can_bypwb;
         end
         OPC_SYSTEM: begin
-          id_bypex_opA  <= (if_src1 == id_dst) & |id_dst & can_bypex;
-          id_bypex_opB  <= 1'b0;
+          id_bypex_opA <= (if_src1 == id_dst) & |id_dst & can_bypex;
+          id_bypex_opB <= 1'b0;
 
           id_bypmem_opA <= (if_src1 == ex_dst) & |ex_dst & can_bypmem;
           id_bypmem_opB <= 1'b0;
 
-          id_bypwb_opA  <= (if_src1 == mem_dst) & |mem_dst & can_bypwb;
-          id_bypwb_opB  <= 1'b0;
+          id_bypwb_opA <= (if_src1 == mem_dst) & |mem_dst & can_bypwb;
+          id_bypwb_opB <= 1'b0;
         end
         default: begin
-          id_bypex_opA  <= 1'b0;
-          id_bypex_opB  <= 1'b0;
+          id_bypex_opA <= 1'b0;
+          id_bypex_opB <= 1'b0;
 
           id_bypmem_opA <= 1'b0;
           id_bypmem_opB <= 1'b0;
 
-          id_bypwb_opA  <= 1'b0;
-          id_bypwb_opB  <= 1'b0;
+          id_bypwb_opA <= 1'b0;
+          id_bypwb_opB <= 1'b0;
         end
       endcase
     end
@@ -617,36 +796,90 @@ module pu_riscv_id #(
   // Generate STALL
 
   // rih: todo
-  always @(*) begin
+  always @(*) begin : p_id_stall
     if (bu_flush || st_flush || du_flush) begin
       id_stall = 'b0;  // flush overrules stall
     end else if (stall) begin
       id_stall = ~if_bubble;  // ignore NOPs e.g. after flush or IF-stall
+    end else if (!id_bubble && id_opcode == OPC_AMO) begin
+      // An atomic read-modify-write owns the memory path until it completes.
+      id_stall = !if_bubble;
+    end else if (!if_bubble && if_opcode == OPC_SYSTEM && if_instr[14:12] != 0 &&
+                 (if_instr[31:20] == INSTRET || if_instr[31:20] == INSTRETH || if_instr[31:20] == MINSTRET ||
+                  if_instr[31:20] == MINSTRETH) && (!id_bubble || !ex_bubble || !mem_bubble)) begin
+      // Serialize retired-instruction reads after older writebacks.
+      id_stall = 1'b1;
+    end else
+      if (!if_bubble && (serialize_memory || if_opcode == OPC_LOAD || if_opcode == OPC_STORE || if_opcode == OPC_AMO) &&
+          ((!id_bubble && (id_opcode == OPC_LOAD || id_opcode == OPC_STORE)) ||
+           (!ex_bubble && (ex_opcode == OPC_LOAD || ex_opcode == OPC_STORE || ex_opcode == OPC_AMO)))) begin
+      // Separate memory requests so one acknowledgement cannot retire two operations.
+      id_stall = 1'b1;
     end else if (id_opcode == OPC_LOAD && !id_bubble) begin
       casex (if_opcode)
-        OPC_OP_IMM:   id_stall = (if_src1 == id_dst);
-        OPC_OP_IMM32: id_stall = (if_src1 == id_dst);
-        OPC_OP:       id_stall = (if_src1 == id_dst) | (if_src2 == id_dst);
-        OPC_OP32:     id_stall = (if_src1 == id_dst) | (if_src2 == id_dst);
-        OPC_BRANCH:   id_stall = (if_src1 == id_dst) | (if_src2 == id_dst);
-        OPC_JALR:     id_stall = (if_src1 == id_dst);
-        OPC_LOAD:     id_stall = (if_src1 == id_dst);
-        OPC_STORE:    id_stall = (if_src1 == id_dst) | (if_src2 == id_dst);
-        OPC_SYSTEM:   id_stall = (if_src1 == id_dst);
-        default:      id_stall = 'b0;
+        OPC_OP_IMM: begin
+          id_stall = (if_src1 == id_dst);
+        end
+        OPC_OP_IMM32: begin
+          id_stall = (if_src1 == id_dst);
+        end
+        OPC_OP, OPC_AMO: begin
+          id_stall = (if_src1 == id_dst) | (if_src2 == id_dst);
+        end
+        OPC_OP32: begin
+          id_stall = (if_src1 == id_dst) | (if_src2 == id_dst);
+        end
+        OPC_BRANCH: begin
+          id_stall = (if_src1 == id_dst) | (if_src2 == id_dst);
+        end
+        OPC_JALR: begin
+          id_stall = (if_src1 == id_dst);
+        end
+        OPC_LOAD: begin
+          id_stall = (if_src1 == id_dst);
+        end
+        OPC_STORE: begin
+          id_stall = (if_src1 == id_dst) | (if_src2 == id_dst);
+        end
+        OPC_SYSTEM: begin
+          id_stall = (if_src1 == id_dst);
+        end
+        default: begin
+          id_stall = 'b0;
+        end
       endcase
-    end else if (ex_opcode == OPC_LOAD && !ex_bubble) begin
+    end else if ((ex_opcode == OPC_LOAD || ex_opcode == OPC_AMO) && !ex_bubble) begin
       casex (if_opcode)
-        OPC_OP_IMM:   id_stall = (if_src1 == ex_dst);
-        OPC_OP_IMM32: id_stall = (if_src1 == ex_dst);
-        OPC_OP:       id_stall = (if_src1 == ex_dst) | (if_src2 == ex_dst);
-        OPC_OP32:     id_stall = (if_src1 == ex_dst) | (if_src2 == ex_dst);
-        OPC_BRANCH:   id_stall = (if_src1 == ex_dst) | (if_src2 == ex_dst);
-        OPC_JALR:     id_stall = (if_src1 == ex_dst);
-        OPC_LOAD:     id_stall = (if_src1 == ex_dst);
-        OPC_STORE:    id_stall = (if_src1 == ex_dst) | (if_src2 == ex_dst);
-        OPC_SYSTEM:   id_stall = (if_src1 == ex_dst);
-        default:      id_stall = 'b0;
+        OPC_OP_IMM: begin
+          id_stall = (if_src1 == ex_dst);
+        end
+        OPC_OP_IMM32: begin
+          id_stall = (if_src1 == ex_dst);
+        end
+        OPC_OP, OPC_AMO: begin
+          id_stall = (if_src1 == ex_dst) | (if_src2 == ex_dst);
+        end
+        OPC_OP32: begin
+          id_stall = (if_src1 == ex_dst) | (if_src2 == ex_dst);
+        end
+        OPC_BRANCH: begin
+          id_stall = (if_src1 == ex_dst) | (if_src2 == ex_dst);
+        end
+        OPC_JALR: begin
+          id_stall = (if_src1 == ex_dst);
+        end
+        OPC_LOAD: begin
+          id_stall = (if_src1 == ex_dst);
+        end
+        OPC_STORE: begin
+          id_stall = (if_src1 == ex_dst) | (if_src2 == ex_dst);
+        end
+        OPC_SYSTEM: begin
+          id_stall = (if_src1 == ex_dst);
+        end
+        default: begin
+          id_stall = 'b0;
+        end
       endcase
 
       //    end else if (mem_opcode == OPC_LOAD) begin
@@ -670,309 +903,960 @@ module pu_riscv_id #(
   end
 
   // Generate Illegal Instruction
-  always @(*) begin
+  always @(*) begin : p_illegal_instr
     casex (if_opcode)
-      OPC_LOAD:  illegal_instr = illegal_lsu_instr;
-      OPC_STORE: illegal_instr = illegal_lsu_instr;
-      default:   illegal_instr = illegal_alu_instr & (has_muldiv ? illegal_muldiv_instr : 1'b1);
+      OPC_AMO: begin
+        // aq/rl are independent of funct5. LR reserves rs2 = x0.
+        case (if_instr[31:27])
+          5'b00000, 5'b00001, 5'b00010, 5'b00011, 5'b00100, 5'b01000, 5'b01100, 5'b10000, 5'b10100, 5'b11000,
+            5'b11100: begin
+            illegal_instr = !has_amo || !(if_func3 == 3'b010 || (xlen64 && if_func3 == 3'b011)) ||
+              (if_instr[31:27] == 5'b00010 && if_src2 != 0);
+          end
+          default: begin
+            illegal_instr = 1'b1;
+          end
+        endcase
+      end
+      OPC_LOAD: begin
+        illegal_instr = illegal_lsu_instr;
+      end
+      OPC_STORE: begin
+        illegal_instr = illegal_lsu_instr;
+      end
+      default: begin
+        illegal_instr = illegal_alu_instr & (has_muldiv ? illegal_muldiv_instr : 1'b1);
+      end
     endcase
   end
 
   // ALU
-  always @(*) begin
-    casex (if_instr)
-      FENCE:   illegal_alu_instr = 1'b0;
-      FENCE_I: illegal_alu_instr = 1'b0;
-      ECALL:   illegal_alu_instr = 1'b0;
-      EBREAK:  illegal_alu_instr = 1'b0;
-      URET:    illegal_alu_instr = ~has_u;
-      SRET:    illegal_alu_instr = ~has_s || st_prv < PRV_S || (st_prv == PRV_S && st_tsr);
-      MRET:    illegal_alu_instr = st_prv != PRV_M;
+  // Check integer operation encodings.
+  always @(*) begin : p_illegal_alu_instr
+    casex (if_instr[31:0])
+      32'b0001001_?????_?????_000_00000_1110011: begin
+        // SFENCE.VMA observes the TVM restriction in supervisor mode.
+        illegal_alu_instr = !has_s || st_prv < PRV_S || (st_prv == PRV_S && st_tvm);
+      end
+      WFI: begin
+        illegal_alu_instr = (st_prv != PRV_M && st_tw) || (has_s && st_prv == PRV_U);
+      end
+      FENCE: begin
+        illegal_alu_instr = 1'b0;
+      end
+      FENCE_I: begin
+        illegal_alu_instr = 1'b0;
+      end
+      ECALL: begin
+        illegal_alu_instr = 1'b0;
+      end
+      EBREAK: begin
+        illegal_alu_instr = 1'b0;
+      end
+      URET: begin
+        illegal_alu_instr = 1'b1;
+      end
+      SRET: begin
+        illegal_alu_instr = ~has_s || st_prv < PRV_S || (st_prv == PRV_S && st_tsr);
+      end
+      MRET: begin
+        illegal_alu_instr = st_prv != PRV_M;
+      end
       default: begin
-        casex ({ xlen32, if_func7, if_func3, if_opcode })
-          {1'b?, LUI} :   illegal_alu_instr = 1'b0;
-          {1'b?, AUIPC} : illegal_alu_instr = 1'b0;
-          {1'b?, JAL} :   illegal_alu_instr = 1'b0;
-          {1'b?, JALR} :  illegal_alu_instr = 1'b0;
-          {1'b?, BEQ} :   illegal_alu_instr = 1'b0;
-          {1'b?, BNE} :   illegal_alu_instr = 1'b0;
-          {1'b?, BLT} :   illegal_alu_instr = 1'b0;
-          {1'b?, BGE} :   illegal_alu_instr = 1'b0;
-          {1'b?, BLTU} :  illegal_alu_instr = 1'b0;
-          {1'b?, BGEU} :  illegal_alu_instr = 1'b0;
-          {1'b?, ADDI} :  illegal_alu_instr = 1'b0;
-          {1'b?, ADD} :   illegal_alu_instr = 1'b0;
-          {1'b0, ADDIW} : illegal_alu_instr = 1'b0;  // RV64
-          {1'b0, ADDW} :  illegal_alu_instr = 1'b0;  // RV64
-          {1'b?, SUB} :   illegal_alu_instr = 1'b0;
-          {1'b0, SUBW} :  illegal_alu_instr = 1'b0;  // RV64
-          {1'b?, XORI} :  illegal_alu_instr = 1'b0;
-          {1'b?, XORX} :  illegal_alu_instr = 1'b0;
-          {1'b?, ORI} :   illegal_alu_instr = 1'b0;
-          {1'b?, ORX} :   illegal_alu_instr = 1'b0;
-          {1'b?, ANDI} :  illegal_alu_instr = 1'b0;
-          {1'b?, ANDX} :  illegal_alu_instr = 1'b0;
-          {1'b?, SLLI} :  illegal_alu_instr = xlen32 & if_func7[0];  // shamt[5] illegal for RV32
-          {1'b?, SLLX} :  illegal_alu_instr = 1'b0;
-          {1'b0, SLLIW} : illegal_alu_instr = 1'b0;  // RV64
-          {1'b0, SLLW} :  illegal_alu_instr = 1'b0;  // RV64
-          {1'b?, SLTI} :  illegal_alu_instr = 1'b0;
-          {1'b?, SLT} :   illegal_alu_instr = 1'b0;
-          {1'b?, SLTIU} : illegal_alu_instr = 1'b0;
-          {1'b?, SLTU} :  illegal_alu_instr = 1'b0;
-          {1'b?, SRLI} :  illegal_alu_instr = xlen32 & if_func7[0];  // shamt[5] illegal for RV32
-          {1'b?, SRLX} :  illegal_alu_instr = 1'b0;
-          {1'b0, SRLIW} : illegal_alu_instr = 1'b0;  // RV64
-          {1'b0, SRLW} :  illegal_alu_instr = 1'b0;  // RV64
-          {1'b?, SRAI} :  illegal_alu_instr = xlen32 & if_func7[0];  // shamt[5] illegal for RV32
-          {1'b?, SRAX} :  illegal_alu_instr = 1'b0;
-          {1'b0, SRAIW} : illegal_alu_instr = 1'b0;
-          {1'b?, SRAW} :  illegal_alu_instr = 1'b0;
+        casex ({
+          xlen32, if_func7, if_func3, if_opcode
+        })
+          {
+            1'b?, LUI
+          } : begin
+            illegal_alu_instr = 1'b0;
+          end
+          {
+            1'b?, AUIPC
+          } : begin
+            illegal_alu_instr = 1'b0;
+          end
+          {
+            1'b?, JAL
+          } : begin
+            illegal_alu_instr = 1'b0;
+          end
+          {
+            1'b?, JALR
+          } : begin
+            illegal_alu_instr = 1'b0;
+          end
+          {
+            1'b?, BEQ
+          } : begin
+            illegal_alu_instr = 1'b0;
+          end
+          {
+            1'b?, BNE
+          } : begin
+            illegal_alu_instr = 1'b0;
+          end
+          {
+            1'b?, BLT
+          } : begin
+            illegal_alu_instr = 1'b0;
+          end
+          {
+            1'b?, BGE
+          } : begin
+            illegal_alu_instr = 1'b0;
+          end
+          {
+            1'b?, BLTU
+          } : begin
+            illegal_alu_instr = 1'b0;
+          end
+          {
+            1'b?, BGEU
+          } : begin
+            illegal_alu_instr = 1'b0;
+          end
+          {
+            1'b?, ADDI
+          } : begin
+            illegal_alu_instr = 1'b0;
+          end
+          {
+            1'b?, ADD
+          } : begin
+            illegal_alu_instr = 1'b0;
+          end
+          {
+            1'b0, ADDIW
+          } : begin
+            illegal_alu_instr = 1'b0;
+          end  // RV64
+          {
+            1'b0, ADDW
+          } : begin
+            illegal_alu_instr = 1'b0;
+          end  // RV64
+          {
+            1'b?, SUB
+          } : begin
+            illegal_alu_instr = 1'b0;
+          end
+          {
+            1'b0, SUBW
+          } : begin
+            illegal_alu_instr = 1'b0;
+          end  // RV64
+          {
+            1'b?, XORI
+          } : begin
+            illegal_alu_instr = 1'b0;
+          end
+          {
+            1'b?, XORX
+          } : begin
+            illegal_alu_instr = 1'b0;
+          end
+          {
+            1'b?, ORI
+          } : begin
+            illegal_alu_instr = 1'b0;
+          end
+          {
+            1'b?, ORX
+          } : begin
+            illegal_alu_instr = 1'b0;
+          end
+          {
+            1'b?, ANDI
+          } : begin
+            illegal_alu_instr = 1'b0;
+          end
+          {
+            1'b?, ANDX
+          } : begin
+            illegal_alu_instr = 1'b0;
+          end
+          {
+            1'b?, SLLI
+          } : begin
+            illegal_alu_instr = xlen32 & if_func7[0];
+          end  // shamt[5] illegal for RV32
+          {
+            1'b?, SLLX
+          } : begin
+            illegal_alu_instr = 1'b0;
+          end
+          {
+            1'b0, SLLIW
+          } : begin
+            illegal_alu_instr = 1'b0;
+          end  // RV64
+          {
+            1'b0, SLLW
+          } : begin
+            illegal_alu_instr = 1'b0;
+          end  // RV64
+          {
+            1'b?, SLTI
+          } : begin
+            illegal_alu_instr = 1'b0;
+          end
+          {
+            1'b?, SLT
+          } : begin
+            illegal_alu_instr = 1'b0;
+          end
+          {
+            1'b?, SLTIU
+          } : begin
+            illegal_alu_instr = 1'b0;
+          end
+          {
+            1'b?, SLTU
+          } : begin
+            illegal_alu_instr = 1'b0;
+          end
+          {
+            1'b?, SRLI
+          } : begin
+            illegal_alu_instr = xlen32 & if_func7[0];
+          end  // shamt[5] illegal for RV32
+          {
+            1'b?, SRLX
+          } : begin
+            illegal_alu_instr = 1'b0;
+          end
+          {
+            1'b0, SRLIW
+          } : begin
+            illegal_alu_instr = 1'b0;
+          end  // RV64
+          {
+            1'b0, SRLW
+          } : begin
+            illegal_alu_instr = 1'b0;
+          end  // RV64
+          {
+            1'b?, SRAI
+          } : begin
+            illegal_alu_instr = xlen32 & if_func7[0];
+          end  // shamt[5] illegal for RV32
+          {
+            1'b?, SRAX
+          } : begin
+            illegal_alu_instr = 1'b0;
+          end
+          {
+            1'b0, SRAIW
+          } : begin
+            illegal_alu_instr = 1'b0;
+          end
+          {
+            1'b?, SRAW
+          } : begin
+            illegal_alu_instr = 1'b0;
+          end
 
           // system
-          {1'b?, CSRRW} :  illegal_alu_instr = illegal_csr_rd | illegal_csr_wr;
-          {1'b?, CSRRS} :  illegal_alu_instr = illegal_csr_rd | (|if_src1 & illegal_csr_wr);
-          {1'b?, CSRRC} :  illegal_alu_instr = illegal_csr_rd | (|if_src1 & illegal_csr_wr);
-          {1'b?, CSRRWI} : illegal_alu_instr = illegal_csr_rd | (|if_src1 & illegal_csr_wr);
-          {1'b?, CSRRSI} : illegal_alu_instr = illegal_csr_rd | (|if_src1 & illegal_csr_wr);
-          {1'b?, CSRRCI} : illegal_alu_instr = illegal_csr_rd | (|if_src1 & illegal_csr_wr);
+          {
+            1'b?, CSRRW
+          } : begin
+            illegal_alu_instr = illegal_csr_rd | illegal_csr_wr;
+          end
+          {
+            1'b?, CSRRS
+          } : begin
+            illegal_alu_instr = illegal_csr_rd | (|if_src1 & illegal_csr_wr);
+          end
+          {
+            1'b?, CSRRC
+          } : begin
+            illegal_alu_instr = illegal_csr_rd | (|if_src1 & illegal_csr_wr);
+          end
+          {
+            1'b?, CSRRWI
+          } : begin
+            illegal_alu_instr = illegal_csr_rd | illegal_csr_wr;
+          end
+          {
+            1'b?, CSRRSI
+          } : begin
+            illegal_alu_instr = illegal_csr_rd | (|if_src1 & illegal_csr_wr);
+          end
+          {
+            1'b?, CSRRCI
+          } : begin
+            illegal_alu_instr = illegal_csr_rd | (|if_src1 & illegal_csr_wr);
+          end
 
-          default: illegal_alu_instr = 1'b1;
+          default: begin
+            illegal_alu_instr = pu_riscv_verilog_pkg::decode_bit_operation(if_instr[31:0], xlen32) == BM_NONE;
+          end
         endcase
       end
     endcase
   end
 
   // LSU
-  always @(*) begin
-    casex ({ xlen32, has_amo, if_func7, if_func3, if_opcode })
-      {1'b?, 1'b?, LB} :  illegal_lsu_instr = 1'b0;
-      {1'b?, 1'b?, LH} :  illegal_lsu_instr = 1'b0;
-      {1'b?, 1'b?, LW} :  illegal_lsu_instr = 1'b0;
-      {1'b0, 1'b?, LD} :  illegal_lsu_instr = 1'b0;  // RV64
-      {1'b?, 1'b?, LBU} : illegal_lsu_instr = 1'b0;
-      {1'b?, 1'b?, LHU} : illegal_lsu_instr = 1'b0;
-      {1'b0, 1'b?, LWU} : illegal_lsu_instr = 1'b0;  // RV64
-      {1'b?, 1'b?, SB} :  illegal_lsu_instr = 1'b0;
-      {1'b?, 1'b?, SH} :  illegal_lsu_instr = 1'b0;
-      {1'b?, 1'b?, SW} :  illegal_lsu_instr = 1'b0;
-      {1'b0, 1'b?, SD} :  illegal_lsu_instr = 1'b0;  // RV64
+  // Check load and store encodings.
+  always @(*) begin : p_illegal_lsu_instr
+    casex ({
+      xlen32, has_amo, if_func7, if_func3, if_opcode
+    })
+      {
+        1'b?, 1'b?, LB
+      } : begin
+        illegal_lsu_instr = 1'b0;
+      end
+      {
+        1'b?, 1'b?, LH
+      } : begin
+        illegal_lsu_instr = 1'b0;
+      end
+      {
+        1'b?, 1'b?, LW
+      } : begin
+        illegal_lsu_instr = 1'b0;
+      end
+      {
+        1'b0, 1'b?, LD
+      } : begin
+        illegal_lsu_instr = 1'b0;
+      end  // RV64
+      {
+        1'b?, 1'b?, LBU
+      } : begin
+        illegal_lsu_instr = 1'b0;
+      end
+      {
+        1'b?, 1'b?, LHU
+      } : begin
+        illegal_lsu_instr = 1'b0;
+      end
+      {
+        1'b0, 1'b?, LWU
+      } : begin
+        illegal_lsu_instr = 1'b0;
+      end  // RV64
+      {
+        1'b?, 1'b?, SB
+      } : begin
+        illegal_lsu_instr = 1'b0;
+      end
+      {
+        1'b?, 1'b?, SH
+      } : begin
+        illegal_lsu_instr = 1'b0;
+      end
+      {
+        1'b?, 1'b?, SW
+      } : begin
+        illegal_lsu_instr = 1'b0;
+      end
+      {
+        1'b0, 1'b?, SD
+      } : begin
+        illegal_lsu_instr = 1'b0;
+      end  // RV64
 
-      // AMO
-      default: illegal_lsu_instr = 1'b1;
+           // AMO
+      default: begin
+        illegal_lsu_instr = 1'b1;
+      end
     endcase
   end
 
   // MULDIV
-  always @(*) begin
-    casex ({ xlen32, if_func7, if_func3, if_opcode })
-      {1'b?, MUL} :    illegal_muldiv_instr = 1'b0;
-      {1'b?, MULH} :   illegal_muldiv_instr = 1'b0;
-      {1'b0, MULW} :   illegal_muldiv_instr = 1'b0;  // RV64
-      {1'b?, MULHSU} : illegal_muldiv_instr = 1'b0;
-      {1'b?, MULHU} :  illegal_muldiv_instr = 1'b0;
-      {1'b?, DIV} :    illegal_muldiv_instr = 1'b0;
-      {1'b0, DIVW} :   illegal_muldiv_instr = 1'b0;  // RV64
-      {1'b?, DIVU} :   illegal_muldiv_instr = 1'b0;
-      {1'b0, DIVUW} :  illegal_muldiv_instr = 1'b0;  // RV64
-      {1'b?, REM} :    illegal_muldiv_instr = 1'b0;
-      {1'b0, REMW} :   illegal_muldiv_instr = 1'b0;  // RV64
-      {1'b?, REMU} :   illegal_muldiv_instr = 1'b0;
-      {1'b0, REMUW} :  illegal_muldiv_instr = 1'b0;
-      default:         illegal_muldiv_instr = 1'b1;
+  // Check multiply and divide encodings.
+  always @(*) begin : p_illegal_muldiv_instr
+    casex ({
+      xlen32, if_func7, if_func3, if_opcode
+    })
+      {
+        1'b?, MUL
+      } : begin
+        illegal_muldiv_instr = 1'b0;
+      end
+      {
+        1'b?, MULH
+      } : begin
+        illegal_muldiv_instr = 1'b0;
+      end
+      {
+        1'b0, MULW
+      } : begin
+        illegal_muldiv_instr = 1'b0;
+      end  // RV64
+      {
+        1'b?, MULHSU
+      } : begin
+        illegal_muldiv_instr = 1'b0;
+      end
+      {
+        1'b?, MULHU
+      } : begin
+        illegal_muldiv_instr = 1'b0;
+      end
+      {
+        1'b?, DIV
+      } : begin
+        illegal_muldiv_instr = 1'b0;
+      end
+      {
+        1'b0, DIVW
+      } : begin
+        illegal_muldiv_instr = 1'b0;
+      end  // RV64
+      {
+        1'b?, DIVU
+      } : begin
+        illegal_muldiv_instr = 1'b0;
+      end
+      {
+        1'b0, DIVUW
+      } : begin
+        illegal_muldiv_instr = 1'b0;
+      end  // RV64
+      {
+        1'b?, REM
+      } : begin
+        illegal_muldiv_instr = 1'b0;
+      end
+      {
+        1'b0, REMW
+      } : begin
+        illegal_muldiv_instr = 1'b0;
+      end  // RV64
+      {
+        1'b?, REMU
+      } : begin
+        illegal_muldiv_instr = 1'b0;
+      end
+      {
+        1'b0, REMUW
+      } : begin
+        illegal_muldiv_instr = 1'b0;
+      end
+      default: begin
+        illegal_muldiv_instr = 1'b1;
+      end
     endcase
   end
 
   // Check CSR accesses
-  always @(*) begin
+  always @(*) begin : p_illegal_csr_rd
     case (if_instr[31:20])
       // User
-      USTATUS:  illegal_csr_rd = ~has_u;
-      UIE:      illegal_csr_rd = ~has_u;
-      UTVEC:    illegal_csr_rd = ~has_u;
-      USCRATCH: illegal_csr_rd = ~has_u;
-      UEPC:     illegal_csr_rd = ~has_u;
-      UCAUSE:   illegal_csr_rd = ~has_u;
-      UTVAL:    illegal_csr_rd = ~has_u;
-      UIP:      illegal_csr_rd = ~has_u;
-      FFLAGS:   illegal_csr_rd = ~has_fpu;
-      FRM:      illegal_csr_rd = ~has_fpu;
-      FCSR:     illegal_csr_rd = ~has_fpu;
-      CYCLE:    illegal_csr_rd = ~has_u | (~has_s & st_prv == PRV_U & ~st_mcounteren[CY]) | (has_s & st_prv == PRV_S & ~st_mcounteren[CY]) | (has_s & st_prv == PRV_U & st_mcounteren[CY] & st_scounteren[CY]);
-      TIMEX:    illegal_csr_rd = 1'b1;  // trap on reading TIME. Machine mode must access external timer
-      INSTRET:  illegal_csr_rd = ~has_u | (~has_s & st_prv == PRV_U & ~st_mcounteren[IR]) | (has_s & st_prv == PRV_S & ~st_mcounteren[IR]) | (has_s & st_prv == PRV_U & st_mcounteren[IR] & st_scounteren[IR]);
-      CYCLEH:   illegal_csr_rd = ~has_u | ~xlen32 | (~has_s & st_prv == PRV_U & ~st_mcounteren[CY]) | (has_s & st_prv == PRV_S & ~st_mcounteren[CY]) | (has_s & st_prv == PRV_U & st_mcounteren[CY] & st_scounteren[CY]);
-      TIMEH:    illegal_csr_rd = 1'b1;  // trap on reading TIMEH. Machine mode must access external timer
-      INSTRETH: illegal_csr_rd = ~has_u | ~xlen32 | (~has_s & st_prv == PRV_U & ~st_mcounteren[IR]) | (has_s & st_prv == PRV_S & ~st_mcounteren[IR]) | (has_s & st_prv == PRV_U & st_mcounteren[IR] & st_scounteren[IR]);
+      USTATUS: begin
+        illegal_csr_rd = 1'b1;
+      end
+      UIE: begin
+        illegal_csr_rd = 1'b1;
+      end
+      UTVEC: begin
+        illegal_csr_rd = 1'b1;
+      end
+      USCRATCH: begin
+        illegal_csr_rd = 1'b1;
+      end
+      UEPC: begin
+        illegal_csr_rd = 1'b1;
+      end
+      UCAUSE: begin
+        illegal_csr_rd = 1'b1;
+      end
+      UTVAL: begin
+        illegal_csr_rd = 1'b1;
+      end
+      UIP: begin
+        illegal_csr_rd = 1'b1;
+      end
+      FFLAGS: begin
+        illegal_csr_rd = ~has_fpu;
+      end
+      FRM: begin
+        illegal_csr_rd = ~has_fpu;
+      end
+      FCSR: begin
+        illegal_csr_rd = ~has_fpu;
+      end
+      CYCLE: begin
+        illegal_csr_rd = (st_prv != PRV_M && !st_mcounteren[CY]) || (st_prv == PRV_U && has_s && !st_scounteren[CY]);
+      end
+      TIMEX: begin
+        illegal_csr_rd = (st_prv != PRV_M && !st_mcounteren[TM]) || (st_prv == PRV_U && has_s && !st_scounteren[TM]);
+      end
+      INSTRET: begin
+        illegal_csr_rd = (st_prv != PRV_M && !st_mcounteren[IR]) || (st_prv == PRV_U && has_s && !st_scounteren[IR]);
+      end
+      CYCLEH: begin
+        illegal_csr_rd = !xlen32 || (st_prv != PRV_M && !st_mcounteren[CY]) ||
+          (st_prv == PRV_U && has_s && !st_scounteren[CY]);
+      end
+      TIMEH: begin
+        illegal_csr_rd = !xlen32 || (st_prv != PRV_M && !st_mcounteren[TM]) ||
+          (st_prv == PRV_U && has_s && !st_scounteren[TM]);
+      end
+      INSTRETH: begin
+        illegal_csr_rd = !xlen32 || (st_prv != PRV_M && !st_mcounteren[IR]) ||
+          (st_prv == PRV_U && has_s && !st_scounteren[IR]);
+      end
       // TO-DO: hpmcounters
 
       // Supervisor
-      SSTATUS:  illegal_csr_rd = ~has_s | (st_prv < PRV_S);
-      SEDELEG:  illegal_csr_rd = ~has_s | (st_prv < PRV_S);
-      SIDELEG:  illegal_csr_rd = ~has_s | (st_prv < PRV_S);
-      SIE:      illegal_csr_rd = ~has_s | (st_prv < PRV_S);
-      STVEC:    illegal_csr_rd = ~has_s | (st_prv < PRV_S);
-      SSCRATCH: illegal_csr_rd = ~has_s | (st_prv < PRV_S);
-      SEPC:     illegal_csr_rd = ~has_s | (st_prv < PRV_S);
-      SCAUSE:   illegal_csr_rd = ~has_s | (st_prv < PRV_S);
-      STVAL:    illegal_csr_rd = ~has_s | (st_prv < PRV_S);
-      SIP:      illegal_csr_rd = ~has_s | (st_prv < PRV_S);
-      SATP:     illegal_csr_rd = ~has_s | (st_prv < PRV_S) | (st_prv == PRV_S && st_tvm);
+      SSTATUS: begin
+        illegal_csr_rd = ~has_s | (st_prv < PRV_S);
+      end
+      SEDELEG: begin
+        illegal_csr_rd = ~has_s | (st_prv < PRV_S);
+      end
+      SIDELEG: begin
+        illegal_csr_rd = ~has_s | (st_prv < PRV_S);
+      end
+      SIE: begin
+        illegal_csr_rd = ~has_s | (st_prv < PRV_S);
+      end
+      STVEC, SCOUNTEREN: begin
+        illegal_csr_rd = ~has_s | (st_prv < PRV_S);
+      end
+      SSCRATCH: begin
+        illegal_csr_rd = ~has_s | (st_prv < PRV_S);
+      end
+      SEPC: begin
+        illegal_csr_rd = ~has_s | (st_prv < PRV_S);
+      end
+      SCAUSE: begin
+        illegal_csr_rd = ~has_s | (st_prv < PRV_S);
+      end
+      STVAL: begin
+        illegal_csr_rd = ~has_s | (st_prv < PRV_S);
+      end
+      SIP: begin
+        illegal_csr_rd = ~has_s | (st_prv < PRV_S);
+      end
+      SATP: begin
+        illegal_csr_rd = ~has_s | (st_prv < PRV_S) | (st_prv == PRV_S && st_tvm);
+      end
 
       // Hypervisor
-      HSTATUS:  illegal_csr_rd = (HAS_HYPER == 0) | (st_prv < PRV_H);
-      HEDELEG:  illegal_csr_rd = (HAS_HYPER == 0) | (st_prv < PRV_H);
-      HIDELEG:  illegal_csr_rd = (HAS_HYPER == 0) | (st_prv < PRV_H);
-      HIE:      illegal_csr_rd = (HAS_HYPER == 0) | (st_prv < PRV_H);
-      HTVEC:    illegal_csr_rd = (HAS_HYPER == 0) | (st_prv < PRV_H);
-      HSCRATCH: illegal_csr_rd = (HAS_HYPER == 0) | (st_prv < PRV_H);
-      HEPC:     illegal_csr_rd = (HAS_HYPER == 0) | (st_prv < PRV_H);
-      HCAUSE:   illegal_csr_rd = (HAS_HYPER == 0) | (st_prv < PRV_H);
-      HTVAL:    illegal_csr_rd = (HAS_HYPER == 0) | (st_prv < PRV_H);
-      HIP:      illegal_csr_rd = (HAS_HYPER == 0) | (st_prv < PRV_H);
+      HSTATUS: begin
+        illegal_csr_rd = ~has_h | (st_prv < PRV_H);
+      end
+      HEDELEG: begin
+        illegal_csr_rd = ~has_h | (st_prv < PRV_H);
+      end
+      HIDELEG: begin
+        illegal_csr_rd = ~has_h | (st_prv < PRV_H);
+      end
+      HIE: begin
+        illegal_csr_rd = ~has_h | (st_prv < PRV_H);
+      end
+      HTVEC: begin
+        illegal_csr_rd = ~has_h | (st_prv < PRV_H);
+      end
+      HSCRATCH: begin
+        illegal_csr_rd = ~has_h | (st_prv < PRV_H);
+      end
+      HEPC: begin
+        illegal_csr_rd = ~has_h | (st_prv < PRV_H);
+      end
+      HCAUSE: begin
+        illegal_csr_rd = ~has_h | (st_prv < PRV_H);
+      end
+      HTVAL: begin
+        illegal_csr_rd = ~has_h | (st_prv < PRV_H);
+      end
+      HIP: begin
+        illegal_csr_rd = ~has_h | (st_prv < PRV_H);
+      end
 
       // Machine
-      MVENDORID:  illegal_csr_rd = (st_prv < PRV_M);
-      MARCHID:    illegal_csr_rd = (st_prv < PRV_M);
-      MIMPID:     illegal_csr_rd = (st_prv < PRV_M);
-      MHARTID:    illegal_csr_rd = (st_prv < PRV_M);
-      MSTATUS:    illegal_csr_rd = (st_prv < PRV_M);
-      MISA:       illegal_csr_rd = (st_prv < PRV_M);
-      MEDELEG:    illegal_csr_rd = (st_prv < PRV_M);
-      MIDELEG:    illegal_csr_rd = (st_prv < PRV_M);
-      MIE:        illegal_csr_rd = (st_prv < PRV_M);
-      MTVEC:      illegal_csr_rd = (st_prv < PRV_M);
-      MCOUNTEREN: illegal_csr_rd = (st_prv < PRV_M);
-      MSCRATCH:   illegal_csr_rd = (st_prv < PRV_M);
-      MEPC:       illegal_csr_rd = (st_prv < PRV_M);
-      MCAUSE:     illegal_csr_rd = (st_prv < PRV_M);
-      MTVAL:      illegal_csr_rd = (st_prv < PRV_M);
-      MIP:        illegal_csr_rd = (st_prv < PRV_M);
-      PMPCFG0:    illegal_csr_rd = (st_prv < PRV_M);
-      PMPCFG1:    illegal_csr_rd = (XLEN > 32) | (st_prv < PRV_M);
-      PMPCFG2:    illegal_csr_rd = (XLEN > 64) | (st_prv < PRV_M);
-      PMPCFG3:    illegal_csr_rd = (XLEN > 32) | (st_prv < PRV_M);
-      PMPADDR0:   illegal_csr_rd = (st_prv < PRV_M);
-      PMPADDR1:   illegal_csr_rd = (st_prv < PRV_M);
-      PMPADDR2:   illegal_csr_rd = (st_prv < PRV_M);
-      PMPADDR3:   illegal_csr_rd = (st_prv < PRV_M);
-      PMPADDR4:   illegal_csr_rd = (st_prv < PRV_M);
-      PMPADDR5:   illegal_csr_rd = (st_prv < PRV_M);
-      PMPADDR6:   illegal_csr_rd = (st_prv < PRV_M);
-      PMPADDR7:   illegal_csr_rd = (st_prv < PRV_M);
-      PMPADDR8:   illegal_csr_rd = (st_prv < PRV_M);
-      PMPADDR9:   illegal_csr_rd = (st_prv < PRV_M);
-      PMPADDR10:  illegal_csr_rd = (st_prv < PRV_M);
-      PMPADDR11:  illegal_csr_rd = (st_prv < PRV_M);
-      PMPADDR12:  illegal_csr_rd = (st_prv < PRV_M);
-      PMPADDR13:  illegal_csr_rd = (st_prv < PRV_M);
-      PMPADDR14:  illegal_csr_rd = (st_prv < PRV_M);
-      PMPADDR15:  illegal_csr_rd = (st_prv < PRV_M);
-      MCYCLE:     illegal_csr_rd = (st_prv < PRV_M);
-      MINSTRET:   illegal_csr_rd = (st_prv < PRV_M);
+      MVENDORID: begin
+        illegal_csr_rd = (st_prv < PRV_M);
+      end
+      MARCHID: begin
+        illegal_csr_rd = (st_prv < PRV_M);
+      end
+      MIMPID: begin
+        illegal_csr_rd = (st_prv < PRV_M);
+      end
+      MHARTID: begin
+        illegal_csr_rd = (st_prv < PRV_M);
+      end
+      MSTATUS: begin
+        illegal_csr_rd = (st_prv < PRV_M);
+      end
+      MISA: begin
+        illegal_csr_rd = (st_prv < PRV_M);
+      end
+      MEDELEG: begin
+        illegal_csr_rd = (st_prv < PRV_M);
+      end
+      MIDELEG: begin
+        illegal_csr_rd = (st_prv < PRV_M);
+      end
+      MIE: begin
+        illegal_csr_rd = (st_prv < PRV_M);
+      end
+      MTVEC: begin
+        illegal_csr_rd = (st_prv < PRV_M);
+      end
+      MCOUNTEREN, TSELECT, TDATA1, TDATA2, 12'h7a5: begin
+        illegal_csr_rd = (st_prv < PRV_M);
+      end
+      MSCRATCH: begin
+        illegal_csr_rd = (st_prv < PRV_M);
+      end
+      MEPC: begin
+        illegal_csr_rd = (st_prv < PRV_M);
+      end
+      MCAUSE: begin
+        illegal_csr_rd = (st_prv < PRV_M);
+      end
+      MTVAL: begin
+        illegal_csr_rd = (st_prv < PRV_M);
+      end
+      MIP: begin
+        illegal_csr_rd = (st_prv < PRV_M);
+      end
+      PMPCFG0: begin
+        illegal_csr_rd = (st_prv < PRV_M);
+      end
+      PMPCFG1: begin
+        illegal_csr_rd = (XLEN > 32) | (st_prv < PRV_M);
+      end
+      PMPCFG2: begin
+        illegal_csr_rd = (XLEN > 64) | (st_prv < PRV_M);
+      end
+      PMPCFG3: begin
+        illegal_csr_rd = (XLEN > 32) | (st_prv < PRV_M);
+      end
+      PMPADDR0: begin
+        illegal_csr_rd = (st_prv < PRV_M);
+      end
+      PMPADDR1: begin
+        illegal_csr_rd = (st_prv < PRV_M);
+      end
+      PMPADDR2: begin
+        illegal_csr_rd = (st_prv < PRV_M);
+      end
+      PMPADDR3: begin
+        illegal_csr_rd = (st_prv < PRV_M);
+      end
+      PMPADDR4: begin
+        illegal_csr_rd = (st_prv < PRV_M);
+      end
+      PMPADDR5: begin
+        illegal_csr_rd = (st_prv < PRV_M);
+      end
+      PMPADDR6: begin
+        illegal_csr_rd = (st_prv < PRV_M);
+      end
+      PMPADDR7: begin
+        illegal_csr_rd = (st_prv < PRV_M);
+      end
+      PMPADDR8: begin
+        illegal_csr_rd = (st_prv < PRV_M);
+      end
+      PMPADDR9: begin
+        illegal_csr_rd = (st_prv < PRV_M);
+      end
+      PMPADDR10: begin
+        illegal_csr_rd = (st_prv < PRV_M);
+      end
+      PMPADDR11: begin
+        illegal_csr_rd = (st_prv < PRV_M);
+      end
+      PMPADDR12: begin
+        illegal_csr_rd = (st_prv < PRV_M);
+      end
+      PMPADDR13: begin
+        illegal_csr_rd = (st_prv < PRV_M);
+      end
+      PMPADDR14: begin
+        illegal_csr_rd = (st_prv < PRV_M);
+      end
+      PMPADDR15: begin
+        illegal_csr_rd = (st_prv < PRV_M);
+      end
+      MCYCLE: begin
+        illegal_csr_rd = (st_prv < PRV_M);
+      end
+      MINSTRET: begin
+        illegal_csr_rd = (st_prv < PRV_M);
+      end
 
       // TO-DO: performance counters
-      MCYCLEH:   illegal_csr_rd = (XLEN > 32) | (st_prv < PRV_M);
-      MINSTRETH: illegal_csr_rd = (XLEN > 32) | (st_prv < PRV_M);
+      MCYCLEH: begin
+        illegal_csr_rd = (XLEN > 32) | (st_prv < PRV_M);
+      end
+      MINSTRETH: begin
+        illegal_csr_rd = (XLEN > 32) | (st_prv < PRV_M);
+      end
 
-      default: illegal_csr_rd = 1'b1;
+      default: begin
+        illegal_csr_rd = 1'b1;
+      end
     endcase
   end
 
-  always @(*) begin
+  // Detect disallowed control register writes.
+  always @(*) begin : p_illegal_csr_wr
     case (if_instr[31:20])
-      USTATUS:  illegal_csr_wr = ~has_u;
-      UIE:      illegal_csr_wr = ~has_u;
-      UTVEC:    illegal_csr_wr = ~has_u;
-      USCRATCH: illegal_csr_wr = ~has_u;
-      UEPC:     illegal_csr_wr = ~has_u;
-      UCAUSE:   illegal_csr_wr = ~has_u;
-      UTVAL:    illegal_csr_wr = ~has_u;
-      UIP:      illegal_csr_wr = ~has_u;
-      FFLAGS:   illegal_csr_wr = ~has_fpu;
-      FRM:      illegal_csr_wr = ~has_fpu;
-      FCSR:     illegal_csr_wr = ~has_fpu;
-      CYCLE:    illegal_csr_wr = 1'b1;
-      TIMEX:    illegal_csr_wr = 1'b1;
-      INSTRET:  illegal_csr_wr = 1'b1;
+      USTATUS: begin
+        illegal_csr_wr = 1'b1;
+      end
+      UIE: begin
+        illegal_csr_wr = 1'b1;
+      end
+      UTVEC: begin
+        illegal_csr_wr = 1'b1;
+      end
+      USCRATCH: begin
+        illegal_csr_wr = 1'b1;
+      end
+      UEPC: begin
+        illegal_csr_wr = 1'b1;
+      end
+      UCAUSE: begin
+        illegal_csr_wr = 1'b1;
+      end
+      UTVAL: begin
+        illegal_csr_wr = 1'b1;
+      end
+      UIP: begin
+        illegal_csr_wr = 1'b1;
+      end
+      FFLAGS: begin
+        illegal_csr_wr = ~has_fpu;
+      end
+      FRM: begin
+        illegal_csr_wr = ~has_fpu;
+      end
+      FCSR: begin
+        illegal_csr_wr = ~has_fpu;
+      end
+      CYCLE: begin
+        illegal_csr_wr = 1'b1;
+      end
+      TIMEX: begin
+        illegal_csr_wr = 1'b1;
+      end
+      INSTRET: begin
+        illegal_csr_wr = 1'b1;
+      end
 
       // TO-DO:hpmcounters
-      CYCLEH:   illegal_csr_wr = 1'b1;
-      TIMEH:    illegal_csr_wr = 1'b1;
-      INSTRETH: illegal_csr_wr = 1'b1;
+      CYCLEH: begin
+        illegal_csr_wr = 1'b1;
+      end
+      TIMEH: begin
+        illegal_csr_wr = 1'b1;
+      end
+      INSTRETH: begin
+        illegal_csr_wr = 1'b1;
+      end
 
       // Supervisor
-      SSTATUS:    illegal_csr_wr = ~has_s | (st_prv < PRV_S);
-      SEDELEG:    illegal_csr_wr = ~has_s | (st_prv < PRV_S);
-      SIDELEG:    illegal_csr_wr = ~has_s | (st_prv < PRV_S);
-      SIE:        illegal_csr_wr = ~has_s | (st_prv < PRV_S);
-      STVEC:      illegal_csr_wr = ~has_s | (st_prv < PRV_S);
-      SCOUNTEREN: illegal_csr_wr = ~has_s | (st_prv < PRV_S);
-      SSCRATCH:   illegal_csr_wr = ~has_s | (st_prv < PRV_S);
-      SEPC:       illegal_csr_wr = ~has_s | (st_prv < PRV_S);
-      SCAUSE:     illegal_csr_wr = ~has_s | (st_prv < PRV_S);
-      STVAL:      illegal_csr_wr = ~has_s | (st_prv < PRV_S);
-      SIP:        illegal_csr_wr = ~has_s | (st_prv < PRV_S);
-      SATP:       illegal_csr_wr = ~has_s | (st_prv < PRV_S) | (st_prv == PRV_S && st_tvm);
+      SSTATUS: begin
+        illegal_csr_wr = ~has_s | (st_prv < PRV_S);
+      end
+      SEDELEG: begin
+        illegal_csr_wr = ~has_s | (st_prv < PRV_S);
+      end
+      SIDELEG: begin
+        illegal_csr_wr = ~has_s | (st_prv < PRV_S);
+      end
+      SIE: begin
+        illegal_csr_wr = ~has_s | (st_prv < PRV_S);
+      end
+      STVEC: begin
+        illegal_csr_wr = ~has_s | (st_prv < PRV_S);
+      end
+      SCOUNTEREN: begin
+        illegal_csr_wr = ~has_s | (st_prv < PRV_S);
+      end
+      SSCRATCH: begin
+        illegal_csr_wr = ~has_s | (st_prv < PRV_S);
+      end
+      SEPC: begin
+        illegal_csr_wr = ~has_s | (st_prv < PRV_S);
+      end
+      SCAUSE: begin
+        illegal_csr_wr = ~has_s | (st_prv < PRV_S);
+      end
+      STVAL: begin
+        illegal_csr_wr = ~has_s | (st_prv < PRV_S);
+      end
+      SIP: begin
+        illegal_csr_wr = ~has_s | (st_prv < PRV_S);
+      end
+      SATP: begin
+        illegal_csr_wr = ~has_s | (st_prv < PRV_S) | (st_prv == PRV_S && st_tvm);
+      end
 
       // Hypervisor
-      HSTATUS:  illegal_csr_wr = (HAS_HYPER == 0) | (st_prv < PRV_H);
-      HEDELEG:  illegal_csr_wr = (HAS_HYPER == 0) | (st_prv < PRV_H);
-      HIDELEG:  illegal_csr_wr = (HAS_HYPER == 0) | (st_prv < PRV_H);
-      HIE:      illegal_csr_wr = (HAS_HYPER == 0) | (st_prv < PRV_H);
-      HTVEC:    illegal_csr_wr = (HAS_HYPER == 0) | (st_prv < PRV_H);
-      HSCRATCH: illegal_csr_wr = (HAS_HYPER == 0) | (st_prv < PRV_H);
-      HEPC:     illegal_csr_wr = (HAS_HYPER == 0) | (st_prv < PRV_H);
-      HCAUSE:   illegal_csr_wr = (HAS_HYPER == 0) | (st_prv < PRV_H);
-      HTVAL:    illegal_csr_wr = (HAS_HYPER == 0) | (st_prv < PRV_H);
-      HIP:      illegal_csr_wr = (HAS_HYPER == 0) | (st_prv < PRV_H);
+      HSTATUS: begin
+        illegal_csr_wr = ~has_h | (st_prv < PRV_H);
+      end
+      HEDELEG: begin
+        illegal_csr_wr = ~has_h | (st_prv < PRV_H);
+      end
+      HIDELEG: begin
+        illegal_csr_wr = ~has_h | (st_prv < PRV_H);
+      end
+      HIE: begin
+        illegal_csr_wr = ~has_h | (st_prv < PRV_H);
+      end
+      HTVEC: begin
+        illegal_csr_wr = ~has_h | (st_prv < PRV_H);
+      end
+      HSCRATCH: begin
+        illegal_csr_wr = ~has_h | (st_prv < PRV_H);
+      end
+      HEPC: begin
+        illegal_csr_wr = ~has_h | (st_prv < PRV_H);
+      end
+      HCAUSE: begin
+        illegal_csr_wr = ~has_h | (st_prv < PRV_H);
+      end
+      HTVAL: begin
+        illegal_csr_wr = ~has_h | (st_prv < PRV_H);
+      end
+      HIP: begin
+        illegal_csr_wr = ~has_h | (st_prv < PRV_H);
+      end
 
       // Machine
-      MVENDORID:  illegal_csr_wr = 1'b1;
-      MARCHID:    illegal_csr_wr = 1'b1;
-      MIMPID:     illegal_csr_wr = 1'b1;
-      MHARTID:    illegal_csr_wr = 1'b1;
-      MSTATUS:    illegal_csr_wr = (st_prv < PRV_M);
-      MISA:       illegal_csr_wr = (st_prv < PRV_M);
-      MEDELEG:    illegal_csr_wr = (st_prv < PRV_M);
-      MIDELEG:    illegal_csr_wr = (st_prv < PRV_M);
-      MIE:        illegal_csr_wr = (st_prv < PRV_M);
-      MTVEC:      illegal_csr_wr = (st_prv < PRV_M);
-      MNMIVEC:    illegal_csr_wr = (st_prv < PRV_M);
-      MCOUNTEREN: illegal_csr_wr = (st_prv < PRV_M);
-      MSCRATCH:   illegal_csr_wr = (st_prv < PRV_M);
-      MEPC:       illegal_csr_wr = (st_prv < PRV_M);
-      MCAUSE:     illegal_csr_wr = (st_prv < PRV_M);
-      MTVAL:      illegal_csr_wr = (st_prv < PRV_M);
-      MIP:        illegal_csr_wr = (st_prv < PRV_M);
-      PMPCFG0:    illegal_csr_wr = (st_prv < PRV_M);
-      PMPCFG1:    illegal_csr_wr = (XLEN > 32) | (st_prv < PRV_M);
-      PMPCFG2:    illegal_csr_wr = (XLEN > 64) | (st_prv < PRV_M);
-      PMPCFG3:    illegal_csr_wr = (XLEN > 32) | (st_prv < PRV_M);
-      PMPADDR0:   illegal_csr_wr = (st_prv < PRV_M);
-      PMPADDR1:   illegal_csr_wr = (st_prv < PRV_M);
-      PMPADDR2:   illegal_csr_wr = (st_prv < PRV_M);
-      PMPADDR3:   illegal_csr_wr = (st_prv < PRV_M);
-      PMPADDR4:   illegal_csr_wr = (st_prv < PRV_M);
-      PMPADDR5:   illegal_csr_wr = (st_prv < PRV_M);
-      PMPADDR6:   illegal_csr_wr = (st_prv < PRV_M);
-      PMPADDR7:   illegal_csr_wr = (st_prv < PRV_M);
-      PMPADDR8:   illegal_csr_wr = (st_prv < PRV_M);
-      PMPADDR9:   illegal_csr_wr = (st_prv < PRV_M);
-      PMPADDR10:  illegal_csr_wr = (st_prv < PRV_M);
-      PMPADDR11:  illegal_csr_wr = (st_prv < PRV_M);
-      PMPADDR12:  illegal_csr_wr = (st_prv < PRV_M);
-      PMPADDR13:  illegal_csr_wr = (st_prv < PRV_M);
-      PMPADDR14:  illegal_csr_wr = (st_prv < PRV_M);
-      PMPADDR15:  illegal_csr_wr = (st_prv < PRV_M);
-      MCYCLE:     illegal_csr_wr = (st_prv < PRV_M);
-      MINSTRET:   illegal_csr_wr = (st_prv < PRV_M);
+      MVENDORID: begin
+        illegal_csr_wr = 1'b1;
+      end
+      MARCHID: begin
+        illegal_csr_wr = 1'b1;
+      end
+      MIMPID: begin
+        illegal_csr_wr = 1'b1;
+      end
+      MHARTID: begin
+        illegal_csr_wr = 1'b1;
+      end
+      MSTATUS: begin
+        illegal_csr_wr = (st_prv < PRV_M);
+      end
+      MISA: begin
+        illegal_csr_wr = (st_prv < PRV_M);
+      end
+      MEDELEG: begin
+        illegal_csr_wr = (st_prv < PRV_M);
+      end
+      MIDELEG: begin
+        illegal_csr_wr = (st_prv < PRV_M);
+      end
+      MIE: begin
+        illegal_csr_wr = (st_prv < PRV_M);
+      end
+      MTVEC: begin
+        illegal_csr_wr = (st_prv < PRV_M);
+      end
+      MNMIVEC: begin
+        illegal_csr_wr = (st_prv < PRV_M);
+      end
+      MCOUNTEREN, TSELECT, TDATA1, TDATA2, 12'h7a5: begin
+        illegal_csr_wr = (st_prv < PRV_M);
+      end
+      MSCRATCH: begin
+        illegal_csr_wr = (st_prv < PRV_M);
+      end
+      MEPC: begin
+        illegal_csr_wr = (st_prv < PRV_M);
+      end
+      MCAUSE: begin
+        illegal_csr_wr = (st_prv < PRV_M);
+      end
+      MTVAL: begin
+        illegal_csr_wr = (st_prv < PRV_M);
+      end
+      MIP: begin
+        illegal_csr_wr = (st_prv < PRV_M);
+      end
+      PMPCFG0: begin
+        illegal_csr_wr = (st_prv < PRV_M);
+      end
+      PMPCFG1: begin
+        illegal_csr_wr = (XLEN > 32) | (st_prv < PRV_M);
+      end
+      PMPCFG2: begin
+        illegal_csr_wr = (XLEN > 64) | (st_prv < PRV_M);
+      end
+      PMPCFG3: begin
+        illegal_csr_wr = (XLEN > 32) | (st_prv < PRV_M);
+      end
+      PMPADDR0: begin
+        illegal_csr_wr = (st_prv < PRV_M);
+      end
+      PMPADDR1: begin
+        illegal_csr_wr = (st_prv < PRV_M);
+      end
+      PMPADDR2: begin
+        illegal_csr_wr = (st_prv < PRV_M);
+      end
+      PMPADDR3: begin
+        illegal_csr_wr = (st_prv < PRV_M);
+      end
+      PMPADDR4: begin
+        illegal_csr_wr = (st_prv < PRV_M);
+      end
+      PMPADDR5: begin
+        illegal_csr_wr = (st_prv < PRV_M);
+      end
+      PMPADDR6: begin
+        illegal_csr_wr = (st_prv < PRV_M);
+      end
+      PMPADDR7: begin
+        illegal_csr_wr = (st_prv < PRV_M);
+      end
+      PMPADDR8: begin
+        illegal_csr_wr = (st_prv < PRV_M);
+      end
+      PMPADDR9: begin
+        illegal_csr_wr = (st_prv < PRV_M);
+      end
+      PMPADDR10: begin
+        illegal_csr_wr = (st_prv < PRV_M);
+      end
+      PMPADDR11: begin
+        illegal_csr_wr = (st_prv < PRV_M);
+      end
+      PMPADDR12: begin
+        illegal_csr_wr = (st_prv < PRV_M);
+      end
+      PMPADDR13: begin
+        illegal_csr_wr = (st_prv < PRV_M);
+      end
+      PMPADDR14: begin
+        illegal_csr_wr = (st_prv < PRV_M);
+      end
+      PMPADDR15: begin
+        illegal_csr_wr = (st_prv < PRV_M);
+      end
+      MCYCLE: begin
+        illegal_csr_wr = (st_prv < PRV_M);
+      end
+      MINSTRET: begin
+        illegal_csr_wr = (st_prv < PRV_M);
+      end
 
       // TO-DO: performance counters
-      MCYCLEH:   illegal_csr_wr = (XLEN > 32) | (st_prv < PRV_M);
-      MINSTRETH: illegal_csr_wr = (XLEN > 32) | (st_prv < PRV_M);
+      MCYCLEH: begin
+        illegal_csr_wr = (XLEN > 32) | (st_prv < PRV_M);
+      end
+      MINSTRETH: begin
+        illegal_csr_wr = (XLEN > 32) | (st_prv < PRV_M);
+      end
 
-      default: illegal_csr_wr = 1'b1;
+      default: begin
+        illegal_csr_wr = 1'b1;
+      end
     endcase
   end
 endmodule

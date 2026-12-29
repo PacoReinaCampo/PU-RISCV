@@ -1,2 +1,4 @@
-make clean
-make
+#!/usr/bin/env bash
+set -e
+cd "$(dirname "$0")"
+exec make simulate "$@"

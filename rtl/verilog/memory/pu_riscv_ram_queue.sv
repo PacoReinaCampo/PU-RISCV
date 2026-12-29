@@ -39,6 +39,7 @@
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 module pu_riscv_ram_queue #(
+  // Queue capacity and occupancy thresholds.
   parameter DEPTH                  = 8,
   parameter DBITS                  = 64,
   parameter ALMOST_FULL_THRESHOLD  = 4,
@@ -69,6 +70,7 @@ module pu_riscv_ram_queue #(
   // Constants
   //////////////////////////////////////////////////////////////////////////////
 
+  // Occupancy limits for the queue status flags.
   localparam EMPTY_THRESHOLD = 1;
   localparam FULL_THRESHOLD = DEPTH - 2;
   localparam ALMOST_EMPTY_THRESHOLD_CHECK = ALMOST_EMPTY_THRESHOLD <= 0 ? EMPTY_THRESHOLD : ALMOST_EMPTY_THRESHOLD + 1;
@@ -78,10 +80,12 @@ module pu_riscv_ram_queue #(
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
+  // Storage for the pending queue entries.
   logic [DBITS        -1:0] queue_data [DEPTH];
   logic [$clog2(DEPTH)-1:0] queue_xadr;
   logic [$clog2(DEPTH)-1:0] queue_wadr;
 
+  // Local index for the current search.
   genvar n;
 
   //////////////////////////////////////////////////////////////////////////////
@@ -89,13 +93,15 @@ module pu_riscv_ram_queue #(
   //////////////////////////////////////////////////////////////////////////////
 
   // Write Address
-  always @(posedge clk_i, negedge rst_ni) begin
+  always @(posedge clk_i, negedge rst_ni) begin : p_queue_wadr
     if (!rst_ni) begin
       queue_wadr <= 'h0;
     end else if (clr_i) begin
       queue_wadr <= 'h0;
     end else if (ena_i) begin
-      case ({ we_i, re_i })
+      case ({
+        we_i, re_i
+      })
         2'b01: begin
           queue_wadr <= queue_wadr - 1;
         end
@@ -112,8 +118,10 @@ module pu_riscv_ram_queue #(
 
   // Queue Data
   generate
-    for (n = 0; n < DEPTH - 1; n = n + 1) begin
-      always @(posedge clk_i, negedge rst_ni) begin
+    // Shift entries toward the head of the queue.
+    for (n = 0; n < DEPTH - 1; n = n + 1) begin : gen_queue_stage
+      // Shift entries toward the output on a queue read.
+      always @(posedge clk_i, negedge rst_ni) begin : p_queue_data
         if (!rst_ni) begin
           queue_data[n]       <= 'h0;
           queue_data[DEPTH-1] <= 'h0;
@@ -121,7 +129,9 @@ module pu_riscv_ram_queue #(
           queue_data[n]       <= 'h0;
           queue_data[DEPTH-1] <= 'h0;
         end else if (ena_i) begin
-          case ({ we_i, re_i })
+          case ({
+            we_i, re_i
+          })
             2'b01: begin
               queue_data[n]       <= queue_data[n+1];
               queue_data[DEPTH-1] <= 'h0;
@@ -143,13 +153,15 @@ module pu_riscv_ram_queue #(
   endgenerate
 
   // Queue Almost Empty
-  always @(posedge clk_i, negedge rst_ni) begin
+  always @(posedge clk_i, negedge rst_ni) begin : p_almost_empty_o
     if (!rst_ni) begin
       almost_empty_o <= 1'b1;
     end else if (clr_i) begin
       almost_empty_o <= 1'b1;
     end else if (ena_i) begin
-      case ({ we_i, re_i })
+      case ({
+        we_i, re_i
+      })
         2'b01: begin
           almost_empty_o <= (queue_wadr <= ALMOST_EMPTY_THRESHOLD_CHECK);
         end
@@ -163,13 +175,15 @@ module pu_riscv_ram_queue #(
   end
 
   // Queue Empty
-  always @(posedge clk_i, negedge rst_ni) begin
+  always @(posedge clk_i, negedge rst_ni) begin : p_empty_o
     if (!rst_ni) begin
       empty_o <= 1'b1;
     end else if (clr_i) begin
       empty_o <= 1'b1;
     end else if (ena_i) begin
-      case ({ we_i, re_i })
+      case ({
+        we_i, re_i
+      })
         2'b01: begin
           empty_o <= (queue_wadr == EMPTY_THRESHOLD);
         end
@@ -183,13 +197,15 @@ module pu_riscv_ram_queue #(
   end
 
   // Queue Almost Full
-  always @(posedge clk_i, negedge rst_ni) begin
+  always @(posedge clk_i, negedge rst_ni) begin : p_almost_full_o
     if (!rst_ni) begin
       almost_full_o <= 1'b0;
     end else if (clr_i) begin
       almost_full_o <= 1'b0;
     end else if (ena_i) begin
-      case ({ we_i, re_i })
+      case ({
+        we_i, re_i
+      })
         2'b01: begin
           almost_full_o <= ~(queue_wadr < ALMOST_FULL_THRESHOLD_CHECK);
         end
@@ -203,13 +219,15 @@ module pu_riscv_ram_queue #(
   end
 
   // Queue Full
-  always @(posedge clk_i, negedge rst_ni) begin
+  always @(posedge clk_i, negedge rst_ni) begin : p_full_o
     if (!rst_ni) begin
       full_o <= 1'b0;
     end else if (clr_i) begin
       full_o <= 1'b0;
     end else if (ena_i) begin
-      case ({ we_i, re_i })
+      case ({
+        we_i, re_i
+      })
         2'b01: begin
           full_o <= 1'b0;
         end
@@ -226,7 +244,8 @@ module pu_riscv_ram_queue #(
   assign q_o = queue_data[0];
 
 `ifdef rl_ram_queue_WARNINGS
-  always @(posedge clk_i) begin
+  // Report attempted reads from an empty queue or writes to a full queue.
+  always @(posedge clk_i) begin : p_queue_warnings
     if (empty_o && !we_i && re_i) begin
       $display("rl_ram_queue (%m): underflow @%0t", $time);
     end

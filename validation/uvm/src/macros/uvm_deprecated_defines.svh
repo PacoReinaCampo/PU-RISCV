@@ -1,7 +1,7 @@
 //------------------------------------------------------------------------------
 //   Copyright 2010-2011 Mentor Graphics Corporation
-//   All Rights Reserved Worldwide 
-//  
+//   All Rights Reserved Worldwide
+//
 //   Licensed under the Apache License, Version 2.0 (the
 //   "License"); you may not use this file except in
 //   compliance with the License.  You may obtain a copy of
@@ -27,7 +27,7 @@
 //
 // The sequence-specific macros perform the same function as the set of
 // `uvm_object_*_utils macros, except they also set the default sequencer type
-// the sequence will run on. 
+// the sequence will run on.
 //-----------------------------------------------------------------------------
 
 `define m_uvm_register_sequence(TYPE_NAME, SEQUENCER) \
@@ -220,7 +220,7 @@
 //
 // MACRO- `uvm_package
 //
-// Use `uvm_package to define the SV package and to create a bogus type to help 
+// Use `uvm_package to define the SV package and to create a bogus type to help
 // automate triggering the static initializers of the package.
 // Use uvm_end_package to endpackage.
 //-----------------------------------------------------------------------------
@@ -247,4 +247,4 @@
   import PKG_NAME``::*; \
   PKG_NAME``::uvm_bogus_class M_``PKG_NAME``uvm_bogus_class
 
-`endif // UVM_NO_DEPRECATED
+`endif  // UVM_NO_DEPRECATED

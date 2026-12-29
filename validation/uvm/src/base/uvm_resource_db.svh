@@ -51,11 +51,14 @@ typedef class uvm_cmdline_processor;
 // resource operations.
 //
 //----------------------------------------------------------------------
-class uvm_resource_db #(type T=uvm_object);
+class uvm_resource_db #(
+  type T = uvm_object
+);
 
-  typedef uvm_resource #(T) rsrc_t;
+  typedef uvm_resource#(T) rsrc_t;
 
-  protected function new();
+  protected
+  function new();
   endfunction
 
   // function: get_by_type
@@ -70,14 +73,12 @@ class uvm_resource_db #(type T=uvm_object);
 
   // function: get_by_name
   //
-  // Imports a resource by ~name~.  The first argument is the current 
+  // Imports a resource by ~name~.  The first argument is the current
   // ~scope~ of the resource to be retrieved and the second argument is
   // the ~name~. The ~rpterr~ flag indicates whether or not to generate
   // a warning if no matching resource is found.
 
-  static function rsrc_t get_by_name(string scope,
-                                     string name,
-                                     bit rpterr=1);
+  static function rsrc_t get_by_name(string scope, string name, bit rpterr = 1);
 
     return rsrc_t::get_by_name(scope, name, rpterr);
   endfunction
@@ -91,7 +92,7 @@ class uvm_resource_db #(type T=uvm_object);
   static function rsrc_t set_default(string scope, string name);
 
     rsrc_t r;
-    
+
     r = new(name, scope);
     r.set();
     return r;
@@ -101,24 +102,18 @@ class uvm_resource_db #(type T=uvm_object);
 
   // internal helper function to print resource accesses
 
-  protected static function void m_show_msg(
-          input string id,
-          input string rtype,
-          input string action,
-          input string scope,
-          input string name,
-          input uvm_object accessor,
-          input rsrc_t rsrc);
+  protected static function void m_show_msg(input string id, input string rtype, input string action,
+                                            input string scope, input string name, input uvm_object accessor,
+                                            input rsrc_t rsrc);
 
-          T foo;
-          string msg=`uvm_typename(foo);
+    T      foo;
+    string msg = `uvm_typename(foo);
 
-          $sformat(msg, "%s '%s%s' (type %s) %s by %s = %s",
-              rtype,scope, name=="" ? "" : {".",name}, msg,action,
-              (accessor != null) ? accessor.get_full_name() : "<unknown>",
-              rsrc==null?"null (failed lookup)":rsrc.convert2string());
+    $sformat(msg, "%s '%s%s' (type %s) %s by %s = %s", rtype, scope, name == "" ? "" : {".", name}, msg, action,
+             (accessor != null) ? accessor.get_full_name() : "<unknown>",
+             rsrc == null ? "null (failed lookup)" : rsrc.convert2string());
 
-          `uvm_info(id, msg, UVM_LOW)
+    `uvm_info(id, msg, UVM_LOW)
   endfunction
 
   // function: set
@@ -126,15 +121,13 @@ class uvm_resource_db #(type T=uvm_object);
   // Create a new resource, write a ~val~ to it, and set it into the
   // database using ~name~ and ~scope~ as the lookup parameters. The
   // ~accessor~ is used for auditing.
-  static function void set(input string scope, input string name,
-                           T val, input uvm_object accessor = null);
+  static function void set(input string scope, input string name, T val, input uvm_object accessor = null);
 
     rsrc_t rsrc = new(name, scope);
     rsrc.write(val, accessor);
     rsrc.set();
 
-    if(uvm_resource_db_options::is_tracing())
-      m_show_msg("RSRCDB/SET", "Resource","set", scope, name, accessor, rsrc);
+    if (uvm_resource_db_options::is_tracing()) m_show_msg("RSRCDB/SET", "Resource", "set", scope, name, accessor, rsrc);
   endfunction
 
   // function: set_anonymous
@@ -143,15 +136,14 @@ class uvm_resource_db #(type T=uvm_object);
   // database.  The resource has no name and therefore will not be
   // entered into the name map. But is does have a ~scope~ for lookup
   // purposes. The ~accessor~ is used for auditing.
-  static function void set_anonymous(input string scope,
-                                     T val, input uvm_object accessor = null);
+  static function void set_anonymous(input string scope, T val, input uvm_object accessor = null);
 
     rsrc_t rsrc = new("", scope);
     rsrc.write(val, accessor);
     rsrc.set();
 
-    if(uvm_resource_db_options::is_tracing())
-      m_show_msg("RSRCDB/SETANON","Resource", "set", scope, "", accessor, rsrc);
+    if (uvm_resource_db_options::is_tracing())
+      m_show_msg("RSRCDB/SETANON", "Resource", "set", scope, "", accessor, rsrc);
   endfunction
 
   // function set_override
@@ -161,18 +153,17 @@ class uvm_resource_db #(type T=uvm_object);
   // the name map so that it will be (currently) the highest priority
   // resource with the specified name and type.
 
-  static function void set_override(input string scope, input string name,
-                                    T val, uvm_object accessor = null);
+  static function void set_override(input string scope, input string name, T val, uvm_object accessor = null);
     rsrc_t rsrc = new(name, scope);
     rsrc.write(val, accessor);
     rsrc.set_override();
 
-    if(uvm_resource_db_options::is_tracing())
-      m_show_msg("RSRCDB/SETOVRD", "Resource","set", scope, name, accessor, rsrc);
+    if (uvm_resource_db_options::is_tracing())
+      m_show_msg("RSRCDB/SETOVRD", "Resource", "set", scope, name, accessor, rsrc);
   endfunction
 
 
-    
+
   // function set_override_type
   //
   // Create a new resource, write ~val~ to it, and set it into the
@@ -181,14 +172,13 @@ class uvm_resource_db #(type T=uvm_object);
   // specified type. It will be normal priority (i.e. at the end of the
   // queue) in the name map.
 
-  static function void set_override_type(input string scope, input string name,
-                                         T val, uvm_object accessor = null);
+  static function void set_override_type(input string scope, input string name, T val, uvm_object accessor = null);
     rsrc_t rsrc = new(name, scope);
     rsrc.write(val, accessor);
     rsrc.set_override(uvm_resource_types::TYPE_OVERRIDE);
 
-    if(uvm_resource_db_options::is_tracing())
-      m_show_msg("RSRCDB/SETOVRDTYP","Resource", "set", scope, name, accessor, rsrc);
+    if (uvm_resource_db_options::is_tracing())
+      m_show_msg("RSRCDB/SETOVRDTYP", "Resource", "set", scope, name, accessor, rsrc);
   endfunction
 
   // function set_override_name
@@ -199,38 +189,35 @@ class uvm_resource_db #(type T=uvm_object);
   // specified name. It will be normal priority (i.e. at the end of the
   // queue) in the type map.
 
-  static function void set_override_name(input string scope, input string name,
-                                  T val, uvm_object accessor = null);
+  static function void set_override_name(input string scope, input string name, T val, uvm_object accessor = null);
     rsrc_t rsrc = new(name, scope);
     rsrc.write(val, accessor);
     rsrc.set_override(uvm_resource_types::NAME_OVERRIDE);
 
-    if(uvm_resource_db_options::is_tracing())
-      m_show_msg("RSRCDB/SETOVRDNAM","Resource", "set", scope, name, accessor, rsrc);
+    if (uvm_resource_db_options::is_tracing())
+      m_show_msg("RSRCDB/SETOVRDNAM", "Resource", "set", scope, name, accessor, rsrc);
   endfunction
 
   // function: read_by_name
   //
-  // locate a resource by ~name~ and ~scope~ and read its value. The value 
-  // is returned through the output argument ~val~.  The return value is a bit 
+  // locate a resource by ~name~ and ~scope~ and read its value. The value
+  // is returned through the output argument ~val~.  The return value is a bit
   // that indicates whether or not the read was successful. The ~accessor~
   // is used for auditing.
-  static function bit read_by_name(input string scope,
-                                   input string name,
-                                   inout T val, input uvm_object accessor = null);
+  static function bit read_by_name(input string scope, input string name, inout T val,
+                                   input uvm_object accessor = null);
 
     rsrc_t rsrc = get_by_name(scope, name);
 
-    if(uvm_resource_db_options::is_tracing())
-      m_show_msg("RSRCDB/RDBYNAM","Resource", "read", scope, name, accessor, rsrc);
+    if (uvm_resource_db_options::is_tracing())
+      m_show_msg("RSRCDB/RDBYNAM", "Resource", "read", scope, name, accessor, rsrc);
 
-    if(rsrc == null)
-      return 0;
+    if (rsrc == null) return 0;
 
     val = rsrc.read(accessor);
 
     return 1;
-  
+
   endfunction
 
   // function: read_by_type
@@ -239,17 +226,14 @@ class uvm_resource_db #(type T=uvm_object);
   // argument ~val~.  The ~scope~ is used for the lookup. The return
   // value is a bit that indicates whether or not the read is successful.
   // The ~accessor~ is used for auditing.
-  static function bit read_by_type(input string scope,
-                                   inout T val,
-                                   input uvm_object accessor = null);
-    
+  static function bit read_by_type(input string scope, inout T val, input uvm_object accessor = null);
+
     rsrc_t rsrc = get_by_type(scope);
 
-    if(uvm_resource_db_options::is_tracing())
-      m_show_msg("RSRCDB/RDBYTYP", "Resource","read", scope, "", accessor, rsrc);
+    if (uvm_resource_db_options::is_tracing())
+      m_show_msg("RSRCDB/RDBYTYP", "Resource", "read", scope, "", accessor, rsrc);
 
-    if(rsrc == null)
-      return 0;
+    if (rsrc == null) return 0;
 
     val = rsrc.read(accessor);
 
@@ -260,7 +244,7 @@ class uvm_resource_db #(type T=uvm_object);
   // function: write_by_name
   //
   // write a ~val~ into the resources database.  First, look up the
-  // resource by ~name~ and ~scope~.  If it is not located then add a new 
+  // resource by ~name~ and ~scope~.  If it is not located then add a new
   // resource to the database and then write its value.
   //
   // Because the ~scope~ is matched to a resource which may be a
@@ -269,16 +253,15 @@ class uvm_resource_db #(type T=uvm_object);
   // a <get_by_name> match is found for ~name~ and ~scope~ then ~val~
   // will be written to that matching resource and thus may impact
   // other scopes which also match the resource.
-  static function bit write_by_name(input string scope, input string name,
-                                    input T val, input uvm_object accessor = null);
+  static function bit write_by_name(input string scope, input string name, input T val,
+                                    input uvm_object accessor = null);
 
     rsrc_t rsrc = get_by_name(scope, name);
 
-    if(uvm_resource_db_options::is_tracing())
-      m_show_msg("RSRCDB/WR","Resource", "written", scope, name, accessor, rsrc);
+    if (uvm_resource_db_options::is_tracing())
+      m_show_msg("RSRCDB/WR", "Resource", "written", scope, name, accessor, rsrc);
 
-    if(rsrc == null)
-      return 0;
+    if (rsrc == null) return 0;
 
     rsrc.write(val, accessor);
 
@@ -298,16 +281,14 @@ class uvm_resource_db #(type T=uvm_object);
   // a <get_by_name> match is found for ~name~ and ~scope~ then ~val~
   // will be written to that matching resource and thus may impact
   // other scopes which also match the resource.
-  static function bit write_by_type(input string scope,
-                                    input T val, input uvm_object accessor = null);
+  static function bit write_by_type(input string scope, input T val, input uvm_object accessor = null);
 
     rsrc_t rsrc = get_by_type(scope);
 
-    if(uvm_resource_db_options::is_tracing())
-      m_show_msg("RSRCDB/WRTYP", "Resource","written", scope, "", accessor, rsrc);
+    if (uvm_resource_db_options::is_tracing())
+      m_show_msg("RSRCDB/WRTYP", "Resource", "written", scope, "", accessor, rsrc);
 
-    if(rsrc == null)
-      return 0;
+    if (rsrc == null) return 0;
 
     rsrc.write(val, accessor);
 
@@ -347,7 +328,7 @@ endclass
 //
 //----------------------------------------------------------------------
 class uvm_resource_db_options;
-   
+
   static local bit ready;
   static local bit tracing;
 
@@ -360,7 +341,7 @@ class uvm_resource_db_options;
   // This method is implicitly called by the ~+UVM_RESOURCE_DB_TRACE~.
 
   static function void turn_on_tracing();
-     if (!ready) init();
+    if (!ready) init();
     tracing = 1;
   endfunction
 
@@ -369,7 +350,7 @@ class uvm_resource_db_options;
   // Turn tracing off for the resource database.
 
   static function void turn_off_tracing();
-     if (!ready) init();
+    if (!ready) init();
     tracing = 0;
   endfunction
 
@@ -384,16 +365,16 @@ class uvm_resource_db_options;
 
 
   static local function void init();
-     uvm_cmdline_processor clp;
-     string trace_args[$];
-     
-     clp = uvm_cmdline_processor::get_inst();
+    uvm_cmdline_processor clp;
+    string                trace_args[$];
 
-     if (clp.get_arg_matches("+UVM_RESOURCE_DB_TRACE", trace_args)) begin
-        tracing = 1;
-     end
+    clp = uvm_cmdline_processor::get_inst();
 
-     ready = 1;
+    if (clp.get_arg_matches("+UVM_RESOURCE_DB_TRACE", trace_args)) begin
+      tracing = 1;
+    end
+
+    ready = 1;
   endfunction
 
 endclass

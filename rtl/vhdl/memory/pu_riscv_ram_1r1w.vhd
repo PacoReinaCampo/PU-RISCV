@@ -43,13 +43,16 @@ library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
+-- Independent read and write ports with collision handling.
 entity pu_riscv_ram_1r1w is
   generic (
+    -- Address and data widths.
     ABITS      : integer := 10;
     DBITS      : integer := 32;
     TECHNOLOGY : string  := "GENERIC"
     );
   port (
+    -- Reset and clock connections.
     rst_ni : in std_logic;
     clk_i  : in std_logic;
 
@@ -66,41 +69,48 @@ entity pu_riscv_ram_1r1w is
     );
 end pu_riscv_ram_1r1w;
 
+-- Select the storage implementation and track simultaneous accesses to the same address.
 architecture rtl of pu_riscv_ram_1r1w is
   component pu_riscv_ram_1r1w_generic
     generic (
+      -- Address and data widths.
       ABITS : integer := 10;
       DBITS : integer := 32
       );
     port (
+      -- Reset and clock connections.
       rst_ni : in std_logic;
       clk_i  : in std_logic;
 
-      waddr_i : in std_logic_vector(ABITS-1 downto 0);
-      din_i   : in std_logic_vector(DBITS-1 downto 0);
+      -- Write address and payload.
+      waddr_i : in std_logic_vector(ABITS - 1 downto 0);
+      din_i   : in std_logic_vector(DBITS - 1 downto 0);
       we_i    : in std_logic;
-      be_i    : in std_logic_vector((DBITS+7)/8-1 downto 0);
+      be_i    : in std_logic_vector((DBITS + 7) / 8 - 1 downto 0);
 
-      raddr_i : in  std_logic_vector(ABITS-1 downto 0);
-      dout_o  : out std_logic_vector(DBITS-1 downto 0)
+      -- Read address and data.
+      raddr_i : in  std_logic_vector(ABITS - 1 downto 0);
+      dout_o  : out std_logic_vector(DBITS - 1 downto 0)
       );
   end component;
 
   ------------------------------------------------------------------------------
   -- Variables
   ------------------------------------------------------------------------------
-  signal contention     : std_logic;
-  signal contention_reg : std_logic;
-  signal mem_dout       : std_logic_vector(DBITS-1 downto 0);
-  signal din_dly        : std_logic_vector(DBITS-1 downto 0);
+  -- Read and write collision handling.
+  -- Only selected byte lanes bypass the registered old word on a collision.
+  signal bypass_mask : std_logic_vector((DBITS + 7) / 8 - 1 downto 0);
+  signal mem_dout    : std_logic_vector(DBITS - 1 downto 0);
+  signal din_dly     : std_logic_vector(DBITS - 1 downto 0);
 
 begin
   ------------------------------------------------------------------------------
   -- Module Body
   ------------------------------------------------------------------------------
-  generating_0 : if (TECHNOLOGY = "GENERIC") generate
+  -- Select inferred storage for the generic technology.
+  gen_generic_memory : if (TECHNOLOGY = "GENERIC") generate
     -- GENERIC  -- inferrable memory
-    ram_inst : pu_riscv_ram_1r1w_generic
+    u_ram : pu_riscv_ram_1r1w_generic
       generic map (
         ABITS => ABITS,
         DBITS => DBITS
@@ -117,22 +127,24 @@ begin
         raddr_i => raddr_i,
         dout_o  => mem_dout
         );
-  end generate;
+  end generate gen_generic_memory;
 
-  -- TO-DO: Handle 'be' ... requires partial old, partial new data
-
-  -- now ... write-first; we'll still need some bypass logic
-  contention <= re_i
-                when ((we_i = '1') and (raddr_i = waddr_i)) else '0';  -- prevent 'x' from propagating from eASIC memories
-
-  processing_0 : process (clk_i)
+  -- Align the collision mask and write data with the synchronous read port.
+  p_detect_contention : process (clk_i)
   begin
-    if (rising_edge(clk_i)) then
-      contention_reg <= contention;
-      din_dly        <= din_i;
+    if rising_edge(clk_i) then
+      din_dly <= din_i;
+      if we_i = '1' and re_i = '1' and raddr_i = waddr_i then
+        bypass_mask <= be_i;
+      else
+        bypass_mask <= (others => '0');
+      end if;
     end if;
-  end process;
+  end process p_detect_contention;
 
-  dout_o <= din_dly
-            when (contention_reg = '1') else mem_dout;
-end rtl;
+  -- Disabled lanes keep their stored bits, including a partial final byte.
+  gen_bypass_bit : for bit_index in 0 to DBITS - 1 generate
+    select_data : dout_o(bit_index) <= din_dly(bit_index) when bypass_mask(bit_index / 8) = '1'
+                                      else mem_dout(bit_index);
+  end generate gen_bypass_bit;
+end architecture rtl;

@@ -42,10 +42,9 @@
 //                                                                               //
 ///////////////////////////////////////////////////////////////////////////////////
 
-vhdl2008 work ../../../../../../../validation/types/application/core/apb4/peripheral_types_design.vhd
-vhdl2008 work ../../../../../../../validation/types/application/core/apb4/peripheral_types_design_pkg.vhd
-
-vhdl2008 work ../../../../../../../validation/types/library/core/apb4/peripheral_types_model.vhd
-vhdl2008 work ../../../../../../../validation/types/library/core/apb4/peripheral_types_model_pkg.vhd
-
-vhdl2008 work ../../../../../../../validation/types/library/core/apb4/peripheral_types_testbench.vhd
+vhdl2008 work ../../../../../../../validation/types/library/core/decode/pu_riscv_id_unit_types_pkg.vhd
+vhdl2008 work ../../../../../../../validation/types/library/core/decode/pu_riscv_id_unit_verilog.vhd
+vhdl2008 work ../../../../../../../validation/types/application/core/decode/pu_riscv_id_unit_testbench.vhd
+sv work ../../../../../../../rtl/verilog/pkg/core/peripheral_biu_verilog_pkg.sv
+sv work ../../../../../../../rtl/verilog/pkg/core/pu_riscv_verilog_pkg.sv
+sv work ../../../../../../../rtl/verilog/core/decode/pu_riscv_id.sv

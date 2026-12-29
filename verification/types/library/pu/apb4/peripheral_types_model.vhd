@@ -14,64 +14,67 @@
 --                                                                            --
 --------------------------------------------------------------------------------
 
--- Copyright (c) 2020-2021 by the author(s)
---
--- Permission is hereby granted, free of charge, to any person obtaining a copy
--- of this software and associated documentation files (the "Software"), to deal
--- in the Software without restriction, including without limitation the rights
--- to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
--- copies of the Software, and to permit persons to whom the Software is
--- furnished to do so, subject to the following conditions:
---
--- The above copyright notice and this permission notice shall be included in
--- all copies or substantial portions of the Software.
---
--- THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
--- IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
--- FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
--- AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
--- LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
--- OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
--- THE SOFTWARE.
---
---------------------------------------------------------------------------------
--- Author(s):
---   Paco Reina Campo <pacoreinacampo@queenfield.tech>
+  -- Copyright (c) 2020-2021 by the author(s)
+  --
+  -- Permission is hereby granted, free of charge, to any person obtaining a copy
+  -- of this software and associated documentation files (the "Software"), to deal
+  -- in the Software without restriction, including without limitation the rights
+  -- to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  -- copies of the Software, and to permit persons to whom the Software is
+  -- furnished to do so, subject to the following conditions:
+  --
+  -- The above copyright notice and this permission notice shall be included in
+  -- all copies or substantial portions of the Software.
+  --
+  -- THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  -- IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  -- FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  -- AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  -- LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  -- OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+  -- THE SOFTWARE.
+  --
+  --------------------------------------------------------------------------------
+  -- Author(s):
+  --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
+  use std.textio.all;
+  use work.peripheral_types_model_pkg.all;
 
-library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+-- Replay the APB4 processor's ordered retirement stream.
 
 entity peripheral_types_model is
   generic (
-    DATA_SIZE : positive := 4
-    );
-  port (
-    CLK : in std_logic;
-    RST : in std_logic;
-
-    DATA_A_IN : in  unsigned(DATA_SIZE-1 downto 0);
-    DATA_B_IN : in  unsigned(DATA_SIZE-1 downto 0);
-    DATA_OUT  : out unsigned(DATA_SIZE downto 0)
-    );
+    -- Path to the ordered retirement and completion records.
+    TRACE_FILE : string := "retire.log"
+  );
 end entity peripheral_types_model;
 
-architecture peripheral_types_model_architecture of peripheral_types_model is
+-- Read and validate the captured workload in a single simulation process.
+
+architecture replay of peripheral_types_model is
 
 begin
 
-  ------------------------------------------------------------------------------
-  -- Body
-  ------------------------------------------------------------------------------
+  -- Own the scoreboard locally so concurrent tests cannot share state.
+  p_check_trace : process
 
-  model : process (CLK, RST) is
-    variable carry_int : std_logic;
+    -- File records are observed in their original cycle order.
+    file stream : text open read_mode is TRACE_FILE;
+    -- Current record and cumulative event counts.
+    variable item : retire_t;
+    variable sb   : scoreboard_t := EMPTY_SCOREBOARD;
+
   begin
-    if(RST = '0') then
-      DATA_OUT <= (others => '0');
-    elsif(rising_edge(CLK)) then
-      DATA_OUT <= ('0' & DATA_A_IN) + ('0' & DATA_B_IN);
-    end if;
-  end process model;
+    while not endfile(stream) loop
+      read_retire(stream, item);
+      observe(sb, item);
+    end loop;
 
-end architecture peripheral_types_model_architecture;
+    file_close(stream);
+    check_complete(sb);
+    report "* PASSED 1";
+    std.env.finish;
+    wait;
+  end process p_check_trace;
+
+end architecture replay;

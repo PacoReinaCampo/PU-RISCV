@@ -42,48 +42,52 @@
 ##                                                                               ##
 ###################################################################################
 
-all: sim
+# Support make -f sims/Makefile.<engine> from the local bin directory.
+ifeq ($(words $(MAKEFILE_LIST)),1)
+SIM ?= msim
+include Makefile
+else
+ifneq ($(and $(VHDL_RTL),$(SV_METHOD),$(filter unit core pu module,$(MODE))),)
+DEFINES += PU_RISCV_MSIM_VHDL
+endif
 
-#################################################################
-# Make Targets
-#################################################################
-SIM_OPTS=-c +notimingchecks
+define INIT_WORK
+vlib work
+endef
+ifneq ($(OSVVM),)
+define BUILD_OSVVM
+vlib osvvm
+vmap -c
+vmap osvvm ./osvvm
+vcom -2008 -work osvvm $(OSVVM)
+endef
+endif
+ifeq ($(METHOD),uvm)
+define BUILD_UVM
+vlog -sv +define+UVM_NO_DPI +incdir+$(UVM_SRC) "$(UVM_SRC)/uvm_pkg.sv"
+endef
+endif
+# ModelSim cannot attach the VHDL monitor to a packed SV matrix output.
+ifneq ($(and $(VHDL_METHOD),$(VERILOG_RTL),$(filter pu_riscv_mux,$(RTL_TOP))),)
+define BUILD_VERILOG
+sv=$$(python3 -c "$$SV_FLAT" $(RTL_TOP) $(VLOG))
+vlog -sv $$sv
+endef
+else
+define BUILD_VERILOG
+$(if $(VLOG),vlog -sv $(addprefix +define+,$(DEFINES)) $(addprefix +incdir+,$(INC_DIR)) $(VLOG))
+endef
+endif
+define RUN_MODELSIM
+$(if $(VHDL),vcom -2008 $(VHDL))
+$(BUILD_VERILOG)
+timeout -k 5 $(or $(RUN_TIMEOUT),180) vsim -c -onfinish exit +notimingchecks -l result.log $(addprefix -g,$(PARAMETERS)) $(TB_TOP) -do 'run -all; quit -f'
+endef
 
-.PHONY: sim clean
-
-LOG = log/$(TOP).log
-
-sim: vlog
-	echo "--- Running sim"
-	vsim $(SIM_OPTS)	\
-	  -l $(LOG) $(TOP)	\
-	  -do "run -all; quit"	\
-	  $(foreach p, $(PARAMETERS),-g`echo $p | sed -r 's/(\w+)=([^0-9].*)/\1="\2"/'`)
-	
-clean:
-	@rm -rf work log
-
-
-#################################################################
-## VHDL
-#################################################################
-
-
-#################################################################
-## Verilog
-#################################################################
-.PHONY: vlog
-
-vlog: work $(VLOG)
-	echo "--- Running vlog"
-	vlog -work work $(VLOG)					\
-	-sv							\
-	$(foreach d,$(INCDIRS),+incdir+$d)
-
-
-#################################################################
-## libraries
-#################################################################
-work:
-	vlib $@
-	mkdir -p log
+define RUN_ENGINE
+$(INIT_WORK)
+$(BUILD_OSVVM)
+$(BUILD_UVM)
+$(RUN_MODELSIM)
+endef
+endif

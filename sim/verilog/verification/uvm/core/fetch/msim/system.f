@@ -42,10 +42,11 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../rtl/verilog/pkg/peripheral/axi4/peripheral_axi4_pkg.sv
-
++define+UVM_NO_DPI
++incdir+../../../../../../../verification/uvm/library/core/fetch
 +incdir+../../../../../../../verification/uvm/src
-
-../../../../../../../verification/uvm/library/core/bb/peripheral_uvm_testbench.sv
-
-../../../../../../../verification/uvm/application/core/bb/peripheral_design.sv
+../../../../../../../rtl/verilog/pkg/core/peripheral_biu_verilog_pkg.sv
+../../../../../../../rtl/verilog/pkg/core/pu_riscv_verilog_pkg.sv
+../../../../../../../rtl/verilog/core/fetch/pu_riscv_if.sv
+../../../../../../../verification/uvm/library/core/fetch/pu_riscv_if_unit_uvm.sv
+../../../../../../../verification/uvm/application/core/fetch/pu_riscv_if_unit_testbench.sv

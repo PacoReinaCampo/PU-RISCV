@@ -47,13 +47,16 @@ use ieee.math_real.all;
 use work.peripheral_biu_vhdl_pkg.all;
 use work.vhdl_pkg.all;
 
+-- Selection of a memory port for each bus transfer.
 entity pu_riscv_mux is
   generic (
+    -- Processor word size and interface dimensions.
     XLEN  : integer := 64;
     PLEN  : integer := 64;
     PORTS : integer := 2
     );
   port (
+    -- Reset and clock connections.
     rst_ni : in std_logic;
     clk_i  : in std_logic;
 
@@ -91,6 +94,7 @@ entity pu_riscv_mux is
     );
 end pu_riscv_mux;
 
+-- Retain the selected port over the active bus transfer.
 architecture rtl of pu_riscv_mux is
   ------------------------------------------------------------------------------
   -- Functions
@@ -98,8 +102,10 @@ architecture rtl of pu_riscv_mux is
 
   -- convert burst type to counter length (actually length -1)
   function biu_type2cnt (
+    -- Encoded bus transfer type.
     biu_type : std_logic_vector(2 downto 0)
     ) return std_logic_vector is
+    -- Accumulate the result of biu_type2cnt.
     variable biu_type2cnt_return : std_logic_vector(3 downto 0);
   begin
     case (biu_type) is
@@ -125,9 +131,12 @@ architecture rtl of pu_riscv_mux is
     return biu_type2cnt_return;
   end biu_type2cnt;
 
+  -- Combine masked bus values with a bitwise OR.
   function busor (
+    -- Request vector for port selection.
     req : std_logic_vector(PORTS-1 downto 0)
     ) return std_logic is
+    -- Accumulate the result of busor.
     variable busor_return : std_logic;
   begin
     -- default port
@@ -141,38 +150,39 @@ architecture rtl of pu_riscv_mux is
     return busor_return;
   end busor;
 
+  -- Select a requesting bus port.
   function port_select (
+    -- Request vector for port selection.
     req : std_logic_vector(PORTS-1 downto 0)
-    ) return std_logic_vector is
-    variable port_select_return : std_logic_vector(integer(log2(real(PORTS)))-1 downto 0);
+    ) return natural is
   begin
-    -- default port
-    port_select_return := (others => '0');
-
-    -- check other ports
+    -- Decode a request directly to a legal port index, including idle cycles.
     for n in PORTS-1 downto 0 loop
-      if (req(n) = '1') then
-        port_select_return := std_logic_vector(to_unsigned(n, integer(log2(real(PORTS)))));
+      if req(n) = '1' then
+        return n;
       end if;
     end loop;
-    return port_select_return;
+    return 0;
   end port_select;
 
   ------------------------------------------------------------------------------
   -- Constants
   ------------------------------------------------------------------------------
+  -- State machine encodings.
   constant IDLE  : std_logic := '0';
   constant BURST : std_logic := '1';
 
   ------------------------------------------------------------------------------
   -- Variables
   ------------------------------------------------------------------------------
+  -- Request arbitration state.
   signal fsm_state     : std_logic;
   signal pending_req   : std_logic;
-  signal pending_port  : std_logic_vector(integer(log2(real(PORTS)))-1 downto 0);
-  signal selected_port : std_logic_vector(integer(log2(real(PORTS)))-1 downto 0);
+  signal pending_port  : natural range 0 to PORTS-1;
+  signal selected_port : natural range 0 to PORTS-1;
   signal pending_size  : std_logic_vector(2 downto 0);
 
+  -- Remaining burst transfers.
   signal pending_burst_cnt : std_logic_vector(3 downto 0);
   signal burst_cnt         : std_logic_vector(3 downto 0);
 
@@ -183,30 +193,35 @@ begin
 
   pending_req       <= busor(biu_req_i);
   pending_port      <= port_select(biu_req_i);
-  pending_size      <= biu_size_i(to_integer(unsigned(pending_port)));
-  pending_burst_cnt <= biu_type2cnt(biu_type_i(to_integer(unsigned(pending_port))));
+  pending_size      <= biu_size_i(pending_port);
+  pending_burst_cnt <= biu_type2cnt(biu_type_i(pending_port));
 
   -- Access Statemachine
-  processing_0 : process (clk_i, rst_ni)
+  p_arbitrate_port : process (clk_i, rst_ni)
   begin
     if (rst_ni = '0') then
       fsm_state <= IDLE;
       burst_cnt <= (others => '0');
+      selected_port <= 0;
     elsif (rising_edge(clk_i)) then
       case (fsm_state) is
         when IDLE =>
-          if (pending_req = '1' and reduce_or(pending_burst_cnt) = '1') then
+          if (pending_req = '1' and biu_req_ack_i = '1' and reduce_or(pending_burst_cnt) = '1') then
             fsm_state     <= BURST;
             burst_cnt     <= pending_burst_cnt;
             selected_port <= pending_port;
-          else
+          elsif pending_req = '1' and biu_req_ack_i = '1' then
+            -- Retain the single-transfer owner until another request arrives.
             selected_port <= pending_port;
           end if;
         when BURST =>
-          if (biu_ack_i = '1') then
+          if biu_err_i = '1' then
+            fsm_state <= IDLE;
+            burst_cnt <= (others => '0');
+          elsif (biu_ack_i = '1') then
             burst_cnt <= std_logic_vector(unsigned(burst_cnt)-"0001");
             if (reduce_nor(burst_cnt) = '1') then  -- Burst done
-              if (pending_req = '1' and reduce_or(pending_burst_cnt) = '1') then
+              if (pending_req = '1' and biu_req_ack_i = '1' and reduce_or(pending_burst_cnt) = '1') then
                 burst_cnt     <= pending_burst_cnt;
                 selected_port <= pending_port;
               else
@@ -219,31 +234,31 @@ begin
           null;
       end case;
     end if;
-  end process;
+  end process p_arbitrate_port;
 
   -- Mux BIU ports
-  processing_1 : process (biu_ack_i, biu_adri_i, biu_d_i, biu_lock_i, biu_size_i, biu_type_i, biu_we_i, burst_cnt, fsm_state, pending_port, pending_req, selected_port)
+  p_route_request : process (biu_ack_i, biu_adri_i, biu_d_i, biu_lock_i, biu_size_i, biu_type_i, biu_we_i, burst_cnt, fsm_state, pending_port, pending_req, selected_port)
   begin
     case (fsm_state) is
       when IDLE =>
         biu_req_o  <= pending_req;
-        biu_adri_o <= biu_adri_i (to_integer(unsigned(pending_port)));
-        biu_size_o <= biu_size_i (to_integer(unsigned(pending_port)));
-        biu_type_o <= biu_type_i (to_integer(unsigned(pending_port)));
-        biu_lock_o <= biu_lock_i (to_integer(unsigned(pending_port)));
-        biu_we_o   <= biu_we_i (to_integer(unsigned(pending_port)));
-        biu_d_o    <= biu_d_i (to_integer(unsigned(pending_port)));
+        biu_adri_o <= biu_adri_i (pending_port);
+        biu_size_o <= biu_size_i (pending_port);
+        biu_type_o <= biu_type_i (pending_port);
+        biu_lock_o <= biu_lock_i (pending_port);
+        biu_we_o   <= biu_we_i (pending_port);
+        biu_d_o    <= biu_d_i (pending_port);
       when BURST =>
         biu_req_o  <= biu_ack_i and reduce_nor(burst_cnt) and pending_req;
-        biu_adri_o <= biu_adri_i (to_integer(unsigned(pending_port)));
-        biu_size_o <= biu_size_i (to_integer(unsigned(pending_port)));
-        biu_type_o <= biu_type_i (to_integer(unsigned(pending_port)));
-        biu_lock_o <= biu_lock_i (to_integer(unsigned(pending_port)));
-        biu_we_o   <= biu_we_i (to_integer(unsigned(pending_port)));
+        biu_adri_o <= biu_adri_i (pending_port);
+        biu_size_o <= biu_size_i (pending_port);
+        biu_type_o <= biu_type_i (pending_port);
+        biu_lock_o <= biu_lock_i (pending_port);
+        biu_we_o   <= biu_we_i (pending_port);
         if (biu_ack_i = '1' and reduce_nor(burst_cnt) = '1') then
-          biu_d_o <= biu_d_i(to_integer(unsigned(pending_port)));
+          biu_d_o <= biu_d_i(pending_port);
         else
-          biu_d_o <= biu_d_i(to_integer(unsigned(selected_port)));
+          biu_d_o <= biu_d_i(selected_port);
         end if;
 --      WAIT4BIU: begin
 --        biu_req_o  = 1'b1;
@@ -263,21 +278,22 @@ begin
         biu_we_o   <= 'X';
         biu_d_o    <= (others => 'X');
     end case;
-  end process;
+  end process p_route_request;
 
   -- Decode MEM ports
-  generating_0 : for p in 0 to PORTS - 1 generate
+  gen_ports : for p in 0 to PORTS - 1 generate
     biu_req_ack_o(p) <= biu_req_ack_i
-                        when (to_unsigned(p, integer(log2(real(PORTS)))) = unsigned(pending_port)) else '0';
+                        when (p = pending_port) else '0';
     biu_d_ack_o(p) <= biu_d_ack_i
-                      when (to_unsigned(p, integer(log2(real(PORTS)))) = unsigned(pending_port)) else '0';
+                      when (p = selected_port) else '0';
     biu_adro_o(p) <= biu_adro_i;
     biu_q_o(p)    <= biu_q_i;
     biu_ack_o(p)  <= biu_ack_i
-                    when (to_unsigned(p, integer(log2(real(PORTS)))) = unsigned(pending_port)) else '0';
+                    when (p = selected_port) else '0';
     biu_err_o(p) <= biu_err_i
-                    when (to_unsigned(p, integer(log2(real(PORTS)))) = unsigned(pending_port)) else '0';
-  end generate;
+                    when (p = selected_port) else '0';
+  end generate gen_ports;
 
-  biu_prot_o <= (others => '0');
+  -- Protection follows the address phase, including back-to-back grants.
+  biu_prot_o <= biu_prot_i(pending_port);
 end rtl;

@@ -42,10 +42,14 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../verification/types/application/bfm/apb4/peripheral_types_design.vhd
-../../../../../../../verification/types/application/bfm/apb4/peripheral_types_design_pkg.vhd
-
-../../../../../../../verification/types/library/bfm/apb4/peripheral_types_model.vhd
-../../../../../../../verification/types/library/bfm/apb4/peripheral_types_model_pkg.vhd
-
-../../../../../../../verification/types/library/bfm/apb4/peripheral_types_testbench.vhd
++define+PU_RISCV_VHDL
+../../../../../../../rtl/vhdl/pkg/core/vhdl_pkg.vhd
+../../../../../../../rtl/vhdl/pkg/core/peripheral_biu_vhdl_pkg.vhd
+../../../../../../../rtl/vhdl/pkg/core/pu_riscv_vhdl_pkg.vhd
+../../../../../../../rtl/vhdl/pkg/module/peripheral_apb4_vhdl_pkg.vhd
+../../../../../../../rtl/vhdl/module/apb4/pu_riscv_biu2apb4.vhd
+../../../../../../../rtl/vhdl/bfm/apb4/peripheral_bfm_slave_generic_apb4.vhd
+../../../../../../../rtl/vhdl/bfm/apb4/peripheral_bfm_slave_apb4.vhd
+../../../../../../../verification/types/library/bfm/apb4/pu_riscv_bfm_pkg.vhd
+../../../../../../../verification/types/library/bfm/apb4/peripheral_model_pkg.vhd
+../../../../../../../verification/types/application/bfm/apb4/peripheral_testbench.vhd

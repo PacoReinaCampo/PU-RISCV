@@ -1,6 +1,6 @@
 //------------------------------------------------------------------------------
 //   Copyright 2007-2011 Mentor Graphics Corporation
-//   Copyright 2007-2011 Cadence Design Systems, Inc. 
+//   Copyright 2007-2011 Cadence Design Systems, Inc.
 //   Copyright 2010 Synopsys, Inc.
 //   All Rights Reserved Worldwide
 //
@@ -26,10 +26,12 @@
 //
 //------------------------------------------------------------------------------
 
-class uvm_push_sequencer #(type REQ=uvm_sequence_item, RSP=REQ)
-                                   extends uvm_sequencer_param_base #(REQ, RSP);
+class uvm_push_sequencer #(
+  type REQ = uvm_sequence_item,
+       RSP = REQ
+) extends uvm_sequencer_param_base #(REQ, RSP);
 
-  typedef uvm_push_sequencer #( REQ , RSP) this_type;
+  typedef uvm_push_sequencer#(REQ, RSP) this_type;
 
   // Port: req_port
   //
@@ -45,10 +47,10 @@ class uvm_push_sequencer #(type REQ=uvm_sequence_item, RSP=REQ)
   // Standard component constructor that creates an instance of this class
   // using the given ~name~ and ~parent~, if any.
   //
-  function new (string name, uvm_component parent=null);
+  function new(string name, uvm_component parent = null);
     super.new(name, parent);
-    req_port = new ("req_port", this);
-  endfunction 
+    req_port = new("req_port", this);
+  endfunction
 
 
   // Task: run_phase
@@ -66,18 +68,17 @@ class uvm_push_sequencer #(type REQ=uvm_sequence_item, RSP=REQ)
 
     fork
       super.run_phase(phase);
-      forever
-        begin
-          m_select_sequence();
-          m_req_fifo.get(t);
-          req_port.put(t);
-          m_wait_for_item_sequence_id = t.get_sequence_id();
-          m_wait_for_item_transaction_id = t.get_transaction_id();
-        end
+      forever begin
+        m_select_sequence();
+        m_req_fifo.get(t);
+        req_port.put(t);
+        m_wait_for_item_sequence_id    = t.get_sequence_id();
+        m_wait_for_item_transaction_id = t.get_transaction_id();
+      end
     join
   endtask
 
-  protected virtual function int  m_find_number_driver_connections();
+  protected virtual function int m_find_number_driver_connections();
     return req_port.size();
   endfunction
 

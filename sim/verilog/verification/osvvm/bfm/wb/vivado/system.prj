@@ -42,10 +42,12 @@
 //                                                                               //
 ///////////////////////////////////////////////////////////////////////////////////
 
-vhdl2008 work ../../../../../../../verification/osvvm/application/bfm/wb/peripheral_osvvm_design.vhd
-vhdl2008 work ../../../../../../../verification/osvvm/application/bfm/wb/peripheral_osvvm_design_pkg.vhd
-
-vhdl2008 work ../../../../../../../verification/osvvm/library/bfm/wb/peripheral_osvvm_model.vhd
-vhdl2008 work ../../../../../../../verification/osvvm/library/bfm/wb/peripheral_osvvm_model_pkg.vhd
-
-vhdl2008 work ../../../../../../../verification/osvvm/library/bfm/wb/peripheral_osvvm_testbench.vhd
+vhdl2008 work ../../../../../../../verification/osvvm/library/bfm/wb/pu_riscv_bfm_pkg.vhd
+vhdl2008 work ../../../../../../../verification/osvvm/library/bfm/wb/peripheral_model_pkg.vhd
+vhdl2008 work ../../../../../../../verification/osvvm/application/bfm/wb/peripheral_testbench.vhd
+sv work ../../../../../../../rtl/verilog/pkg/module/peripheral_wb_verilog_pkg.sv
+sv work ../../../../../../../rtl/verilog/pkg/core/peripheral_biu_verilog_pkg.sv
+sv work ../../../../../../../rtl/verilog/pkg/core/pu_riscv_verilog_pkg.sv
+sv work ../../../../../../../rtl/verilog/module/wb/pu_riscv_biu2wb.sv
+sv work ../../../../../../../rtl/verilog/bfm/wb/peripheral_bfm_slave_generic_wb.sv
+sv work ../../../../../../../rtl/verilog/bfm/wb/peripheral_bfm_slave_wb.sv

@@ -9,8 +9,8 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              PU-RISCV                                                      //
+//              Processor verification                                        //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -37,20 +37,10 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// The task bench supplies the Intel HEX stream. Generate its expected host reply independently.
 class peripheral_generator;
-  int                    count;
-  mailbox                generator_to_driver;
-  peripheral_transaction transaction;
-
-  function new(mailbox generator_to_driver);
-    this.generator_to_driver = generator_to_driver;
+  // The RISC-V test ABI writes a one for success, with failed test IDs shifted left.
+  virtual function logic [31:0] expected_status();
+    expected_status = 32'd1;
   endfunction
-
-  task run;
-    repeat (count) begin
-      transaction = new();
-      void'(transaction.randomize());
-      generator_to_driver.put(transaction);
-    end
-  endtask
 endclass

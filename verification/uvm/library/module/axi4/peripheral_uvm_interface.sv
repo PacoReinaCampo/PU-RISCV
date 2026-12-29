@@ -9,8 +9,6 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -37,13 +35,15 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-interface peripheral_design_if (
-  input logic clk,
-  input logic rst
+// The CPU owns the bus. This read-only view captures retirement and the host handshake.
+interface pu_riscv_retire_if (
+  // Sample retirement and host completion on the rising edge.
+  input logic        clk_i,
+  input logic        rst_ni,
+  input logic        valid_i,
+  input logic [63:0] pc_i,
+  input logic [31:0] instr_i,
+  input logic        done_i,
+  input logic [31:0] status_i
 );
-
-  logic [7:0] ip1;
-  logic [7:0] ip2;
-
-  logic [8:0] out;
 endinterface

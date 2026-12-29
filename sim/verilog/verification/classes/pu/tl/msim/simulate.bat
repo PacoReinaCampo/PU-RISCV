@@ -43,9 +43,6 @@
 :::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 
 @echo off
-call ../../../../../../../settings64_msim.bat
-
-vlib work
-vlog -sv -f system.f
-vsim -c -do run.do work.peripheral_testbench
-pause
+cd /d "%~dp0"
+make simulate %*
+exit /b %errorlevel%

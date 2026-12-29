@@ -42,10 +42,6 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../rtl/verilog/pkg/peripheral/axi4/peripheral_axi4_pkg.sv
-
-+incdir+../../../../../../../verification/uvm/src
-
-../../../../../../../verification/uvm/library/core/axi4/peripheral_uvm_testbench.sv
-
-../../../../../../../verification/uvm/application/core/axi4/peripheral_design.sv
+# Mixed HDL source order for ModelSim. Use make for libraries, generics and elaboration.
+vcom -2008 ../../../../../../../rtl/vhdl/pkg/core/vhdl_pkg.vhd ../../../../../../../rtl/vhdl/pkg/core/peripheral_biu_vhdl_pkg.vhd ../../../../../../../rtl/vhdl/pkg/core/pu_riscv_vhdl_pkg.vhd ../../../../../../../rtl/vhdl/core/execute/pu_riscv_alu.vhd ../../../../../../../rtl/vhdl/core/execute/pu_riscv_bu.vhd ../../../../../../../rtl/vhdl/core/execute/pu_riscv_divider.vhd ../../../../../../../rtl/vhdl/core/execute/pu_riscv_lsu.vhd ../../../../../../../rtl/vhdl/core/execute/pu_riscv_multiplier.vhd ../../../../../../../rtl/vhdl/core/execute/pu_riscv_execution.vhd
+vlog -sv +define+PU_RISCV_VHDL +define+UVM_NO_DPI +define+PU_RISCV_MSIM_VHDL +incdir+../../../../../../../verification/uvm/library/core/execute +incdir+../../../../../../../verification/uvm/src ../../../../../../../verification/uvm/library/core/execute/pu_riscv_alu_unit_uvm.sv ../../../../../../../verification/uvm/application/core/execute/pu_riscv_alu_unit_testbench.sv ../../../../../../../verification/uvm/library/core/execute/pu_riscv_bu_unit_uvm.sv ../../../../../../../verification/uvm/application/core/execute/pu_riscv_bu_unit_testbench.sv ../../../../../../../verification/uvm/library/core/execute/pu_riscv_divider_unit_uvm.sv ../../../../../../../verification/uvm/application/core/execute/pu_riscv_divider_unit_testbench.sv ../../../../../../../verification/uvm/library/core/execute/pu_riscv_execution_unit_uvm.sv ../../../../../../../verification/uvm/application/core/execute/pu_riscv_execution_unit_testbench.sv ../../../../../../../verification/uvm/library/core/execute/pu_riscv_lsu_unit_uvm.sv ../../../../../../../verification/uvm/application/core/execute/pu_riscv_lsu_unit_testbench.sv ../../../../../../../verification/uvm/library/core/execute/pu_riscv_multiplier_unit_uvm.sv ../../../../../../../verification/uvm/application/core/execute/pu_riscv_multiplier_unit_testbench.sv

@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              Processing Unit                                               //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              AMBA4 APB4     Bus Interface                                  //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2017-2018 by the author(s)
@@ -38,10 +38,14 @@
 // Author(s):
 //   Francisco Javier Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Connect the processor and its instruction and data memory controllers to separate APB4 links.
 module pu_riscv_apb4 #(
+  // Processor word width in bits.
   parameter            XLEN      = 64,
   parameter            PLEN      = 64,
+  // Reset program counter.
   parameter [XLEN-1:0] PC_INIT   = 'h8000_0000,
+  // Privilege levels and optional processor features.
   parameter            HAS_USER  = 1,
   parameter            HAS_SUPER = 1,
   parameter            HAS_HYPER = 1,
@@ -53,6 +57,7 @@ module pu_riscv_apb4 #(
   parameter            HAS_RVC   = 1,
   parameter            IS_RV32E  = 0,
 
+  // Multiplier pipeline configuration.
   parameter MULT_LATENCY = 1,
 
   parameter BREAKPOINTS = 8,  // Number of hardware breakpoints
@@ -77,56 +82,60 @@ module pu_riscv_apb4 #(
   parameter DTCM_SIZE          = 0,
   parameter WRITEBUFFER_SIZE   = 8,
 
+  // Memory implementation selected by the platform.
   parameter TECHNOLOGY = "GENERIC",
 
+  // Initial trap vectors for each privilege level.
   parameter [XLEN-1:0] MNMIVEC_DEFAULT = PC_INIT - 'h004,
   parameter [XLEN-1:0] MTVEC_DEFAULT   = PC_INIT - 'h040,
   parameter [XLEN-1:0] HTVEC_DEFAULT   = PC_INIT - 'h080,
   parameter [XLEN-1:0] STVEC_DEFAULT   = PC_INIT - 'h0C0,
   parameter [XLEN-1:0] UTVEC_DEFAULT   = PC_INIT - 'h100,
 
+  // Vendor identification fields.
   parameter JEDEC_BANK            = 10,
   parameter JEDEC_MANUFACTURER_ID = 'h6e,
 
+  // Identifier for this hardware thread.
   parameter HARTID = 0,
 
+  // Instruction fetch parcel width in bits.
   parameter PARCEL_SIZE = 32
 ) (
+  // Active-low reset for the bus interface.
   input HRESETn,
+  // Clock for the processor and memory links.
   input HCLK,
 
+  // Physical memory attributes and region boundaries.
   input wire [PMA_CNT-1:0][    13:0] pma_cfg_i,
   input wire [PMA_CNT-1:0][XLEN-1:0] pma_adr_i,
 
-  // AHB4 instruction
-  output            ins_HSEL,
-  output [PLEN-1:0] ins_HADDR,
-  output [XLEN-1:0] ins_HWDATA,
-  input  [XLEN-1:0] ins_HRDATA,
-  output            ins_HWRITE,
-  output [     2:0] ins_HSIZE,
-  output [     2:0] ins_HBURST,
-  output [     3:0] ins_HPROT,
-  output [     1:0] ins_HTRANS,
-  output            ins_HMASTLOCK,
-  input             ins_HREADY,
-  input             ins_HRESP,
+  // APB4 instruction
+  output              ins_PSEL,
+  output [  PLEN-1:0] ins_PADDR,
+  output [  XLEN-1:0] ins_PWDATA,
+  input  [  XLEN-1:0] ins_PRDATA,
+  output              ins_PWRITE,
+  output              ins_PENABLE,
+  output [XLEN/8-1:0] ins_PSTRB,
+  output [       2:0] ins_PPROT,
+  input               ins_PREADY,
+  input               ins_PSLVERR,
 
-  // AHB4 data
-  output            dat_HSEL,
-  output [PLEN-1:0] dat_HADDR,
-  output [XLEN-1:0] dat_HWDATA,
-  input  [XLEN-1:0] dat_HRDATA,
-  output            dat_HWRITE,
-  output [     2:0] dat_HSIZE,
-  output [     2:0] dat_HBURST,
-  output [     3:0] dat_HPROT,
-  output [     1:0] dat_HTRANS,
-  output            dat_HMASTLOCK,
-  input             dat_HREADY,
-  input             dat_HRESP,
+  // APB4 data
+  output              dat_PSEL,
+  output [  PLEN-1:0] dat_PADDR,
+  output [  XLEN-1:0] dat_PWDATA,
+  input  [  XLEN-1:0] dat_PRDATA,
+  output              dat_PWRITE,
+  output              dat_PENABLE,
+  output [XLEN/8-1:0] dat_PSTRB,
+  output [       2:0] dat_PPROT,
+  input               dat_PREADY,
+  input               dat_PSLVERR,
 
-  // Interrupts
+  // External interrupt sources.
   input       ext_nmi,
   input       ext_tint,
   input       ext_sint,
@@ -147,64 +156,72 @@ module pu_riscv_apb4 #(
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
-  logic                                if_stall_nxt_pc;
-  logic [XLEN          -1:0]           if_nxt_pc;
-  logic                                if_stall;
-  logic                                if_flush;
-  logic [PARCEL_SIZE   -1:0]           if_parcel;
-  logic [XLEN          -1:0]           if_parcel_pc;
-  logic [PARCEL_SIZE/16-1:0]           if_parcel_valid;
-  logic                                if_parcel_misaligned;
-  logic                                if_parcel_page_fault;
+  // Fetch flow control and the next program counter.
+  logic                      if_stall_nxt_pc;
+  logic [XLEN          -1:0] if_nxt_pc;
+  // Front-end stall and pipeline flush requests.
+  logic                      if_stall;
+  logic                      if_flush;
+  // Instruction bits, validity and fetch exception status.
+  logic [PARCEL_SIZE   -1:0] if_parcel;
+  logic [XLEN          -1:0] if_parcel_pc;
+  logic [PARCEL_SIZE/16-1:0] if_parcel_valid;
+  logic                      if_parcel_misaligned;
+  logic                      if_parcel_page_fault;
 
-  logic                                dmem_req;
-  logic [XLEN          -1:0]           dmem_adr;
-  logic [               2:0]           dmem_size;
-  logic                                dmem_we;
-  logic [XLEN          -1:0]           dmem_d;
-  logic [XLEN          -1:0]           dmem_q;
-  logic                                dmem_ack;
-  logic                                dmem_err;
-  logic                                dmem_misaligned;
-  logic                                dmem_page_fault;
+  // Load and store requests with their completion status.
+  logic                      dmem_req;
+  logic [XLEN          -1:0] dmem_adr;
+  logic [               2:0] dmem_size;
+  logic                      dmem_we;
+  logic [XLEN          -1:0] dmem_d;
+  logic [XLEN          -1:0] dmem_q;
+  logic                      dmem_ack;
+  logic                      dmem_err;
+  logic                      dmem_misaligned;
+  logic                      dmem_page_fault;
 
-  logic [               1:0]           st_prv;
-  logic [       PMP_CNT-1:0][     7:0] st_pmpcfg;
-  logic [       PMP_CNT-1:0][XLEN-1:0] st_pmpaddr;
-  logic                                cacheflush;
-  logic                                dcflush_rdy;
+  // Privilege and protection settings used for address checks.
+  logic [        1:0]           st_prv;
+  wire                          if_parcel_error;
+  wire  [   XLEN+4:0]           vm_context;
+  logic [PMP_CNT-1:0][     7:0] st_pmpcfg;
+  logic [PMP_CNT-1:0][XLEN-1:0] st_pmpaddr;
+  // Coordinate cache flushes with instruction fetch.
+  logic                         cacheflush;
+  logic                         dcflush_rdy;
 
   // Instruction Memory BIU connections
-  logic                                iapb4_stb;
-  logic                                iapb4_stb_ack;
-  logic                                iapb4_d_ack;
-  logic [PLEN          -1:0]           iapb4_adri;
-  logic [PLEN          -1:0]           iapb4_adro;
-  logic [               2:0]           iapb4_size;
-  logic [               2:0]           iapb4_type;
-  logic                                iapb4_we;
-  logic                                iapb4_lock;
-  logic [               2:0]           iapb4_prot;
-  logic [XLEN          -1:0]           iapb4_d;
-  logic [XLEN          -1:0]           iapb4_q;
-  logic                                iapb4_ack;
-  logic                                iapb4_err;
+  logic                      ibiu_stb;
+  logic                      ibiu_stb_ack;
+  logic                      ibiu_d_ack;
+  logic [PLEN          -1:0] ibiu_adri;
+  logic [PLEN          -1:0] ibiu_adro;
+  logic [               2:0] ibiu_size;
+  logic [               2:0] ibiu_type;
+  logic                      ibiu_we;
+  logic                      ibiu_lock;
+  logic [               2:0] ibiu_prot;
+  logic [XLEN          -1:0] ibiu_d;
+  logic [XLEN          -1:0] ibiu_q;
+  logic                      ibiu_ack;
+  logic                      ibiu_err;
 
   // Data Memory BIU connections
-  logic                                dapb4_stb;
-  logic                                dapb4_stb_ack;
-  logic                                dapb4_d_ack;
-  logic [PLEN          -1:0]           dapb4_adri;
-  logic [PLEN          -1:0]           dapb4_adro;
-  logic [               2:0]           dapb4_size;
-  logic [               2:0]           dapb4_type;
-  logic                                dapb4_we;
-  logic                                dapb4_lock;
-  logic [               2:0]           dapb4_prot;
-  logic [XLEN          -1:0]           dapb4_d;
-  logic [XLEN          -1:0]           dapb4_q;
-  logic                                dapb4_ack;
-  logic                                dapb4_err;
+  logic                      dbiu_stb;
+  logic                      dbiu_stb_ack;
+  logic                      dbiu_d_ack;
+  logic [PLEN          -1:0] dbiu_adri;
+  logic [PLEN          -1:0] dbiu_adro;
+  logic [               2:0] dbiu_size;
+  logic [               2:0] dbiu_type;
+  logic                      dbiu_we;
+  logic                      dbiu_lock;
+  logic [               2:0] dbiu_prot;
+  logic [XLEN          -1:0] dbiu_d;
+  logic [XLEN          -1:0] dbiu_q;
+  logic                      dbiu_ack;
+  logic                      dbiu_err;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
@@ -272,6 +289,8 @@ module pu_riscv_apb4 #(
     .dmem_misaligned     (dmem_misaligned),
     .dmem_page_fault     (dmem_page_fault),
     .st_prv              (st_prv),
+    .vm_context_o        (vm_context),
+    .if_parcel_error     (if_parcel_error),
     .st_pmpcfg           (st_pmpcfg),
     .st_pmpaddr          (st_pmpaddr),
 
@@ -312,7 +331,7 @@ module pu_riscv_apb4 #(
     .ITCM_SIZE         (ITCM_SIZE),
 
     .TECHNOLOGY(TECHNOLOGY)
-  ) imem_ctrl (
+  ) u_imem_ctrl (
     .rst_ni(HRESETn),
     .clk_i (HCLK),
 
@@ -326,7 +345,7 @@ module pu_riscv_apb4 #(
     .parcel_pc_o   (if_parcel_pc),
     .parcel_o      (if_parcel),
     .parcel_valid_o(if_parcel_valid),
-    .err_o         (),
+    .err_o         (if_parcel_error),
     .misaligned_o  (if_parcel_misaligned),
     .page_fault_o  (if_parcel_page_fault),
 
@@ -334,23 +353,24 @@ module pu_riscv_apb4 #(
     .dcflush_rdy_i(dcflush_rdy),
 
     .st_prv_i    (st_prv),
+    .vm_context_i(vm_context),
     .st_pmpcfg_i (st_pmpcfg),
     .st_pmpaddr_i(st_pmpaddr),
 
-    .apb4_stb_o    (iapb4_stb),
-    .apb4_stb_ack_i(iapb4_stb_ack),
-    .apb4_d_ack_i  (iapb4_d_ack),
-    .apb4_adri_o   (iapb4_adri),
-    .apb4_adro_i   (iapb4_adro),
-    .apb4_size_o   (iapb4_size),
-    .apb4_type_o   (iapb4_type),
-    .apb4_we_o     (iapb4_we),
-    .apb4_lock_o   (iapb4_lock),
-    .apb4_prot_o   (iapb4_prot),
-    .apb4_d_o      (iapb4_d),
-    .apb4_q_i      (iapb4_q),
-    .apb4_ack_i    (iapb4_ack),
-    .apb4_err_i    (iapb4_err)
+    .biu_stb_o    (ibiu_stb),
+    .biu_stb_ack_i(ibiu_stb_ack),
+    .biu_d_ack_i  (ibiu_d_ack),
+    .biu_adri_o   (ibiu_adri),
+    .biu_adro_i   (ibiu_adro),
+    .biu_size_o   (ibiu_size),
+    .biu_type_o   (ibiu_type),
+    .biu_we_o     (ibiu_we),
+    .biu_lock_o   (ibiu_lock),
+    .biu_prot_o   (ibiu_prot),
+    .biu_d_o      (ibiu_d),
+    .biu_q_i      (ibiu_q),
+    .biu_ack_i    (ibiu_ack),
+    .biu_err_i    (ibiu_err)
   );
 
   // Data Memory Access Block
@@ -370,7 +390,7 @@ module pu_riscv_apb4 #(
     .DTCM_SIZE         (DTCM_SIZE),
 
     .TECHNOLOGY(TECHNOLOGY)
-  ) dmem_ctrl (
+  ) u_dmem_ctrl (
     .rst_ni(HRESETn),
     .clk_i (HCLK),
 
@@ -380,7 +400,7 @@ module pu_riscv_apb4 #(
     .mem_req_i       (dmem_req),
     .mem_adr_i       (dmem_adr),
     .mem_size_i      (dmem_size),
-    .mem_lock_i      (),
+    .mem_lock_i      (1'b0),
     .mem_we_i        (dmem_we),
     .mem_d_i         (dmem_d),
     .mem_q_o         (dmem_q),
@@ -393,93 +413,91 @@ module pu_riscv_apb4 #(
     .dcflush_rdy_o(dcflush_rdy),
 
     .st_prv_i    (st_prv),
+    .vm_context_i(vm_context),
     .st_pmpcfg_i (st_pmpcfg),
     .st_pmpaddr_i(st_pmpaddr),
 
-    .apb4_stb_o    (dapb4_stb),
-    .apb4_stb_ack_i(dapb4_stb_ack),
-    .apb4_d_ack_i  (dapb4_d_ack),
-    .apb4_adri_o   (dapb4_adri),
-    .apb4_adro_i   (dapb4_adro),
-    .apb4_size_o   (dapb4_size),
-    .apb4_type_o   (dapb4_type),
-    .apb4_we_o     (dapb4_we),
-    .apb4_lock_o   (dapb4_lock),
-    .apb4_prot_o   (dapb4_prot),
-    .apb4_d_o      (dapb4_d),
-    .apb4_q_i      (dapb4_q),
-    .apb4_ack_i    (dapb4_ack),
-    .apb4_err_i    (dapb4_err)
+    .biu_stb_o    (dbiu_stb),
+    .biu_stb_ack_i(dbiu_stb_ack),
+    .biu_d_ack_i  (dbiu_d_ack),
+    .biu_adri_o   (dbiu_adri),
+    .biu_adro_i   (dbiu_adro),
+    .biu_size_o   (dbiu_size),
+    .biu_type_o   (dbiu_type),
+    .biu_we_o     (dbiu_we),
+    .biu_lock_o   (dbiu_lock),
+    .biu_prot_o   (dbiu_prot),
+    .biu_d_o      (dbiu_d),
+    .biu_q_i      (dbiu_q),
+    .biu_ack_i    (dbiu_ack),
+    .biu_err_i    (dbiu_err)
   );
 
   // Instantiate BIU
-  pu_riscv_apb42apb4 #(
+  pu_riscv_biu2apb4 #(
     .XLEN(XLEN),
     .PLEN(PLEN)
-  ) iapb4 (
-    .HRESETn  (HRESETn),
-    .HCLK     (HCLK),
-    .HSEL     (ins_HSEL),
-    .HADDR    (ins_HADDR),
-    .HWDATA   (ins_HWDATA),
-    .HRDATA   (ins_HRDATA),
-    .HWRITE   (ins_HWRITE),
-    .HSIZE    (ins_HSIZE),
-    .HBURST   (ins_HBURST),
-    .HPROT    (ins_HPROT),
-    .HTRANS   (ins_HTRANS),
-    .HMASTLOCK(ins_HMASTLOCK),
-    .HREADY   (ins_HREADY),
-    .HRESP    (ins_HRESP),
+  ) ibiu (
+    .HRESETn(HRESETn),
+    .HCLK   (HCLK),
+    .PSEL   (ins_PSEL),
+    .PADDR  (ins_PADDR),
+    .PWDATA (ins_PWDATA),
+    .PRDATA (ins_PRDATA),
+    .PWRITE (ins_PWRITE),
+    .PENABLE(ins_PENABLE),
+    .PSTRB  (ins_PSTRB),
+    .PPROT  (ins_PPROT),
+    .PREADY (ins_PREADY),
+    .PSLVERR(ins_PSLVERR),
 
-    .apb4_stb_i    (iapb4_stb),
-    .apb4_stb_ack_o(iapb4_stb_ack),
-    .apb4_d_ack_o  (iapb4_d_ack),
-    .apb4_adri_i   (iapb4_adri),
-    .apb4_adro_o   (iapb4_adro),
-    .apb4_size_i   (iapb4_size),
-    .apb4_type_i   (iapb4_type),
-    .apb4_prot_i   (iapb4_prot),
-    .apb4_lock_i   (iapb4_lock),
-    .apb4_we_i     (iapb4_we),
-    .apb4_d_i      (iapb4_d),
-    .apb4_q_o      (iapb4_q),
-    .apb4_ack_o    (iapb4_ack),
-    .apb4_err_o    (iapb4_err)
+    .biu_stb_i    (ibiu_stb),
+    .biu_stb_ack_o(ibiu_stb_ack),
+    .biu_d_ack_o  (ibiu_d_ack),
+    .biu_adri_i   (ibiu_adri),
+    .biu_adro_o   (ibiu_adro),
+    .biu_size_i   (ibiu_size),
+    .biu_type_i   (ibiu_type),
+    .biu_prot_i   (ibiu_prot),
+    .biu_lock_i   (ibiu_lock),
+    .biu_we_i     (ibiu_we),
+    .biu_d_i      (ibiu_d),
+    .biu_q_o      (ibiu_q),
+    .biu_ack_o    (ibiu_ack),
+    .biu_err_o    (ibiu_err)
   );
 
-  pu_riscv_apb42apb4 #(
+  // Translate data accesses to external bus transactions.
+  pu_riscv_biu2apb4 #(
     .XLEN(XLEN),
     .PLEN(PLEN)
-  ) dapb4 (
-    .HRESETn  (HRESETn),
-    .HCLK     (HCLK),
-    .HSEL     (dat_HSEL),
-    .HADDR    (dat_HADDR),
-    .HWDATA   (dat_HWDATA),
-    .HRDATA   (dat_HRDATA),
-    .HWRITE   (dat_HWRITE),
-    .HSIZE    (dat_HSIZE),
-    .HBURST   (dat_HBURST),
-    .HPROT    (dat_HPROT),
-    .HTRANS   (dat_HTRANS),
-    .HMASTLOCK(dat_HMASTLOCK),
-    .HREADY   (dat_HREADY),
-    .HRESP    (dat_HRESP),
+  ) dbiu (
+    .HRESETn(HRESETn),
+    .HCLK   (HCLK),
+    .PSEL   (dat_PSEL),
+    .PADDR  (dat_PADDR),
+    .PWDATA (dat_PWDATA),
+    .PRDATA (dat_PRDATA),
+    .PWRITE (dat_PWRITE),
+    .PENABLE(dat_PENABLE),
+    .PSTRB  (dat_PSTRB),
+    .PPROT  (dat_PPROT),
+    .PREADY (dat_PREADY),
+    .PSLVERR(dat_PSLVERR),
 
-    .apb4_stb_i    (dapb4_stb),
-    .apb4_stb_ack_o(dapb4_stb_ack),
-    .apb4_d_ack_o  (dapb4_d_ack),
-    .apb4_adri_i   (dapb4_adri),
-    .apb4_adro_o   (dapb4_adro),
-    .apb4_size_i   (dapb4_size),
-    .apb4_type_i   (dapb4_type),
-    .apb4_prot_i   (dapb4_prot),
-    .apb4_lock_i   (dapb4_lock),
-    .apb4_we_i     (dapb4_we),
-    .apb4_d_i      (dapb4_d),
-    .apb4_q_o      (dapb4_q),
-    .apb4_ack_o    (dapb4_ack),
-    .apb4_err_o    (dapb4_err)
+    .biu_stb_i    (dbiu_stb),
+    .biu_stb_ack_o(dbiu_stb_ack),
+    .biu_d_ack_o  (dbiu_d_ack),
+    .biu_adri_i   (dbiu_adri),
+    .biu_adro_o   (dbiu_adro),
+    .biu_size_i   (dbiu_size),
+    .biu_type_i   (dbiu_type),
+    .biu_prot_i   (dbiu_prot),
+    .biu_lock_i   (dbiu_lock),
+    .biu_we_i     (dbiu_we),
+    .biu_d_i      (dbiu_d),
+    .biu_q_o      (dbiu_q),
+    .biu_ack_o    (dbiu_ack),
+    .biu_err_o    (dbiu_err)
   );
 endmodule

@@ -1,0 +1,4 @@
+sv work ../../../../../../../rtl/verilog/memory/pu_riscv_ram_1r1w_generic.sv
+sv work ../../../../../../../rtl/verilog/memory/pu_riscv_ram_1r1w.sv
+sv work ../../../../../../../validation/classes/library/memory/pu_riscv_memory_classes.sv
+sv work ../../../../../../../validation/classes/application/memory/pu_riscv_ram_1r1w_testbench.sv

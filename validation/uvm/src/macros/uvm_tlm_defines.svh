@@ -24,7 +24,7 @@
 // Title: TLM Implementation Port Declaration Macros
 //
 // The TLM implementation declaration macros provide a way for components
-// to provide multiple implementation ports of the same implementation 
+// to provide multiple implementation ports of the same implementation
 // interface. When an implementation port is defined using the built-in
 // set of imps, there must be exactly one implementation of the interface.
 //
@@ -39,7 +39,7 @@
 //|   endtask
 //| endclass
 //
-// There are times, however, when you need more than one implementation 
+// There are times, however, when you need more than one implementation
 // for an interface. This set of declarations allow you to easily create
 // a new implementation class to allow for multiple implementations. Although
 // the new implementation class is a different class, it can be bound to
@@ -67,10 +67,10 @@
 //|    endfunction
 //| endclass
 //
-// The important thing to note is that each `uvm_<interface>_imp_decl creates a 
-// new class of type uvm_<interface>_imp<suffix>, where suffix is the input 
+// The important thing to note is that each `uvm_<interface>_imp_decl creates a
+// new class of type uvm_<interface>_imp<suffix>, where suffix is the input
 // argument to the macro. For this reason, you will typically want to put
-// these macros in a separate package to avoid collisions and to allow 
+// these macros in a separate package to avoid collisions and to allow
 // sharing of the definitions.
 //-----------------------------------------------------------------------------
 
@@ -92,7 +92,7 @@ endclass
 //
 //| `uvm_nonblocking_put_imp_decl(SFX)
 //
-// Define the class uvm_nonblocking_put_impSFX for providing non-blocking 
+// Define the class uvm_nonblocking_put_impSFX for providing non-blocking
 // put implementations.  ~SFX~ is the suffix for the new class type.
 
 `define uvm_nonblocking_put_imp_decl(SFX) \
@@ -136,7 +136,7 @@ endclass
 //
 //| `uvm_nonblocking_get_imp_decl(SFX)
 //
-// Define the class uvm_nonblocking_get_impSFX for providing non-blocking 
+// Define the class uvm_nonblocking_get_impSFX for providing non-blocking
 // get implementations.  ~SFX~ is the suffix for the new class type.
 
 `define uvm_nonblocking_get_imp_decl(SFX) \
@@ -174,13 +174,13 @@ class uvm_blocking_peek_imp``SFX #(type T=int, type IMP=int) \
   extends uvm_port_base #(uvm_tlm_if_base #(T,T)); \
   `UVM_IMP_COMMON(`UVM_TLM_BLOCKING_PEEK_MASK,`"uvm_blocking_peek_imp``SFX`",IMP) \
   `UVM_BLOCKING_PEEK_IMP_SFX(SFX, m_imp, T, t) \
-endclass 
+endclass
 
 // MACRO: `uvm_nonblocking_peek_imp_decl
 //
 //| `uvm_nonblocking_peek_imp_decl(SFX)
 //
-// Define the class uvm_nonblocking_peek_impSFX for providing non-blocking 
+// Define the class uvm_nonblocking_peek_impSFX for providing non-blocking
 // peek implementations.  ~SFX~ is the suffix for the new class type.
 
 `define uvm_nonblocking_peek_imp_decl(SFX) \
@@ -226,7 +226,7 @@ endclass
 //
 //| `uvm_nonblocking_get_peek_imp_decl(SFX)
 //
-// Define the class uvm_nonblocking_get_peek_impSFX for providing non-blocking 
+// Define the class uvm_nonblocking_get_peek_impSFX for providing non-blocking
 // get_peek implementation.
 
 `define uvm_nonblocking_get_peek_imp_decl(SFX) \
@@ -454,9 +454,9 @@ endclass
 //| `uvm_analysis_imp_decl(SFX)
 //
 // Define the class uvm_analysis_impSFX for providing an analysis
-// implementation. ~SFX~ is the suffix for the new class type. The analysis 
-// implementation is the write function. The `uvm_analysis_imp_decl allows 
-// for a scoreboard (or other analysis component) to support input from many 
+// implementation. ~SFX~ is the suffix for the new class type. The analysis
+// implementation is the write function. The `uvm_analysis_imp_decl allows
+// for a scoreboard (or other analysis component) to support input from many
 // places. For example:
 //
 //| `uvm_analysis_imp_decl(_ingress)
@@ -559,47 +559,47 @@ endclass
   task put(input RSP rsp_arg); imp.put(rsp_arg); endtask
 
 // primitive interfaces
-`define UVM_TLM_BLOCKING_PUT_MASK          (1<<0)
-`define UVM_TLM_BLOCKING_GET_MASK          (1<<1)
-`define UVM_TLM_BLOCKING_PEEK_MASK         (1<<2)
-`define UVM_TLM_BLOCKING_TRANSPORT_MASK    (1<<3)
+`define UVM_TLM_BLOCKING_PUT_MASK (1<<0)
+`define UVM_TLM_BLOCKING_GET_MASK (1<<1)
+`define UVM_TLM_BLOCKING_PEEK_MASK (1<<2)
+`define UVM_TLM_BLOCKING_TRANSPORT_MASK (1<<3)
 
-`define UVM_TLM_NONBLOCKING_PUT_MASK       (1<<4)
-`define UVM_TLM_NONBLOCKING_GET_MASK       (1<<5)
-`define UVM_TLM_NONBLOCKING_PEEK_MASK      (1<<6)
+`define UVM_TLM_NONBLOCKING_PUT_MASK (1<<4)
+`define UVM_TLM_NONBLOCKING_GET_MASK (1<<5)
+`define UVM_TLM_NONBLOCKING_PEEK_MASK (1<<6)
 `define UVM_TLM_NONBLOCKING_TRANSPORT_MASK (1<<7)
 
-`define UVM_TLM_ANALYSIS_MASK              (1<<8)
+`define UVM_TLM_ANALYSIS_MASK (1<<8)
 
-`define UVM_TLM_MASTER_BIT_MASK            (1<<9)
-`define UVM_TLM_SLAVE_BIT_MASK             (1<<10)
+`define UVM_TLM_MASTER_BIT_MASK (1<<9)
+`define UVM_TLM_SLAVE_BIT_MASK (1<<10)
 // combination interfaces
-`define UVM_TLM_PUT_MASK                  (`UVM_TLM_BLOCKING_PUT_MASK    | `UVM_TLM_NONBLOCKING_PUT_MASK)
-`define UVM_TLM_GET_MASK                  (`UVM_TLM_BLOCKING_GET_MASK    | `UVM_TLM_NONBLOCKING_GET_MASK)
-`define UVM_TLM_PEEK_MASK                 (`UVM_TLM_BLOCKING_PEEK_MASK   | `UVM_TLM_NONBLOCKING_PEEK_MASK)
+`define UVM_TLM_PUT_MASK (`UVM_TLM_BLOCKING_PUT_MASK    | `UVM_TLM_NONBLOCKING_PUT_MASK)
+`define UVM_TLM_GET_MASK (`UVM_TLM_BLOCKING_GET_MASK    | `UVM_TLM_NONBLOCKING_GET_MASK)
+`define UVM_TLM_PEEK_MASK (`UVM_TLM_BLOCKING_PEEK_MASK   | `UVM_TLM_NONBLOCKING_PEEK_MASK)
 
-`define UVM_TLM_BLOCKING_GET_PEEK_MASK    (`UVM_TLM_BLOCKING_GET_MASK    | `UVM_TLM_BLOCKING_PEEK_MASK)
-`define UVM_TLM_BLOCKING_MASTER_MASK      (`UVM_TLM_BLOCKING_PUT_MASK       | `UVM_TLM_BLOCKING_GET_MASK | `UVM_TLM_BLOCKING_PEEK_MASK | `UVM_TLM_MASTER_BIT_MASK)
-`define UVM_TLM_BLOCKING_SLAVE_MASK       (`UVM_TLM_BLOCKING_PUT_MASK       | `UVM_TLM_BLOCKING_GET_MASK | `UVM_TLM_BLOCKING_PEEK_MASK | `UVM_TLM_SLAVE_BIT_MASK)
+`define UVM_TLM_BLOCKING_GET_PEEK_MASK (`UVM_TLM_BLOCKING_GET_MASK    | `UVM_TLM_BLOCKING_PEEK_MASK)
+`define UVM_TLM_BLOCKING_MASTER_MASK (`UVM_TLM_BLOCKING_PUT_MASK       | `UVM_TLM_BLOCKING_GET_MASK | `UVM_TLM_BLOCKING_PEEK_MASK | `UVM_TLM_MASTER_BIT_MASK)
+`define UVM_TLM_BLOCKING_SLAVE_MASK (`UVM_TLM_BLOCKING_PUT_MASK       | `UVM_TLM_BLOCKING_GET_MASK | `UVM_TLM_BLOCKING_PEEK_MASK | `UVM_TLM_SLAVE_BIT_MASK)
 
 `define UVM_TLM_NONBLOCKING_GET_PEEK_MASK (`UVM_TLM_NONBLOCKING_GET_MASK | `UVM_TLM_NONBLOCKING_PEEK_MASK)
-`define UVM_TLM_NONBLOCKING_MASTER_MASK   (`UVM_TLM_NONBLOCKING_PUT_MASK    | `UVM_TLM_NONBLOCKING_GET_MASK | `UVM_TLM_NONBLOCKING_PEEK_MASK | `UVM_TLM_MASTER_BIT_MASK)
-`define UVM_TLM_NONBLOCKING_SLAVE_MASK    (`UVM_TLM_NONBLOCKING_PUT_MASK    | `UVM_TLM_NONBLOCKING_GET_MASK | `UVM_TLM_NONBLOCKING_PEEK_MASK | `UVM_TLM_SLAVE_BIT_MASK)
+`define UVM_TLM_NONBLOCKING_MASTER_MASK (`UVM_TLM_NONBLOCKING_PUT_MASK    | `UVM_TLM_NONBLOCKING_GET_MASK | `UVM_TLM_NONBLOCKING_PEEK_MASK | `UVM_TLM_MASTER_BIT_MASK)
+`define UVM_TLM_NONBLOCKING_SLAVE_MASK (`UVM_TLM_NONBLOCKING_PUT_MASK    | `UVM_TLM_NONBLOCKING_GET_MASK | `UVM_TLM_NONBLOCKING_PEEK_MASK | `UVM_TLM_SLAVE_BIT_MASK)
 
-`define UVM_TLM_GET_PEEK_MASK             (`UVM_TLM_GET_MASK | `UVM_TLM_PEEK_MASK)
-`define UVM_TLM_MASTER_MASK               (`UVM_TLM_BLOCKING_MASTER_MASK    | `UVM_TLM_NONBLOCKING_MASTER_MASK)
-`define UVM_TLM_SLAVE_MASK                (`UVM_TLM_BLOCKING_SLAVE_MASK    | `UVM_TLM_NONBLOCKING_SLAVE_MASK)
-`define UVM_TLM_TRANSPORT_MASK            (`UVM_TLM_BLOCKING_TRANSPORT_MASK | `UVM_TLM_NONBLOCKING_TRANSPORT_MASK)
+`define UVM_TLM_GET_PEEK_MASK (`UVM_TLM_GET_MASK | `UVM_TLM_PEEK_MASK)
+`define UVM_TLM_MASTER_MASK (`UVM_TLM_BLOCKING_MASTER_MASK    | `UVM_TLM_NONBLOCKING_MASTER_MASK)
+`define UVM_TLM_SLAVE_MASK (`UVM_TLM_BLOCKING_SLAVE_MASK    | `UVM_TLM_NONBLOCKING_SLAVE_MASK)
+`define UVM_TLM_TRANSPORT_MASK (`UVM_TLM_BLOCKING_TRANSPORT_MASK | `UVM_TLM_NONBLOCKING_TRANSPORT_MASK)
 
-`define UVM_SEQ_ITEM_GET_NEXT_ITEM_MASK       (1<<0)
-`define UVM_SEQ_ITEM_TRY_NEXT_ITEM_MASK       (1<<1)
-`define UVM_SEQ_ITEM_ITEM_DONE_MASK           (1<<2)
-`define UVM_SEQ_ITEM_HAS_DO_AVAILABLE_MASK    (1<<3)
-`define UVM_SEQ_ITEM_WAIT_FOR_SEQUENCES_MASK  (1<<4)
-`define UVM_SEQ_ITEM_PUT_RESPONSE_MASK        (1<<5)
-`define UVM_SEQ_ITEM_PUT_MASK                 (1<<6)
-`define UVM_SEQ_ITEM_GET_MASK                 (1<<7)
-`define UVM_SEQ_ITEM_PEEK_MASK                (1<<8)
+`define UVM_SEQ_ITEM_GET_NEXT_ITEM_MASK (1<<0)
+`define UVM_SEQ_ITEM_TRY_NEXT_ITEM_MASK (1<<1)
+`define UVM_SEQ_ITEM_ITEM_DONE_MASK (1<<2)
+`define UVM_SEQ_ITEM_HAS_DO_AVAILABLE_MASK (1<<3)
+`define UVM_SEQ_ITEM_WAIT_FOR_SEQUENCES_MASK (1<<4)
+`define UVM_SEQ_ITEM_PUT_RESPONSE_MASK (1<<5)
+`define UVM_SEQ_ITEM_PUT_MASK (1<<6)
+`define UVM_SEQ_ITEM_GET_MASK (1<<7)
+`define UVM_SEQ_ITEM_PEEK_MASK (1<<8)
 
 `define UVM_SEQ_ITEM_PULL_MASK  (`UVM_SEQ_ITEM_GET_NEXT_ITEM_MASK | `UVM_SEQ_ITEM_TRY_NEXT_ITEM_MASK | \
                         `UVM_SEQ_ITEM_ITEM_DONE_MASK | `UVM_SEQ_ITEM_HAS_DO_AVAILABLE_MASK |  \
@@ -611,6 +611,6 @@ endclass
                            `UVM_SEQ_ITEM_WAIT_FOR_SEQUENCES_MASK | `UVM_SEQ_ITEM_GET_MASK | \
                            `UVM_SEQ_ITEM_PEEK_MASK)
 
-`define UVM_SEQ_ITEM_PUSH_MASK  (`UVM_SEQ_ITEM_PUT_MASK)
+`define UVM_SEQ_ITEM_PUSH_MASK (`UVM_SEQ_ITEM_PUT_MASK)
 
 `include "tlm1/uvm_tlm_imps.svh"

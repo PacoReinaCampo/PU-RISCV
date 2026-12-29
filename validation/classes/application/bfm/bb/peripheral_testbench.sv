@@ -9,8 +9,8 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              PU-RISCV                                                      //
+//              Processor verification                                        //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -37,51 +37,71 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-module peripheral_testbench;
-  reg        clk;
-  reg        rst;
+// The bus-specific harness owns protocol timing, data generation and reset.
+`include "peripheral_agent.sv"
+`include "peripheral_environment.sv"
+`include "peripheral_scoreboard.sv"
 
-  reg  [7:0] ip1;
-  reg  [7:0] ip2;
+// Sample one completed read at each qualified clock edge.
+module pu_riscv_bfm_observer (
+  // Sample completed reads and the terminal event on the rising edge.
+  input wire        clk_i,
+  input wire        rst_ni,
+  input wire        valid_i,
+  input wire [63:0] address_i,
+  input wire [63:0] expected_i,
+  input wire [63:0] actual_i,
+  input wire        done_i
+);
+  // Reuse the execution watchdog and shutdown checks from the processor bench.
+  peripheral_agent       agent;
+  peripheral_environment environment;
+  bfm_readback           item;
+  bfm_monitor            monitor;
+  bfm_generator          generator;
+  bfm_reference_driver   driver;
+  bfm_scoreboard         scoreboard;
 
-  wire [8:0] out;
-
-  peripheral_design dut (
-    .clk(clk),
-    .rst(rst),
-
-    .in1(ip1),
-    .in2(ip2),
-
-    .out(out)
-  );
-
-  always #1 clk = ~clk;
-
-  initial begin
-    // Dump waves
-    $dumpfile("system.vcd");
-    $dumpvars(0, peripheral_testbench);
-
-    clk = 0;
-    rst = 0;
-
-    ip1 = 0;
-    ip2 = 0;
-    #2;
-
-    rst = 1;
-    #2;
-
-    rst = 0;
-    #4;
-
-    ip1 = 5;
-    ip2 = 2;
-    #5;
-
-    $display("End");
-    $finish();
+  // Each test owns the objects until the last checked read.
+  initial begin : p_create_components
+    agent       = new();
+    environment = new();
+    item        = new();
+    monitor     = new();
+    generator   = new();
+    driver      = new();
+    scoreboard  = new();
+    if (environment == null) begin
+      $fatal(1, "* FAILED: missing BFM environment");
+    end
+    environment.configure(
+      agent != null && scoreboard != null && item != null && monitor != null && generator != null && driver != null);
   end
 
+  // Completion must follow the final response in a separate cycle.
+  always @(posedge clk_i) begin : p_sample_read
+    if (rst_ni === 1'b0) begin
+      agent.start_epoch();
+      monitor.clear();
+      scoreboard.clear();
+    end else if (agent.active) begin
+      agent.advance();
+      if (rst_ni !== 1'b1) begin
+        $fatal(1, "* FAILED: invalid reset, read or completion control");
+      end
+      monitor.sample(valid_i, done_i);
+      if (valid_i) begin
+        // Compare each returned word at the requested address.
+        item.capture(address_i, expected_i, actual_i);
+        driver.issue(scoreboard.checked, item.address, generator.pattern(scoreboard.checked));
+        scoreboard.compare(driver.location, driver.payload, item.address, item.expected, item.actual);
+      end
+      if (done_i) begin
+        scoreboard.drain(monitor.samples);
+        // Drain the final rising-edge capture before closing the trace file.
+        @(negedge clk_i);
+        environment.finish_run(1'b0);
+      end
+    end
+  end
 endmodule

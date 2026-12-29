@@ -9,8 +9,8 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              PU-RISCV                                                      //
+//              Processor verification                                        //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -37,15 +37,28 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// A one-entry retirement record passed synchronously to the scoreboard.
 class peripheral_transaction;
-  rand bit [7:0] ip1;
-  rand bit [7:0] ip2;
+  // Commit index and clock number relative to the most recent reset.
+  int unsigned ordinal;
+  int unsigned cycle;
+  // Only a valid writeback supplies meaningful instruction and address bits.
+  logic [63:0] pc;
+  logic [31:0] instruction;
 
-  bit      [8:0] out;
-
-  constraint ip_c {
-    ip1 < 100;
-    ip2 < 100;
-  }
-
+  // Snapshot a single accepted writeback.
+  function void capture(
+  // Accepted writeback sequence number.
+                        input int unsigned index,
+                        // Cycle since reset.
+                        input int unsigned tick,
+                        // Retirement address.
+                        input logic [63:0] address,
+                        // Retired instruction encoding.
+                        input logic [31:0] word);
+    ordinal     = index;
+    cycle       = tick;
+    pc          = address;
+    instruction = word;
+  endfunction
 endclass

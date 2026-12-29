@@ -1,6 +1,6 @@
 //----------------------------------------------------------------------
 //   Copyright 2007-2011 Mentor Graphics Corporation
-//   Copyright 2007-2011 Cadence Design Systems, Inc. 
+//   Copyright 2007-2011 Cadence Design Systems, Inc.
 //   Copyright 2010-2011 Synopsys, Inc.
 //   All Rights Reserved Worldwide
 //
@@ -29,20 +29,20 @@
 //
 // A sequence is executed by calling its <start> method, either directly
 // or invocation of any of the `uvm_do_* macros.
-// 
+//
 // Executing sequences via <start>:
-// 
+//
 // A sequence's <start> method has a ~parent_sequence~ argument that controls
 // whether <pre_do>, <mid_do>, and <post_do> are called *in the parent*
 // sequence. It also has a ~call_pre_post~ argument that controls whether its
 // <pre_body> and <post_body> methods are called.
 // In all cases, its <pre_start> and <post_start> methods are always called.
-// 
+//
 // When <start> is called directly, you can provide the appropriate arguments
 // according to your application.
 //
 // The sequence execution flow looks like this
-// 
+//
 // User code
 //
 //| sub_seq.randomize(...); // optional
@@ -60,7 +60,7 @@
 //|     parent_seq.post_do(this) (func)  if parent_sequence!=null
 //|   sub_seq.post_body()        (task)  if call_pre_post==1
 //|   sub_seq.post_start()       (task)
-// 
+//
 //
 // Executing sub-sequences via `uvm_do macros:
 //
@@ -74,7 +74,7 @@
 // are called.
 //
 // The sub-sequence execution flow looks like
-// 
+//
 // User code
 //
 //|
@@ -93,18 +93,18 @@
 //|
 //
 // Remember, it is the *parent* sequence's pre|mid|post_do that are called, not
-// the sequence being executed. 
+// the sequence being executed.
 //
-// 
+//
 // Executing sequence items via <start_item>/<finish_item> or `uvm_do macros:
-// 
+//
 // Items are started in the <body> of a parent sequence via calls to
 // <start_item>/<finish_item> or invocations of any of the `uvm_do
 // macros. The <pre_do>, <mid_do>, and <post_do> methods of the parent
 // sequence will be called as the item is executed.
 //
 // The sequence-item execution flow looks like
-// 
+//
 // User code
 //
 //| parent_seq.start_item(item, priority);
@@ -120,33 +120,32 @@
 //
 //|
 //|   sequencer.wait_for_grant(prior) (task) \ start_item  \
-//|   parent_seq.pre_do(1)            (task) /              \
-//|                                                      `uvm_do* macros
-//|   parent_seq.mid_do(item)         (func) \              /
-//|   sequencer.send_request(item)    (func)  \finish_item /
-//|   sequencer.wait_for_item_done()  (task)  /
-//|   parent_seq.post_do(item)        (func) /
-// 
-// Attempting to execute a sequence via <start_item>/<finish_item>
-// will produce a run-time error.
-//------------------------------------------------------------------------------
-
-class uvm_sequence_base extends uvm_sequence_item;
+  //|   parent_seq.pre_do(1)            (task) /              \
+  //|                                                      `uvm_do* macros
+  //|   parent_seq.mid_do(item)         (func) \              /
+  //|   sequencer.send_request(item)    (func)  \finish_item /
+  //|   sequencer.wait_for_item_done()  (task)  /
+  //|   parent_seq.post_do(item)        (func) /
+  //
+  // Attempting to execute a sequence via <start_item>/<finish_item>
+  // will produce a run-time error.
+  //------------------------------------------------------------------------------
+  class uvm_sequence_base extends uvm_sequence_item;
 
   protected uvm_sequence_state m_sequence_state;
-            int                m_next_transaction_id = 1;
-  local     int                m_priority = -1;
-            uvm_recorder       m_tr_recorder;
-            int                m_wait_for_grant_semaphore;
+  int                          m_next_transaction_id       = 1;
+  local int                    m_priority                  = -1;
+  uvm_recorder                 m_tr_recorder;
+  int                          m_wait_for_grant_semaphore;
 
   // Each sequencer will assign a sequence id.  When a sequence is talking to multiple
   // sequencers, each sequence_id is managed separately
   protected int m_sqr_seq_ids[int];
 
   protected bit children_array[uvm_sequence_base];
-   
-  protected uvm_sequence_item response_queue[$];
-  protected int               response_queue_depth = 8;
+
+  protected uvm_sequence_item response_queue                       [$];
+  protected int               response_queue_depth                      = 8;
   protected bit               response_queue_error_report_disabled;
 
   // Variable: do_not_randomize
@@ -157,7 +156,7 @@ class uvm_sequence_base extends uvm_sequence_item;
   //
   bit do_not_randomize;
 
-  protected process  m_sequence_process;
+  protected process m_sequence_process;
   local bit m_use_response_handler;
 
   static string type_name = "uvm_sequence_base";
@@ -169,12 +168,12 @@ class uvm_sequence_base extends uvm_sequence_item;
 
   // Function: new
   //
-  // The constructor for uvm_sequence_base. 
+  // The constructor for uvm_sequence_base.
   //
-  function new (string name = "uvm_sequence");
+  function new(string name = "uvm_sequence");
 
     super.new(name);
-    m_sequence_state = UVM_CREATED;
+    m_sequence_state           = UVM_CREATED;
     m_wait_for_grant_semaphore = 0;
     m_init_phase_daps(1);
   endfunction
@@ -203,7 +202,7 @@ class uvm_sequence_base extends uvm_sequence_item;
 
 
   // Task: wait_for_sequence_state
-  // 
+  //
   // Waits until the sequence reaches one of the given ~state~. If the sequence
   // is already in one of the state, this method returns immediately.
   //
@@ -221,10 +220,8 @@ class uvm_sequence_base extends uvm_sequence_item;
   // child transactions when calling <uvm_component::begin_child_tr>.
 
   function integer get_tr_handle();
-     if (m_tr_recorder != null)
-       return m_tr_recorder.get_handle();
-     else
-       return 0;
+    if (m_tr_recorder != null) return m_tr_recorder.get_handle();
+    else return 0;
   endfunction
 
 
@@ -255,52 +252,50 @@ class uvm_sequence_base extends uvm_sequence_item;
   // <post_body> tasks will be called before and after the sequence
   // <body> is called.
 
-  virtual task start (uvm_sequencer_base sequencer,
-                      uvm_sequence_base parent_sequence = null,
-                      int this_priority = -1,
-                      bit call_pre_post = 1);
-    bit                  old_automatic_phase_objection;
-     
+  virtual task start(uvm_sequencer_base sequencer, uvm_sequence_base parent_sequence = null, int this_priority = -1,
+                     bit call_pre_post = 1);
+    bit old_automatic_phase_objection;
+
     set_item_context(parent_sequence, sequencer);
 
-    if (!(m_sequence_state inside {UVM_CREATED,UVM_STOPPED,UVM_FINISHED})) begin
-      uvm_report_fatal("SEQ_NOT_DONE", 
-         {"Sequence ", get_full_name(), " already started"},UVM_NONE);
+    if (!(m_sequence_state inside {UVM_CREATED, UVM_STOPPED, UVM_FINISHED})) begin
+      uvm_report_fatal("SEQ_NOT_DONE", {"Sequence ", get_full_name(), " already started"}, UVM_NONE);
     end
 
     if (m_parent_sequence != null) begin
-       m_parent_sequence.children_array[this] = 1;
+      m_parent_sequence.children_array[this] = 1;
     end
 
     if (this_priority < -1) begin
-      uvm_report_fatal("SEQPRI", $sformatf("Sequence %s start has illegal priority: %0d",
-                                           get_full_name(),
-                                           this_priority), UVM_NONE);
+      uvm_report_fatal("SEQPRI", $sformatf("Sequence %s start has illegal priority: %0d", get_full_name(), this_priority
+                       ), UVM_NONE);
     end
     if (this_priority < 0) begin
-       if (parent_sequence == null) this_priority = 100;
-       else this_priority = parent_sequence.get_priority();
+      if (parent_sequence == null) this_priority = 100;
+      else this_priority = parent_sequence.get_priority();
     end
 
     // Check that the response queue is empty from earlier runs
     clear_response_queue();
 
-    m_priority           = this_priority;
+    m_priority = this_priority;
 
     if (m_sequencer != null) begin
-       integer handle;
-       uvm_tr_stream stream;
-       if (m_parent_sequence == null) begin
-          stream = m_sequencer.get_tr_stream(get_name(), "Transactions");
-          handle = m_sequencer.begin_tr(this, get_name());
-          m_tr_recorder = uvm_recorder::get_recorder_from_handle(handle);
-       end else begin
-          stream = m_sequencer.get_tr_stream(get_root_sequence_name(), "Transactions");
-          handle = m_sequencer.begin_child_tr(this, 
-                                              (m_parent_sequence.m_tr_recorder == null) ? 0 : m_parent_sequence.m_tr_recorder.get_handle(), 
-                                              get_root_sequence_name());
-          m_tr_recorder = uvm_recorder::get_recorder_from_handle(handle);
-       end
+      integer       handle;
+      uvm_tr_stream stream;
+      if (m_parent_sequence == null) begin
+        stream        = m_sequencer.get_tr_stream(get_name(), "Transactions");
+        handle        = m_sequencer.begin_tr(this, get_name());
+        m_tr_recorder = uvm_recorder::get_recorder_from_handle(handle);
+      end else begin
+        stream = m_sequencer.get_tr_stream(get_root_sequence_name(), "Transactions");
+        handle = m_sequencer.begin_child_tr(
+          this,
+          (m_parent_sequence.m_tr_recorder == null) ? 0 : m_parent_sequence.m_tr_recorder.get_handle(),
+          get_root_sequence_name()
+        );
+        m_tr_recorder = uvm_recorder::get_recorder_from_handle(handle);
+      end
     end
 
     // Ensure that the sequence_id is intialized in case this sequence has been stopped previously
@@ -326,9 +321,9 @@ class uvm_sequence_base extends uvm_sequence_item;
         // Raise the objection if enabled
         // (This will lock the uvm_get_to_lock_dap)
         if (get_automatic_phase_objection()) begin
-           m_safe_raise_starting_phase("automatic phase objection");
+          m_safe_raise_starting_phase("automatic phase objection");
         end
-         
+
         pre_start();
 
         if (call_pre_post == 1) begin
@@ -338,8 +333,8 @@ class uvm_sequence_base extends uvm_sequence_item;
         end
 
         if (parent_sequence != null) begin
-          parent_sequence.pre_do(0);    // task
-          parent_sequence.mid_do(this); // function
+          parent_sequence.pre_do(0);  // task
+          parent_sequence.mid_do(this);  // function
         end
 
         m_sequence_state = UVM_BODY;
@@ -365,30 +360,29 @@ class uvm_sequence_base extends uvm_sequence_item;
 
         // Drop the objection if enabled
         if (get_automatic_phase_objection()) begin
-           m_safe_drop_starting_phase("automatic phase objection");
+          m_safe_drop_starting_phase("automatic phase objection");
         end
-         
+
         m_sequence_state = UVM_FINISHED;
         #0;
 
       end
     join
 
-    if (m_sequencer != null) begin      
+    if (m_sequencer != null) begin
       m_sequencer.end_tr(this);
     end
-        
+
     // Clean up any sequencer queues after exiting; if we
     // were forcibly stoped, this step has already taken place
     if (m_sequence_state != UVM_STOPPED) begin
-      if (m_sequencer != null)
-        m_sequencer.m_sequence_exiting(this);
+      if (m_sequencer != null) m_sequencer.m_sequence_exiting(this);
     end
 
-    #0; // allow stopped and finish waiters to resume
+    #0;  // allow stopped and finish waiters to resume
 
     if ((m_parent_sequence != null) && (m_parent_sequence.children_array.exists(this))) begin
-       m_parent_sequence.children_array.delete(this);
+      m_parent_sequence.children_array.delete(this);
     end
 
     old_automatic_phase_objection = get_automatic_phase_objection();
@@ -403,7 +397,7 @@ class uvm_sequence_base extends uvm_sequence_item;
   // optional execution of <pre_body>.
   // This method should not be called directly by the user.
 
-  virtual task pre_start();  
+  virtual task pre_start();
     return;
   endtask
 
@@ -416,7 +410,7 @@ class uvm_sequence_base extends uvm_sequence_item;
   // called.
   // This method should not be called directly by the user.
 
-  virtual task pre_body();  
+  virtual task pre_body();
     return;
   endtask
 
@@ -447,8 +441,8 @@ class uvm_sequence_base extends uvm_sequence_item;
   virtual function void mid_do(uvm_sequence_item this_item);
     return;
   endfunction
-  
-  
+
+
   // Task: body
   //
   // This is the user-defined task where the main sequence code resides.
@@ -457,7 +451,7 @@ class uvm_sequence_base extends uvm_sequence_item;
   virtual task body();
     uvm_report_warning("uvm_sequence_base", "Body definition undefined");
     return;
-  endtask  
+  endtask
 
 
   // Function: post_do
@@ -485,7 +479,7 @@ class uvm_sequence_base extends uvm_sequence_item;
   virtual task post_body();
     return;
   endtask
-    
+
 
   // Task: post_start
   //
@@ -493,7 +487,7 @@ class uvm_sequence_base extends uvm_sequence_item;
   // optional execution of <post_body>.
   // This method should not be called directly by the user.
 
-  virtual task post_start();  
+  virtual task post_start();
     return;
   endtask
 
@@ -502,28 +496,27 @@ class uvm_sequence_base extends uvm_sequence_item;
   //
 
   // Automatic Phase Objection DAP
-  local uvm_get_to_lock_dap#(bit) m_automatic_phase_objection_dap;
+  local uvm_get_to_lock_dap #(bit) m_automatic_phase_objection_dap;
   // Starting Phase DAP
-  local uvm_get_to_lock_dap#(uvm_phase) m_starting_phase_dap;
+  local uvm_get_to_lock_dap #(uvm_phase) m_starting_phase_dap;
 
   // Function- m_init_phase_daps
   // Either creates or renames DAPS
   function void m_init_phase_daps(bit create);
-     string apo_name = $sformatf("%s.automatic_phase_objection", get_full_name());
-     string sp_name = $sformatf("%s.starting_phase", get_full_name());
+    string apo_name = $sformatf("%s.automatic_phase_objection", get_full_name());
+    string sp_name = $sformatf("%s.starting_phase", get_full_name());
 
-     if (create) begin
-        m_automatic_phase_objection_dap = uvm_get_to_lock_dap#(bit)::type_id::create(apo_name, get_sequencer());
-        m_starting_phase_dap = uvm_get_to_lock_dap#(uvm_phase)::type_id::create(sp_name, get_sequencer());
-     end
-     else begin
-        m_automatic_phase_objection_dap.set_name(apo_name);
-        m_starting_phase_dap.set_name(sp_name);
-     end
+    if (create) begin
+      m_automatic_phase_objection_dap = uvm_get_to_lock_dap#(bit)::type_id::create(apo_name, get_sequencer());
+      m_starting_phase_dap            = uvm_get_to_lock_dap#(uvm_phase)::type_id::create(sp_name, get_sequencer());
+    end else begin
+      m_automatic_phase_objection_dap.set_name(apo_name);
+      m_starting_phase_dap.set_name(sp_name);
+    end
   endfunction : m_init_phase_daps
 
 `ifndef UVM_NO_DEPRECATED
- `define UVM_DEPRECATED_STARTING_PHASE
+  `define UVM_DEPRECATED_STARTING_PHASE
 `endif
 
 `ifdef UVM_DEPRECATED_STARTING_PHASE
@@ -533,8 +526,8 @@ class uvm_sequence_base extends uvm_sequence_item;
   uvm_phase m_set_starting_phase;
   // Ensures we only warn once per sequence
   bit m_warn_deprecated_set;
-`endif 
-   
+`endif
+
   // Function: get_starting_phase
   // Returns the 'starting phase'.
   //
@@ -543,71 +536,72 @@ class uvm_sequence_base extends uvm_sequence_item;
   // this sequence is started as the default sequence on a sequencer.
   // See <uvm_sequencer_base::start_phase_sequence> for more information.
   //
-  // Internally, the <uvm_sequence_base> uses an <uvm_get_to_lock_dap> to 
-  // protect the starting phase value from being modified 
-  // after the reference has been read.  Once the sequence has ended 
+  // Internally, the <uvm_sequence_base> uses an <uvm_get_to_lock_dap> to
+  // protect the starting phase value from being modified
+  // after the reference has been read.  Once the sequence has ended
   // its execution (either via natural termination, or being killed),
   // then the starting phase value can be modified again.
   //
   function uvm_phase get_starting_phase();
 `ifdef UVM_DEPRECATED_STARTING_PHASE
-     begin
-        bit throw_error;
+    begin
+      bit throw_error;
 
-        if (starting_phase != m_set_starting_phase) begin
-           if (!m_warn_deprecated_set) begin
-              `uvm_warning("UVM_DEPRECATED", "'starting_phase' is deprecated and not part of the UVM standard.  See documentation for uvm_sequence_base::set_starting_phase")
-              m_warn_deprecated_set = 1;
-           end
-           
-           if (m_starting_phase_dap.try_set(starting_phase))
-             m_set_starting_phase = starting_phase;
-           else begin
-              uvm_phase dap_phase = m_starting_phase_dap.get();
-              `uvm_error("UVM/SEQ/LOCK_DEPR",
-                         {"The deprecated 'starting_phase' variable has been set to '",
-                          (starting_phase == null) ? "<null>" : starting_phase.get_full_name(), 
-                          "' after a call to get_starting_phase locked the value to '",
-                          (dap_phase == null) ? "<null>" : dap_phase.get_full_name(), 
-                          "'.  See documentation for uvm_sequence_base::set_starting_phase."})
-           end
+      if (starting_phase != m_set_starting_phase) begin
+        if (!m_warn_deprecated_set) begin
+          `uvm_warning(
+            "UVM_DEPRECATED",
+            "'starting_phase' is deprecated and not part of the UVM standard.  See documentation for uvm_sequence_base::set_starting_phase")
+          m_warn_deprecated_set = 1;
         end
 
-     end
+        if (m_starting_phase_dap.try_set(starting_phase)) m_set_starting_phase = starting_phase;
+        else begin
+          uvm_phase dap_phase = m_starting_phase_dap.get();
+          `uvm_error("UVM/SEQ/LOCK_DEPR", {
+                     "The deprecated 'starting_phase' variable has been set to '",
+                     (starting_phase == null) ? "<null>" : starting_phase.get_full_name(),
+                     "' after a call to get_starting_phase locked the value to '",
+                     (dap_phase == null) ? "<null>" : dap_phase.get_full_name(),
+                     "'.  See documentation for uvm_sequence_base::set_starting_phase."
+                     })
+        end
+      end
+
+    end
 `endif
-     return m_starting_phase_dap.get();
+    return m_starting_phase_dap.get();
   endfunction : get_starting_phase
 
   // Function: set_starting_phase
   // Sets the 'starting phase'.
   //
-  // Internally, the <uvm_sequence_base> uses a <uvm_get_to_lock_dap> to 
-  // protect the starting phase value from being modified 
-  // after the reference has been read.  Once the sequence has ended 
+  // Internally, the <uvm_sequence_base> uses a <uvm_get_to_lock_dap> to
+  // protect the starting phase value from being modified
+  // after the reference has been read.  Once the sequence has ended
   // its execution (either via natural termination, or being killed),
   // then the starting phase value can be modified again.
   //
   function void set_starting_phase(uvm_phase phase);
 `ifdef UVM_DEPRECATED_STARTING_PHASE
-     begin
-        if (starting_phase != m_set_starting_phase) begin
-           if (!m_warn_deprecated_set) begin
-              `uvm_warning("UVM_DEPRECATED", 
-                           {"The deprecated 'starting_phase' variable has been set to '",
-                            starting_phase.get_full_name(),
-                            "' manually.  See documentation for uvm_sequence_base::set_starting_phase."})
-              m_warn_deprecated_set = 1;
-           end
-
-           starting_phase = phase;
-           m_set_starting_phase = phase;
+    begin
+      if (starting_phase != m_set_starting_phase) begin
+        if (!m_warn_deprecated_set) begin
+          `uvm_warning("UVM_DEPRECATED", {"The deprecated 'starting_phase' variable has been set to '",
+                                          starting_phase.get_full_name(),
+                                          "' manually.  See documentation for uvm_sequence_base::set_starting_phase."})
+          m_warn_deprecated_set = 1;
         end
-     end
+
+        starting_phase       = phase;
+        m_set_starting_phase = phase;
+      end
+    end
 `endif
-           
-     m_starting_phase_dap.set(phase);
+
+    m_starting_phase_dap.set(phase);
   endfunction : set_starting_phase
-   
+
   // Function: set_automatic_phase_objection
   // Sets the 'automatically object to starting phase' bit.
   //
@@ -615,7 +609,7 @@ class uvm_sequence_base extends uvm_sequence_item;
   // within a sequence is to simply ~raise~ the phase's objection
   // prior to executing the sequence, and ~drop~ the objection
   // after ending the sequence (either naturally, or
-  // via a call to <kill>). In order to 
+  // via a call to <kill>). In order to
   // simplify this interaction for the user, the UVM
   // provides the ability to perform this functionality
   // automatically.
@@ -644,9 +638,9 @@ class uvm_sequence_base extends uvm_sequence_item;
   //| seq.set_automatic_phase_objection(1);
   //| seq.start(my_sequencer);
   //
-  // Internally, the <uvm_sequence_base> uses a <uvm_get_to_lock_dap> to 
-  // protect the ~automatic_phase_objection~ value from being modified 
-  // after the reference has been read.  Once the sequence has ended 
+  // Internally, the <uvm_sequence_base> uses a <uvm_get_to_lock_dap> to
+  // protect the ~automatic_phase_objection~ value from being modified
+  // after the reference has been read.  Once the sequence has ended
   // its execution (either via natural termination, or being killed),
   // then the ~automatic_phase_objection~ value can be modified again.
   //
@@ -654,11 +648,11 @@ class uvm_sequence_base extends uvm_sequence_item;
   // runs with a forever loop inside of the body, as the objection will
   // never get dropped!
   function void set_automatic_phase_objection(bit value);
-     m_automatic_phase_objection_dap.set(value);
+    m_automatic_phase_objection_dap.set(value);
   endfunction : set_automatic_phase_objection
 
   // Function: get_automatic_phase_objection
-  // Returns (and locks) the value of the 'automatically object to 
+  // Returns (and locks) the value of the 'automatically object to
   // starting phase' bit.
   //
   // If 1, then the sequence will automatically raise an objection
@@ -667,25 +661,21 @@ class uvm_sequence_base extends uvm_sequence_item;
   // after <post_start> has executed, or <kill> has been called.
   //
   function bit get_automatic_phase_objection();
-     return m_automatic_phase_objection_dap.get();
+    return m_automatic_phase_objection_dap.get();
   endfunction : get_automatic_phase_objection
 
   // m_safe_raise_starting_phase
-  function void m_safe_raise_starting_phase(string description = "",
-                                            int count = 1);
-     uvm_phase starting_phase = get_starting_phase();
-     if (starting_phase != null)
-       starting_phase.raise_objection(this, description, count);
+  function void m_safe_raise_starting_phase(string description = "", int count = 1);
+    uvm_phase starting_phase = get_starting_phase();
+    if (starting_phase != null) starting_phase.raise_objection(this, description, count);
   endfunction : m_safe_raise_starting_phase
 
   // m_safe_drop_starting_phase
-  function void m_safe_drop_starting_phase(string description = "",
-                                           int count = 1);
-     uvm_phase starting_phase = get_starting_phase();
-     if (starting_phase != null)
-       starting_phase.drop_objection(this, description, count);
+  function void m_safe_drop_starting_phase(string description = "", int count = 1);
+    uvm_phase starting_phase = get_starting_phase();
+    if (starting_phase != null) starting_phase.drop_objection(this, description, count);
   endfunction : m_safe_drop_starting_phase
-   
+
   //------------------------
   // Group: Sequence Control
   //------------------------
@@ -699,7 +689,7 @@ class uvm_sequence_base extends uvm_sequence_item;
   // The default priority value for a sequence is 100.  Higher values result
   // in higher priorities.
 
-  function void set_priority (int value);
+  function void set_priority(int value);
     m_priority = value;
   endfunction
 
@@ -733,7 +723,7 @@ class uvm_sequence_base extends uvm_sequence_item;
   // wait_for_relevant so that the sequencer has a way to wait for a
   // sequence to become relevant.
 
-  virtual function bit is_relevant(); 
+  virtual function bit is_relevant();
     is_rel_default = 1;
     return 1;
   endfunction
@@ -743,7 +733,7 @@ class uvm_sequence_base extends uvm_sequence_item;
   //
   // This method is called by the sequencer when all available sequences are
   // not relevant.  When wait_for_relevant returns the sequencer attempt to
-  // re-arbitrate. 
+  // re-arbitrate.
   //
   // Returning from this call does not guarantee a sequence is relevant,
   // although that would be the ideal. The method provide some delay to
@@ -751,17 +741,16 @@ class uvm_sequence_base extends uvm_sequence_item;
   //
   // If a sequence defines is_relevant so that it is not always relevant (by
   // default, a sequence is always relevant), then the sequence must also supply
-  // a wait_for_relevant method.  
+  // a wait_for_relevant method.
 
   virtual task wait_for_relevant();
     event e;
     wait_rel_default = 1;
     if (is_rel_default != wait_rel_default)
-      uvm_report_fatal("RELMSM", 
-        "is_relevant() was implemented without defining wait_for_relevant()", UVM_NONE);
+      uvm_report_fatal("RELMSM", "is_relevant() was implemented without defining wait_for_relevant()", UVM_NONE);
     @e;  // this is intended to never return
   endtask
- 
+
 
   // Task: lock
   //
@@ -775,18 +764,16 @@ class uvm_sequence_base extends uvm_sequence_item;
   // The lock call will return when the lock has been granted.
 
   task lock(uvm_sequencer_base sequencer = null);
-    if (sequencer == null)
-      sequencer = m_sequencer;
+    if (sequencer == null) sequencer = m_sequencer;
 
-    if (sequencer == null)
-      uvm_report_fatal("LOCKSEQR", "Null m_sequencer reference", UVM_NONE);
+    if (sequencer == null) uvm_report_fatal("LOCKSEQR", "Null m_sequencer reference", UVM_NONE);
 
     sequencer.lock(this);
   endtask
 
 
   // Task: grab
-  // 
+  //
   // Requests a lock on the specified sequencer.  If no argument is supplied,
   // the lock will be requested on the current default sequencer.
   //
@@ -802,8 +789,7 @@ class uvm_sequence_base extends uvm_sequence_item;
         uvm_report_fatal("GRAB", "Null m_sequencer reference", UVM_NONE);
       end
       m_sequencer.grab(this);
-    end
-    else begin
+    end else begin
       sequencer.grab(this);
     end
   endtask
@@ -815,7 +801,7 @@ class uvm_sequence_base extends uvm_sequence_item;
   // sequencer. If sequencer is ~null~, then the unlock will be done on the
   // current default sequencer.
 
-  function void  unlock(uvm_sequencer_base sequencer = null);
+  function void unlock(uvm_sequencer_base sequencer = null);
     if (sequencer == null) begin
       if (m_sequencer == null) begin
         uvm_report_fatal("UNLOCK", "Null m_sequencer reference", UVM_NONE);
@@ -833,7 +819,7 @@ class uvm_sequence_base extends uvm_sequence_item;
   // sequencer. If sequencer is ~null~, then the unlock will be done on the
   // current default sequencer.
 
-  function void  ungrab(uvm_sequencer_base sequencer = null);
+  function void ungrab(uvm_sequencer_base sequencer = null);
     unlock(sequencer);
   endfunction
 
@@ -874,7 +860,7 @@ class uvm_sequence_base extends uvm_sequence_item;
   //
   // If a sequence has issued locks, grabs, or requests on sequencers other than
   // the default sequencer, then care must be taken to unregister the sequence
-  // with the other sequencer(s) using the sequencer unregister_sequence() 
+  // with the other sequencer(s) using the sequencer unregister_sequence()
   // method.
 
   function void kill();
@@ -885,7 +871,7 @@ class uvm_sequence_base extends uvm_sequence_item;
         m_kill();
         // We need to drop the objection if we raised it...
         if (get_automatic_phase_objection()) begin
-           m_safe_drop_starting_phase("automatic phase objection");
+          m_safe_drop_starting_phase("automatic phase objection");
         end
         return;
       end
@@ -894,7 +880,7 @@ class uvm_sequence_base extends uvm_sequence_item;
       m_sequencer.kill_sequence(this);
       // We need to drop the objection if we raised it...
       if (get_automatic_phase_objection()) begin
-         m_safe_drop_starting_phase("automatic phase objection");
+        m_safe_drop_starting_phase("automatic phase objection");
       end
       return;
     end
@@ -902,7 +888,7 @@ class uvm_sequence_base extends uvm_sequence_item;
 
 
   // Function: do_kill
-  // 
+  //
   // This function is a user hook that is called whenever a sequence is
   // terminated by using either sequence.kill() or sequencer.stop_sequences()
   // (which effectively calls sequence.kill()).
@@ -913,8 +899,8 @@ class uvm_sequence_base extends uvm_sequence_item;
 
   function void m_kill();
     do_kill();
-    foreach(children_array[i]) begin
-       i.kill();
+    foreach (children_array[i]) begin
+      i.kill();
     end
     if (m_sequence_process != null) begin
       m_sequence_process.kill;
@@ -936,12 +922,12 @@ class uvm_sequence_base extends uvm_sequence_item;
   // using the factory.  The sequence_item or sequence will be initialized
   // to communicate with the specified sequencer.
 
-  protected function uvm_sequence_item create_item(uvm_object_wrapper type_var, 
-                                                   uvm_sequencer_base l_sequencer, string name);
+  protected function uvm_sequence_item create_item(uvm_object_wrapper type_var, uvm_sequencer_base l_sequencer,
+                                                   string name);
 
-    uvm_coreservice_t cs = uvm_coreservice_t::get();                                                     
-    uvm_factory factory=cs.get_factory();
-    $cast(create_item,  factory.create_object_by_type( type_var, this.get_full_name(), name ));
+    uvm_coreservice_t cs = uvm_coreservice_t::get();
+    uvm_factory       factory = cs.get_factory();
+    $cast(create_item, factory.create_object_by_type(type_var, this.get_full_name(), name));
 
     create_item.set_item_context(this, l_sequencer);
   endfunction
@@ -956,71 +942,67 @@ class uvm_sequence_base extends uvm_sequence_item;
   // may be done between start_item and finish_item to ensure late generation
   //
 
-  virtual task start_item (uvm_sequence_item item,
-                           int set_priority = -1,
-                           uvm_sequencer_base sequencer=null);
+  virtual task start_item(uvm_sequence_item item, int set_priority = -1, uvm_sequencer_base sequencer = null);
     uvm_sequence_base seq;
-     
-    if(item == null) begin
-      uvm_report_fatal("NULLITM",
-         {"attempting to start a null item from sequence '",
-          get_full_name(), "'"}, UVM_NONE);
+
+    if (item == null) begin
+      uvm_report_fatal("NULLITM", {"attempting to start a null item from sequence '", get_full_name(), "'"}, UVM_NONE);
       return;
     end
-          
-    if($cast(seq, item)) begin
-      uvm_report_fatal("SEQNOTITM",
-         {"attempting to start a sequence using start_item() from sequence '",
-          get_full_name(), "'. Use seq.start() instead."}, UVM_NONE);
+
+    if ($cast(seq, item)) begin
+      uvm_report_fatal("SEQNOTITM", {
+                       "attempting to start a sequence using start_item() from sequence '",
+                       get_full_name(),
+                       "'. Use seq.start() instead."
+                       }, UVM_NONE);
       return;
     end
-          
-    if (sequencer == null)
-        sequencer = item.get_sequencer();
-        
-    if(sequencer == null)
-        sequencer = get_sequencer();   
-        
-    if(sequencer == null) begin
-        uvm_report_fatal("SEQ",{"neither the item's sequencer nor dedicated sequencer has been supplied to start item in ",get_full_name()},UVM_NONE);
-       return;
+
+    if (sequencer == null) sequencer = item.get_sequencer();
+
+    if (sequencer == null) sequencer = get_sequencer();
+
+    if (sequencer == null) begin
+      uvm_report_fatal(
+        "SEQ", {
+        "neither the item's sequencer nor dedicated sequencer has been supplied to start item in ", get_full_name()},
+        UVM_NONE);
+      return;
     end
 
     item.set_item_context(this, sequencer);
 
-    if (set_priority < 0)
-      set_priority = get_priority();
-    
+    if (set_priority < 0) set_priority = get_priority();
+
     sequencer.wait_for_grant(this, set_priority);
 
     if (sequencer.is_auto_item_recording_enabled()) begin
-      void'(sequencer.begin_child_tr(item, 
-                                     (m_tr_recorder == null) ? 0 : m_tr_recorder.get_handle(), 
+      void'(sequencer.begin_child_tr(item, (m_tr_recorder == null) ? 0 : m_tr_recorder.get_handle(),
                                      item.get_root_sequence_name(), "Transactions"));
     end
-    
+
     pre_do(1);
 
-  endtask  
+  endtask
 
 
   // Function: finish_item
   //
-  // finish_item, together with start_item together will initiate operation of 
+  // finish_item, together with start_item together will initiate operation of
   // a sequence_item.  Finish_item must be called
   // after start_item with no delays or delta-cycles.  Randomization, or other
   // functions may be called between the start_item and finish_item calls.
   //
 
-  virtual task finish_item (uvm_sequence_item item,
-                            int set_priority = -1);
+  virtual task finish_item(uvm_sequence_item item, int set_priority = -1);
 
     uvm_sequencer_base sequencer;
-    
+
     sequencer = item.get_sequencer();
 
     if (sequencer == null) begin
-        uvm_report_fatal("STRITM", "sequence_item has null sequencer", UVM_NONE);
+      uvm_report_fatal("STRITM", "sequence_item has null sequencer", UVM_NONE);
     end
 
     mid_do(item);
@@ -1035,7 +1017,7 @@ class uvm_sequence_base extends uvm_sequence_item;
 
   endtask
 
-  
+
   // Task: wait_for_grant
   //
   // This task issues a request to the current sequencer.  If item_priority is
@@ -1059,15 +1041,15 @@ class uvm_sequence_base extends uvm_sequence_item;
 
   // Function: send_request
   //
-  // The send_request function may only be called after a wait_for_grant call. 
+  // The send_request function may only be called after a wait_for_grant call.
   // This call will send the request item to the sequencer, which will forward
   // it to the driver. If the rerandomize bit is set, the item will be
   // randomized before being sent to the driver.
 
   virtual function void send_request(uvm_sequence_item request, bit rerandomize = 0);
     if (m_sequencer == null) begin
-        uvm_report_fatal("SENDREQ", "Null m_sequencer reference", UVM_NONE);
-      end
+      uvm_report_fatal("SENDREQ", "Null m_sequencer reference", UVM_NONE);
+    end
     m_sequencer.send_request(this, request, rerandomize);
   endfunction
 
@@ -1087,8 +1069,8 @@ class uvm_sequence_base extends uvm_sequence_item;
 
   virtual task wait_for_item_done(int transaction_id = -1);
     if (m_sequencer == null) begin
-        uvm_report_fatal("WAITITEMDONE", "Null m_sequencer reference", UVM_NONE);
-      end
+      uvm_report_fatal("WAITITEMDONE", "Null m_sequencer reference", UVM_NONE);
+    end
     m_sequencer.wait_for_item_done(this, transaction_id);
   endtask
 
@@ -1143,7 +1125,7 @@ class uvm_sequence_base extends uvm_sequence_item;
     response_queue_error_report_disabled = value;
   endfunction
 
-  
+
   // Function: get_response_queue_error_report_disabled
   //
   // When this bit is 0 (default value), error reports are generated when
@@ -1165,7 +1147,7 @@ class uvm_sequence_base extends uvm_sequence_item;
 
   function void set_response_queue_depth(int value);
     response_queue_depth = value;
-  endfunction  
+  endfunction
 
 
   // Function: get_response_queue_depth
@@ -1174,7 +1156,7 @@ class uvm_sequence_base extends uvm_sequence_item;
 
   function int get_response_queue_depth();
     return response_queue_depth;
-  endfunction  
+  endfunction
 
 
   // Function: clear_response_queue
@@ -1187,8 +1169,7 @@ class uvm_sequence_base extends uvm_sequence_item;
 
 
   virtual function void put_base_response(input uvm_sequence_item response);
-    if ((response_queue_depth == -1) ||
-        (response_queue.size() < response_queue_depth)) begin
+    if ((response_queue_depth == -1) || (response_queue.size() < response_queue_depth)) begin
       response_queue.push_back(response);
       return;
     end
@@ -1202,8 +1183,8 @@ class uvm_sequence_base extends uvm_sequence_item;
   //
   // Internal method.
 
-  virtual function void put_response (uvm_sequence_item response_item);
-    put_base_response(response_item); // no error-checking
+  virtual function void put_response(uvm_sequence_item response_item);
+    put_base_response(response_item);  // no error-checking
   endfunction
 
 
@@ -1213,8 +1194,7 @@ class uvm_sequence_base extends uvm_sequence_item;
 
     int queue_size, i;
 
-    if (response_queue.size() == 0)
-      wait (response_queue.size() != 0);
+    if (response_queue.size() == 0) wait (response_queue.size() != 0);
 
     if (transaction_id == -1) begin
       response = response_queue.pop_front();
@@ -1224,12 +1204,11 @@ class uvm_sequence_base extends uvm_sequence_item;
     forever begin
       queue_size = response_queue.size();
       for (i = 0; i < queue_size; i++) begin
-        if (response_queue[i].get_transaction_id() == transaction_id) 
-          begin
-            $cast(response,response_queue[i]);
-            response_queue.delete(i);
-            return;
-          end
+        if (response_queue[i].get_transaction_id() == transaction_id) begin
+          $cast(response, response_queue[i]);
+          response_queue.delete(i);
+          return;
+        end
       end
       wait (response_queue.size() != queue_size);
     end
@@ -1251,18 +1230,18 @@ class uvm_sequence_base extends uvm_sequence_item;
 
   // For user random selection. This excludes the exhaustive and
   // random sequences.
-  constraint pick_sequence { 
-       (num_sequences() <= 2) || (seq_kind >= 2);
-       (seq_kind <  num_sequences()) || (seq_kind == 0); }
+  constraint pick_sequence {
+    (num_sequences() <= 2) || (seq_kind >= 2);
+    (seq_kind < num_sequences()) || (seq_kind == 0);
+  }
 
 
   // Function- num_sequences
-  // 
+  //
   // Returns the number of sequences in the sequencer's sequence library.
 
   function int num_sequences();
-    if (m_sequencer == null)
-      return 0;
+    if (m_sequencer == null) return 0;
     return (m_sequencer.num_sequences());
   endfunction
 
@@ -1275,12 +1254,9 @@ class uvm_sequence_base extends uvm_sequence_item;
   // the <get_sequence> or <do_sequence_kind> methods.
 
   function int get_seq_kind(string type_name);
-    `uvm_warning("UVM_DEPRECATED",$sformatf("%m deprecated."))
-    if(m_sequencer != null)
-      return m_sequencer.get_seq_kind(type_name);
-    else 
-      uvm_report_warning("NULLSQ", $sformatf("%0s sequencer is null.",
-                                           get_type_name()), UVM_NONE);
+    `uvm_warning("UVM_DEPRECATED", $sformatf("%m deprecated."))
+    if (m_sequencer != null) return m_sequencer.get_seq_kind(type_name);
+    else uvm_report_warning("NULLSQ", $sformatf("%0s sequencer is null.", get_type_name()), UVM_NONE);
   endfunction
 
 
@@ -1291,20 +1267,18 @@ class uvm_sequence_base extends uvm_sequence_item;
 
   function uvm_sequence_base get_sequence(int unsigned req_kind);
     uvm_sequence_base m_seq;
-    string m_seq_type;
-    uvm_coreservice_t cs = uvm_coreservice_t::get();                                                     
-    uvm_factory factory=cs.get_factory();
-    `uvm_warning("UVM_DEPRECATED",$sformatf("%m deprecated."))
+    string            m_seq_type;
+    uvm_coreservice_t cs = uvm_coreservice_t::get();
+    uvm_factory       factory = cs.get_factory();
+    `uvm_warning("UVM_DEPRECATED", $sformatf("%m deprecated."))
     if (req_kind < 0 || req_kind >= m_sequencer.sequences.size()) begin
-      uvm_report_error("SEQRNG", 
-        $sformatf("Kind arg '%0d' out of range. Need 0-%0d",
-        req_kind, m_sequencer.sequences.size()-1), UVM_NONE);
+      uvm_report_error("SEQRNG", $sformatf(
+                       "Kind arg '%0d' out of range. Need 0-%0d", req_kind, m_sequencer.sequences.size() - 1),
+                       UVM_NONE);
     end
     m_seq_type = m_sequencer.sequences[req_kind];
     if (!$cast(m_seq, factory.create_object_by_name(m_seq_type, get_full_name(), m_seq_type))) begin
-      uvm_report_fatal("FCTSEQ", 
-        $sformatf("Factory cannot produce a sequence of type %0s.",
-        m_seq_type), UVM_NONE);
+      uvm_report_fatal("FCTSEQ", $sformatf("Factory cannot produce a sequence of type %0s.", m_seq_type), UVM_NONE);
     end
     m_seq.set_use_sequence_info(1);
     return m_seq;
@@ -1317,23 +1291,22 @@ class uvm_sequence_base extends uvm_sequence_item;
   // which can be obtained using the <get_seq_kind> method.
 
   task do_sequence_kind(int unsigned req_kind);
-    string m_seq_type;
+    string            m_seq_type;
     uvm_sequence_base m_seq;
-    uvm_coreservice_t cs = uvm_coreservice_t::get();                                                     
-    uvm_factory factory=cs.get_factory();
-    `uvm_warning("UVM_DEPRECATED",$sformatf("%m deprecated."))
+    uvm_coreservice_t cs = uvm_coreservice_t::get();
+    uvm_factory       factory = cs.get_factory();
+    `uvm_warning("UVM_DEPRECATED", $sformatf("%m deprecated."))
     m_seq_type = m_sequencer.sequences[req_kind];
     if (!$cast(m_seq, factory.create_object_by_name(m_seq_type, get_full_name(), m_seq_type))) begin
-      uvm_report_fatal("FCTSEQ", 
-        $sformatf("Factory cannot produce a sequence of type %0s.", m_seq_type), UVM_NONE);
+      uvm_report_fatal("FCTSEQ", $sformatf("Factory cannot produce a sequence of type %0s.", m_seq_type), UVM_NONE);
     end
 
     m_seq.set_item_context(this, m_sequencer);
-    
-    if(!m_seq.randomize()) begin
+
+    if (!m_seq.randomize()) begin
       uvm_report_warning("RNDFLD", "Randomization failed in do_sequence_kind()");
     end
-    m_seq.start(m_sequencer,this,get_priority(),0);
+    m_seq.start(m_sequencer, this, get_priority(), 0);
   endtask
 
 
@@ -1343,12 +1316,11 @@ class uvm_sequence_base extends uvm_sequence_item;
 
   function uvm_sequence_base get_sequence_by_name(string seq_name);
     uvm_sequence_base m_seq;
-    uvm_coreservice_t cs = uvm_coreservice_t::get();                                                     
-    uvm_factory factory=cs.get_factory();
-    `uvm_warning("UVM_DEPRECATED",$sformatf("%m deprecated."))
+    uvm_coreservice_t cs = uvm_coreservice_t::get();
+    uvm_factory       factory = cs.get_factory();
+    `uvm_warning("UVM_DEPRECATED", $sformatf("%m deprecated."))
     if (!$cast(m_seq, factory.create_object_by_name(seq_name, get_full_name(), seq_name))) begin
-      uvm_report_fatal("FCTSEQ", 
-        $sformatf("Factory cannot produce a sequence of type %0s.", seq_name), UVM_NONE);
+      uvm_report_fatal("FCTSEQ", $sformatf("Factory cannot produce a sequence of type %0s.", seq_name), UVM_NONE);
     end
     m_seq.set_use_sequence_info(1);
     return m_seq;
@@ -1361,13 +1333,13 @@ class uvm_sequence_base extends uvm_sequence_item;
 
   task create_and_start_sequence_by_name(string seq_name);
     uvm_sequence_base m_seq;
-    `uvm_warning("UVM_DEPRECATED",$sformatf("%m deprecated."))
+    `uvm_warning("UVM_DEPRECATED", $sformatf("%m deprecated."))
     m_seq = get_sequence_by_name(seq_name);
     m_seq.start(m_sequencer, this, this.get_priority(), 0);
   endtask
 
 
-`endif // UVM_NO_DEPRECATED
+`endif  // UVM_NO_DEPRECATED
 
   //----------------------
   // Misc Internal methods
@@ -1385,12 +1357,11 @@ class uvm_sequence_base extends uvm_sequence_item;
       return m_sqr_seq_ids[sequencer_id];
     end
 
-    if (update_sequence_id == 1)
-      set_sequence_id(-1);
+    if (update_sequence_id == 1) set_sequence_id(-1);
 
     return -1;
   endfunction
-  
+
 
   // m_set_sqr_sequence_id
   // ---------------------
@@ -1400,5 +1371,4 @@ class uvm_sequence_base extends uvm_sequence_item;
     set_sequence_id(sequence_id);
   endfunction
 
-endclass                
-
+endclass

@@ -42,10 +42,6 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../rtl/verilog/pkg/peripheral/axi4/peripheral_axi4_pkg.sv
-
-+incdir+../../../../../../../verification/uvm/src
-
-../../../../../../../verification/uvm/library/core/bb/peripheral_uvm_testbench.sv
-
-../../../../../../../verification/uvm/application/core/bb/peripheral_design.sv
+# Mixed HDL source order for ModelSim. Use make for libraries, generics and elaboration.
+vcom -2008 ../../../../../../../rtl/vhdl/pkg/core/vhdl_pkg.vhd ../../../../../../../rtl/vhdl/pkg/core/peripheral_biu_vhdl_pkg.vhd ../../../../../../../rtl/vhdl/pkg/core/pu_riscv_vhdl_pkg.vhd ../../../../../../../rtl/vhdl/core/fetch/pu_riscv_if.vhd
+vlog -sv +define+PU_RISCV_VHDL +define+UVM_NO_DPI +define+PU_RISCV_MSIM_VHDL +incdir+../../../../../../../verification/uvm/library/core/fetch +incdir+../../../../../../../verification/uvm/src ../../../../../../../verification/uvm/library/core/fetch/pu_riscv_if_unit_uvm.sv ../../../../../../../verification/uvm/application/core/fetch/pu_riscv_if_unit_testbench.sv

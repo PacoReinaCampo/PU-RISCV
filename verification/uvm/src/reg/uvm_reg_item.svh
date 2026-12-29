@@ -19,7 +19,7 @@
 //    permissions and limitations under the License.
 //--------------------------------------------------------------
 //
- 
+
 //------------------------------------------------------------------------------
 // Title: Generic Register Operation Descriptors
 //
@@ -74,7 +74,7 @@ class uvm_reg_item extends uvm_sequence_item;
 
 
   // TODO: parameterize
-  constraint max_values { value.size() > 0 && value.size() < 1000; }
+  constraint max_values {value.size() > 0 && value.size() < 1000;}
 
   // Variable: offset
   //
@@ -94,10 +94,10 @@ class uvm_reg_item extends uvm_sequence_item;
 
   // Variable: local_map
   //
-  // The local map used to obtain addresses. Users may customize 
+  // The local map used to obtain addresses. Users may customize
   // address-translation using this map. Access to the sequencer
   // and bus adapter can be obtained by getting this map's root map,
-  // then calling <uvm_reg_map::get_sequencer> and 
+  // then calling <uvm_reg_map::get_sequencer> and
   // <uvm_reg_map::get_adapter>.
   //
   uvm_reg_map local_map;
@@ -144,7 +144,7 @@ class uvm_reg_item extends uvm_sequence_item;
 
   // Variable: bd_kind
   //
-  // If path is UVM_BACKDOOR, this member specifies the abstraction 
+  // If path is UVM_BACKDOOR, this member specifies the abstraction
   // kind for the backdoor access, e.g. "RTL" or "GATES".
   //
   string bd_kind;
@@ -160,7 +160,7 @@ class uvm_reg_item extends uvm_sequence_item;
 
   // Variable: lineno
   //
-  // The file name from where this transaction originated, if provided 
+  // The file name from where this transaction originated, if provided
   // at the call site.
   //
   int lineno;
@@ -170,7 +170,7 @@ class uvm_reg_item extends uvm_sequence_item;
   //
   // Create a new instance of this type, giving it the optional ~name~.
   //
-  function new(string name="");
+  function new(string name = "");
     super.new(name);
     value = new[1];
   endfunction
@@ -181,25 +181,26 @@ class uvm_reg_item extends uvm_sequence_item;
   // Returns a string showing the contents of this transaction.
   //
   virtual function string convert2string();
-    string s,value_s;
-    s = {"kind=",kind.name(),
-         " ele_kind=",element_kind.name(),
-         " ele_name=",element==null?"null":element.get_full_name() };
+    string s, value_s;
+    s = {
+      "kind=",
+      kind.name(),
+      " ele_kind=",
+      element_kind.name(),
+      " ele_name=",
+      element == null ? "null" : element.get_full_name()
+    };
 
     if (value.size() > 1 && uvm_report_enabled(UVM_HIGH, UVM_INFO, "RegModel")) begin
       value_s = "'{";
-      foreach (value[i])
-         value_s = {value_s,$sformatf("%0h,",value[i])};
-      value_s[value_s.len()-1]="}";
-    end
-    else
-      value_s = $sformatf("%0h",value[0]);
-    s = {s, " value=",value_s};
+      foreach (value[i]) value_s = {value_s, $sformatf("%0h,", value[i])};
+      value_s[value_s.len()-1] = "}";
+    end else value_s = $sformatf("%0h", value[0]);
+    s = {s, " value=", value_s};
 
-    if (element_kind == UVM_MEM)
-      s = {s, $sformatf(" offset=%0h",offset)};
-    s = {s," map=",(map==null?"null":map.get_full_name())," path=",path.name()};
-    s = {s," status=",status.name()};
+    if (element_kind == UVM_MEM) s = {s, $sformatf(" offset=%0h", offset)};
+    s = {s, " map=", (map == null ? "null" : map.get_full_name()), " path=", path.name()};
+    s = {s, " status=", status.name()};
     return s;
   endfunction
 
@@ -211,29 +212,28 @@ class uvm_reg_item extends uvm_sequence_item;
   //
   virtual function void do_copy(uvm_object rhs);
     uvm_reg_item rhs_;
-    if (rhs == null)
-     `uvm_fatal("REG/NULL","do_copy: rhs argument is null") 
+    if (rhs == null) `uvm_fatal("REG/NULL", "do_copy: rhs argument is null")
 
-    if (!$cast(rhs_,rhs)) begin
-      `uvm_error("WRONG_TYPE","Provided rhs is not of type uvm_reg_item")
+    if (!$cast(rhs_, rhs)) begin
+      `uvm_error("WRONG_TYPE", "Provided rhs is not of type uvm_reg_item")
       return;
     end
     super.copy(rhs);
     element_kind = rhs_.element_kind;
-    element = rhs_.element;
-    kind = rhs_.kind;
-    value = rhs_.value;
-    offset = rhs_.offset;
-    status = rhs_.status;
-    local_map = rhs_.local_map;
-    map = rhs_.map;
-    path = rhs_.path;
-    extension = rhs_.extension;
-    bd_kind = rhs_.bd_kind;
-    parent = rhs_.parent;
-    prior = rhs_.prior;
-    fname = rhs_.fname;
-    lineno = rhs_.lineno;
+    element      = rhs_.element;
+    kind         = rhs_.kind;
+    value        = rhs_.value;
+    offset       = rhs_.offset;
+    status       = rhs_.status;
+    local_map    = rhs_.local_map;
+    map          = rhs_.map;
+    path         = rhs_.path;
+    extension    = rhs_.extension;
+    bd_kind      = rhs_.bd_kind;
+    parent       = rhs_.parent;
+    prior        = rhs_.prior;
+    fname        = rhs_.fname;
+    lineno       = rhs_.lineno;
   endfunction
 
 endclass
@@ -248,8 +248,8 @@ endclass
 // ~kind~ (read or write), ~address~, ~data~, and ~byte enable~ information.
 // If the bus is narrower than the register or memory location being accessed,
 // there will be multiple of these bus operations for every abstract
-// <uvm_reg_item> transaction. In this case, ~data~ represents the portion 
-// of <uvm_reg_item::value> being transferred during this bus cycle. 
+// <uvm_reg_item> transaction. In this case, ~data~ represents the portion
+// of <uvm_reg_item::value> being transferred during this bus cycle.
 // If the bus is wide enough to perform the register or memory operation in
 // a single cycle, ~data~ will be the same as <uvm_reg_item::value>.
 //------------------------------------------------------------------------------
@@ -278,7 +278,7 @@ typedef struct {
   //
   uvm_reg_data_t data;
 
-   
+
   // Variable: n_bits
   //
   // The number of bits of <uvm_reg_item::value> being transferred by
@@ -311,5 +311,3 @@ typedef struct {
   uvm_status_e status;
 
 } uvm_reg_bus_op;
-
-

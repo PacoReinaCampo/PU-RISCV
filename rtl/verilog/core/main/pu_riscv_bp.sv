@@ -39,20 +39,27 @@
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 module pu_riscv_bp #(
+  // Processor word size and associated interface widths.
   parameter XLEN = 64,
 
+  // Branch predictor configuration.
   parameter HAS_BPU = 1,
 
+  // Branch history and predictor table geometry.
   parameter BP_GLOBAL_BITS    = 2,
   parameter BP_LOCAL_BITS     = 10,
   parameter BP_LOCAL_BITS_LSB = 2,
 
+  // Memory implementation and target technology.
   parameter TECHNOLOGY = "GENERIC",
 
+  // Control propagation of unknown prediction bits.
   parameter AVOID_X = 0,
 
+  // Initial program counter and trap vector addresses.
   parameter [XLEN-1:0] PC_INIT = 'h8000_0000
 ) (
+  // Reset and clock inputs.
   input rst_ni,
   input clk_i,
 
@@ -73,6 +80,7 @@ module pu_riscv_bp #(
   // Constants
   //////////////////////////////////////////////////////////////////////////////
 
+  // Address width for the prediction table.
   localparam ADR_BITS = BP_GLOBAL_BITS + BP_LOCAL_BITS;
   localparam MEMORY_DEPTH = 1 << ADR_BITS;
 
@@ -80,19 +88,23 @@ module pu_riscv_bp #(
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
+  // Register or table read addresses.
   logic [ADR_BITS-1:0] radr;
   logic [ADR_BITS-1:0] wadr;
 
+  // Fetch address aligned with predictor read data.
   logic [XLEN    -1:0] if_parcel_pc_dly;
 
-  logic [         1:0] new_prediction;
-  bit   [         1:0] old_prediction;
+  // Updated branch prediction state.
+  logic [1:0] new_prediction;
+  bit   [1:0] old_prediction;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
-  always @(posedge clk_i, negedge rst_ni) begin
+  // Delay the parcel address for predictor lookup.
+  always @(posedge clk_i, negedge rst_ni) begin : p_if_parcel_pc_dly
     if (!rst_ni) begin
       if_parcel_pc_dly <= PC_INIT;
     end else if (!id_stall_i) begin
@@ -100,13 +112,14 @@ module pu_riscv_bp #(
     end
   end
 
-  assign radr              = id_stall_i ? {bu_bp_history_i, if_parcel_pc_dly[BP_LOCAL_BITS_LSB +: BP_LOCAL_BITS]} : {bu_bp_history_i, if_parcel_pc_i[BP_LOCAL_BITS_LSB +: BP_LOCAL_BITS]};
-  assign wadr              = {bu_bp_history_i, ex_pc_i[BP_LOCAL_BITS_LSB +: BP_LOCAL_BITS]};
+  assign radr = id_stall_i ? {bu_bp_history_i, if_parcel_pc_dly[BP_LOCAL_BITS_LSB+:BP_LOCAL_BITS]} :
+    {bu_bp_history_i, if_parcel_pc_i[BP_LOCAL_BITS_LSB+:BP_LOCAL_BITS]};
+  assign wadr = {bu_bp_history_i, ex_pc_i[BP_LOCAL_BITS_LSB+:BP_LOCAL_BITS]};
 
   //  Calculate new prediction bits
   //
   //  00<-->01<-->11<-->10
- 
+
   assign new_prediction[0] = bu_bp_predict_i[1] ^ bu_bp_btaken_i;
   assign new_prediction[1] = (bu_bp_predict_i[1] & ~bu_bp_predict_i[0]) | (bu_bp_btaken_i & bu_bp_predict_i[0]);
 
@@ -115,7 +128,7 @@ module pu_riscv_bp #(
     .ABITS     (ADR_BITS),
     .DBITS     (2),
     .TECHNOLOGY(TECHNOLOGY)
-  ) ram_1r1w (
+  ) u_ram_1r1w (
     .rst_ni(rst_ni),
     .clk_i (clk_i),
 
@@ -132,9 +145,10 @@ module pu_riscv_bp #(
   );
 
   generate
-    if (AVOID_X) begin
+    // Guard the predictor output against unknown values.
+    if (AVOID_X) begin : gen_known_prediction
       assign bp_bp_predict_o = (old_prediction == 2'bxx) ? $random : old_prediction;
-    end else begin
+    end else begin : gen_raw_prediction  // Forward the prediction without filtering.
       assign bp_bp_predict_o = old_prediction;
     end
   endgenerate

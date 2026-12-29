@@ -38,54 +38,25 @@
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+-- Bind this application to the APB4 tasks regression trace.
 
 entity peripheral_osvvm_design is
   generic (
-    DATA_SIZE : positive := 4
-    );
-  port (
-    CLK : in std_logic;
-    RST : in std_logic;
-
-    DATA_A_IN : in  unsigned(DATA_SIZE-1 downto 0);
-    DATA_B_IN : in  unsigned(DATA_SIZE-1 downto 0);
-    DATA_OUT  : out unsigned(DATA_SIZE downto 0)
-    );
+    -- Path to the ordered retirement and completion records.
+    TRACE_FILE : string := "retire.log"
+  );
 end entity peripheral_osvvm_design;
 
-architecture peripheral_osvvm_design_architecture of peripheral_osvvm_design is
+-- Run the checker on a captured workload without driving the processor.
+
+architecture test of peripheral_osvvm_design is
 
 begin
 
-  ------------------------------------------------------------------------------
-  -- Body
-  ------------------------------------------------------------------------------
+  -- Forward the configured trace to the shared replay entry point.
+  u_replay : entity work.pu_riscv_replay
+    generic map (
+      TRACE_FILE => TRACE_FILE
+    );
 
-  design : process (CLK, RST) is
-    variable carry_int : std_logic;
-  begin
-    if(RST = '0') then
-      DATA_OUT <= (others => '0');
-    elsif(rising_edge(CLK)) then
-      carry_int := '0';
-
-      for index_loop in 0 to DATA_SIZE-1 loop
-        if(index_loop = 0) then
-          DATA_OUT(index_loop) <= DATA_A_IN(index_loop) xor DATA_B_IN(index_loop);
-        else
-          DATA_OUT(index_loop) <= DATA_A_IN(index_loop) xor DATA_B_IN(index_loop) xor carry_int;
-        end if;
-
-        carry_int := (DATA_A_IN(index_loop) and DATA_B_IN(index_loop)) or
-                     (DATA_A_IN(index_loop) and carry_int) or
-                     (DATA_B_IN(index_loop) and carry_int);
-      end loop;
-
-      DATA_OUT(DATA_SIZE) <= carry_int;
-    end if;
-  end process design;
-
-end architecture peripheral_osvvm_design_architecture;
+end architecture test;

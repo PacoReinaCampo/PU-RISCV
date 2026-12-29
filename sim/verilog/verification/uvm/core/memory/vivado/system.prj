@@ -42,8 +42,35 @@
 //                                                                               //
 ///////////////////////////////////////////////////////////////////////////////////
 
-sv work ../../../../../../../rtl/verilog/pkg/peripheral/axi4/peripheral_axi4_pkg.sv
-
-sv work ../../../../../../../verification/uvm/library/core/wb/peripheral_uvm_testbench.sv
-
-sv work ../../../../../../../verification/uvm/application/core/wb/peripheral_design.sv
+sv work ../../../../../../../rtl/verilog/pkg/core/peripheral_biu_verilog_pkg.sv
+sv work ../../../../../../../rtl/verilog/pkg/core/pu_riscv_verilog_pkg.sv
+sv work ../../../../../../../rtl/verilog/memory/pu_riscv_ram_1rw_generic.sv
+sv work ../../../../../../../rtl/verilog/memory/pu_riscv_ram_1rw.sv
+sv work ../../../../../../../rtl/verilog/core/cache/pu_riscv_dcache_core.sv
+sv work ../../../../../../../rtl/verilog/core/cache/pu_riscv_dext.sv
+sv work ../../../../../../../rtl/verilog/memory/pu_riscv_ram_queue.sv
+sv work ../../../../../../../rtl/verilog/core/memory/pu_riscv_membuf.sv
+sv work ../../../../../../../rtl/verilog/core/memory/pu_riscv_memmisaligned.sv
+sv work ../../../../../../../rtl/verilog/core/memory/pu_riscv_mmu.sv
+sv work ../../../../../../../rtl/verilog/core/memory/pu_riscv_mux.sv
+sv work ../../../../../../../rtl/verilog/core/memory/pu_riscv_pmachk.sv
+sv work ../../../../../../../rtl/verilog/core/memory/pu_riscv_pmpchk.sv
+sv work ../../../../../../../rtl/verilog/core/memory/pu_riscv_dmem_ctrl.sv
+sv work ../../../../../../../verification/uvm/library/core/memory/pu_riscv_dmem_ctrl_unit_uvm.sv
+sv work ../../../../../../../verification/uvm/application/core/memory/pu_riscv_dmem_ctrl_unit_testbench.sv
+sv work ../../../../../../../rtl/verilog/core/cache/pu_riscv_icache_core.sv
+sv work ../../../../../../../rtl/verilog/core/memory/pu_riscv_imem_ctrl.sv
+sv work ../../../../../../../verification/uvm/library/core/memory/pu_riscv_imem_ctrl_unit_uvm.sv
+sv work ../../../../../../../verification/uvm/application/core/memory/pu_riscv_imem_ctrl_unit_testbench.sv
+sv work ../../../../../../../verification/uvm/library/core/memory/pu_riscv_membuf_unit_uvm.sv
+sv work ../../../../../../../verification/uvm/application/core/memory/pu_riscv_membuf_unit_testbench.sv
+sv work ../../../../../../../verification/uvm/library/core/memory/pu_riscv_memmisaligned_unit_uvm.sv
+sv work ../../../../../../../verification/uvm/application/core/memory/pu_riscv_memmisaligned_unit_testbench.sv
+sv work ../../../../../../../verification/uvm/library/core/memory/pu_riscv_mmu_unit_uvm.sv
+sv work ../../../../../../../verification/uvm/application/core/memory/pu_riscv_mmu_unit_testbench.sv
+sv work ../../../../../../../verification/uvm/library/core/memory/pu_riscv_mux_unit_uvm.sv
+sv work ../../../../../../../verification/uvm/application/core/memory/pu_riscv_mux_unit_testbench.sv
+sv work ../../../../../../../verification/uvm/library/core/memory/pu_riscv_pmachk_unit_uvm.sv
+sv work ../../../../../../../verification/uvm/application/core/memory/pu_riscv_pmachk_unit_testbench.sv
+sv work ../../../../../../../verification/uvm/library/core/memory/pu_riscv_pmpchk_unit_uvm.sv
+sv work ../../../../../../../verification/uvm/application/core/memory/pu_riscv_pmpchk_unit_testbench.sv

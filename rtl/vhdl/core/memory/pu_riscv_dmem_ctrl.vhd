@@ -47,29 +47,37 @@ use work.pu_riscv_vhdl_pkg.all;
 use work.peripheral_biu_vhdl_pkg.all;
 use work.vhdl_pkg.all;
 
+-- Data memory buffering, access checks and cache selection.
 entity pu_riscv_dmem_ctrl is
   generic (
+    -- Processor word size and interface dimensions.
     XLEN : integer := 64;
     PLEN : integer := 64;
 
+    -- Instruction set feature switches.
     HAS_RVC : std_logic := '1';
 
+    -- Number of physical memory attribute regions.
     PMA_CNT : integer := 4;
     PMP_CNT : integer := 16;
 
+    -- Data cache geometry and replacement policy.
     DCACHE_SIZE        : integer := 64;
     DCACHE_BLOCK_SIZE  : integer := 64;
     DCACHE_WAYS        : integer := 2;
     DCACHE_REPLACE_ALG : integer := 2;
     DTCM_SIZE          : integer := 0;
 
+    -- Implementation technology selection.
     TECHNOLOGY : string := "GENERIC"
     );
   port (
+    -- Reset and clock connections.
     rst_ni : in std_logic;
     clk_i  : in std_logic;
 
     -- Configuration
+    -- Physical memory attribute configuration.
     pma_cfg_i : std_logic_matrix(PMA_CNT-1 downto 0)(13 downto 0);
     pma_adr_i : std_logic_matrix(PMA_CNT-1 downto 0)(XLEN-1 downto 0);
 
@@ -88,6 +96,7 @@ entity pu_riscv_dmem_ctrl is
     cache_flush_i    : in  std_logic;
     dcflush_rdy_o    : out std_logic;
 
+    -- Memory protection configuration.
     st_pmpcfg_i  : in std_logic_matrix(PMP_CNT-1 downto 0)(7 downto 0);
     st_pmpaddr_i : in std_logic_matrix(PMP_CNT-1 downto 0)(PLEN-1 downto 0);
     st_prv_i     : in std_logic_vector(1 downto 0);
@@ -106,17 +115,21 @@ entity pu_riscv_dmem_ctrl is
     biu_d_o       : out std_logic_vector(XLEN-1 downto 0);
     biu_q_i       : in  std_logic_vector(XLEN-1 downto 0);
     biu_ack_i     : in  std_logic;
-    biu_err_i     : in  std_logic
+    biu_err_i     : in  std_logic;
+    vm_context_i : in std_logic_vector(XLEN+4 downto 0) := (others => '0')
     );
 end pu_riscv_dmem_ctrl;
 
+-- Route physical requests to the configured data memory interfaces.
 architecture rtl of pu_riscv_dmem_ctrl is
   component pu_riscv_membuf
     generic (
+      -- Storage depth and queue dimensions.
       DEPTH : integer := 2;
       DBITS : integer := 32
       );
     port (
+      -- Reset and clock connections.
       rst_ni : in std_logic;
       clk_i  : in std_logic;
 
@@ -132,6 +145,7 @@ architecture rtl of pu_riscv_dmem_ctrl is
       ack_i : in  std_logic;
       q_o   : out std_logic_vector(DBITS-1 downto 0);
 
+      -- Queue status flags.
       empty_o : out std_logic;
       full_o  : out std_logic
       );
@@ -139,10 +153,12 @@ architecture rtl of pu_riscv_dmem_ctrl is
 
   component pu_riscv_memmisaligned
     generic (
+      -- Processor word size and interface dimensions.
       XLEN    : integer   := 64;
       HAS_RVC : std_logic := '1'
       );
     port (
+      -- Clock and control signals.
       clk_i : in std_logic;
 
       -- CPU side
@@ -156,12 +172,44 @@ architecture rtl of pu_riscv_dmem_ctrl is
       );
   end component;
 
+  component pu_riscv_page_walk
+  generic (
+    XLEN : positive := 64;
+    PLEN : positive := 64;
+    INSTRUCTION : natural := 0
+  );
+  port (
+    clk_i : in std_logic;
+    rst_ni : in std_logic;
+    clear_i : in std_logic;
+    fence_i : in std_logic;
+    context_i : in std_logic_vector(XLEN+4 downto 0);
+    privilege_i : in std_logic_vector(1 downto 0);
+    request_i : in std_logic;
+    payload_i : in std_logic_vector(2*XLEN+4 downto 0);
+    valid_o : out std_logic;
+    payload_o : out std_logic_vector(2*XLEN+4 downto 0);
+    address_o : out std_logic_vector(PLEN-1 downto 0);
+    fault_o : out std_logic;
+    access_error_o : out std_logic;
+    denied_i : in std_logic;
+    read_o : out std_logic;
+    pointer_o : out std_logic_vector(PLEN-1 downto 0);
+    grant_i : in std_logic;
+    done_i : in std_logic;
+    error_i : in std_logic;
+    entry_i : in std_logic_vector(XLEN-1 downto 0)
+  );
+  end component;
+
   component pu_riscv_mmu
     generic (
+      -- Processor word size and interface dimensions.
       XLEN : integer := 64;
       PLEN : integer := 64
       );
     port (
+      -- Reset and clock connections.
       rst_ni : in std_logic;
       clk_i  : in std_logic;
       clr_i  : in std_logic;            -- clear pending request
@@ -189,13 +237,14 @@ architecture rtl of pu_riscv_dmem_ctrl is
       pq_i    : in  std_logic_vector(XLEN-1 downto 0);
       pack_i  : in  std_logic;
 
-      -- Exception
+      -- Translation fault indication.
       page_fault_o : out std_logic
       );
   end component;
 
   component pu_riscv_pmachk
     generic (
+      -- Processor word size and interface dimensions.
       XLEN    : integer := 64;
       PLEN    : integer := 64;
       PMA_CNT : integer := 4
@@ -216,6 +265,7 @@ architecture rtl of pu_riscv_dmem_ctrl is
       misaligned_i : in std_logic;      -- Misaligned access
 
       -- Output
+      -- Decoded memory attributes.
       pma_o             : out std_logic_vector(13 downto 0);
       exception_o       : out std_logic;
       misaligned_o      : out std_logic;
@@ -227,6 +277,7 @@ architecture rtl of pu_riscv_dmem_ctrl is
 
   component pu_riscv_pmpchk
     generic (
+      -- Processor word size and interface dimensions.
       XLEN    : integer := 64;
       PLEN    : integer := 64;
       PMP_CNT : integer := 16
@@ -245,23 +296,28 @@ architecture rtl of pu_riscv_dmem_ctrl is
       we_i          : in std_logic;     -- Read/Write enable
 
       -- Output
+      -- Access exception indication.
       exception_o : out std_logic
       );
   end component;
 
   component pu_riscv_dcache_core
     generic (
+      -- Processor word size and interface dimensions.
       XLEN : integer := 64;
       PLEN : integer := 64;
 
+      -- Data cache geometry and replacement policy.
       DCACHE_SIZE        : integer := 64;
       DCACHE_BLOCK_SIZE  : integer := 64;
       DCACHE_WAYS        : integer := 2;
       DCACHE_REPLACE_ALG : integer := 0;
 
+      -- Implementation technology selection.
       TECHNOLOGY : string := "GENERIC"
       );
     port (
+      -- Reset and clock connections.
       rst_ni : in std_logic;
       clk_i  : in std_logic;
 
@@ -301,11 +357,13 @@ architecture rtl of pu_riscv_dmem_ctrl is
 
   component pu_riscv_dext
     generic (
+      -- Processor word size and interface dimensions.
       XLEN  : integer := 64;
       PLEN  : integer := 64;            -- Physical address bus size
       DEPTH : integer := 2              -- number of instructions in flight
       );
     port (
+      -- Reset and clock connections.
       rst_ni : in std_logic;
       clk_i  : in std_logic;
       clr_i  : in std_logic;
@@ -344,11 +402,13 @@ architecture rtl of pu_riscv_dmem_ctrl is
 
   component pu_riscv_mux
     generic (
+      -- Processor word size and interface dimensions.
       XLEN  : integer := 64;
       PLEN  : integer := 64;
       PORTS : integer := 2
       );
     port (
+      -- Reset and clock connections.
       rst_ni : in std_logic;
       clk_i  : in std_logic;
 
@@ -389,8 +449,10 @@ architecture rtl of pu_riscv_dmem_ctrl is
   ------------------------------------------------------------------------------
   -- Constants
   ------------------------------------------------------------------------------
-  constant MUX_PORTS : integer := 2;
+  -- Number of multiplexed request ports.
+  constant MUX_PORTS : integer := 3;
 
+  -- External memory selection.
   constant EXT       : integer := 0;
   constant CACHE     : integer := 1;
   constant TCM       : integer := 2;
@@ -406,6 +468,38 @@ architecture rtl of pu_riscv_dmem_ctrl is
   -- Virtual memory access signals
   signal queue_d : std_logic_vector(2*XLEN+5-1 downto 0);
   signal queue_q : std_logic_vector(2*XLEN+5-1 downto 0);
+
+  -- Buffered request handshake.
+  -- Hold unaligned transactions in the queue until all bytes complete.
+  signal attributes : std_logic_vector(13 downto 0);
+  signal split_active : std_logic;
+  signal split_probe : std_logic;
+  signal split_issue : std_logic;
+  signal split_write : std_logic;
+  signal split_base : unsigned(PLEN-1 downto 0);
+  signal split_payload : unsigned(XLEN-1 downto 0);
+  signal split_data : unsigned(XLEN-1 downto 0);
+  signal split_prot : std_logic_vector(2 downto 0);
+  signal split_index : natural range 0 to 7;
+  signal split_last : natural range 0 to 7;
+  signal response : std_logic_vector(XLEN-1 downto 0);
+  signal beat_ack : std_logic;
+  signal split_address : unsigned(PLEN-1 downto 0);
+  signal lane : natural range 0 to XLEN/8 - 1;
+  signal store_byte : unsigned(7 downto 0);
+  signal load_byte : unsigned(7 downto 0);
+  signal assembled : unsigned(XLEN-1 downto 0);
+  signal end_offset : natural range 0 to 4223;
+  signal main_memory : std_logic;
+  signal assist : std_logic;
+  signal pass_request : std_logic;
+  signal request_valid : std_logic;
+  signal request_address : std_logic_vector(XLEN-1 downto 0);
+  signal request_size : std_logic_vector(2 downto 0);
+  signal request_lock : std_logic;
+  signal request_prot : std_logic_vector(2 downto 0);
+  signal request_write : std_logic;
+  signal request_data : std_logic_vector(XLEN-1 downto 0);
 
   signal buf_req  : std_logic;
   signal buf_adr  : std_logic_vector(XLEN-1 downto 0);
@@ -471,10 +565,29 @@ architecture rtl of pu_riscv_dmem_ctrl is
   signal biu_ack     : std_logic_vector(MUX_PORTS-1 downto 0);
   signal biu_err     : std_logic_vector(MUX_PORTS-1 downto 0);
 
+  -- Memory response and status.
   signal mem_ack        : std_logic;
   signal mem_err        : std_logic;
   signal mem_misaligned : std_logic;
   signal mem_page_fault : std_logic;
+
+  -- Payloads retain the virtual address while the walker reads physical PTEs.
+  signal raw_req : std_logic;
+  signal raw_data : std_logic_vector(2*XLEN+4 downto 0);
+  signal translated_data : std_logic_vector(2*XLEN+4 downto 0);
+  signal mmu_input : std_logic_vector(XLEN-1 downto 0);
+  signal walk_clear : std_logic;
+  signal walk_pointer : std_logic_vector(PLEN-1 downto 0);
+  signal walk_data : std_logic_vector(XLEN-1 downto 0);
+  signal translated_address : std_logic_vector(PLEN-1 downto 0);
+  signal translation_fault : std_logic;
+  signal walk_access_error : std_logic;
+  signal walk_request : std_logic;
+  signal walk_pmp_error : std_logic;
+  signal walk_pma_error : std_logic;
+  signal walk_denied : std_logic;
+  signal walk_size : std_logic_vector(2 downto 0);
+  signal access_mode : std_logic_vector(1 downto 0);
 
 begin
   ------------------------------------------------------------------------------
@@ -513,7 +626,8 @@ begin
   queue_d(XLEN)                   <= mem_we_i;
   queue_d(XLEN-1 downto 0)        <= mem_d_i;
 
-  membuf_inst : pu_riscv_membuf
+  -- Connect the membuf interface.
+  u_membuf : pu_riscv_membuf
     generic map (
       DEPTH => 2,
       DBITS => 2*XLEN+5
@@ -528,8 +642,8 @@ begin
       req_i => mem_req_i,
       d_i   => queue_d,
 
-      req_o => buf_req,
-      q_o   => queue_q,
+      req_o => raw_req,
+      q_o   => raw_data,
       ack_i => mem_ack,
 
       empty_o => open,
@@ -541,11 +655,174 @@ begin
   buf_lock <= queue_q(XLEN+1);
   buf_we   <= queue_q(XLEN);
   buf_d    <= queue_q(XLEN-1 downto 0);
-  buf_prot <= PROT_USER
-              when ((PROT_DATA(1 downto 0) or st_prv_i(1 downto 0)) = PRV_U) else PROT_PRIVILEGED;
+  buf_prot <= (PROT_DATA or PROT_USER) when access_mode = PRV_U else
+              (PROT_DATA or PROT_PRIVILEGED);
 
   -- Hookup misalignment check
-  misaligned_inst : pu_riscv_memmisaligned
+  queue_q <= translated_data;
+  access_mode <= vm_context_i(3 downto 2) when vm_context_i(4) = '1' else st_prv_i;
+
+  -- Software manages the accessed and dirty bits through page faults.
+  mmu_input <= std_logic_vector(resize(unsigned(translated_address),XLEN));
+  biu_adri(2) <= walk_pointer;
+  walk_data <= biu_q(2);
+  walk_clear <= mem_misaligned or mem_err;
+  u_page_walk : pu_riscv_page_walk
+    generic map (
+      XLEN => XLEN,
+      PLEN => PLEN,
+      INSTRUCTION => 0
+    )
+    port map (
+      clk_i => clk_i,
+      rst_ni => rst_ni,
+      clear_i => walk_clear,
+      fence_i => cache_flush_i,
+      context_i => vm_context_i,
+      privilege_i => st_prv_i,
+      request_i => raw_req,
+      payload_i => raw_data,
+      valid_o => buf_req,
+      payload_o => translated_data,
+      address_o => translated_address,
+      fault_o => translation_fault,
+      access_error_o => walk_access_error,
+      denied_i => walk_denied,
+      read_o => walk_request,
+      pointer_o => walk_pointer,
+      grant_i => biu_stb_ack(2),
+      done_i => biu_ack(2),
+      error_i => biu_err(2),
+      entry_i => walk_data
+    );
+
+  -- The dedicated arbitration input reads a single naturally aligned PTE.
+  walk_size <= WORD when XLEN = 32 else DWORD;
+  walk_denied <= walk_pma_error or walk_pmp_error;
+  biu_size(2) <= walk_size;
+  biu_stb(2) <= walk_request and not walk_denied;
+
+  -- Physical accesses by the walker are implicit supervisor reads.
+  u_walk_pmp : pu_riscv_pmpchk
+    generic map (
+      XLEN    => XLEN,
+      PLEN    => PLEN,
+      PMP_CNT => PMP_CNT
+    )
+    port map (
+      st_pmpcfg_i  => st_pmpcfg_i,
+      st_pmpaddr_i => st_pmpaddr_i,
+      st_prv_i     => PRV_S,
+      -- The PTE itself is data, including during instruction fetch.
+      instruction_i => '0',
+      req_i         => walk_request,
+      adr_i         => walk_pointer,
+      size_i        => walk_size,
+      we_i          => '0',
+      exception_o   => walk_pmp_error
+    );
+
+  -- The walker uses the permission result only. It never writes or locks a PTE.
+  u_walk_pma : pu_riscv_pmachk
+    generic map (
+      XLEN    => XLEN,
+      PLEN    => PLEN,
+      PMA_CNT => PMA_CNT
+    )
+    port map (
+      pma_cfg_i     => pma_cfg_i,
+      pma_adr_i     => pma_adr_i,
+      misaligned_i  => '0',
+      instruction_i => '0',
+      req_i         => walk_request,
+      adr_i         => walk_pointer,
+      size_i        => walk_size,
+      lock_i        => '0',
+      we_i          => '0',
+      exception_o   => walk_pma_error,
+      -- Routing and alignment are established by the walker.
+      pma_o             => open,
+      misaligned_o      => open,
+      is_cache_access_o => open,
+      is_ext_access_o   => open,
+      is_tcm_access_o   => open
+    );
+  biu_type(2) <= SINGLE;
+  biu_we(2) <= '0';
+  biu_lock(2) <= '0';
+  biu_prot(2) <= PROT_DATA or PROT_PRIVILEGED;
+  biu_d(2) <= (others => '0');
+
+  -- Never split device, locked, unsupported-width or cross-page operations.
+  -- Probe every byte first to exclude overlapping IO mappings before issuing
+  -- any bus request. PMP and PMA checks stay active for each actual transfer.
+  split_address <= split_base + split_index;
+  lane <= to_integer(split_address(2 downto 0)) mod (XLEN/8) when split_active = '1' else 0;
+  store_byte <= resize(shift_right(split_payload, 8 * split_index), 8);
+  load_byte <= resize(shift_right(unsigned(response), 8 * lane), 8);
+  assembled <= split_data or shift_left(resize(load_byte, XLEN), 8 * split_index);
+  end_offset <= to_integer(unsigned(padr(11 downto 0))) + 2**to_integer(unsigned(psize)) - 1 when preq = '1' else 0;
+  main_memory <= to_stdlogic(attributes(13 downto 12) = MEM_TYPE_MAIN);
+  assist <= preq and misaligned and main_memory and not plock and to_stdlogic(end_offset < 4096 and
+            (psize = HWORD or psize = WORD or (XLEN = 64 and psize = DWORD)));
+  pass_request <= not misaligned and not split_probe and not exception;
+  request_valid <= split_issue when split_active = '1' else buf_req;
+  request_address <= std_logic_vector(resize(split_address, XLEN)) when split_active = '1' else mmu_input;
+  request_size <= BYTE when split_active = '1' else buf_size;
+  request_lock <= '0' when split_active = '1' else buf_lock;
+  request_prot <= split_prot when split_active = '1' else buf_prot;
+  request_write <= split_write when split_active = '1' else buf_we;
+  request_data <= std_logic_vector(shift_left(resize(store_byte, XLEN), 8 * lane)) when split_active = '1' else buf_d;
+
+  mem_misaligned <= (misaligned and not assist) or (split_active and preq and not main_memory);
+  beat_ack <= ext_ack or cache_ack or tcm_ack;
+  mem_ack <= beat_ack and (not split_active or to_stdlogic(split_index = split_last));
+  mem_q_o <= std_logic_vector(assembled) when split_active = '1' else response;
+
+  -- Byte requests reuse the translated physical pipeline. No partial result
+  -- is returned if a protection fault or bus error aborts the sequence.
+  p_split_access : process (clk_i, rst_ni)
+  begin
+    if rst_ni = '0' then
+      split_active <= '0';
+      split_probe <= '0';
+      split_issue <= '0';
+      split_index <= 0;
+    elsif rising_edge(clk_i) then
+      split_issue <= '0';
+      if exception = '1' then
+        split_active <= '0';
+        split_probe <= '0';
+      elsif assist = '1' then
+        split_active <= '1';
+        split_probe <= '1';
+        split_issue <= '1';
+        split_base <= unsigned(padr);
+        split_last <= 2**to_integer(unsigned(psize)) - 1;
+        split_index <= 0;
+        split_write <= pwe;
+        split_payload <= unsigned(pd);
+        split_prot <= pprot;
+        split_data <= (others => '0');
+      elsif split_active = '1' and ((split_probe = '1' and preq = '1') or beat_ack = '1') then
+        if split_probe = '0' then
+          split_data <= assembled;
+        end if;
+        if split_index /= split_last then
+          split_issue <= '1';
+          split_index <= split_index + 1;
+        elsif split_probe = '1' then
+          split_probe <= '0';
+          split_issue <= '1';
+          split_index <= 0;
+        else
+          split_active <= '0';
+        end if;
+      end if;
+    end if;
+  end process p_split_access;
+
+  u_misaligned : pu_riscv_memmisaligned
     generic map (
       XLEN    => XLEN,
       HAS_RVC => HAS_RVC
@@ -560,7 +837,7 @@ begin
       );
 
   -- Hookup MMU
-  mmu_inst : pu_riscv_mmu
+  u_mmu : pu_riscv_mmu
     generic map (
       XLEN => XLEN,
       PLEN => PLEN
@@ -570,13 +847,13 @@ begin
       clk_i  => clk_i,
       clr_i  => exception,
 
-      vreq_i  => buf_req,
-      vadr_i  => buf_adr,
-      vsize_i => buf_size,
-      vlock_i => buf_lock,
-      vprot_i => buf_prot,
-      vwe_i   => buf_we,
-      vd_i    => buf_d,
+      vreq_i  => request_valid,
+      vadr_i  => request_address,
+      vsize_i => request_size,
+      vlock_i => request_lock,
+      vprot_i => request_prot,
+      vwe_i   => request_write,
+      vd_i    => request_data,
 
       preq_o  => preq,
       padr_o  => padr,
@@ -588,13 +865,14 @@ begin
       pq_i    => (others => '0'),
       pack_i  => '0',
 
-      page_fault_o => mem_page_fault
+      page_fault_o => open
       );
 
+  mem_page_fault <= translation_fault;
   mem_page_fault_o <= mem_page_fault;
 
   -- Hookup Physical Memory Atrributes Unit
-  pmachk_inst : pu_riscv_pmachk
+  u_pmachk : pu_riscv_pmachk
     generic map (
       XLEN    => XLEN,
       PLEN    => PLEN,
@@ -617,9 +895,9 @@ begin
       we_i          => pwe,
 
       -- Output
-      pma_o             => open,
+      pma_o             => attributes,
       exception_o       => pma_exception,
-      misaligned_o      => mem_misaligned,
+      misaligned_o      => open,
       is_cache_access_o => is_cache_access,
       is_ext_access_o   => is_ext_access,
       is_tcm_access_o   => is_tcm_access
@@ -628,7 +906,7 @@ begin
   mem_misaligned_o <= mem_misaligned;
 
   -- Hookup Physical Memory Protection Unit
-  pmpchk_inst : pu_riscv_pmpchk
+  u_pmpchk : pu_riscv_pmpchk
     generic map (
       XLEN    => XLEN,
       PLEN    => PLEN,
@@ -637,7 +915,7 @@ begin
     port map (
       st_pmpcfg_i  => st_pmpcfg_i,
       st_pmpaddr_i => st_pmpaddr_i,
-      st_prv_i     => st_prv_i,
+      st_prv_i     => access_mode,
 
       instruction_i => '0',             -- This is a data access
       req_i         => preq,            -- Memory access request
@@ -649,9 +927,9 @@ begin
       );
 
   -- Hookup Cache, TCM, external-interface
-  generating_0 : if (DCACHE_SIZE > 0) generate
+  gen_data_cache : if gen_with_cache : (DCACHE_SIZE > 0) generate
     -- Instantiate Data Cache Core
-    dcache_inst : pu_riscv_dcache_core
+    u_dcache : pu_riscv_dcache_core
       generic map (
         XLEN => XLEN,
         PLEN => PLEN,
@@ -669,15 +947,15 @@ begin
         clk_i  => clk_i,
 
         -- from MMU/PMA
-        mem_vreq_i => buf_req,
-        mem_preq_i => is_cache_access,
-        mem_vadr_i => mem_adr_i,        -- TO-DO: Shouldn't this be buf_adr ??
+        mem_vreq_i => request_valid,
+        mem_preq_i => is_cache_access and pass_request,
+        mem_vadr_i => buf_adr,
         mem_padr_i => padr,
-        mem_size_i => buf_size,
-        mem_lock_i => buf_lock,
-        mem_prot_i => buf_prot,
-        mem_we_i   => buf_we,
-        mem_d_i    => buf_d,
+        mem_size_i => request_size,
+        mem_lock_i => request_lock,
+        mem_prot_i => request_prot,
+        mem_we_i   => request_write,
+        mem_d_i    => request_data,
         mem_q_o    => cache_q,
         mem_ack_o  => cache_ack,
         mem_err_o  => cache_err,
@@ -700,36 +978,39 @@ begin
         biu_ack_i     => biu_ack (CACHE),
         biu_err_i     => biu_err (CACHE)
         );
-  elsif (DCACHE_SIZE <= 0) generate     -- No cache
+  elsif gen_without_cache : (DCACHE_SIZE <= 0) generate     -- No cache
     cache_q       <= (others => '0');
     cache_ack     <= '0';
+    biu_stb(CACHE) <= '0';
     cache_err     <= '0';
     dcflush_rdy_o <= '1';
-  end generate;
+  end generate gen_data_cache;
 
   -- Instantiate TCM block
   --   * TO-DO: speculative read (vmadr)
   --   *       needs write buffer (clear write when not qualified)
 
-  generating_2 : if (DTCM_SIZE <= 0) generate  -- No TCM
+  gen_no_tcm : if (DTCM_SIZE <= 0) generate  -- No TCM
     tcm_q   <= (others => '0');
     tcm_ack <= '0';
-  end generate;
+  end generate gen_no_tcm;
 
   -- Instantiate EXT block
-  generating_3 : if (DCACHE_SIZE > 0) generate
-    generating_4 : if (DTCM_SIZE > 0) generate
+  gen_cached_path : if gen_cache_enabled : (DCACHE_SIZE > 0) generate
+    -- Select the TCM path implementation.
+    gen_tcm_path : if gen_cache_and_tcm : (DTCM_SIZE > 0) generate
       ext_access_req <= is_ext_access;
-    elsif (DTCM_SIZE <= 0) generate
+    elsif gen_cache_only : (DTCM_SIZE <= 0) generate
       ext_access_req <= is_ext_access or is_tcm_access;
-    end generate generating_4;
-  elsif (DTCM_SIZE > 0) generate
+    end generate gen_tcm_path;
+  elsif gen_tcm_only : (DTCM_SIZE > 0) generate
     ext_access_req <= is_ext_access or is_cache_access;
-  elsif (DCACHE_SIZE <= 0 and DTCM_SIZE <= 0) generate
+  elsif gen_direct_memory : (DCACHE_SIZE <= 0 and DTCM_SIZE <= 0) generate
     ext_access_req <= is_ext_access or is_cache_access or is_tcm_access;
-  end generate;
+  end generate gen_cached_path;
 
-  dext_inst : pu_riscv_dext
+  -- Connect the dext interface.
+  u_dext : pu_riscv_dext
     generic map (
       XLEN  => XLEN,
       PLEN  => PLEN,                    -- Physical address bus size
@@ -740,7 +1021,7 @@ begin
       clk_i  => clk_i,
       clr_i  => exception,
 
-      mem_req_i     => ext_access_req,
+      mem_req_i     => ext_access_req and pass_request,
       mem_adr_i     => padr,
       mem_size_i    => psize,
       mem_type_i    => SINGLE,
@@ -770,7 +1051,7 @@ begin
       );
 
   -- Hookup BIU mux
-  pu_riscv_mux_inst : pu_riscv_mux
+  u_pu_riscv_mux : pu_riscv_mux
     generic map (
       XLEN  => XLEN,
       PLEN  => PLEN,
@@ -812,25 +1093,14 @@ begin
       );
 
   -- Results back to CPU
-  mem_ack <= ext_ack or cache_ack or tcm_ack;
-  mem_err <= ext_err or cache_err or pma_exception or pmp_exception;
+
+  mem_err <= ext_err or cache_err or pma_exception or pmp_exception or walk_access_error;
 
   mem_ack_o <= mem_ack;
   mem_err_o <= mem_err;
 
-  processing_0 : process (ext_ack, cache_ack, tcm_ack)
-    variable state : std_logic_vector(2 downto 0);
-  begin
-    case (state) is
-      when "001" =>
-        mem_q_o <= tcm_q;
-      when "010" =>
-        mem_q_o <= cache_q;
-      when others =>
-        mem_q_o <= ext_q;
-    end case;
-    state := ext_ack & cache_ack & tcm_ack;
-  end process;
+  -- Select memory response.
+  response <= cache_q when cache_ack='1' else tcm_q when tcm_ack='1' else ext_q;
 
   -- All exceptions
   exception <= mem_misaligned or mem_err or mem_page_fault;

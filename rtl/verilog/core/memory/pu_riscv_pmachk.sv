@@ -41,7 +41,9 @@
 import pu_riscv_verilog_pkg::*;
 import peripheral_biu_verilog_pkg::*;
 
+// Compare the access range with the configured physical memory attributes.
 module pu_riscv_pmachk #(
+  // Processor word size and associated interface widths.
   parameter XLEN    = 64,
   parameter PLEN    = 64,
   parameter PMA_CNT = 4
@@ -60,7 +62,7 @@ module pu_riscv_pmachk #(
 
   input wire misaligned_i,  // Misaligned access
 
-  // Output
+  // Memory attributes selected for this address.
   output     [13:0] pma_o,
   output reg        exception_o,
   output reg        misaligned_o,
@@ -75,6 +77,7 @@ module pu_riscv_pmachk #(
 
   // convert transfer size in number of bytes in transfer
   function automatic integer size2bytes;
+    // Transfer size and associated address.
     input [2:0] size;
 
     case (size)
@@ -105,9 +108,11 @@ module pu_riscv_pmachk #(
     input na4;  // special case na4
     input [PLEN-1:2] pmaddr;
 
-    integer n, i;
-    bit              true;
-    logic [PLEN-1:2] mask;
+    // Local index for the current search.
+    integer            n;
+    integer            i;
+    bit                true;
+    logic   [PLEN-1:2] mask;
 
     // find 'n' boundary = 2^(n+2) bytes
     n = 0;
@@ -126,20 +131,23 @@ module pu_riscv_pmachk #(
     end
 
     // create mask
-    mask     = {$bits(mask) {1'b1}} << n;
+    mask = {$bits(mask) {1'b1}} << n;
 
     // lower bound address
     napot_lb = pmaddr & mask;
   endfunction
 
+  // Derive the upper bound of a naturally aligned power-of-two region.
   function automatic [PLEN-1:2] napot_ub;
     input na4;  // special case na4
     input [PLEN-1:2] pmaddr;
 
-    integer n, i;
-    bit              true;
-    logic [PLEN-1:2] mask;
-    logic [PLEN-1:2] incr;
+    // Local index for the current search.
+    integer            n;
+    integer            i;
+    bit                true;
+    logic   [PLEN-1:2] mask;
+    logic   [PLEN-1:2] incr;
 
     // find 'n' boundary = 2^(n+2) bytes
     n = 0;
@@ -158,8 +166,8 @@ module pu_riscv_pmachk #(
     end
 
     // create mask and increment
-    mask     = {$bits(mask) {1'b1}} << n;
-    incr     = 1'h1 << n;
+    mask = {$bits(mask) {1'b1}} << n;
+    incr = 1'h1 << n;
 
     // upper bound address
     napot_ub = (pmaddr + incr) & mask;
@@ -167,6 +175,7 @@ module pu_riscv_pmachk #(
 
   // Is ANY byte of 'access' in pma range?
   function automatic match_any;
+    // Lower bound and region configuration.
     input [PLEN-1:2] access_lb;
     input [PLEN-1:2] access_ub;
     input [PLEN-1:2] pma_lb;
@@ -174,15 +183,16 @@ module pu_riscv_pmachk #(
 
     // Check if ANY byte of the access lies within the PMA range
     //   pma_lb <= range < pma_ub
-    // 
+    //
     //   match_none = (access_lb >= pma_ub) OR (access_ub < pma_lb)  (1)
     //   match_any  = !match_none                                    (2)
-   
+
     match_any = (access_lb >= pma_ub) || (access_ub < pma_lb) ? 1'b0 : 1'b1;
   endfunction
 
   // Are ALL bytes of 'access' in PMA range?
   function automatic match_all;
+    // Lower bound and region configuration.
     input [PLEN-1:2] access_lb;
     input [PLEN-1:2] access_ub;
     input [PLEN-1:2] pma_lb;
@@ -193,8 +203,10 @@ module pu_riscv_pmachk #(
 
   // get highest priority (==lowest number) PMP that matches
   function automatic integer highest_priority_match;
+    // Mask or input selected for reduction.
     input [PMA_CNT-1:0] m;
 
+    // Local index for the current search.
     integer n;
 
     highest_priority_match = 0;  // default value
@@ -210,8 +222,10 @@ module pu_riscv_pmachk #(
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
+  // Index used to elaborate independent lanes.
   genvar i;
 
+  // Upper bound of the access range.
   logic   [PLEN   -1:0] access_ub;
   logic   [PLEN   -1:0] access_lb;
   logic   [PLEN   -1:2] pma_ub          [PMA_CNT];
@@ -228,7 +242,8 @@ module pu_riscv_pmachk #(
 
   // PMA configurations
   generate
-    for (i = 0; i < PMA_CNT; i = i + 1) begin : set_pmacfg
+    // Decode the attributes of each physical memory region.
+    for (i = 0; i < PMA_CNT; i = i + 1) begin : gen_set_pmacfg
       assign pmacfg[i][13:12] = pma_cfg_i[i][13:12] == MEM_TYPE_EMPTY ? MEM_TYPE_IO : pma_cfg_i[i][13:12];
       assign pmacfg[i][3:2]   = pma_cfg_i[i][13:12] == MEM_TYPE_EMPTY ? AMO_TYPE_NONE : pma_cfg_i[i][3:2];
       assign pmacfg[i][11]    = pma_cfg_i[i][13:12] == MEM_TYPE_EMPTY ? 1'b0 : pma_cfg_i[i][11];
@@ -248,13 +263,15 @@ module pu_riscv_pmachk #(
   assign access_ub = adr_i + size2bytes(size_i) - 1;
 
   generate
+    // Compute the address range for each attribute region.
     for (i = 0; i < PMA_CNT; i = i + 1) begin : gen_pma_bounds
       // lower bounds
-      always @(*) begin
+      always @(*) begin : p_pma_lb
         case (pmacfg[i][1:0])
           // TOR after NAPOT ...
           TOR: begin
-            pma_lb[i] = (i == 0) ? {PLEN - 2{1'b0}} : pmacfg[i-1][1:0] != TOR ? pma_ub[i-1] : pma_adr_i[i-1][PLEN-2 - 1:0];
+            pma_lb[i] = (i == 0) ? {PLEN - 2{1'b0}} :
+              pmacfg[i-1][1:0] != TOR ? pma_ub[i-1] : pma_adr_i[i-1][PLEN-2-1:0];
           end
           NA4: begin
             pma_lb[i] = napot_lb(1'b1, pma_adr_i[i]);
@@ -269,10 +286,10 @@ module pu_riscv_pmachk #(
       end
 
       // upper bounds
-      always @(*) begin
+      always @(*) begin : p_pma_ub
         case (pmacfg[i][1:0])
           TOR: begin
-            pma_ub[i] = pma_adr_i[i][PLEN-2 - 1:0];
+            pma_ub[i] = pma_adr_i[i][PLEN-2-1:0];
           end
           NA4: begin
             pma_ub[i] = napot_ub(1'b1, pma_adr_i[i]);
@@ -287,25 +304,29 @@ module pu_riscv_pmachk #(
       end
 
       // match
-      assign pma_match[i]     = match_any(access_lb[PLEN-1:2], access_ub[PLEN-1:2], pma_lb[i], pma_ub[i]) & (pmacfg[i][1:0] != OFF);
-      assign pma_match_all[i] = match_all(access_lb[PLEN-1:2], access_ub[PLEN-1:2], pma_lb[i], pma_ub[i]) & (pmacfg[i][1:0] != OFF);
+      assign pma_match[i] = match_any(
+        access_lb[PLEN-1:2], access_ub[PLEN-1:2], pma_lb[i], pma_ub[i]
+      ) & (pmacfg[i][1:0] != OFF);
+      assign pma_match_all[i] = match_all(
+        access_lb[PLEN-1:2], access_ub[PLEN-1:2], pma_lb[i], pma_ub[i]
+      ) & (pmacfg[i][1:0] != OFF);
     end
   endgenerate
 
-  assign matched_pma_idx   = highest_priority_match(pma_match_all);
-  assign matched_pma       = pmacfg[matched_pma_idx];
-  assign pma_o             = matched_pma;
+  assign matched_pma_idx = highest_priority_match(pma_match_all);
+  assign matched_pma     = pmacfg[matched_pma_idx];
+  assign pma_o           = matched_pma;
 
   // Access/Misaligned Exception
-  assign exception_o       = req_i & (~|pma_match_all |  // no memory range matched
-                   (instruction_i & ~matched_pma[09]) |  // not executable
-                            (we_i & ~matched_pma[10]) |  // not writeable
-                           (~we_i & ~matched_pma[11]));  // not readable
+  assign exception_o = req_i & (~|pma_match_all |  // no memory range matched
+    (instruction_i & ~matched_pma[09]) |  // not executable
+    (we_i & ~matched_pma[10]) |  // not writeable
+    (~we_i & ~matched_pma[11]));  // not readable
 
-  assign misaligned_o      = misaligned_i & ~matched_pma[4];
+  assign misaligned_o = misaligned_i & ~matched_pma[4];
 
   // Access Types
   assign is_cache_access_o = req_i & ~exception_o & ~misaligned_o & matched_pma[8];  // implies MEM_TYPE_MAIN
-  assign is_ext_access_o   = req_i & ~exception_o & ~misaligned_o & ~matched_pma[8] & matched_pma[13:12] != MEM_TYPE_TCM;
-  assign is_tcm_access_o   = req_i & ~exception_o & ~misaligned_o & (matched_pma[13:12] == MEM_TYPE_TCM);
+  assign is_ext_access_o = req_i & ~exception_o & ~misaligned_o & ~matched_pma[8] & matched_pma[13:12] != MEM_TYPE_TCM;
+  assign is_tcm_access_o = req_i & ~exception_o & ~misaligned_o & (matched_pma[13:12] == MEM_TYPE_TCM);
 endmodule

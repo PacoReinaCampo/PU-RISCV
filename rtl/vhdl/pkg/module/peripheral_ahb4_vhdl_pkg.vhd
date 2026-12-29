@@ -44,18 +44,22 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 use ieee.math_real.all;
 
+-- Shared definitions for AHB4.
 package peripheral_ahb4_vhdl_pkg is
 
+  -- AHB address and data widths.
   constant HADDR_SIZE : integer := 64;
   constant HDATA_SIZE : integer := 64;
 
   -- HTRANS
+  -- AHB transfer type encodings.
   constant HTRANS_IDLE   : std_logic_vector(1 downto 0) := "00";
   constant HTRANS_BUSY   : std_logic_vector(1 downto 0) := "01";
   constant HTRANS_NONSEQ : std_logic_vector(1 downto 0) := "10";
   constant HTRANS_SEQ    : std_logic_vector(1 downto 0) := "11";
 
   -- HSIZE
+  -- AHB transfer sizes.
   constant HSIZE_B8    : std_logic_vector(2 downto 0) := "000";
   constant HSIZE_B16   : std_logic_vector(2 downto 0) := "001";
   constant HSIZE_B32   : std_logic_vector(2 downto 0) := "010";
@@ -70,6 +74,7 @@ package peripheral_ahb4_vhdl_pkg is
   constant HSIZE_DWORD : std_logic_vector(2 downto 0) := HSIZE_B64;
 
   -- HBURST
+  -- AHB burst types.
   constant HBURST_SINGLE : std_logic_vector(2 downto 0) := "000";
   constant HBURST_INCR   : std_logic_vector(2 downto 0) := "001";
   constant HBURST_WRAP4  : std_logic_vector(2 downto 0) := "010";
@@ -80,6 +85,7 @@ package peripheral_ahb4_vhdl_pkg is
   constant HBURST_INCR16 : std_logic_vector(2 downto 0) := "111";
 
   -- HPROT
+  -- AHB protection attributes.
   constant HPROT_OPCODE         : std_logic_vector(3 downto 0) := "0000";
   constant HPROT_DATA           : std_logic_vector(3 downto 0) := "0001";
   constant HPROT_USER           : std_logic_vector(3 downto 0) := "0000";
@@ -90,6 +96,7 @@ package peripheral_ahb4_vhdl_pkg is
   constant HPROT_CACHEABLE      : std_logic_vector(3 downto 0) := "1000";
 
   -- HRESP
+  -- AHB response encodings.
   constant HRESP_OKAY  : std_logic := '0';
   constant HRESP_ERROR : std_logic := '1';
 

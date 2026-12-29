@@ -9,8 +9,6 @@
 --                  |_|                                                       --
 --                                                                            --
 --                                                                            --
---              Peripheral-NTM for MPSoC                                      --
---              Neural Turing Machine for MPSoC                               --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -37,52 +35,119 @@
 --------------------------------------------------------------------------------
 
 library ieee;
-use ieee.std_logic_1164.all;
-use std.textio.all;
-use ieee.std_logic_textio.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use std.textio.all;
+  use work.peripheral_types_model_pkg.all;
 
-package peripheral_types_model_pkg is
-  type integer_array is array (integer range <>) of integer;
+-- Replay one completed tasks run. The trace has already crossed the clock boundary.
+package peripheral_procedures_pkg is
 
-  procedure TestInit (TestName        : string; variable Results : inout integer_array);
-  procedure TestInit (TestName        : string; variable Results : inout integer_array; variable Count : inout natural);
-  procedure AccumulateResults (IntVal : integer; Num : integer; variable Results : inout integer_array);
-  procedure PrintResults (Results     : integer_array);
+  -- Keep the interface file-based so a single test can replay every bus.
 
-end peripheral_types_model_pkg;
+  procedure replay_trace (
+    -- Captured trace stream.
+    file stream : text;
+    -- Bus identifier for the final summary.
+    constant BUS_NAME : in string
+  );
 
-package body peripheral_types_model_pkg is
-  procedure TestInit (TestName : string; variable Results : inout integer_array) is
+end package peripheral_procedures_pkg;
+
+package body peripheral_procedures_pkg is
+
+  -- Check linear execution only across consecutive cycles. Missing cycles may
+  -- contain exceptions, pipeline flushes, stalls or debugger transitions.
+
+  pure function is_linear (
+    -- Captured instruction or terminal event.
+    constant ITEM : retire_t
+  ) return boolean is
   begin
-    write(OUTPUT, LF&LF & TestName & LF);
-    Results := (Results'range => 0);
-    write(OUTPUT, "1st 20 values = ");
-  end;
+    case ITEM.instr(6 downto 0) is
+      when "0010011" | "0110011" | "0011011" | "0111011" | "0110111" | "0010111" =>
+        return true;
+      when others =>
+        return false;
+    end case;
+  end function is_linear;
 
-  procedure TestInit (TestName : string; variable Results : inout integer_array; variable Count : inout natural) is
-  begin
-    Count   := Count + 1;
-    write(OUTPUT, LF&LF & "Test " & integer'image(Count) & ": " & TestName & LF);
-    Results := (Results'range => 0);
-    write(OUTPUT, "1st 20 values = ");
-  end;
+  -- Sample exactly one trace entry before evaluating its contents.
 
-  procedure AccumulateResults (IntVal : integer; Num : integer; variable Results : inout integer_array) is
+  procedure drive_sample (
+    -- Captured trace stream.
+    file stream : text;
+    -- Record decoded from the current input line.
+    variable item : out retire_t
+  ) is
   begin
-    Results(IntVal) := Results(IntVal) + 1;
-    if Num < 20 then
-      write(OUTPUT, integer'image(IntVal) & " ");
+    read_retire(stream, item);
+  end procedure drive_sample;
+
+  -- Count only committed instructions and check the mandatory terminal event.
+
+  procedure monitor_sample (
+    -- Accumulate coverage and cycle history.
+    variable sb : inout scoreboard_t;
+    -- Captured instruction or terminal event.
+    constant ITEM : in retire_t
+  ) is
+  begin
+    observe(sb, ITEM);
+
+    if ITEM.status = x"00000000" then
+      assert ITEM.instr(15 downto 0) /= x"0000" and ITEM.instr /= x"FFFFFFFF"
+        report "Illegal instruction at cycle " & positive'image(ITEM.cycle) severity failure;
     end if;
-  end;
+  end procedure monitor_sample;
 
-  procedure PrintResults (Results : integer_array) is
+  -- Compare the fall-through address with the next observed program counter.
+
+  procedure check_transition (
+    -- Earlier instruction and next observed event.
+    constant PRIOR : in retire_t;
+    -- Event immediately following the candidate instruction.
+    constant ITEM : in retire_t;
+    -- Count of linear transitions compared.
+    variable checked : inout natural
+  ) is
   begin
-    write(OUTPUT, LF & "Accumulated Results.  Expecting approximately 1000 of each per weight." & LF);
-    for i in Results'range loop
-      if Results(i) > 0 then
-        write(OUTPUT, "**  ");
-        write(OUTPUT, integer'image(i) & " : " & integer'image(Results(i)) & LF);
+    if ITEM.status = x"00000000" and ITEM.cycle - PRIOR.cycle = 1 and is_linear(PRIOR) then
+      assert unsigned(ITEM.pc) = unsigned(PRIOR.pc) + 4
+        report "Unexpected fall-through PC at cycle " & positive'image(ITEM.cycle) severity failure;
+      checked := checked + 1;
+    end if;
+  end procedure check_transition;
+
+  -- Consume the entire stream even after tohost to catch duplicate completions.
+
+  procedure replay_trace (
+    -- Captured trace stream.
+    file stream : text;
+    -- Bus identifier for the final summary.
+    constant BUS_NAME : in string
+  ) is
+
+    -- All history belongs to this invocation.
+    variable sb      : scoreboard_t := EMPTY_SCOREBOARD;
+    variable prior   : retire_t;
+    variable item    : retire_t;
+    variable checked : natural      := 0;
+
+  begin
+    while not endfile(stream) loop
+      drive_sample(stream, item);
+
+      if sb.last_cycle > 0 then
+        check_transition(prior, item, checked);
       end if;
+
+      monitor_sample(sb, item);
+      prior := item;
     end loop;
-  end;
-end peripheral_types_model_pkg;
+
+    check_complete(sb);
+    report BUS_NAME & " fall-through checks " & natural'image(checked);
+  end procedure replay_trace;
+
+end package body peripheral_procedures_pkg;

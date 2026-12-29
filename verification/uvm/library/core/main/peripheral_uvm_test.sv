@@ -9,8 +9,6 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -37,105 +35,73 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-`include "peripheral_uvm_sequence_item.sv"
-`include "peripheral_uvm_sequencer.sv"
-`include "peripheral_uvm_sequence.sv"
-`include "peripheral_uvm_driver.sv"
-`include "peripheral_uvm_monitor.sv"
-`include "peripheral_uvm_scoreboard.sv"
-`include "peripheral_uvm_agent.sv"
-`include "peripheral_uvm_environment.sv"
+// Inspect core execution independently of the PU host-completion scoreboard.
+package pu_riscv_core_pkg;
+  import uvm_pkg::*;
+  import pu_riscv_uvm_pkg::*;
+  `include "uvm_macros.svh"
 
-class peripheral_uvm_test extends uvm_test;
-  // Virtual Interface
-  virtual peripheral_design_if vif;
+  class pu_riscv_core_test extends peripheral_uvm_test;
+    `uvm_component_utils(pu_riscv_core_test)
 
-  // Environment method instantiation
-  peripheral_uvm_environment environment;
+    // Track the reset vector and the next required target of a direct jump.
+    uvm_analysis_imp #(peripheral_uvm_sequence_item, pu_riscv_core_test) instructions;
+    bit expect_target;
+    logic [63:0] target;
+    int unsigned checked;
+    int unsigned jumps;
 
-  // Sequence method instantiation
-  peripheral_uvm_sequence   base_sequence;
+    function new(
+    // Name used in the UVM hierarchy.
+                 input string name,
+                 // Component that owns this instance.
+                 input uvm_component parent);
+      super.new(name, parent);
+      instructions  = new("instructions", this);
+      expect_target = 1;
+      target        = 64'h0000_0000_8000_0000;
+    endfunction
 
-  // Utility declaration
-  `uvm_component_utils(peripheral_uvm_test)
+    // Subscribe alongside the original scoreboard without driving the core.
+    function void connect_phase(
+    // Phase supplied by the UVM scheduler.
+                                uvm_phase phase);
+      super.connect_phase(phase);
+      environment.agent.monitor.observed.connect(instructions);
+    endfunction
 
-  // Constructor
-  function new(string name = "base_test", uvm_component parent = null);
-    super.new(name, parent);
-  endfunction
+    // Decode the J immediate from the retired instruction, independently of the DUT.
+    function void write(
+    // Observation delivered by the analysis port.
+                        peripheral_uvm_sequence_item item);
+      // The encoded jump displacement is signed and relative to the instruction PC.
+      logic [63:0] displacement;
+      if (item.valid) begin
+        if (item.pc[0] !== 1'b0 || item.instr[4:2] === 3'b111) begin
+          `uvm_fatal("ISA", "Expected a word-aligned, 32-bit RISC-V instruction")
+        end
+        if (expect_target && item.pc !== target) begin
+          `uvm_fatal("TARGET", $sformatf("Expected PC %h, observed %h", target, item.pc))
+        end
+        checked++;
+        expect_target = item.instr[6:0] == 7'b1101111;
+        if (expect_target) begin
+          displacement = {{44{item.instr[31]}}, item.instr[19:12], item.instr[20], item.instr[30:21], 1'b0};
+          target       = item.pc + displacement;
+          jumps++;
+        end
+      end
+    endfunction
 
-  // Build phase
-  function void build_phase(uvm_phase phase);
-    super.build_phase(phase);
-    if (!uvm_config_db#(virtual peripheral_design_if)::get(this, "", "vif", vif)) begin
-      `uvm_fatal(get_type_name(), "Not set at top level");
-    end
-
-    // Create environment method
-    environment = peripheral_uvm_environment::type_id::create("environment", this);
-  endfunction
-
-  // Run phase
-  task run_phase(uvm_phase phase);
-    phase.raise_objection(this);
-
-    // Create sequence method
-    base_sequence = peripheral_uvm_sequence::type_id::create("base_sequence");
-
-    apply_reset();
-
-    repeat (5) begin
-      repeat (10) @(posedge vif.aclk);
-
-      base_sequence.start(environment.agent.sequencer);
-    end
-
-    phase.drop_objection(this);
-    `uvm_info(get_type_name, "End of TestCase", UVM_LOW);
-  endtask
-
-  task apply_reset();
-    // Global Signals
-    vif.aresetn <= 0;  // Active LOW
-
-    // Write Address Channel
-    vif.awid <= 0;     // Address Write ID
-    vif.awadr <= 0;    // Write Address
-    vif.awlen <= 0;    // Burst Length
-    vif.awsize <= 0;   // Burst Size
-    vif.awburst <= 0;  // Burst Type
-    vif.awlock <= 0;   // Lock Type
-    vif.awcache <= 0;  // Cache Type
-    vif.awprot <= 0;   // Protection Type
-    vif.awvalid <= 0;  // Write Address Valid
-
-    // Write Data Channel
-    vif.wid <= 0;     // Write ID
-    vif.wrdata <= 0;  // Write Data
-    vif.wstrb <= 0;   // Write Strobes
-    vif.wlast <= 0;   // Write Last
-    vif.wvalid <= 0;  // Write Valid
-
-    // Write Response CHannel
-    vif.bid <= 0;     // Response ID
-    vif.bresp <= 0;   // Write Response
-    vif.bvalid <= 0;  // Write Response Valid
-
-    // Read Address Channel
-    vif.arid <= 0;     // Read Address ID
-    vif.araddr <= 0;   // Read Address
-    vif.arlen <= 0;    // Burst Length
-    vif.arsize <= 0;   // Burst Size
-    vif.arlock <= 0;   // Lock Type
-    vif.arcache <= 0;  // Cache Type
-    vif.arprot <= 0;   // Protection Type
-    vif.arvalid <= 0;  // Read Address Valid
-
-    // Read Data Channel
-    vif.rready <= 0;  // Read Ready
-
-    repeat (5) @(posedge vif.aclk);
-
-    vif.aresetn <= 1;  // Inactive HIGH
-  endtask
-endclass
+    // Verify that the independent subscriber saw the complete retirement stream.
+    function void check_phase(
+    // Phase supplied by the UVM scheduler.
+                              uvm_phase phase);
+      super.check_phase(phase);
+      if (checked == 0 || checked != environment.scoreboard.retired) begin
+        `uvm_error("CORE", "Incomplete retirement analysis")
+      end
+      $display("UVM CORE retired=%0d jumps=%0d", checked, jumps);
+    endfunction
+  endclass
+endpackage

@@ -42,9 +42,7 @@
 ::                                                                               ::
 :::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 
-call ../../../../../../../../settings64_vivado.bat
-
-xvlog -prj system.prj
-xelab pu_riscv_testbench_wb
-xsim -R pu_riscv_testbench_wb
-pause
+@echo off
+cd /d "%~dp0"
+make simulate %*
+exit /b %errorlevel%

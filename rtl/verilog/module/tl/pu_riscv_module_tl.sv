@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              Processing Unit                                               //
-//              AMBA4 AXI-Lite Bus Interface                                  //
+//              TileLink Uncached Lightweight                                  //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2017-2018 by the author(s)
@@ -38,19 +38,25 @@
 // Author(s):
 //   Francisco Javier Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Expose processor parameters and both TileLink UL links at the integration boundary.
 module pu_riscv_module_tl #(
+  // Transaction identifier width in bits.
   parameter AXI_ID_WIDTH   = 10,
   parameter AXI_ADDR_WIDTH = 64,
   parameter AXI_DATA_WIDTH = 64,
   parameter AXI_STRB_WIDTH = 10,
   parameter AXI_USER_WIDTH = 10,
 
+  // Address and data geometry for the bridge ports.
   parameter AHB_ADDR_WIDTH = 64,
   parameter AHB_DATA_WIDTH = 64,
 
+  // Processor word width in bits.
   parameter            XLEN      = 32,
   parameter            PLEN      = 32,
+  // Reset program counter.
   parameter [XLEN-1:0] PC_INIT   = 'h8000_0000,
+  // Privilege levels and optional processor features.
   parameter            HAS_USER  = 1,
   parameter            HAS_SUPER = 1,
   parameter            HAS_HYPER = 1,
@@ -62,6 +68,7 @@ module pu_riscv_module_tl #(
   parameter            HAS_RVC   = 1,
   parameter            IS_RV32E  = 0,
 
+  // Multiplier pipeline configuration.
   parameter MULT_LATENCY = 1,
 
   parameter BREAKPOINTS = 8,  // Number of hardware breakpoints
@@ -86,128 +93,80 @@ module pu_riscv_module_tl #(
   parameter DTCM_SIZE          = 0,
   parameter WRITEBUFFER_SIZE   = 8,
 
+  // Memory implementation selected by the platform.
   parameter TECHNOLOGY = "GENERIC",
 
+  // Initial trap vectors for each privilege level.
   parameter [XLEN-1:0] MNMIVEC_DEFAULT = PC_INIT - 'h004,
   parameter [XLEN-1:0] MTVEC_DEFAULT   = PC_INIT - 'h040,
   parameter [XLEN-1:0] HTVEC_DEFAULT   = PC_INIT - 'h080,
   parameter [XLEN-1:0] STVEC_DEFAULT   = PC_INIT - 'h0C0,
   parameter [XLEN-1:0] UTVEC_DEFAULT   = PC_INIT - 'h100,
 
+  // Vendor identification fields.
   parameter JEDEC_BANK            = 10,
   parameter JEDEC_MANUFACTURER_ID = 'h6e,
 
+  // Identifier for this hardware thread.
   parameter HARTID = 0,
 
+  // Instruction fetch parcel width in bits.
   parameter PARCEL_SIZE = 32
 ) (
+  // Active-low reset for the bus interface.
   input HRESETn,
+  // Clock for the processor and memory links.
   input HCLK,
 
+  // Physical memory attributes and region boundaries.
   input wire [PMA_CNT-1:0][    13:0] pma_cfg_i,
   input wire [PMA_CNT-1:0][XLEN-1:0] pma_adr_i,
 
-  // AXI4 instruction
-  output reg  [AXI_ID_WIDTH    -1:0] tl_ins_aw_id,
-  output reg  [AXI_ADDR_WIDTH  -1:0] tl_ins_aw_addr,
-  output reg  [                 7:0] tl_ins_aw_len,
-  output reg  [                 2:0] tl_ins_aw_size,
-  output reg  [                 1:0] tl_ins_aw_burst,
-  output reg                         tl_ins_aw_lock,
-  output reg  [                 3:0] tl_ins_aw_cache,
-  output reg  [                 2:0] tl_ins_aw_prot,
-  output reg  [                 3:0] tl_ins_aw_qos,
-  output reg  [                 3:0] tl_ins_aw_region,
-  output reg  [AXI_USER_WIDTH  -1:0] tl_ins_aw_user,
-  output reg                         tl_ins_aw_valid,
-  input  wire                        tl_ins_aw_ready,
+  // Independent TL-UL instruction and data links. AXI_ID_WIDTH is retained for source IDs.
+  output wire                    tl_ins_a_valid,
+  input  wire                    tl_ins_a_ready,
+  output wire [             2:0] tl_ins_a_opcode,
+  output wire [             2:0] tl_ins_a_param,
+  output wire [             2:0] tl_ins_a_size,
+  output wire [AXI_ID_WIDTH-1:0] tl_ins_a_source,
+  output wire [        PLEN-1:0] tl_ins_a_address,
+  output wire [      XLEN/8-1:0] tl_ins_a_mask,
+  output wire [        XLEN-1:0] tl_ins_a_data,
+  output wire                    tl_ins_a_corrupt,
+  input  wire                    tl_ins_d_valid,
+  output wire                    tl_ins_d_ready,
+  input  wire [             2:0] tl_ins_d_opcode,
+  input  wire [             1:0] tl_ins_d_param,
+  input  wire [             2:0] tl_ins_d_size,
+  input  wire [AXI_ID_WIDTH-1:0] tl_ins_d_source,
+  input  wire                    tl_ins_d_sink,
+  input  wire                    tl_ins_d_denied,
+  input  wire [        XLEN-1:0] tl_ins_d_data,
+  input  wire                    tl_ins_d_corrupt,
 
-  output reg  [AXI_ID_WIDTH    -1:0] tl_ins_ar_id,
-  output reg  [AXI_ADDR_WIDTH  -1:0] tl_ins_ar_addr,
-  output reg  [                 7:0] tl_ins_ar_len,
-  output reg  [                 2:0] tl_ins_ar_size,
-  output reg  [                 1:0] tl_ins_ar_burst,
-  output reg                         tl_ins_ar_lock,
-  output reg  [                 3:0] tl_ins_ar_cache,
-  output reg  [                 2:0] tl_ins_ar_prot,
-  output reg  [                 3:0] tl_ins_ar_qos,
-  output reg  [                 3:0] tl_ins_ar_region,
-  output reg  [AXI_USER_WIDTH  -1:0] tl_ins_ar_user,
-  output reg                         tl_ins_ar_valid,
-  input  wire                        tl_ins_ar_ready,
+  // TileLink data request channel.
+  output wire                    tl_dat_a_valid,
+  input  wire                    tl_dat_a_ready,
+  output wire [             2:0] tl_dat_a_opcode,
+  output wire [             2:0] tl_dat_a_param,
+  output wire [             2:0] tl_dat_a_size,
+  output wire [AXI_ID_WIDTH-1:0] tl_dat_a_source,
+  output wire [        PLEN-1:0] tl_dat_a_address,
+  output wire [      XLEN/8-1:0] tl_dat_a_mask,
+  output wire [        XLEN-1:0] tl_dat_a_data,
+  output wire                    tl_dat_a_corrupt,
+  input  wire                    tl_dat_d_valid,
+  output wire                    tl_dat_d_ready,
+  input  wire [             2:0] tl_dat_d_opcode,
+  input  wire [             1:0] tl_dat_d_param,
+  input  wire [             2:0] tl_dat_d_size,
+  input  wire [AXI_ID_WIDTH-1:0] tl_dat_d_source,
+  input  wire                    tl_dat_d_sink,
+  input  wire                    tl_dat_d_denied,
+  input  wire [        XLEN-1:0] tl_dat_d_data,
+  input  wire                    tl_dat_d_corrupt,
 
-  output reg  [AXI_DATA_WIDTH  -1:0] tl_ins_w_data,
-  output reg  [AXI_STRB_WIDTH  -1:0] tl_ins_w_strb,
-  output reg                         tl_ins_w_last,
-  output reg  [AXI_USER_WIDTH  -1:0] tl_ins_w_user,
-  output reg                         tl_ins_w_valid,
-  input  wire                        tl_ins_w_ready,
-
-  input  wire [AXI_ID_WIDTH    -1:0] tl_ins_r_id,
-  input  wire [AXI_DATA_WIDTH  -1:0] tl_ins_r_data,
-  input  wire [                 1:0] tl_ins_r_resp,
-  input  wire                        tl_ins_r_last,
-  input  wire [AXI_USER_WIDTH  -1:0] tl_ins_r_user,
-  input  wire                        tl_ins_r_valid,
-  output reg                         tl_ins_r_ready,
-
-  input  wire [AXI_ID_WIDTH    -1:0] tl_ins_b_id,
-  input  wire [                 1:0] tl_ins_b_resp,
-  input  wire [AXI_USER_WIDTH  -1:0] tl_ins_b_user,
-  input  wire                        tl_ins_b_valid,
-  output reg                         tl_ins_b_ready,
-
-  // AXI4 data
-  output reg  [AXI_ID_WIDTH    -1:0] tl_dat_aw_id,
-  output reg  [AXI_ADDR_WIDTH  -1:0] tl_dat_aw_addr,
-  output reg  [                 7:0] tl_dat_aw_len,
-  output reg  [                 2:0] tl_dat_aw_size,
-  output reg  [                 1:0] tl_dat_aw_burst,
-  output reg                         tl_dat_aw_lock,
-  output reg  [                 3:0] tl_dat_aw_cache,
-  output reg  [                 2:0] tl_dat_aw_prot,
-  output reg  [                 3:0] tl_dat_aw_qos,
-  output reg  [                 3:0] tl_dat_aw_region,
-  output reg  [AXI_USER_WIDTH  -1:0] tl_dat_aw_user,
-  output reg                         tl_dat_aw_valid,
-  input  wire                        tl_dat_aw_ready,
-
-  output reg  [AXI_ID_WIDTH    -1:0] tl_dat_ar_id,
-  output reg  [AXI_ADDR_WIDTH  -1:0] tl_dat_ar_addr,
-  output reg  [                 7:0] tl_dat_ar_len,
-  output reg  [                 2:0] tl_dat_ar_size,
-  output reg  [                 1:0] tl_dat_ar_burst,
-  output reg                         tl_dat_ar_lock,
-  output reg  [                 3:0] tl_dat_ar_cache,
-  output reg  [                 2:0] tl_dat_ar_prot,
-  output reg  [                 3:0] tl_dat_ar_qos,
-  output reg  [                 3:0] tl_dat_ar_region,
-  output reg  [AXI_USER_WIDTH  -1:0] tl_dat_ar_user,
-  output reg                         tl_dat_ar_valid,
-  input  wire                        tl_dat_ar_ready,
-
-  output reg  [AXI_DATA_WIDTH  -1:0] tl_dat_w_data,
-  output reg  [AXI_STRB_WIDTH  -1:0] tl_dat_w_strb,
-  output reg                         tl_dat_w_last,
-  output reg  [AXI_USER_WIDTH  -1:0] tl_dat_w_user,
-  output reg                         tl_dat_w_valid,
-  input  wire                        tl_dat_w_ready,
-
-  input  wire [AXI_ID_WIDTH    -1:0] tl_dat_r_id,
-  input  wire [AXI_DATA_WIDTH  -1:0] tl_dat_r_data,
-  input  wire [                 1:0] tl_dat_r_resp,
-  input  wire                        tl_dat_r_last,
-  input  wire [AXI_USER_WIDTH  -1:0] tl_dat_r_user,
-  input  wire                        tl_dat_r_valid,
-  output reg                         tl_dat_r_ready,
-
-  input  wire [AXI_ID_WIDTH    -1:0] tl_dat_b_id,
-  input  wire [                 1:0] tl_dat_b_resp,
-  input  wire [AXI_USER_WIDTH  -1:0] tl_dat_b_user,
-  input  wire                        tl_dat_b_valid,
-  output reg                         tl_dat_b_ready,
-
-  // Interrupts
+  // External interrupt sources.
   input       ext_nmi,
   input       ext_tint,
   input       ext_sint,
@@ -230,19 +189,20 @@ module pu_riscv_module_tl #(
 
   // Instantiate RISC-V PU
   pu_riscv_tl #(
-    .XLEN     (XLEN),
-    .PLEN     (PLEN),
-    .PC_INIT  (PC_INIT),
-    .HAS_USER (HAS_USER),
-    .HAS_SUPER(HAS_SUPER),
-    .HAS_HYPER(HAS_HYPER),
-    .HAS_BPU  (HAS_BPU),
-    .HAS_FPU  (HAS_FPU),
-    .HAS_MMU  (HAS_MMU),
-    .HAS_RVM  (HAS_RVM),
-    .HAS_RVA  (HAS_RVA),
-    .HAS_RVC  (HAS_RVC),
-    .IS_RV32E (IS_RV32E),
+    .AXI_ID_WIDTH(AXI_ID_WIDTH),
+    .XLEN        (XLEN),
+    .PLEN        (PLEN),
+    .PC_INIT     (PC_INIT),
+    .HAS_USER    (HAS_USER),
+    .HAS_SUPER   (HAS_SUPER),
+    .HAS_HYPER   (HAS_HYPER),
+    .HAS_BPU     (HAS_BPU),
+    .HAS_FPU     (HAS_FPU),
+    .HAS_MMU     (HAS_MMU),
+    .HAS_RVM     (HAS_RVM),
+    .HAS_RVA     (HAS_RVA),
+    .HAS_RVC     (HAS_RVC),
+    .IS_RV32E    (IS_RV32E),
 
     .MULT_LATENCY(MULT_LATENCY),
 
@@ -289,111 +249,51 @@ module pu_riscv_module_tl #(
     .pma_cfg_i(pma_cfg_i),
     .pma_adr_i(pma_adr_i),
 
-    // AXI4 instruction
-    .tl_ins_aw_id    (tl_ins_aw_id),
-    .tl_ins_aw_addr  (tl_ins_aw_addr),
-    .tl_ins_aw_len   (tl_ins_aw_len),
-    .tl_ins_aw_size  (tl_ins_aw_size),
-    .tl_ins_aw_burst (tl_ins_aw_burst),
-    .tl_ins_aw_lock  (tl_ins_aw_lock),
-    .tl_ins_aw_cache (tl_ins_aw_cache),
-    .tl_ins_aw_prot  (tl_ins_aw_prot),
-    .tl_ins_aw_qos   (tl_ins_aw_qos),
-    .tl_ins_aw_region(tl_ins_aw_region),
-    .tl_ins_aw_user  (tl_ins_aw_user),
-    .tl_ins_aw_valid (tl_ins_aw_valid),
-    .tl_ins_aw_ready (tl_ins_aw_ready),
-
-    .tl_ins_ar_id    (tl_ins_ar_id),
-    .tl_ins_ar_addr  (tl_ins_ar_addr),
-    .tl_ins_ar_len   (tl_ins_ar_len),
-    .tl_ins_ar_size  (tl_ins_ar_size),
-    .tl_ins_ar_burst (tl_ins_ar_burst),
-    .tl_ins_ar_lock  (tl_ins_ar_lock),
-    .tl_ins_ar_cache (tl_ins_ar_cache),
-    .tl_ins_ar_prot  (tl_ins_ar_prot),
-    .tl_ins_ar_qos   (tl_ins_ar_qos),
-    .tl_ins_ar_region(tl_ins_ar_region),
-    .tl_ins_ar_user  (tl_ins_ar_user),
-    .tl_ins_ar_valid (tl_ins_ar_valid),
-    .tl_ins_ar_ready (tl_ins_ar_ready),
-
-    .tl_ins_w_data (tl_ins_w_data),
-    .tl_ins_w_strb (tl_ins_w_strb),
-    .tl_ins_w_last (tl_ins_w_last),
-    .tl_ins_w_user (tl_ins_w_user),
-    .tl_ins_w_valid(tl_ins_w_valid),
-    .tl_ins_w_ready(tl_ins_w_ready),
-
-    .tl_ins_r_id   (tl_ins_r_id),
-    .tl_ins_r_data (tl_ins_r_data),
-    .tl_ins_r_resp (tl_ins_r_resp),
-    .tl_ins_r_last (tl_ins_r_last),
-    .tl_ins_r_user (tl_ins_r_user),
-    .tl_ins_r_valid(tl_ins_r_valid),
-    .tl_ins_r_ready(tl_ins_r_ready),
-
-    .tl_ins_b_id   (tl_ins_b_id),
-    .tl_ins_b_resp (tl_ins_b_resp),
-    .tl_ins_b_user (tl_ins_b_user),
-    .tl_ins_b_valid(tl_ins_b_valid),
-    .tl_ins_b_ready(tl_ins_b_ready),
-
-    // AXI4 data
-    .tl_dat_aw_id    (tl_dat_aw_id),
-    .tl_dat_aw_addr  (tl_dat_aw_addr),
-    .tl_dat_aw_len   (tl_dat_aw_len),
-    .tl_dat_aw_size  (tl_dat_aw_size),
-    .tl_dat_aw_burst (tl_dat_aw_burst),
-    .tl_dat_aw_lock  (tl_dat_aw_lock),
-    .tl_dat_aw_cache (tl_dat_aw_cache),
-    .tl_dat_aw_prot  (tl_dat_aw_prot),
-    .tl_dat_aw_qos   (tl_dat_aw_qos),
-    .tl_dat_aw_region(tl_dat_aw_region),
-    .tl_dat_aw_user  (tl_dat_aw_user),
-    .tl_dat_aw_valid (tl_dat_aw_valid),
-    .tl_dat_aw_ready (tl_dat_aw_ready),
-
-    .tl_dat_ar_id    (tl_dat_ar_id),
-    .tl_dat_ar_addr  (tl_dat_ar_addr),
-    .tl_dat_ar_len   (tl_dat_ar_len),
-    .tl_dat_ar_size  (tl_dat_ar_size),
-    .tl_dat_ar_burst (tl_dat_ar_burst),
-    .tl_dat_ar_lock  (tl_dat_ar_lock),
-    .tl_dat_ar_cache (tl_dat_ar_cache),
-    .tl_dat_ar_prot  (tl_dat_ar_prot),
-    .tl_dat_ar_qos   (tl_dat_ar_qos),
-    .tl_dat_ar_region(tl_dat_ar_region),
-    .tl_dat_ar_user  (tl_dat_ar_user),
-    .tl_dat_ar_valid (tl_dat_ar_valid),
-    .tl_dat_ar_ready (tl_dat_ar_ready),
-
-    .tl_dat_w_data (tl_dat_w_data),
-    .tl_dat_w_strb (tl_dat_w_strb),
-    .tl_dat_w_last (tl_dat_w_last),
-    .tl_dat_w_user (tl_dat_w_user),
-    .tl_dat_w_valid(tl_dat_w_valid),
-    .tl_dat_w_ready(tl_dat_w_ready),
-
-    .tl_dat_r_id   (tl_dat_r_id),
-    .tl_dat_r_data (tl_dat_r_data),
-    .tl_dat_r_resp (tl_dat_r_resp),
-    .tl_dat_r_last (tl_dat_r_last),
-    .tl_dat_r_user (tl_dat_r_user),
-    .tl_dat_r_valid(tl_dat_r_valid),
-    .tl_dat_r_ready(tl_dat_r_ready),
-
-    .tl_dat_b_id   (tl_dat_b_id),
-    .tl_dat_b_resp (tl_dat_b_resp),
-    .tl_dat_b_user (tl_dat_b_user),
-    .tl_dat_b_valid(tl_dat_b_valid),
-    .tl_dat_b_ready(tl_dat_b_ready),
-
+    .tl_ins_a_valid  (tl_ins_a_valid),
+    .tl_ins_a_ready  (tl_ins_a_ready),
+    .tl_ins_a_opcode (tl_ins_a_opcode),
+    .tl_ins_a_param  (tl_ins_a_param),
+    .tl_ins_a_size   (tl_ins_a_size),
+    .tl_ins_a_source (tl_ins_a_source),
+    .tl_ins_a_address(tl_ins_a_address),
+    .tl_ins_a_mask   (tl_ins_a_mask),
+    .tl_ins_a_data   (tl_ins_a_data),
+    .tl_ins_a_corrupt(tl_ins_a_corrupt),
+    .tl_ins_d_valid  (tl_ins_d_valid),
+    .tl_ins_d_ready  (tl_ins_d_ready),
+    .tl_ins_d_opcode (tl_ins_d_opcode),
+    .tl_ins_d_param  (tl_ins_d_param),
+    .tl_ins_d_size   (tl_ins_d_size),
+    .tl_ins_d_source (tl_ins_d_source),
+    .tl_ins_d_sink   (tl_ins_d_sink),
+    .tl_ins_d_denied (tl_ins_d_denied),
+    .tl_ins_d_data   (tl_ins_d_data),
+    .tl_ins_d_corrupt(tl_ins_d_corrupt),
+    .tl_dat_a_valid  (tl_dat_a_valid),
+    .tl_dat_a_ready  (tl_dat_a_ready),
+    .tl_dat_a_opcode (tl_dat_a_opcode),
+    .tl_dat_a_param  (tl_dat_a_param),
+    .tl_dat_a_size   (tl_dat_a_size),
+    .tl_dat_a_source (tl_dat_a_source),
+    .tl_dat_a_address(tl_dat_a_address),
+    .tl_dat_a_mask   (tl_dat_a_mask),
+    .tl_dat_a_data   (tl_dat_a_data),
+    .tl_dat_a_corrupt(tl_dat_a_corrupt),
+    .tl_dat_d_valid  (tl_dat_d_valid),
+    .tl_dat_d_ready  (tl_dat_d_ready),
+    .tl_dat_d_opcode (tl_dat_d_opcode),
+    .tl_dat_d_param  (tl_dat_d_param),
+    .tl_dat_d_size   (tl_dat_d_size),
+    .tl_dat_d_source (tl_dat_d_source),
+    .tl_dat_d_sink   (tl_dat_d_sink),
+    .tl_dat_d_denied (tl_dat_d_denied),
+    .tl_dat_d_data   (tl_dat_d_data),
+    .tl_dat_d_corrupt(tl_dat_d_corrupt),
     // Interrupts
-    .ext_nmi (ext_nmi),
-    .ext_tint(ext_tint),
-    .ext_sint(ext_sint),
-    .ext_int (ext_int),
+    .ext_nmi         (ext_nmi),
+    .ext_tint        (ext_tint),
+    .ext_sint        (ext_sint),
+    .ext_int         (ext_int),
 
     // Debug Interface
     .dbg_stall(dbg_stall),

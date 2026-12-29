@@ -40,6 +40,7 @@
 
 package peripheral_axi4_verilog_pkg;
 
+  // AXI channel widths.
   localparam AXI_ADDR_WIDTH = 64;
   localparam AXI_DATA_WIDTH = 64;
 

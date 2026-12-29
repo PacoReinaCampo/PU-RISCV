@@ -1,0 +1,341 @@
+////////////////////////////////////////////////////////////////////////////////
+//                                            __ _      _     _               //
+//                                           / _(_)    | |   | |              //
+//                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              //
+//               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              //
+//              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              //
+//               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              //
+//                  | |                                                       //
+//                  |_|                                                       //
+//                                                                            //
+//                                                                            //
+//              Peripheral-BFM for MPSoC                                      //
+//              Bus Functional Model for MPSoC                                //
+//              RISC-V bus functional model                                  //
+//                                                                            //
+////////////////////////////////////////////////////////////////////////////////
+// Copyright (c) 2018-2019 by the author(s)
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+// THE SOFTWARE.
+//
+////////////////////////////////////////////////////////////////////////////////
+// Author(s):
+//   Paco Reina Campo <pacoreinacampo@queenfield.tech>
+
+
+// End-to-end test of the command initiator, bus responder and storage model.
+module pu_riscv_bfm_pair_wb #(
+  // Select a 32-bit or 64-bit command interface.
+  parameter integer XLEN = 32
+);
+  // The address width follows the selected data width for this replay.
+  localparam integer PLEN = XLEN;
+  localparam integer MEMORY_DEPTH = 16;
+  // Sample transfers on the rising clock edge.
+  logic        hclk = 0;
+  logic        hreset_n = 0;
+  logic        cmd_valid = 0;
+  logic        cmd_write = 0;
+  logic [63:0] cmd_addr = 0;
+  logic [63:0] cmd_wdata = 0;
+  logic [ 7:0] cmd_strb = 0;
+  // Observe command acceptance and the returned data and status.
+  wire         cmd_ready;
+  wire         result_valid;
+  wire  [63:0] result_rdata;
+  wire         result_error;
+  // Delay acceptance to check that the response remains stable.
+  logic        result_ready = 0;
+
+  // Connect each bus channel directly and preserve its specified width.
+  wire [    PLEN - 1:0] wb_adr_i;
+  wire [    XLEN - 1:0] wb_dat_i;
+  wire [XLEN / 8 - 1:0] wb_sel_i;
+  wire                  wb_we_i;
+  wire                  wb_cyc_i;
+  wire                  wb_stb_i;
+  wire [           2:0] wb_cti_i;
+  wire [           1:0] wb_bte_i;
+  wire [    XLEN - 1:0] wb_dat_o;
+  wire                  wb_ack_o;
+  wire                  wb_err_o;
+  wire [           2:0] wb_rty_o;
+
+  // Track handshakes, checked results and response stalls.
+  integer accepted = 0;
+  integer checked = 0;
+  integer errors_seen = 0;
+  integer stalled = 0;
+
+  // Reset only between completed commands. A stale response must never survive.
+  task automatic reset_bus;
+    @(negedge hclk);
+    hreset_n = 0;
+    repeat (3) begin
+      @(posedge hclk);
+    end
+    if (result_valid !== 0 || cmd_ready !== 0) begin
+      $fatal(1, "BFM active during reset");
+    end
+    @(negedge hclk);
+    hreset_n = 1;
+  endtask
+
+  // Drive on falling edges and sample only on rising edges. Change the
+  // payload after acceptance so a late capture cannot read the original pins.
+  task automatic transfer(input logic wr,  // High for a write.
+                          input logic [63:0] address,  // Byte address on the bus.
+                          input logic [63:0] data,  // Payload in active byte lanes.
+                          input logic [7:0] mask  // One bit per byte lane.
+                            );
+    // Remember the stalled payload for comparison on every subsequent edge.
+    logic [63:0] held_data;
+    logic        held_error;
+    @(negedge hclk);
+    cmd_valid = 1;
+    cmd_write = wr;
+    cmd_addr  = address;
+    cmd_wdata = data;
+    cmd_strb  = mask;
+    do begin
+      @(posedge hclk);
+    end while (cmd_ready !== 1);
+    @(negedge hclk);
+    cmd_valid = 0;
+    cmd_write = !wr;
+    cmd_addr  = '1;
+    cmd_wdata = ~data;
+    cmd_strb  = 0;
+    do begin
+      @(posedge hclk);
+    end while (result_valid !== 1);
+    held_data  = result_rdata;
+    held_error = result_error;
+    repeat (2) begin
+      @(posedge hclk);
+      if (result_valid !== 1 || result_rdata !== held_data || result_error !== held_error) begin
+        $fatal(1, "BFM changed a stalled response");
+      end
+    end
+    @(negedge hclk);
+    result_ready = 1;
+    @(posedge hclk);
+    if (result_valid !== 1 || result_rdata !== held_data || result_error !== held_error) begin
+      $fatal(1, "BFM changed a retiring response");
+    end
+    @(negedge hclk);
+    result_ready = 0;
+    @(posedge hclk);
+    if (result_valid !== 0) begin
+      $fatal(1, "BFM repeated a response");
+    end
+  endtask
+
+  // Convert local command handshakes into bus transactions.
+  peripheral_bfm_master_wb #(
+    .XLEN(XLEN),
+    .PLEN(PLEN)
+  ) u_master (
+    .hclk        (hclk),
+    .hreset_n    (hreset_n),
+    .cmd_valid   (cmd_valid),
+    .cmd_write   (cmd_write),
+    .cmd_addr    (cmd_addr[PLEN-1:0]),
+    .cmd_wdata   (cmd_wdata[XLEN-1:0]),
+    .cmd_strb    (cmd_strb[XLEN/8-1:0]),
+    .cmd_ready   (cmd_ready),
+    .result_valid(result_valid),
+    .result_rdata(result_rdata[XLEN-1:0]),
+    .result_error(result_error),
+    .result_ready(result_ready),
+    .wb_adr_i    (wb_adr_i),
+    .wb_dat_i    (wb_dat_i),
+    .wb_sel_i    (wb_sel_i),
+    .wb_we_i     (wb_we_i),
+    .wb_cyc_i    (wb_cyc_i),
+    .wb_stb_i    (wb_stb_i),
+    .wb_cti_i    (wb_cti_i),
+    .wb_bte_i    (wb_bte_i),
+    .wb_dat_o    (wb_dat_o),
+    .wb_ack_o    (wb_ack_o),
+    .wb_err_o    (wb_err_o),
+    .wb_rty_o    (wb_rty_o)
+  );
+
+  // Return status and data through the selected bus protocol.
+  peripheral_bfm_slave_wb #(
+    .XLEN        (XLEN),
+    .PLEN        (PLEN),
+    .MEMORY_DEPTH(MEMORY_DEPTH)
+  ) u_slave (
+    .hclk    (hclk),
+    .hreset_n(hreset_n),
+    .wb_adr_i(wb_adr_i),
+    .wb_dat_i(wb_dat_i),
+    .wb_sel_i(wb_sel_i),
+    .wb_we_i (wb_we_i),
+    .wb_cyc_i(wb_cyc_i),
+    .wb_stb_i(wb_stb_i),
+    .wb_cti_i(wb_cti_i),
+    .wb_bte_i(wb_bte_i),
+    .wb_dat_o(wb_dat_o),
+    .wb_ack_o(wb_ack_o),
+    .wb_err_o(wb_err_o),
+    .wb_rty_o(wb_rty_o)
+  );
+
+  // Toggle the clock every five simulation time units.
+  always begin : p_clock
+    #5 hclk = !hclk;
+  end
+
+  // Bound missing command acceptance, missing responses and stalled test phases.
+  initial begin : p_watchdog
+    #100000;
+    $fatal(1, "BFM pair timeout");
+  end
+
+  // Sample the public ready/valid handshake independently of the driver.
+  task automatic check_result(input integer index,  // Zero-based response position.
+                              input integer width,  // Active data width in bits.
+                              input logic error,  // Observed response status.
+                              input logic [63:0] data  // Payload in active byte lanes.
+                                );
+    // Expected read values are independent of bus encoding and DUT storage.
+    // The second byte changes from CD to 32. Out-of-range writes must not wrap.
+    logic [63:0] expected;
+    logic [63:0] valid_bits;
+    logic        expected_error;
+    valid_bits     = width == 32 ? 64'h00000000ffffffff : '1;
+    expected_error = index == 6 || index == 7;
+    case (index)
+      2: begin
+        expected = 64'h0123456789abcdef;
+      end
+      4, 8: begin
+        expected = 64'h0123456789ab32ef;
+      end
+      5, 9: begin
+        expected = 64'hfedcba9876543210;
+      end
+      11: begin
+        expected = 64'hcafef00d76543210;
+      end
+      default: begin
+        expected = 0;
+      end
+    endcase
+    if (error !== expected_error || (data & valid_bits) !== (expected & valid_bits)) begin
+      $fatal(1, "BFM step %0d got error=%b data=%h expected error=%b data=%h", index, error, data & valid_bits,
+             expected_error, expected & valid_bits);
+    end
+
+  endtask
+
+  // Count accepted commands and check each response exactly once.
+  always @(posedge hclk) begin : p_monitor
+    if (hreset_n) begin
+      if (cmd_valid && cmd_ready) begin
+        accepted = accepted + 1;
+      end
+      if (result_valid !== 0) begin
+        if (result_valid !== 1 || accepted != checked + 1) begin
+          $fatal(1, "Unexpected BFM result");
+        end
+        if (result_ready) begin
+          check_result(checked, XLEN, result_error, result_rdata);  // Check before incrementing the index.
+          checked = checked + 1;
+          if (result_error) begin
+            errors_seen = errors_seen + 1;
+          end
+        end else begin
+          stalled = stalled + 1;
+        end
+      end
+    end
+  end
+
+  // Generate and submit one transaction from the replay.
+  task automatic run_step(input integer step,  // Position in the replay.
+                          input integer lanes  // Bytes per aligned word.
+                            );
+    // Direction, byte address, write data and byte enables.
+    logic        wr;
+    logic [63:0] address;
+    logic [63:0] data;
+    logic [ 7:0] mask;
+    // Word zero and the last word contain complementary patterns.
+    wr      = 0;
+    address = 0;
+    data    = 0;
+    mask    = '1;
+    case (step)
+      0: begin
+        wr   = 1;
+        data = 64'h0123456789abcdef;
+      end
+      1: begin
+        wr      = 1;
+        address = 15 * lanes;
+        data    = 64'hfedcba9876543210;
+      end
+      2, 4, 8, 11: begin
+        address = 0;
+      end
+      3: begin
+        wr   = 1;
+        data = 64'hfedcba9876543210;
+        mask = 8'h02;
+      end
+      5, 9: begin
+        address = 15 * lanes;
+      end
+      6, 7: begin
+        wr      = step == 6;
+        address = 16 * lanes;
+        data    = 64'hffaadd0033445566;
+      end
+      10: begin
+        wr   = 1;
+        data = 64'hcafef00d76543210;
+      end
+      default: begin
+        $fatal(1, "Unknown BFM test step");
+      end
+    endcase
+
+    transfer(wr, address, data, mask);
+  endtask
+
+  // Run the complete command stream and check the final response counts.
+  initial begin : p_test
+    for (integer step = 0; step < 12; step = step + 1) begin
+      if (step == 0 || step == 10) begin
+        reset_bus();  // No response is pending at this step.
+      end
+      run_step(step, XLEN / 8);
+    end
+    if (accepted != 12 || checked != accepted || errors_seen != 2 || stalled != 36) begin
+      $fatal(1, "Incomplete BFM coverage");
+    end
+    $display("BFM PAIR PASSED checked=%0d errors_seen=%0d stalled=%0d", checked, errors_seen, stalled);
+    $display("* PASSED 1");
+    $finish;
+  end
+endmodule

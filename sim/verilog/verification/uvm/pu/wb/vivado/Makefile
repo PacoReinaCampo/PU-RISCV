@@ -42,14 +42,5 @@
 ##                                                                               ##
 ###################################################################################
 
-all: build simulate
-
-build:
-	xvlog -prj system.prj -L uvm
-
-simulate:
-	xelab peripheral_uvm_testbench -relax -s top -timescale 1ns/1ps
-	xsim top -testplusarg UVM_TESTNAME=peripheral_uvm_test -testplusarg UVM_VERBOSITY=UVM_LOW -runall
-
-clean:
-	rm -rf *.dir *.jou *.log *.pb *.vcd *.wdb
+ROOT_DIR := $(abspath ../../../../../../..)
+include ../multi/bin/Makefile.include

@@ -1,29 +1,30 @@
 import peripheral_bb_pkg::*;
 
+// Carry the RAM controls, address and data in one sequence item.
 class peripheral_uvm_transaction extends uvm_sequence_item;
   // Declaration of peripheral_design transaction fields
-  bit               ram_rst;  // Asynchronous reset active low
+  bit ram_rst;  // Asynchronous reset active low
 
   rand bit [AW-1:0] ram_addr;  // RAM address
-  bit      [DW-1:0] ram_dout;  // RAM data input
-  rand bit [DW-1:0] ram_din;   // RAM data output
-  bit               ram_cen;   // RAM chip enable (low active)
-  bit      [   1:0] ram_wen;   // RAM write enable (low active)
+  bit      [DW-1:0] ram_dout;  // RAM read data
+  rand bit [DW-1:0] ram_din;  // RAM write data
+  bit               ram_cen;  // RAM chip enable (low active)
+  bit      [   1:0] ram_wen;  // RAM write enable (low active)
 
   rand bit [31:0] address;  // Target Address
 
   // Declaration of Utility and Field macros
   `uvm_object_utils_begin(peripheral_uvm_transaction)
 
-  `uvm_field_int(ram_rst, UVM_ALL_ON)  // Asynchronous reset active low
+    `uvm_field_int(ram_rst, UVM_ALL_ON)  // Asynchronous reset active low
 
-  `uvm_field_int(ram_addr, UVM_ALL_ON)
-  `uvm_field_int(ram_dout, UVM_ALL_ON)
-  `uvm_field_int(ram_din, UVM_ALL_ON)
-  `uvm_field_int(ram_cen, UVM_ALL_ON)
-  `uvm_field_int(ram_wen, UVM_ALL_ON)
+    `uvm_field_int(ram_addr, UVM_ALL_ON)
+    `uvm_field_int(ram_dout, UVM_ALL_ON)
+    `uvm_field_int(ram_din, UVM_ALL_ON)
+    `uvm_field_int(ram_cen, UVM_ALL_ON)
+    `uvm_field_int(ram_wen, UVM_ALL_ON)
 
-  `uvm_field_int(address, UVM_ALL_ON)
+    `uvm_field_int(address, UVM_ALL_ON)
 
   `uvm_object_utils_end
 

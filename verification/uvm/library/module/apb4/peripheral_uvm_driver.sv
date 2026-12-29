@@ -9,8 +9,6 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -37,31 +35,43 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Run a bounded observation window. Only the tasks harness drives the processor.
 class peripheral_uvm_driver extends uvm_driver #(peripheral_uvm_sequence_item);
-  virtual peripheral_design_if vif;
   `uvm_component_utils(peripheral_uvm_driver)
+  // The processor harness provides the observation interface.
+  virtual pu_riscv_retire_if vif;
 
-  function new(string name = "peripheral_uvm_driver", uvm_component parent = null);
+  function new(
+  // Instance name for the UVM hierarchy.
+               input string name,
+               // Owning component in the UVM hierarchy.
+               input uvm_component parent);
     super.new(name, parent);
   endfunction
 
-  function void build_phase(uvm_phase phase);
+  // Set up component dependencies before execution.
+  function void build_phase(uvm_phase phase);  // Current UVM phase.
     super.build_phase(phase);
-    if (!uvm_config_db#(virtual peripheral_design_if)::get(this, "", "vif", vif)) begin
-      `uvm_fatal(get_type_name(), "Not set at top level");
+    if (!uvm_config_db#(virtual pu_riscv_retire_if)::get(this, "", "vif", vif)) begin
+      `uvm_fatal("CONFIG", "Missing program observation interface")
     end
   endfunction
 
-  task run_phase(uvm_phase phase);
+  // Observe execution during the active simulation phase.
+  task run_phase(uvm_phase phase);  // Current UVM phase.
     forever begin
-      // Driver to the DUT
-      //@(posedge vif.clk);
       seq_item_port.get_next_item(req);
-      `uvm_info(get_type_name, $sformatf("ip1 = %0d, ip2 = %0d", req.ip1, req.ip2), UVM_LOW);
-      vif.ip1 <= req.ip1;
-      vif.ip2 <= req.ip2;
-      //@(posedge vif.clk);
-      // req.out <= vif.out;
+      repeat (req.cycle) begin
+        @(posedge vif.clk_i);
+        if (vif.rst_ni === 1'b1 && vif.done_i === 1'b1) begin
+          break;
+        end
+      end
+      if (vif.done_i !== 1'b1) begin
+        `uvm_fatal("TIMEOUT", "No accepted host completion")
+      end
+      // Drain all analysis callbacks for the terminal edge before releasing the sequence.
+      @(negedge vif.clk_i);
       seq_item_port.item_done();
     end
   endtask

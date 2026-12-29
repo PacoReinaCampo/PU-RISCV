@@ -1,3 +1,4 @@
+#!/bin/sh
 ###################################################################################
 ##                                            __ _      _     _                  ##
 ##                                           / _(_)    | |   | |                 ##
@@ -41,6 +42,8 @@
 ##   Paco Reina Campo <pacoreinacampo@queenfield.tech>                           ##
 ##                                                                               ##
 ###################################################################################
+set -eu
+cd -- "$(dirname -- "$0")"
 
 tree -P '*.vhd' library > TREE-TYPES-LIBRARY.txt
 tree -P '*.vhd' application > TREE-TYPES-APPLICATION.txt

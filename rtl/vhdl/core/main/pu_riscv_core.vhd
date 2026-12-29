@@ -46,8 +46,10 @@ use ieee.numeric_std.all;
 use work.pu_riscv_vhdl_pkg.all;
 use work.vhdl_pkg.all;
 
+-- Processor pipeline with native instruction and data interfaces.
 entity pu_riscv_core is
   generic (
+    -- Processor word size and interface dimensions.
     XLEN           : integer   := 64;
     PLEN           : integer   := 64;
     ILEN           : integer   := 64;
@@ -61,42 +63,54 @@ entity pu_riscv_core is
     HAS_RVA        : std_logic := '1';
     HAS_RVM        : std_logic := '1';
     HAS_RVC        : std_logic := '1';
-    IS_RV32E       : std_logic := '1';
+    IS_RV32E       : std_logic := '0';
 
+    -- Execution latency parameters.
     MULT_LATENCY : std_logic := '1';
 
+    -- Hardware breakpoint capacity.
     BREAKPOINTS : integer := 8;
 
+    -- Number of physical memory attribute regions.
     PMA_CNT : integer := 4;
     PMP_CNT : integer := 16;
 
+    -- Branch history and prediction table dimensions.
     BP_GLOBAL_BITS    : integer := 2;
     BP_LOCAL_BITS     : integer := 10;
     BP_LOCAL_BITS_LSB : integer := 2;
 
+    -- Debug address width.
     DU_ADDR_SIZE    : integer := 12;
     MAX_BREAKPOINTS : integer := 8;
 
+    -- Implementation technology selection.
     TECHNOLOGY : string := "GENERIC";
 
+    -- Startup addresses and processor configuration.
     PC_INIT : std_logic_vector(63 downto 0) := X"0000000080000000";
 
+    -- Initial exception and interrupt vectors.
     MNMIVEC_DEFAULT : std_logic_vector(63 downto 0) := X"0000000000000004";
     MTVEC_DEFAULT   : std_logic_vector(63 downto 0) := X"0000000000000040";
     HTVEC_DEFAULT   : std_logic_vector(63 downto 0) := X"0000000000000080";
     STVEC_DEFAULT   : std_logic_vector(63 downto 0) := X"00000000000000C0";
     UTVEC_DEFAULT   : std_logic_vector(63 downto 0) := X"0000000000000100";
 
+    -- Manufacturer identification fields.
     JEDEC_BANK            : integer                      := 10;
     JEDEC_MANUFACTURER_ID : std_logic_vector(7 downto 0) := X"6E";
 
+    -- Hardware thread identifier.
     HARTID : integer := 0;
 
+    -- Fetch parcel width and instruction buffering.
     PARCEL_SIZE : integer := 64
     );
   port (
+    -- Reset and clock connections.
     rstn : in std_logic;                -- Reset
-    clk  : in std_logic;                -- Clock
+    clk  : in std_logic;                -- Pipeline clock
 
     -- Instruction Memory Access bus
     if_stall_nxt_pc      : in  std_logic;
@@ -126,9 +140,11 @@ entity pu_riscv_core is
     st_pmpcfg  : out std_logic_matrix(PMP_CNT-1 downto 0)(7 downto 0);
     st_pmpaddr : out std_logic_matrix(PMP_CNT-1 downto 0)(PLEN-1 downto 0);
 
+    -- Cache invalidation controls.
     bu_cacheflush : out std_logic;
 
     -- Interrupts
+    -- External interrupt sources.
     ext_nmi  : in std_logic;
     ext_tint : in std_logic;
     ext_sint : in std_logic;
@@ -142,25 +158,34 @@ entity pu_riscv_core is
     dbg_dati  : in  std_logic_vector(XLEN-1 downto 0);
     dbg_dato  : out std_logic_vector(XLEN-1 downto 0);
     dbg_ack   : out std_logic;
-    dbg_bp    : out std_logic
+    dbg_bp    : out std_logic;
+    vm_context_o : out std_logic_vector(XLEN+4 downto 0) := (others => '0');
+    if_parcel_error : in std_logic := '0'
     );
 end pu_riscv_core;
 
+-- Connect the instruction pipeline to the register file, debug unit and privilege state.
 architecture rtl of pu_riscv_core is
   component pu_riscv_if
     generic (
+      -- Processor word size and interface dimensions.
       XLEN           : integer := 64;
       ILEN           : integer := 64;
       PARCEL_SIZE    : integer := 64;
       EXCEPTION_SIZE : integer := 16;
 
-      PC_INIT : std_logic_vector(63 downto 0) := X"0000000080000000"
+      -- Startup addresses and processor configuration.
+      PC_INIT : std_logic_vector(63 downto 0) := X"0000000080000000";
+      HAS_RVC : std_logic := '1'
       );
     port (
+      -- Reset and clock connections.
       rstn     : in std_logic;          -- Reset
-      clk      : in std_logic;          -- Clock
+      clk      : in std_logic;          -- Pipeline clock
+      -- Decode backpressure.
       id_stall : in std_logic;
 
+      -- Next fetch address control.
       if_stall_nxt_pc      : in std_logic;
       if_parcel            : in std_logic_vector(PARCEL_SIZE-1 downto 0);
       if_parcel_pc         : in std_logic_vector(XLEN-1 downto 0);
@@ -186,28 +211,38 @@ architecture rtl of pu_riscv_core is
       if_nxt_pc : out std_logic_vector(XLEN-1 downto 0);  -- next Program Counter
       if_stall  : out std_logic;  -- stall instruction fetch BIU (cache/bus-interface)
       if_flush  : out std_logic;  -- flush instruction fetch BIU (cache/bus-interface)
-      if_pc     : out std_logic_vector(XLEN-1 downto 0)   -- Program Counter
+      if_pc     : out std_logic_vector(XLEN-1 downto 0);
+      if_parcel_error : in std_logic := '0'
       );
   end component;
 
   component pu_riscv_id
     generic (
+      -- Processor word size and interface dimensions.
       XLEN           : integer := 64;
       ILEN           : integer := 64;
-      EXCEPTION_SIZE : integer := 16
+      EXCEPTION_SIZE : integer := 16;
+      HAS_RVA : std_logic := '1';
+      HAS_RVM : std_logic := '1';
+      HAS_USER : std_logic := '1';
+      HAS_SUPER : std_logic := '1'
       );
     port (
+      -- Reset and clock connections.
       rstn : in std_logic;
       clk  : in std_logic;
 
+      -- Decode stage backpressure.
       id_stall : out std_logic;
       ex_stall : in  std_logic;
       du_stall : in  std_logic;
 
+      -- Branch redirection controls.
       bu_flush : in std_logic;
       st_flush : in std_logic;
       du_flush : in std_logic;
 
+      -- Next instruction address from branch resolution.
       bu_nxt_pc : in std_logic_vector(XLEN-1 downto 0);
       st_nxt_pc : in std_logic_vector(XLEN-1 downto 0);
 
@@ -217,7 +252,7 @@ architecture rtl of pu_riscv_core is
       if_bp_predict : in  std_logic_vector(1 downto 0);
       id_bp_predict : out std_logic_vector(1 downto 0);
 
-      -- Instruction
+      -- Fetched instruction and pipeline metadata.
       if_instr   : in  std_logic_vector(ILEN-1 downto 0);
       if_bubble  : in  std_logic;
       id_instr   : out std_logic_vector(ILEN-1 downto 0);
@@ -230,6 +265,7 @@ architecture rtl of pu_riscv_core is
       wb_bubble  : in  std_logic;
 
       -- Exceptions
+      -- Fetch exception vector.
       if_exception  : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
       ex_exception  : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
       mem_exception : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
@@ -250,17 +286,18 @@ architecture rtl of pu_riscv_core is
       id_src2 : out std_logic_vector(4 downto 0);
 
       -- To execution units
-      id_opA : out std_logic_vector(XLEN-1 downto 0);
-      id_opB : out std_logic_vector(XLEN-1 downto 0);
+      id_opa : out std_logic_vector(XLEN-1 downto 0);
+      id_opb : out std_logic_vector(XLEN-1 downto 0);
 
-      id_userf_opA  : out std_logic;
-      id_userf_opB  : out std_logic;
-      id_bypex_opA  : out std_logic;
-      id_bypex_opB  : out std_logic;
-      id_bypmem_opA : out std_logic;
-      id_bypmem_opB : out std_logic;
-      id_bypwb_opA  : out std_logic;
-      id_bypwb_opB  : out std_logic;
+      -- Register operand selection.
+      id_userf_opa  : out std_logic;
+      id_userf_opb  : out std_logic;
+      id_bypex_opa  : out std_logic;
+      id_bypex_opb  : out std_logic;
+      id_bypmem_opa : out std_logic;
+      id_bypmem_opb : out std_logic;
+      id_bypwb_opa  : out std_logic;
+      id_bypwb_opb  : out std_logic;
 
       -- from MEM/WB
       mem_r : in std_logic_vector(XLEN-1 downto 0);
@@ -270,6 +307,7 @@ architecture rtl of pu_riscv_core is
 
   component pu_riscv_execution
     generic (
+      -- Processor word size and interface dimensions.
       XLEN           : integer   := 64;
       ILEN           : integer   := 64;
       EXCEPTION_SIZE : integer   := 16;
@@ -279,12 +317,15 @@ architecture rtl of pu_riscv_core is
       HAS_RVM        : std_logic := '1';
       MULT_LATENCY   : std_logic := '1';
 
+      -- Startup addresses and processor configuration.
       PC_INIT : std_logic_vector(63 downto 0) := X"0000000080000000"
       );
     port (
+      -- Reset and clock connections.
       rstn : in std_logic;
       clk  : in std_logic;
 
+      -- Writeback stage backpressure.
       wb_stall : in  std_logic;
       ex_stall : out std_logic;
 
@@ -300,28 +341,29 @@ architecture rtl of pu_riscv_core is
       bu_bp_btaken  : out std_logic;
       bu_bp_update  : out std_logic;
 
-      -- Instruction
+      -- Decode validity and instruction data.
       id_bubble : in  std_logic;
       id_instr  : in  std_logic_vector(ILEN-1 downto 0);
       ex_bubble : out std_logic;
       ex_instr  : out std_logic_vector(ILEN-1 downto 0);
 
+      -- Decode stage exceptions.
       id_exception  : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
       mem_exception : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
       wb_exception  : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
       ex_exception  : out std_logic_vector(EXCEPTION_SIZE-1 downto 0);
 
       -- from ID
-      id_userf_opA  : in std_logic;
-      id_userf_opB  : in std_logic;
-      id_bypex_opA  : in std_logic;
-      id_bypex_opB  : in std_logic;
-      id_bypmem_opA : in std_logic;
-      id_bypmem_opB : in std_logic;
-      id_bypwb_opA  : in std_logic;
-      id_bypwb_opB  : in std_logic;
-      id_opA        : in std_logic_vector(XLEN-1 downto 0);
-      id_opB        : in std_logic_vector(XLEN-1 downto 0);
+      id_userf_opa  : in std_logic;
+      id_userf_opb  : in std_logic;
+      id_bypex_opa  : in std_logic;
+      id_bypex_opb  : in std_logic;
+      id_bypmem_opa : in std_logic;
+      id_bypmem_opb : in std_logic;
+      id_bypwb_opa  : in std_logic;
+      id_bypwb_opb  : in std_logic;
+      id_opa        : in std_logic_vector(XLEN-1 downto 0);
+      id_opb        : in std_logic_vector(XLEN-1 downto 0);
 
       -- from RF
       rf_srcv1 : in std_logic_vector(XLEN-1 downto 0);
@@ -331,6 +373,7 @@ architecture rtl of pu_riscv_core is
       ex_r : out std_logic_vector(XLEN-1 downto 0);
 
       -- Bypasses
+      -- Memory stage result.
       mem_r : in std_logic_vector(XLEN-1 downto 0);
       wb_r  : in std_logic_vector(XLEN-1 downto 0);
 
@@ -362,35 +405,42 @@ architecture rtl of pu_riscv_core is
       du_flush     : in std_logic;
       du_we_pc     : in std_logic;
       du_dato      : in std_logic_vector(XLEN-1 downto 0);
-      du_ie        : in std_logic_vector(31 downto 0)
+      du_ie        : in std_logic_vector(31 downto 0);
+      dmem_err : in std_logic := '0'
       );
   end component;
 
   component pu_riscv_memory
     generic (
+      -- Processor word size and interface dimensions.
       XLEN : integer := 64;
       ILEN : integer := 64;
 
+      -- Exception vector width.
       EXCEPTION_SIZE : integer := 16;
 
+      -- Startup addresses and processor configuration.
       PC_INIT : std_logic_vector(63 downto 0) := X"0000000080000000"
       );
     port (
+      -- Reset and clock connections.
       rstn : in std_logic;
       clk  : in std_logic;
 
+      -- Writeback stage backpressure.
       wb_stall : in std_logic;
 
       -- Program counter
       ex_pc  : in  std_logic_vector(XLEN-1 downto 0);
       mem_pc : out std_logic_vector(XLEN-1 downto 0);
 
-      -- Instruction
+      -- Execution stage status.
       ex_bubble  : in  std_logic;
       ex_instr   : in  std_logic_vector(ILEN-1 downto 0);
       mem_bubble : out std_logic;
       mem_instr  : out std_logic_vector(ILEN-1 downto 0);
 
+      -- Execution exception vector.
       ex_exception  : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
       wb_exception  : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
       mem_exception : out std_logic_vector(EXCEPTION_SIZE-1 downto 0);
@@ -407,31 +457,38 @@ architecture rtl of pu_riscv_core is
 
   component pu_riscv_writeback
     generic (
+      -- Processor word size and interface dimensions.
       XLEN : integer := 64;
       ILEN : integer := 64;
 
+      -- Exception vector width.
       EXCEPTION_SIZE : integer := 16;
 
+      -- Startup addresses and processor configuration.
       PC_INIT : std_logic_vector(63 downto 0) := X"0000000080000000"
       );
     port (
+      -- Reset and clock connections.
       rst_ni : in std_logic;            -- Reset
-      clk_i  : in std_logic;            -- Clock
+      clk_i  : in std_logic;            -- Pipeline clock
 
       wb_stall_o : out std_logic;       -- Stall on memory-wait
 
       mem_pc_i : in  std_logic_vector(XLEN-1 downto 0);
       wb_pc_o  : out std_logic_vector(XLEN-1 downto 0);
 
+      -- Memory stage instruction.
       mem_instr_i  : in  std_logic_vector(ILEN-1 downto 0);
       mem_bubble_i : in  std_logic;
       wb_instr_o   : out std_logic_vector(ILEN-1 downto 0);
       wb_bubble_o  : out std_logic;
 
+      -- Memory exception vector.
       mem_exception_i : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
       wb_exception_o  : out std_logic_vector(EXCEPTION_SIZE-1 downto 0);
       wb_badaddr_o    : out std_logic_vector(XLEN-1 downto 0);
 
+      -- Memory result and writeback data.
       mem_r_i      : in std_logic_vector(XLEN-1 downto 0);
       mem_memadr_i : in std_logic_vector(XLEN-1 downto 0);
 
@@ -451,11 +508,13 @@ architecture rtl of pu_riscv_core is
 
   component pu_riscv_state
     generic (
+      -- Processor word size and interface dimensions.
       XLEN           : integer := 64;
       FLEN           : integer := 64;
       ILEN           : integer := 64;
       EXCEPTION_SIZE : integer := 16;
 
+      -- Register file and ISA configuration.
       IS_RV32E : std_logic := '0';
       HAS_RVN  : std_logic := '1';
       HAS_RVC  : std_logic := '1';
@@ -468,44 +527,54 @@ architecture rtl of pu_riscv_core is
       HAS_RVP  : std_logic := '1';
       HAS_EXT  : std_logic := '1';
 
+      -- Privilege and instruction set options.
       HAS_USER  : std_logic := '1';
       HAS_SUPER : std_logic := '1';
       HAS_HYPER : std_logic := '1';
 
+      -- Startup addresses and processor configuration.
       PC_INIT : std_logic_vector(63 downto 0) := X"0000000080000000";
 
+      -- Initial exception and interrupt vectors.
       MNMIVEC_DEFAULT : std_logic_vector(63 downto 0) := X"0000000000000004";
       MTVEC_DEFAULT   : std_logic_vector(63 downto 0) := X"0000000000000040";
       HTVEC_DEFAULT   : std_logic_vector(63 downto 0) := X"0000000000000080";
       STVEC_DEFAULT   : std_logic_vector(63 downto 0) := X"00000000000000C0";
       UTVEC_DEFAULT   : std_logic_vector(63 downto 0) := X"0000000000000100";
 
+      -- Manufacturer identification fields.
       JEDEC_BANK            : integer                      := 10;
       JEDEC_MANUFACTURER_ID : std_logic_vector(7 downto 0) := X"6E";
 
+      -- Physical memory protection entries.
       PMP_CNT : integer := 16;
       HARTID  : integer := 0
       );
     port (
+      -- Reset and clock connections.
       rstn : in std_logic;
       clk  : in std_logic;
 
+      -- Program counter at decode.
       id_pc     : in std_logic_vector(XLEN-1 downto 0);
       id_bubble : in std_logic;
       id_instr  : in std_logic_vector(ILEN-1 downto 0);
       id_stall  : in std_logic;
 
+      -- Branch redirection controls.
       bu_flush  : in  std_logic;
       bu_nxt_pc : in  std_logic_vector(XLEN-1 downto 0);
       st_flush  : out std_logic;
       st_nxt_pc : out std_logic_vector(XLEN-1 downto 0);
 
+      -- Program counter at writeback.
       wb_pc        : in std_logic_vector(XLEN-1 downto 0);
       wb_bubble    : in std_logic;
       wb_instr     : in std_logic_vector(ILEN-1 downto 0);
       wb_exception : in std_logic_vector(EXCEPTION_SIZE-1 downto 0);
       wb_badaddr   : in std_logic_vector(XLEN-1 downto 0);
 
+      -- Interrupt and trap state.
       st_interrupt  : out std_logic;
       st_prv        : out std_logic_vector(1 downto 0);  -- Privilege level
       st_xlen       : out std_logic_vector(1 downto 0);  -- Active Architecture
@@ -515,7 +584,7 @@ architecture rtl of pu_riscv_core is
       st_mcounteren : out std_logic_vector(XLEN-1 downto 0);
       st_scounteren : out std_logic_vector(XLEN-1 downto 0);
       st_pmpcfg     : out std_logic_matrix(PMP_CNT-1 downto 0)(7 downto 0);
-      st_pmpaddr    : out std_logic_matrix(PMP_CNT-1 downto 0)(PLEN-1 downto 0);
+      st_pmpaddr    : out std_logic_matrix(PMP_CNT-1 downto 0)(work.pu_riscv_vhdl_pkg.PLEN-1 downto 0);
 
 
       -- interrupts (3=M-mode, 0=U-mode)
@@ -537,18 +606,21 @@ architecture rtl of pu_riscv_core is
       du_dato       : in  std_logic_vector(XLEN-1 downto 0);  -- output from debug unit
       du_addr       : in  std_logic_vector(11 downto 0);
       du_ie         : in  std_logic_vector(31 downto 0);
-      du_exceptions : out std_logic_vector(31 downto 0)
+      du_exceptions : out std_logic_vector(31 downto 0);
+      vm_context_o : out std_logic_vector(XLEN+4 downto 0) := (others => '0')
       );
   end component;
 
   component pu_riscv_rf
     generic (
+      -- Processor word size and interface dimensions.
       XLEN    : integer := 64;
       AR_BITS : integer := 5;
       RDPORTS : integer := 2;
       WRPORTS : integer := 1
       );
     port (
+      -- Reset and clock connections.
       rstn : in std_logic;
       clk  : in std_logic;
 
@@ -574,21 +646,28 @@ architecture rtl of pu_riscv_core is
 
   component pu_riscv_bp
     generic (
+      -- Processor word size and interface dimensions.
       XLEN : integer := 64;
 
+      -- Branch prediction configuration.
       HAS_BPU : std_logic := '1';
 
+      -- Branch history and prediction table dimensions.
       BP_GLOBAL_BITS    : integer := 2;
       BP_LOCAL_BITS     : integer := 10;
       BP_LOCAL_BITS_LSB : integer := 2;
 
+      -- Implementation technology selection.
       TECHNOLOGY : string := "GENERIC";
 
+      -- Simulation handling for unknown values.
       AVOID_X : std_logic := '0';
 
+      -- Startup addresses and processor configuration.
       PC_INIT : std_logic_vector(63 downto 0) := X"0000000080000000"
       );
     port (
+      -- Reset and clock connections.
       rst_ni : in std_logic;
       clk_i  : in std_logic;
 
@@ -608,18 +687,23 @@ architecture rtl of pu_riscv_core is
 
   component pu_riscv_du
     generic (
+      -- Processor word size and interface dimensions.
       XLEN : integer := 64;
       PLEN : integer := 64;
       ILEN : integer := 64;
 
+      -- Exception vector width.
       EXCEPTION_SIZE : integer := 16;
 
+      -- Debug address width.
       DU_ADDR_SIZE    : integer := 12;
       MAX_BREAKPOINTS : integer := 8;
 
+      -- Hardware breakpoint capacity.
       BREAKPOINTS : integer := 3
       );
     port (
+      -- Reset and clock connections.
       rstn : in std_logic;
       clk  : in std_logic;
 
@@ -627,7 +711,7 @@ architecture rtl of pu_riscv_core is
       dbg_stall : in  std_logic;
       dbg_strb  : in  std_logic;
       dbg_we    : in  std_logic;
-      dbg_addr  : in  std_logic_vector(PLEN-1 downto 0);
+      dbg_addr  : in  std_logic_vector(63 downto 0);
       dbg_dati  : in  std_logic_vector(XLEN-1 downto 0);
       dbg_dato  : out std_logic_vector(XLEN-1 downto 0);
       dbg_ack   : out std_logic;
@@ -654,6 +738,7 @@ architecture rtl of pu_riscv_core is
       bu_flush     : in  std_logic;
       st_flush     : in  std_logic;
 
+      -- Fetched instruction and pipeline metadata.
       if_instr      : in std_logic_vector(ILEN-1 downto 0);
       mem_instr     : in std_logic_vector(ILEN-1 downto 0);
       if_bubble     : in std_logic;
@@ -671,6 +756,7 @@ architecture rtl of pu_riscv_core is
   ------------------------------------------------------------------------------
   -- Variables
   ------------------------------------------------------------------------------
+  -- Branch unit redirect address.
   signal bu_nxt_pc : std_logic_vector(XLEN-1 downto 0);
   signal st_nxt_pc : std_logic_vector(XLEN-1 downto 0);
   signal if_pc     : std_logic_vector(XLEN-1 downto 0);
@@ -679,22 +765,26 @@ architecture rtl of pu_riscv_core is
   signal mem_pc    : std_logic_vector(XLEN-1 downto 0);
   signal wb_pc     : std_logic_vector(XLEN-1 downto 0);
 
+  -- Fetched instruction and decode inputs.
   signal if_instr  : std_logic_vector(ILEN-1 downto 0);
   signal id_instr  : std_logic_vector(ILEN-1 downto 0);
   signal ex_instr  : std_logic_vector(ILEN-1 downto 0);
   signal mem_instr : std_logic_vector(ILEN-1 downto 0);
   signal wb_instr  : std_logic_vector(ILEN-1 downto 0);
 
+  -- Fetch stage validity.
   signal if_bubble  : std_logic;
   signal id_bubble  : std_logic;
   signal ex_bubble  : std_logic;
   signal mem_bubble : std_logic;
   signal wb_bubble  : std_logic;
 
+  -- Branch and pipeline flush controls.
   signal bu_flush : std_logic;
   signal st_flush : std_logic;
   signal du_flush : std_logic;
 
+  -- Pipeline stall propagation.
   signal id_stall     : std_logic;
   signal ex_stall     : std_logic;
   signal wb_stall     : std_logic;
@@ -707,11 +797,13 @@ architecture rtl of pu_riscv_core is
   signal id_bp_predict : std_logic_vector(1 downto 0);
   signal bu_bp_predict : std_logic_vector(1 downto 0);
 
+  -- Branch prediction history and updates.
   signal bu_bp_history : std_logic_vector(BP_GLOBAL_BITS-1 downto 0);
   signal bu_bp_btaken  : std_logic;
   signal bu_bp_update  : std_logic;
 
   -- Exceptions
+  -- Pipeline exception vectors.
   signal if_exception  : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
   signal id_exception  : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
   signal ex_exception  : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
@@ -723,6 +815,7 @@ architecture rtl of pu_riscv_core is
   constant WRPORTS : integer := 1;
   constant AR_BITS : integer := 5;
 
+  -- Decoded source register controls.
   signal id_srcv2 : std_logic_vector(XLEN-1 downto 0);
   signal rf_src1  : std_logic_matrix(RDPORTS-1 downto 0)(AR_BITS-1 downto 0);
   signal rf_src2  : std_logic_matrix(RDPORTS-1 downto 0)(AR_BITS-1 downto 0);
@@ -733,21 +826,22 @@ architecture rtl of pu_riscv_core is
   signal rf_we    : std_logic_vector(WRPORTS-1 downto 0);
 
   -- ALU signals
-  signal id_opA     : std_logic_vector(XLEN-1 downto 0);
-  signal id_opB     : std_logic_vector(XLEN-1 downto 0);
+  signal id_opa     : std_logic_vector(XLEN-1 downto 0);
+  signal id_opb     : std_logic_vector(XLEN-1 downto 0);
   signal ex_r       : std_logic_vector(XLEN-1 downto 0);
   signal ex_memadr  : std_logic_vector(XLEN-1 downto 0);
   signal mem_r      : std_logic_vector(XLEN-1 downto 0);
   signal mem_memadr : std_logic_vector(XLEN-1 downto 0);
 
-  signal id_userf_opA  : std_logic;
-  signal id_userf_opB  : std_logic;
-  signal id_bypex_opA  : std_logic;
-  signal id_bypex_opB  : std_logic;
-  signal id_bypmem_opA : std_logic;
-  signal id_bypmem_opB : std_logic;
-  signal id_bypwb_opA  : std_logic;
-  signal id_bypwb_opB  : std_logic;
+  -- Register operand selection and bypass controls.
+  signal id_userf_opa  : std_logic;
+  signal id_userf_opb  : std_logic;
+  signal id_bypex_opa  : std_logic;
+  signal id_bypex_opb  : std_logic;
+  signal id_bypmem_opa : std_logic;
+  signal id_bypmem_opb : std_logic;
+  signal id_bypwb_opa  : std_logic;
+  signal id_bypwb_opb  : std_logic;
 
   -- CPU state
   signal st_xlen       : std_logic_vector(1 downto 0);
@@ -769,6 +863,7 @@ architecture rtl of pu_riscv_core is
   signal wb_badaddr : std_logic_vector(XLEN-1 downto 0);
 
   -- Debug
+  -- Debug register file access.
   signal du_we_rf      : std_logic;
   signal du_we_frf     : std_logic;
   signal du_we_csr     : std_logic;
@@ -781,10 +876,68 @@ architecture rtl of pu_riscv_core is
   signal du_ie         : std_logic_vector(31 downto 0);
   signal du_exceptions : std_logic_vector(31 downto 0);
 
+  -- Data memory request fields.
   signal dmem_adr_sgn : std_logic_vector(XLEN-1 downto 0);
   signal st_prv_sgn   : std_logic_vector(1 downto 0);
 
+  -- The state block uses the package physical width for PMP registers.
+  signal pmpaddr : std_logic_matrix(PMP_CNT-1 downto 0)(work.pu_riscv_vhdl_pkg.PLEN-1 downto 0);
+  -- A single M-mode address-match trigger with TSELECT fixed to zero.
+  signal trigger_address : std_logic_vector(XLEN-1 downto 0);
+  signal trigger_config : std_logic_vector(XLEN-1 downto 0);
+  signal trigger_control : std_logic_vector(XLEN-1 downto 0);
+  signal state_value : std_logic_vector(XLEN-1 downto 0);
+  signal committing_exception : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
+  signal fetch_exception : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
+  signal execute_exception : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
+  signal memory_request : std_logic;
+  signal trigger_active : boolean;
+  signal fetch_match : boolean;
+  signal data_match : boolean;
 begin
+  -- An older writeback trap supersedes any speculative memory exception.
+  committing_exception <= mem_exception when (or wb_exception) = '0' else (others => '0');
+  trigger_active <= st_prv_sgn = PRV_M and trigger_control(3) = '1' and trigger_config(6) = '1';
+  fetch_match <= trigger_active and trigger_config(2) = '1' and if_bubble = '0' and
+                 if_pc = trigger_address and (or fetch_exception) = '0';
+  data_match <= trigger_active and memory_request = '1' and dmem_adr_sgn = trigger_address and
+                ((dmem_we = '1' and trigger_config(1) = '1') or (dmem_we = '0' and trigger_config(0) = '1')) and
+                (ex_instr(6 downto 0) = "0000011" or ex_instr(6 downto 0) = "0100011");
+  if_exception <= (CAUSE_BREAKPOINT => '1', others => '0') when fetch_match else fetch_exception;
+  ex_exception <= (CAUSE_BREAKPOINT => '1', others => '0') when data_match else execute_exception;
+  dmem_req <= '0' when data_match else memory_request;
+  st_csr_rval <= state_value when du_stall = '1' else
+                 (others => '0') when ex_csr_reg = TSELECT else
+                 trigger_config when ex_csr_reg = TDATA1 else
+                 trigger_address when ex_csr_reg = TDATA2 else
+                 trigger_control when ex_csr_reg = X"7A5" else state_value;
+
+  -- Suppress matching transfers before they can modify memory.
+  p_address_trigger : process (clk,rstn)
+  begin
+    if rstn = '0' then
+      trigger_address <= (others => '0');
+      trigger_config <= (others => '0');
+      trigger_control <= (others => '0');
+    elsif rising_edge(clk) then
+      if ex_csr_we = '1' and st_prv_sgn = PRV_M then
+        case ex_csr_reg is
+          when TDATA1 =>
+            if ex_csr_wval(XLEN-1 downto XLEN-4) = X"2" then
+              trigger_config <= X"2" & (XLEN-5 downto 7 => '0') & ex_csr_wval(6) & "000" & ex_csr_wval(2 downto 0);
+            else
+              trigger_config <= (others => '0');
+            end if;
+          when TDATA2 => trigger_address <= ex_csr_wval;
+          when X"7A5" => trigger_control <= ex_csr_wval and std_logic_vector(to_unsigned(8,XLEN));
+          when others => null;
+        end case;
+      end if;
+    end if;
+  end process p_address_trigger;
+  g_pmp_width : for i in pmpaddr'range generate
+    st_pmpaddr(i) <= std_logic_vector(resize(unsigned(pmpaddr(i)), PLEN));
+  end generate g_pmp_width;
   ------------------------------------------------------------------------------
   -- Module Body
   ------------------------------------------------------------------------------
@@ -794,14 +947,15 @@ begin
   --  * Calculate next Program Counter
   --  * Fetch next instruction
 
-  if_unit : pu_riscv_if
+  u_if_unit : pu_riscv_if
     generic map (
       XLEN           => XLEN,
       ILEN           => ILEN,
       PARCEL_SIZE    => PARCEL_SIZE,
       EXCEPTION_SIZE => EXCEPTION_SIZE,
 
-      PC_INIT => PC_INIT
+      PC_INIT => PC_INIT,
+      HAS_RVC => HAS_RVC
       )
     port map (
       rstn                 => rstn,
@@ -813,9 +967,10 @@ begin
       if_parcel_valid      => if_parcel_valid,
       if_parcel_misaligned => if_parcel_misaligned,
       if_parcel_page_fault => if_parcel_page_fault,
+      if_parcel_error => if_parcel_error,
       if_instr             => if_instr,
       if_bubble            => if_bubble,
-      if_exception         => if_exception,
+      if_exception         => fetch_exception,
       bp_bp_predict        => bp_bp_predict,
       if_bp_predict        => if_bp_predict,
       bu_flush             => bu_flush,
@@ -833,11 +988,15 @@ begin
   --  *
   --  * Data from RF/ROB is available here
 
-  id_unit : pu_riscv_id
+  u_id_unit : pu_riscv_id
     generic map (
       XLEN           => XLEN,
       ILEN           => ILEN,
-      EXCEPTION_SIZE => EXCEPTION_SIZE
+      EXCEPTION_SIZE => EXCEPTION_SIZE,
+      HAS_RVA => HAS_RVA,
+      HAS_RVM => HAS_RVM,
+      HAS_USER => HAS_USER,
+      HAS_SUPER => HAS_SUPER
       )
     port map (
       rstn          => rstn,
@@ -880,22 +1039,22 @@ begin
       id_src1 => rf_src1(0),
       id_src2 => rf_src2(0),
 
-      id_opA        => id_opA,
-      id_opB        => id_opB,
-      id_userf_opA  => id_userf_opA,
-      id_userf_opB  => id_userf_opB,
-      id_bypex_opA  => id_bypex_opA,
-      id_bypex_opB  => id_bypex_opB,
-      id_bypmem_opA => id_bypmem_opA,
-      id_bypmem_opB => id_bypmem_opB,
-      id_bypwb_opA  => id_bypwb_opA,
-      id_bypwb_opB  => id_bypwb_opB,
+      id_opa        => id_opa,
+      id_opb        => id_opb,
+      id_userf_opa  => id_userf_opa,
+      id_userf_opb  => id_userf_opb,
+      id_bypex_opa  => id_bypex_opa,
+      id_bypex_opb  => id_bypex_opb,
+      id_bypmem_opa => id_bypmem_opa,
+      id_bypmem_opb => id_bypmem_opb,
+      id_bypwb_opa  => id_bypwb_opa,
+      id_bypwb_opb  => id_bypwb_opb,
       mem_r         => mem_r,
       wb_r          => wb_r
       );
 
   -- Execution units
-  execution_unit : pu_riscv_execution
+  u_execution_unit : pu_riscv_execution
     generic map (
       XLEN           => XLEN,
       ILEN           => ILEN,
@@ -930,17 +1089,17 @@ begin
       id_exception  => id_exception,
       mem_exception => mem_exception,
       wb_exception  => wb_exception,
-      ex_exception  => ex_exception,
-      id_userf_opA  => id_userf_opA,
-      id_userf_opB  => id_userf_opB,
-      id_bypex_opA  => id_bypex_opA,
-      id_bypex_opB  => id_bypex_opB,
-      id_bypmem_opA => id_bypmem_opA,
-      id_bypmem_opB => id_bypmem_opB,
-      id_bypwb_opA  => id_bypwb_opA,
-      id_bypwb_opB  => id_bypwb_opB,
-      id_opA        => id_opA,
-      id_opB        => id_opB,
+      ex_exception  => execute_exception,
+      id_userf_opa  => id_userf_opa,
+      id_userf_opb  => id_userf_opb,
+      id_bypex_opa  => id_bypex_opa,
+      id_bypex_opb  => id_bypex_opb,
+      id_bypmem_opa => id_bypmem_opa,
+      id_bypmem_opb => id_bypmem_opb,
+      id_bypwb_opa  => id_bypwb_opa,
+      id_bypwb_opb  => id_bypwb_opb,
+      id_opa        => id_opa,
+      id_opb        => id_opb,
 
       rf_srcv1 => rf_srcv1(0),
       rf_srcv2 => rf_srcv2(0),
@@ -957,13 +1116,14 @@ begin
       st_csr_rval     => st_csr_rval,
       dmem_adr        => dmem_adr_sgn,
       dmem_d          => dmem_d,
-      dmem_req        => dmem_req,
+      dmem_req        => memory_request,
       dmem_we         => dmem_we,
       dmem_size       => dmem_size,
       dmem_ack        => dmem_ack,
       dmem_q          => dmem_q,
       dmem_misaligned => dmem_misaligned,
       dmem_page_fault => dmem_page_fault,
+      dmem_err => dmem_err,
       du_stall        => du_stall,
       du_stall_dly    => du_stall_dly,
       du_flush        => du_flush,
@@ -973,7 +1133,7 @@ begin
       );
 
   -- Memory access
-  memory_unit : pu_riscv_memory
+  u_memory_unit : pu_riscv_memory
     generic map (
       XLEN => XLEN,
       ILEN => ILEN,
@@ -988,7 +1148,7 @@ begin
       wb_stall      => wb_stall,
       ex_pc         => ex_pc,
       mem_pc        => mem_pc,
-      ex_bubble     => ex_bubble,
+      ex_bubble     => ex_bubble or (or wb_exception),
       ex_instr      => ex_instr,
       mem_bubble    => mem_bubble,
       mem_instr     => mem_instr,
@@ -1004,7 +1164,7 @@ begin
   dmem_adr <= dmem_adr_sgn;
 
   -- Memory acknowledge + Write Back unit
-  wb_unit : pu_riscv_writeback
+  u_wb_unit : pu_riscv_writeback
     generic map (
       XLEN => XLEN,
       ILEN => ILEN,
@@ -1018,9 +1178,9 @@ begin
       clk_i             => clk,
       mem_pc_i          => mem_pc,
       mem_instr_i       => mem_instr,
-      mem_bubble_i      => mem_bubble,
+      mem_bubble_i      => mem_bubble or (or wb_exception),
       mem_r_i           => mem_r,
-      mem_exception_i   => mem_exception,
+      mem_exception_i   => committing_exception,
       mem_memadr_i      => mem_memadr,
       wb_pc_o           => wb_pc,
       wb_stall_o        => wb_stall,
@@ -1043,7 +1203,7 @@ begin
   rf_we (0)   <= wb_we;
 
   -- Thread state
-  cpu_state : pu_riscv_state
+  u_cpu_state : pu_riscv_state
     generic map (
       XLEN           => XLEN,
       FLEN           => 64,
@@ -1095,7 +1255,7 @@ begin
       st_nxt_pc => st_nxt_pc,
 
       wb_pc        => wb_pc,
-      wb_bubble    => wb_bubble,
+      wb_bubble    => wb_bubble or wb_stall,
       wb_instr     => wb_instr,
       wb_exception => wb_exception,
       wb_badaddr   => wb_badaddr,
@@ -1109,7 +1269,7 @@ begin
       st_mcounteren => st_mcounteren,
       st_scounteren => st_scounteren,
       st_pmpcfg     => st_pmpcfg,
-      st_pmpaddr    => st_pmpaddr,
+      st_pmpaddr    => pmpaddr,
 
       ext_int  => ext_int,
       ext_tint => ext_tint,
@@ -1119,7 +1279,7 @@ begin
       ex_csr_reg  => ex_csr_reg,
       ex_csr_we   => ex_csr_we,
       ex_csr_wval => ex_csr_wval,
-      st_csr_rval => st_csr_rval,
+      st_csr_rval => state_value,
 
       du_stall  => du_stall,
       du_flush  => du_flush,
@@ -1128,11 +1288,12 @@ begin
 
       du_addr       => du_addr,
       du_ie         => du_ie,
-      du_exceptions => du_exceptions
+      du_exceptions => du_exceptions,
+      vm_context_o => vm_context_o
       );
 
   -- Integer Register File
-  rf_unit : pu_riscv_rf
+  u_rf_unit : pu_riscv_rf
     generic map (
       XLEN    => XLEN,
       AR_BITS => AR_BITS,
@@ -1159,10 +1320,11 @@ begin
   -- Branch Prediction Unit
 
   -- Get Branch Prediction for Next Program Counter
-  generating_0 : if (HAS_BPU = '0') generate
+  gen_prediction : if gen_no_predictor : (HAS_BPU = '0') generate
     bp_bp_predict <= "00";
-  elsif (HAS_BPU /= '0') generate
-    bp_unit : pu_riscv_bp
+  elsif gen_with_predictor : (HAS_BPU /= '0') generate
+    -- Connect the bp unit interface.
+    u_bp_unit : pu_riscv_bp
       generic map (
         XLEN => XLEN,
 
@@ -1192,10 +1354,10 @@ begin
         bu_bp_btaken_i  => bu_bp_btaken,
         bu_bp_update_i  => bu_bp_update
         );
-  end generate;
+  end generate gen_prediction;
 
   -- Debug Unit
-  du_unit : pu_riscv_du
+  u_du_unit : pu_riscv_du
     generic map (
       XLEN => XLEN,
       PLEN => PLEN,
@@ -1214,7 +1376,7 @@ begin
       dbg_stall     => dbg_stall,
       dbg_strb      => dbg_strb,
       dbg_we        => dbg_we,
-      dbg_addr      => dbg_addr,
+      dbg_addr      => std_logic_vector(resize(unsigned(dbg_addr), 64)),
       dbg_dati      => dbg_dati,
       dbg_dato      => dbg_dato,
       dbg_ack       => dbg_ack,

@@ -1,0 +1,4 @@
+vhdl2008 work ../../../../../../../rtl/vhdl/pkg/core/vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/memory/pu_riscv_ram_queue.vhd
+vhdl2008 work ../../../../../../../validation/procedures/library/memory/pu_riscv_memory_procedures_pkg.vhd
+vhdl2008 work ../../../../../../../validation/procedures/application/memory/pu_riscv_ram_queue_testbench.vhd

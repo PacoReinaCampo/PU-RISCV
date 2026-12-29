@@ -42,10 +42,14 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../rtl/verilog/pkg/peripheral/axi4/peripheral_axi4_pkg.sv
-
++define+PU_RISCV_BFM
++define+PU_RISCV_OBSERVER
++define+UVM_NO_DPI
++incdir+../../../../../../../verification/uvm/library/bfm/bb
 +incdir+../../../../../../../verification/uvm/src
-
-../../../../../../../verification/uvm/library/bfm/bb/peripheral_uvm_testbench.sv
-
-../../../../../../../verification/uvm/application/bfm/bb/peripheral_design.sv
+../../../../../../../rtl/verilog/pkg/core/peripheral_biu_verilog_pkg.sv
+../../../../../../../rtl/verilog/pkg/core/pu_riscv_verilog_pkg.sv
+../../../../../../../rtl/verilog/module/bb/pu_riscv_biu2bb.sv
+../../../../../../../verification/uvm/library/bfm/bb/pu_riscv_memory_model_bb.sv
+../../../../../../../verification/uvm/library/bfm/bb/peripheral_bfm_testbench_bb.sv
+../../../../../../../verification/uvm/application/bfm/bb/peripheral_testbench.sv

@@ -46,24 +46,34 @@ use ieee.numeric_std.all;
 use work.pu_riscv_vhdl_pkg.all;
 use work.vhdl_pkg.all;
 
+-- Instruction decode, register bypass and legality checks.
 entity pu_riscv_id is
   generic (
+    -- Processor word size and interface dimensions.
     XLEN           : integer := 64;
     ILEN           : integer := 64;
-    EXCEPTION_SIZE : integer := 16
+    EXCEPTION_SIZE : integer := 16;
+    HAS_RVA        : std_logic := '1';
+    HAS_RVM        : std_logic := '1';
+    HAS_USER       : std_logic := '1';
+    HAS_SUPER      : std_logic := '1'
     );
   port (
+    -- Reset and clock connections.
     rstn : in std_logic;
     clk  : in std_logic;
 
+    -- Decode stage backpressure.
     id_stall : out std_logic;
     ex_stall : in  std_logic;
     du_stall : in  std_logic;
 
+    -- Branch redirection controls.
     bu_flush : in std_logic;
     st_flush : in std_logic;
     du_flush : in std_logic;
 
+    -- Next instruction address from branch resolution.
     bu_nxt_pc : in std_logic_vector(XLEN-1 downto 0);
     st_nxt_pc : in std_logic_vector(XLEN-1 downto 0);
 
@@ -73,7 +83,7 @@ entity pu_riscv_id is
     if_bp_predict : in  std_logic_vector(1 downto 0);
     id_bp_predict : out std_logic_vector(1 downto 0);
 
-    -- Instruction
+    -- Fetched instruction and pipeline metadata.
     if_instr   : in  std_logic_vector(63 downto 0);
     if_bubble  : in  std_logic;
     id_instr   : out std_logic_vector(ILEN-1 downto 0);
@@ -86,6 +96,7 @@ entity pu_riscv_id is
     wb_bubble  : in  std_logic;
 
     -- Exceptions
+    -- Fetch exception vector.
     if_exception  : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
     ex_exception  : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
     mem_exception : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
@@ -106,17 +117,18 @@ entity pu_riscv_id is
     id_src2 : out std_logic_vector(4 downto 0);
 
     -- To execution units
-    id_opA : out std_logic_vector(XLEN-1 downto 0);
-    id_opB : out std_logic_vector(XLEN-1 downto 0);
+    id_opa : out std_logic_vector(XLEN-1 downto 0);
+    id_opb : out std_logic_vector(XLEN-1 downto 0);
 
-    id_userf_opA  : out std_logic;
-    id_userf_opB  : out std_logic;
-    id_bypex_opA  : out std_logic;
-    id_bypex_opB  : out std_logic;
-    id_bypmem_opA : out std_logic;
-    id_bypmem_opB : out std_logic;
-    id_bypwb_opA  : out std_logic;
-    id_bypwb_opB  : out std_logic;
+    -- Register operand selection.
+    id_userf_opa  : out std_logic;
+    id_userf_opb  : out std_logic;
+    id_bypex_opa  : out std_logic;
+    id_bypex_opb  : out std_logic;
+    id_bypmem_opa : out std_logic;
+    id_bypmem_opb : out std_logic;
+    id_bypwb_opa  : out std_logic;
+    id_bypwb_opb  : out std_logic;
 
     -- from MEM/WB
     mem_r : in std_logic_vector(XLEN-1 downto 0);
@@ -124,25 +136,31 @@ entity pu_riscv_id is
     );
 end pu_riscv_id;
 
+-- Decode instruction fields and select forwarded values before execution.
 architecture rtl of pu_riscv_id is
   ------------------------------------------------------------------------------
   -- Variables
   ------------------------------------------------------------------------------
+  -- Instruction validity after decode.
+  signal serialize_memory : std_logic;
   signal id_bubble_r             : std_logic;
   signal multi_cycle_instruction : std_logic;
   signal stall                   : std_logic;
 
   -- Immediates
-  signal immI : std_logic_vector(XLEN-1 downto 0);
-  signal immU : std_logic_vector(XLEN-1 downto 0);
+  -- Immediate fields extracted from the instruction.
+  signal immi : std_logic_vector(XLEN-1 downto 0);
+  signal immu : std_logic_vector(XLEN-1 downto 0);
 
   -- Opcodes
+  -- Instruction opcode and function fields.
   signal if_opcode  : std_logic_vector(6 downto 2);
   signal id_opcode  : std_logic_vector(6 downto 2);
   signal ex_opcode  : std_logic_vector(6 downto 2);
   signal mem_opcode : std_logic_vector(6 downto 2);
   signal wb_opcode  : std_logic_vector(6 downto 2);
 
+  -- Instruction function fields.
   signal if_func3 : std_logic_vector(2 downto 0);
   signal if_func7 : std_logic_vector(6 downto 0);
 
@@ -156,6 +174,7 @@ architecture rtl of pu_riscv_id is
   signal has_s      : std_logic;
   signal has_h      : std_logic;
 
+  -- Register selectors extracted from the instruction.
   signal if_src1 : std_logic_vector(4 downto 0);
   signal if_src2 : std_logic_vector(4 downto 0);
   signal id_dst  : std_logic_vector(4 downto 0);
@@ -163,19 +182,21 @@ architecture rtl of pu_riscv_id is
   signal mem_dst : std_logic_vector(4 downto 0);
   signal wb_dst  : std_logic_vector(4 downto 0);
 
+  -- Operand bypass eligibility.
   signal can_bypex  : std_logic;
   signal can_bypmem : std_logic;
   signal can_bypwb  : std_logic;
   signal can_ldwb   : std_logic;
 
+  -- Instruction legality checks.
   signal illegal_instr        : std_logic;
   signal illegal_alu_instr    : std_logic;
-  signal illegal_alu_cond     : std_logic;
   signal illegal_lsu_instr    : std_logic;
   signal illegal_muldiv_instr : std_logic;
   signal illegal_csr_rd       : std_logic;
   signal illegal_csr_wr       : std_logic;
 
+  -- Decode stall control.
   signal id_stall_sgn  : std_logic;
   signal id_instr_sgn  : std_logic_vector(ILEN-1 downto 0);
   signal id_bubble_sgn : std_logic;
@@ -186,37 +207,38 @@ begin
   ------------------------------------------------------------------------------
 
   -- Program Counter
-  processing_0 : process (clk, rstn)
+  p_pipeline_pc : process (clk, rstn)
   begin
     if (rstn = '0') then
-      id_pc <= PC_INIT;
+      id_pc <= PC_INIT(XLEN-1 downto 0);
     elsif (rising_edge(clk)) then
       if (st_flush = '1') then
         id_pc <= st_nxt_pc;
-      elsif (bu_flush = '1' or du_flush = '1') then  -- Is this required?! 
+      elsif (bu_flush = '1' or du_flush = '1') then  -- Is this required?!
         id_pc <= bu_nxt_pc;
       elsif (stall = '0' and id_stall_sgn = '0') then
         id_pc <= if_pc;
       end if;
     end if;
-  end process;
+  end process p_pipeline_pc;
 
   -- Instruction
   ------------------------------------------------------------------------------
   -- TO-DO: push if-instr upon illegal-instruction
 
-  processing_1 : process (clk)
+  p_capture_instruction : process (clk)
   begin
     if (rising_edge(clk)) then
       if (stall = '0') then
         id_instr_sgn <= if_instr;
       end if;
     end if;
-  end process;
+  end process p_capture_instruction;
 
   id_instr <= id_instr_sgn;
 
-  processing_2 : process (clk, rstn)
+  -- On the rising edge of clk, mark bubble.
+  p_mark_bubble : process (clk, rstn)
   begin
     if (rstn = '0') then
       id_bubble_r <= '1';
@@ -227,11 +249,12 @@ begin
         if (id_stall_sgn = '1') then
           id_bubble_r <= '1';
         else
-          id_bubble_r <= if_bubble;
+          -- Keep exception metadata, but never execute an illegal CSR or memory operation.
+          id_bubble_r <= if_bubble or illegal_instr or reduce_or(if_exception);
         end if;
       end if;
     end if;
-  end process;
+  end process p_mark_bubble;
 
   -- local stall
   stall         <= ex_stall or (du_stall and reduce_nor(wb_exception));
@@ -251,48 +274,55 @@ begin
   mem_dst    <= mem_instr(11 downto 7);
   wb_dst     <= wb_instr(11 downto 7);
 
-  has_fpu_s  <= to_stdlogic(HAS_FPU /= '0');
+  has_fpu_s  <= '0';  -- No floating-point unit in this pipeline.
   has_muldiv <= to_stdlogic(HAS_RVM /= '0');
   has_amo    <= to_stdlogic(HAS_RVA /= '0');
   has_u      <= to_stdlogic(HAS_USER /= '0');
   has_s      <= to_stdlogic(HAS_SUPER /= '0');
-  has_h      <= to_stdlogic(HAS_HYPER /= '0');
+  has_h      <= '0';  -- No hypervisor unit in this pipeline.
 
   xlen64 <= to_stdlogic(st_xlen = RV64I);
   xlen32 <= to_stdlogic(st_xlen = RV32I);
 
-  processing_3 : process (clk)
+  -- On the rising edge of clk, capture prediction.
+  p_capture_prediction : process (clk)
   begin
     if (rising_edge(clk)) then
       if (stall = '0' and id_stall_sgn = '0') then
         id_bp_predict <= if_bp_predict;
       end if;
     end if;
-  end process;
+  end process p_capture_prediction;
 
   -- Exceptions
-  processing_4 : process (clk, rstn)
+  -- On the rising edge of clk, pipeline exception.
+  p_pipeline_exception : process (clk, rstn)
   begin
     if (rstn = '0') then
       id_exception <= (others => '0');
     elsif (rising_edge(clk)) then
-      if (bu_flush = '1' or st_flush = '1') then
+      if bu_flush = '1' or st_flush = '1' or du_flush = '1' or
+         reduce_or(ex_exception or mem_exception or wb_exception) = '1' then
+        -- A younger fault must not replace the cause of the retiring trap.
         id_exception <= (others => '0');
       elsif (stall = '0') then
-        if (id_stall_sgn = '1') then
+        if id_stall_sgn = '1' or if_bubble = '1' then
           id_exception <= (others => '0');
+        elsif reduce_or(if_exception) = '1' then
+          -- Fetch faults and execute triggers take precedence over decoding.
+          id_exception <= if_exception;
         else
           id_exception                            <= if_exception;
           id_exception(CAUSE_ILLEGAL_INSTRUCTION) <= not if_bubble and illegal_instr;
-          id_exception(CAUSE_BREAKPOINT)          <= not if_bubble and to_stdlogic(if_instr = EBREAK);
-          id_exception(CAUSE_UMODE_ECALL)         <= not if_bubble and to_stdlogic(if_instr = ECALL) and to_stdlogic(st_prv = PRV_U) and has_u;
-          id_exception(CAUSE_SMODE_ECALL)         <= not if_bubble and to_stdlogic(if_instr = ECALL) and to_stdlogic(st_prv = PRV_S) and has_s;
-          id_exception(CAUSE_HMODE_ECALL)         <= not if_bubble and to_stdlogic(if_instr = ECALL) and to_stdlogic(st_prv = PRV_H) and has_h;
-          id_exception(CAUSE_MMODE_ECALL)         <= not if_bubble and to_stdlogic(if_instr = ECALL) and to_stdlogic(st_prv = PRV_M);
+          id_exception(CAUSE_BREAKPOINT)          <= not if_bubble and to_stdlogic(if_instr(31 downto 0) = EBREAK(31 downto 0));
+          id_exception(CAUSE_UMODE_ECALL)         <= not if_bubble and to_stdlogic(if_instr(31 downto 0) = ECALL(31 downto 0)) and to_stdlogic(st_prv = PRV_U) and has_u;
+          id_exception(CAUSE_SMODE_ECALL)         <= not if_bubble and to_stdlogic(if_instr(31 downto 0) = ECALL(31 downto 0)) and to_stdlogic(st_prv = PRV_S) and has_s;
+          id_exception(CAUSE_HMODE_ECALL)         <= not if_bubble and to_stdlogic(if_instr(31 downto 0) = ECALL(31 downto 0)) and to_stdlogic(st_prv = PRV_H) and has_h;
+          id_exception(CAUSE_MMODE_ECALL)         <= not if_bubble and to_stdlogic(if_instr(31 downto 0) = ECALL(31 downto 0)) and to_stdlogic(st_prv = PRV_M);
         end if;
       end if;
     end if;
-  end process;
+  end process p_pipeline_exception;
 
 
   -- To Register File
@@ -309,31 +339,14 @@ begin
 
   -- Decode Immediates
 
-  immI <= (if_instr(31) & if_instr(31) & if_instr(31) & if_instr(31) & if_instr(31)) &
-          (if_instr(31) & if_instr(31) & if_instr(31) & if_instr(31) & if_instr(31)) &
-          (if_instr(31) & if_instr(31) & if_instr(31) & if_instr(31) & if_instr(31)) &
-          (if_instr(31) & if_instr(31) & if_instr(31) & if_instr(31) & if_instr(31)) &
-          (if_instr(31) & if_instr(31) & if_instr(31) & if_instr(31) & if_instr(31)) &
-          (if_instr(31) & if_instr(31) & if_instr(31) & if_instr(31) & if_instr(31)) &
-          (if_instr(31) & if_instr(31) & if_instr(31) & if_instr(31) & if_instr(31)) &
-          (if_instr(31) & if_instr(31) & if_instr(31) & if_instr(31) & if_instr(31)) &
-          (if_instr(31) & if_instr(31) & if_instr(31) & if_instr(31) & if_instr(31)) &
-          (if_instr(31) & if_instr(31) & if_instr(31) & if_instr(31) & if_instr(31)) &
-          (if_instr(31) & if_instr(31) & if_instr(31)) & if_instr(30 downto 25) & if_instr(24 downto 21) & if_instr(20);
-
-  immU <= (if_instr(31) & if_instr(31) & if_instr(31) & if_instr(31) & if_instr(31)) &
-          (if_instr(31) & if_instr(31) & if_instr(31) & if_instr(31) & if_instr(31)) &
-          (if_instr(31) & if_instr(31) & if_instr(31) & if_instr(31) & if_instr(31)) &
-          (if_instr(31) & if_instr(31) & if_instr(31) & if_instr(31) & if_instr(31)) &
-          (if_instr(31) & if_instr(31) & if_instr(31) & if_instr(31) & if_instr(31)) &
-          (if_instr(31) & if_instr(31) & if_instr(31) & if_instr(31) & if_instr(31)) &
-          (if_instr(31) & if_instr(31) & if_instr(31)) & if_instr(30 downto 12) & "000000000000";
+  immi <= std_logic_vector(resize(signed(if_instr(31 downto 20)), XLEN));
+  immu <= std_logic_vector(resize(signed(if_instr(31 downto 12)), XLEN-12)) & x"000";
 
   -- Create ALU operands
 
   -- generate Load-WB-result
   -- result might fall inbetween wb_r and data available in Register File
-  processing_5 : process (wb_bubble, wb_opcode)
+  p_check_load_bypass : process (wb_bubble, wb_opcode)
   begin
     case ((wb_opcode)) is
       when OPC_LOAD =>
@@ -362,55 +375,57 @@ begin
       when others =>
         can_ldwb <= '0';
     end case;
-  end process;
+  end process p_check_load_bypass;
 
-  processing_6 : process (clk)
+  -- On the rising edge of clk, select register inputs.
+  p_select_register_inputs : process (clk)
   begin
     if (rising_edge(clk)) then
       if (stall = '0') then
         case ((if_opcode)) is
           when OPC_OP_IMM =>
-            id_userf_opA <= not (to_stdlogic(if_src1 = wb_dst) and reduce_or(wb_dst) and can_ldwb);
-            id_userf_opB <= '0';
+            id_userf_opa <= not (to_stdlogic(if_src1 = wb_dst) and reduce_or(wb_dst) and can_ldwb);
+            id_userf_opb <= '0';
           when OPC_AUIPC =>
-            id_userf_opA <= '0';
-            id_userf_opB <= '0';
+            id_userf_opa <= '0';
+            id_userf_opb <= '0';
           when OPC_OP_IMM32 =>
-            id_userf_opA <= not (to_stdlogic(if_src1 = wb_dst) and reduce_or(wb_dst) and can_ldwb);
-            id_userf_opB <= '0';
-          when OPC_OP =>
-            id_userf_opA <= not (to_stdlogic(if_src1 = wb_dst) and reduce_or(wb_dst) and can_ldwb);
-            id_userf_opB <= not (to_stdlogic(if_src2 = wb_dst) and reduce_or(wb_dst) and can_ldwb);
+            id_userf_opa <= not (to_stdlogic(if_src1 = wb_dst) and reduce_or(wb_dst) and can_ldwb);
+            id_userf_opb <= '0';
+          when OPC_OP | OPC_AMO =>
+            id_userf_opa <= not (to_stdlogic(if_src1 = wb_dst) and reduce_or(wb_dst) and can_ldwb);
+            id_userf_opb <= not (to_stdlogic(if_src2 = wb_dst) and reduce_or(wb_dst) and can_ldwb);
           when OPC_LUI =>
-            id_userf_opA <= '0';
-            id_userf_opB <= '0';
+            id_userf_opa <= '0';
+            id_userf_opb <= '0';
           when OPC_OP32 =>
-            id_userf_opA <= not (to_stdlogic(if_src1 = wb_dst) and reduce_or(wb_dst) and can_ldwb);
-            id_userf_opB <= not (to_stdlogic(if_src2 = wb_dst) and reduce_or(wb_dst) and can_ldwb);
+            id_userf_opa <= not (to_stdlogic(if_src1 = wb_dst) and reduce_or(wb_dst) and can_ldwb);
+            id_userf_opb <= not (to_stdlogic(if_src2 = wb_dst) and reduce_or(wb_dst) and can_ldwb);
           when OPC_BRANCH =>
-            id_userf_opA <= not (to_stdlogic(if_src1 = wb_dst) and reduce_or(wb_dst) and can_ldwb);
-            id_userf_opB <= not (to_stdlogic(if_src2 = wb_dst) and reduce_or(wb_dst) and can_ldwb);
+            id_userf_opa <= not (to_stdlogic(if_src1 = wb_dst) and reduce_or(wb_dst) and can_ldwb);
+            id_userf_opb <= not (to_stdlogic(if_src2 = wb_dst) and reduce_or(wb_dst) and can_ldwb);
           when OPC_JALR =>
-            id_userf_opA <= not (to_stdlogic(if_src1 = wb_dst) and reduce_or(wb_dst) and can_ldwb);
-            id_userf_opB <= '0';
+            id_userf_opa <= not (to_stdlogic(if_src1 = wb_dst) and reduce_or(wb_dst) and can_ldwb);
+            id_userf_opb <= '0';
           when OPC_LOAD =>
-            id_userf_opA <= not (to_stdlogic(if_src1 = wb_dst) and reduce_or(wb_dst) and can_ldwb);
-            id_userf_opB <= '0';
+            id_userf_opa <= not (to_stdlogic(if_src1 = wb_dst) and reduce_or(wb_dst) and can_ldwb);
+            id_userf_opb <= '0';
           when OPC_STORE =>
-            id_userf_opA <= not (to_stdlogic(if_src1 = wb_dst) and reduce_or(wb_dst) and can_ldwb);
-            id_userf_opB <= not (to_stdlogic(if_src2 = wb_dst) and reduce_or(wb_dst) and can_ldwb);
+            id_userf_opa <= not (to_stdlogic(if_src1 = wb_dst) and reduce_or(wb_dst) and can_ldwb);
+            id_userf_opb <= not (to_stdlogic(if_src2 = wb_dst) and reduce_or(wb_dst) and can_ldwb);
           when OPC_SYSTEM =>
-            id_userf_opA <= not (to_stdlogic(if_src1 = wb_dst) and reduce_or(wb_dst) and can_ldwb);
-            id_userf_opB <= '0';
+            id_userf_opa <= not (to_stdlogic(if_src1 = wb_dst) and reduce_or(wb_dst) and can_ldwb);
+            id_userf_opb <= '0';
           when others =>
-            id_userf_opA <= '1';
-            id_userf_opB <= '1';
+            id_userf_opa <= '1';
+            id_userf_opb <= '1';
         end case;
       end if;
     end if;
-  end process;
+  end process p_select_register_inputs;
 
-  processing_7 : process (clk)
+  -- On the rising edge of clk, select operands.
+  p_select_operands : process (clk)
   begin
     if (rising_edge(clk)) then
       if (stall = '0') then
@@ -420,33 +435,31 @@ begin
           when OPC_MISC_MEM =>
             null;
           when OPC_OP_IMM =>
-            id_opA <= wb_r;
-            id_opB <= immI;
+            id_opa <= wb_r;
+            id_opb <= immi;
           when OPC_AUIPC =>
-            id_opA <= if_pc;
-            id_opB <= immU;
+            id_opa <= if_pc;
+            id_opb <= immu;
           when OPC_OP_IMM32 =>
-            id_opA <= wb_r;
-            id_opB <= immI;
+            id_opa <= wb_r;
+            id_opb <= immi;
           when OPC_LOAD =>
-            id_opA <= wb_r;
-            id_opB <= immI;
+            id_opa <= wb_r;
+            id_opb <= immi;
           when OPC_STORE =>
-            id_opA <= wb_r;
-            id_opB <= wb_r;
+            id_opa <= wb_r;
+            id_opb <= wb_r;
           when OPC_STORE_FP =>
             null;
-          when OPC_AMO =>
-            null;
-          when OPC_OP =>
-            id_opA <= wb_r;
-            id_opB <= wb_r;
+          when OPC_OP | OPC_AMO =>
+            id_opa <= wb_r;
+            id_opb <= wb_r;
           when OPC_LUI =>
-            id_opA <= (others => '0');
-            id_opB <= immU;
+            id_opa <= (others => '0');
+            id_opb <= immu;
           when OPC_OP32 =>
-            id_opA <= wb_r;
-            id_opB <= wb_r;
+            id_opa <= wb_r;
+            id_opb <= wb_r;
           when OPC_MADD =>
             null;
           when OPC_MSUB =>
@@ -458,88 +471,89 @@ begin
           when OPC_OP_FP =>
             null;
           when OPC_BRANCH =>
-            id_opA <= wb_r;
-            id_opB <= wb_r;
+            id_opa <= wb_r;
+            id_opb <= wb_r;
           when OPC_JALR =>
-            id_opA <= wb_r;
-            id_opB <= immI;
+            id_opa <= wb_r;
+            id_opb <= immi;
           when OPC_SYSTEM =>
             -- for CSRxx
-            id_opA <= wb_r;
-            id_opB <= ((XLEN-1 downto 5 => '0') & if_src1);  -- for CSRxxI
+            id_opa <= wb_r;
+            id_opb <= ((XLEN-1 downto 5 => '0') & if_src1);  -- for CSRxxI
           when others =>
-            id_opA <= (others => 'X');
-            id_opB <= (others => 'X');
+            id_opa <= (others => 'X');
+            id_opb <= (others => 'X');
         end case;
       end if;
     end if;
-  end process;
+  end process p_select_operands;
 
   -- Bypasses
-  processing_8 : process (clk, rstn, if_func3, if_func7, if_opcode, xlen32)
+  -- On the rising edge of clk, update multicycle control.
+  p_multicycle_control : process (clk, rstn, if_func3, if_func7, if_opcode, xlen32)
+    -- Local selection and decode state.
     variable state : std_logic_vector(15 downto 0);
   begin
+    state := xlen32 & if_func7 & if_func3 & if_opcode;
     if (rstn = '0') then
       multi_cycle_instruction <= '0';
     elsif (rising_edge(clk)) then
       if (stall = '0') then
-        case (state) is
-          when (MUL) =>
-            if (MULT_LATENCY > 0) then
+        if instruction_matches(state, MUL) then
+          if (MULT_LATENCY > 0) then
               multi_cycle_instruction <= has_muldiv;
             else
               multi_cycle_instruction <= '0';
             end if;
-          when (MULH) =>
-            if (MULT_LATENCY > 0) then
+        elsif instruction_matches(state, MULH) then
+          if (MULT_LATENCY > 0) then
               multi_cycle_instruction <= has_muldiv;
             else
               multi_cycle_instruction <= '0';
             end if;
-          when (MULW) =>
-            if (MULT_LATENCY > 0) then
+        elsif instruction_matches(state, MULW) then
+          if (MULT_LATENCY > 0) then
               multi_cycle_instruction <= has_muldiv;
             else
               multi_cycle_instruction <= '0';
             end if;
-          when (MULHSU) =>
-            if (MULT_LATENCY > 0) then
+        elsif instruction_matches(state, MULHSU) then
+          if (MULT_LATENCY > 0) then
               multi_cycle_instruction <= has_muldiv;
             else
               multi_cycle_instruction <= '0';
             end if;
-          when (MULHU) =>
-            if (MULT_LATENCY > 0) then
+        elsif instruction_matches(state, MULHU) then
+          if (MULT_LATENCY > 0) then
               multi_cycle_instruction <= has_muldiv;
             else
               multi_cycle_instruction <= '0';
             end if;
-          when (DIV) =>
-            multi_cycle_instruction <= has_muldiv;
-          when (DIVW) =>
-            multi_cycle_instruction <= has_muldiv;
-          when (DIVU) =>
-            multi_cycle_instruction <= has_muldiv;
-          when (DIVUW) =>
-            multi_cycle_instruction <= has_muldiv;
-          when (REMX) =>
-            multi_cycle_instruction <= has_muldiv;
-          when (REMW) =>
-            multi_cycle_instruction <= has_muldiv;
-          when (REMU) =>
-            multi_cycle_instruction <= has_muldiv;
-          when (REMUW) =>
-            multi_cycle_instruction <= has_muldiv;
-          when others =>
-            multi_cycle_instruction <= '0';
-        end case;
+        elsif instruction_matches(state, DIV) then
+          multi_cycle_instruction <= has_muldiv;
+        elsif instruction_matches(state, DIVW) then
+          multi_cycle_instruction <= has_muldiv;
+        elsif instruction_matches(state, DIVU) then
+          multi_cycle_instruction <= has_muldiv;
+        elsif instruction_matches(state, DIVUW) then
+          multi_cycle_instruction <= has_muldiv;
+        elsif instruction_matches(state, REMX) then
+          multi_cycle_instruction <= has_muldiv;
+        elsif instruction_matches(state, REMW) then
+          multi_cycle_instruction <= has_muldiv;
+        elsif instruction_matches(state, REMU) then
+          multi_cycle_instruction <= has_muldiv;
+        elsif instruction_matches(state, REMUW) then
+          multi_cycle_instruction <= has_muldiv;
+        else
+          multi_cycle_instruction <= '0';
+        end if;
       end if;
     end if;
-    state := xlen32 & if_func7 & if_func3 & if_opcode;
-  end process;
+  end process p_multicycle_control;
 
   -- Check for each stage if the result should be used
-  processing_9 : process (id_bubble_sgn, id_opcode)
+  p_check_execution_bypass : process (id_bubble_sgn, id_opcode)
   begin
     case ((id_opcode)) is
       when OPC_LOAD =>
@@ -568,9 +582,10 @@ begin
       when others =>
         can_bypex <= '0';
     end case;
-  end process;
+  end process p_check_execution_bypass;
 
-  processing_10 : process (ex_bubble, ex_opcode, multi_cycle_instruction)
+  -- Check memory bypass.
+  p_check_memory_bypass : process (ex_bubble, ex_opcode, multi_cycle_instruction)
   begin
     case ((ex_opcode)) is
       when OPC_LOAD =>
@@ -599,9 +614,10 @@ begin
       when others =>
         can_bypmem <= '0';
     end case;
-  end process;
+  end process p_check_memory_bypass;
 
-  processing_11 : process (mem_bubble, mem_opcode, multi_cycle_instruction)
+  -- Check writeback bypass.
+  p_check_writeback_bypass : process (mem_bubble, mem_opcode, multi_cycle_instruction)
   begin
     case ((mem_opcode)) is
       when OPC_LOAD =>
@@ -630,110 +646,125 @@ begin
       when others =>
         can_bypwb <= '0';
     end case;
-  end process;
+  end process p_check_writeback_bypass;
 
   --  set bypass switches.
   --  'x0' is used as a black hole. It should always be zero, but may contain other values in the pipeline
   --  therefore we check if dst is non-zero
 
-  processing_12 : process (clk)
+  p_select_bypass : process (clk)
   begin
     if (rising_edge(clk)) then
       if (stall = '0') then
         case ((if_opcode)) is
           when OPC_OP_IMM =>
-            id_bypex_opA <= to_stdlogic(if_src1 = id_dst) and reduce_or(id_dst) and can_bypex;
-            id_bypex_opB <= '0';
+            id_bypex_opa <= to_stdlogic(if_src1 = id_dst) and reduce_or(id_dst) and can_bypex;
+            id_bypex_opb <= '0';
 
-            id_bypmem_opA <= to_stdlogic(if_src1 = ex_dst) and reduce_or(ex_dst) and can_bypmem;
-            id_bypmem_opB <= '0';
+            id_bypmem_opa <= to_stdlogic(if_src1 = ex_dst) and reduce_or(ex_dst) and can_bypmem;
+            id_bypmem_opb <= '0';
 
-            id_bypwb_opA <= to_stdlogic(if_src1 = mem_dst) and reduce_or(mem_dst) and can_bypwb;
-            id_bypwb_opB <= '0';
+            id_bypwb_opa <= to_stdlogic(if_src1 = mem_dst) and reduce_or(mem_dst) and can_bypwb;
+            id_bypwb_opb <= '0';
           when OPC_OP_IMM32 =>
-            id_bypex_opA  <= to_stdlogic(if_src1 = id_dst) and reduce_or(id_dst) and can_bypex;
-            id_bypex_opB  <= '0';
-            id_bypmem_opA <= to_stdlogic(if_src1 = ex_dst) and reduce_or(ex_dst) and can_bypmem;
-            id_bypmem_opB <= '0';
-            id_bypwb_opA  <= to_stdlogic(if_src1 = mem_dst) and reduce_or(mem_dst) and can_bypwb;
-            id_bypwb_opB  <= '0';
-          when OPC_OP =>
-            id_bypex_opA  <= to_stdlogic(if_src1 = id_dst) and reduce_or(id_dst) and can_bypex;
-            id_bypex_opB  <= to_stdlogic(if_src2 = id_dst) and reduce_or(id_dst) and can_bypex;
-            id_bypmem_opA <= to_stdlogic(if_src1 = ex_dst) and reduce_or(ex_dst) and can_bypmem;
-            id_bypmem_opB <= to_stdlogic(if_src2 = ex_dst) and reduce_or(ex_dst) and can_bypmem;
-            id_bypwb_opA  <= to_stdlogic(if_src1 = mem_dst) and reduce_or(mem_dst) and can_bypwb;
-            id_bypwb_opB  <= to_stdlogic(if_src2 = mem_dst) and reduce_or(mem_dst) and can_bypwb;
+            id_bypex_opa  <= to_stdlogic(if_src1 = id_dst) and reduce_or(id_dst) and can_bypex;
+            id_bypex_opb  <= '0';
+            id_bypmem_opa <= to_stdlogic(if_src1 = ex_dst) and reduce_or(ex_dst) and can_bypmem;
+            id_bypmem_opb <= '0';
+            id_bypwb_opa  <= to_stdlogic(if_src1 = mem_dst) and reduce_or(mem_dst) and can_bypwb;
+            id_bypwb_opb  <= '0';
+          when OPC_OP | OPC_AMO =>
+            id_bypex_opa  <= to_stdlogic(if_src1 = id_dst) and reduce_or(id_dst) and can_bypex;
+            id_bypex_opb  <= to_stdlogic(if_src2 = id_dst) and reduce_or(id_dst) and can_bypex;
+            id_bypmem_opa <= to_stdlogic(if_src1 = ex_dst) and reduce_or(ex_dst) and can_bypmem;
+            id_bypmem_opb <= to_stdlogic(if_src2 = ex_dst) and reduce_or(ex_dst) and can_bypmem;
+            id_bypwb_opa  <= to_stdlogic(if_src1 = mem_dst) and reduce_or(mem_dst) and can_bypwb;
+            id_bypwb_opb  <= to_stdlogic(if_src2 = mem_dst) and reduce_or(mem_dst) and can_bypwb;
           when OPC_OP32 =>
-            id_bypex_opA  <= to_stdlogic(if_src1 = id_dst) and reduce_or(id_dst) and can_bypex;
-            id_bypex_opB  <= to_stdlogic(if_src2 = id_dst) and reduce_or(id_dst) and can_bypex;
-            id_bypmem_opA <= to_stdlogic(if_src1 = ex_dst) and reduce_or(ex_dst) and can_bypmem;
-            id_bypmem_opB <= to_stdlogic(if_src2 = ex_dst) and reduce_or(ex_dst) and can_bypmem;
-            id_bypwb_opA  <= to_stdlogic(if_src1 = mem_dst) and reduce_or(mem_dst) and can_bypwb;
-            id_bypwb_opB  <= to_stdlogic(if_src2 = mem_dst) and reduce_or(mem_dst) and can_bypwb;
+            id_bypex_opa  <= to_stdlogic(if_src1 = id_dst) and reduce_or(id_dst) and can_bypex;
+            id_bypex_opb  <= to_stdlogic(if_src2 = id_dst) and reduce_or(id_dst) and can_bypex;
+            id_bypmem_opa <= to_stdlogic(if_src1 = ex_dst) and reduce_or(ex_dst) and can_bypmem;
+            id_bypmem_opb <= to_stdlogic(if_src2 = ex_dst) and reduce_or(ex_dst) and can_bypmem;
+            id_bypwb_opa  <= to_stdlogic(if_src1 = mem_dst) and reduce_or(mem_dst) and can_bypwb;
+            id_bypwb_opb  <= to_stdlogic(if_src2 = mem_dst) and reduce_or(mem_dst) and can_bypwb;
           when OPC_BRANCH =>
-            id_bypex_opA  <= to_stdlogic(if_src1 = id_dst) and reduce_or(id_dst) and can_bypex;
-            id_bypex_opB  <= to_stdlogic(if_src2 = id_dst) and reduce_or(id_dst) and can_bypex;
-            id_bypmem_opA <= to_stdlogic(if_src1 = ex_dst) and reduce_or(ex_dst) and can_bypmem;
-            id_bypmem_opB <= to_stdlogic(if_src2 = ex_dst) and reduce_or(ex_dst) and can_bypmem;
-            id_bypwb_opA  <= to_stdlogic(if_src1 = mem_dst) and reduce_or(mem_dst) and can_bypwb;
-            id_bypwb_opB  <= to_stdlogic(if_src2 = mem_dst) and reduce_or(mem_dst) and can_bypwb;
+            id_bypex_opa  <= to_stdlogic(if_src1 = id_dst) and reduce_or(id_dst) and can_bypex;
+            id_bypex_opb  <= to_stdlogic(if_src2 = id_dst) and reduce_or(id_dst) and can_bypex;
+            id_bypmem_opa <= to_stdlogic(if_src1 = ex_dst) and reduce_or(ex_dst) and can_bypmem;
+            id_bypmem_opb <= to_stdlogic(if_src2 = ex_dst) and reduce_or(ex_dst) and can_bypmem;
+            id_bypwb_opa  <= to_stdlogic(if_src1 = mem_dst) and reduce_or(mem_dst) and can_bypwb;
+            id_bypwb_opb  <= to_stdlogic(if_src2 = mem_dst) and reduce_or(mem_dst) and can_bypwb;
           when OPC_JALR =>
-            id_bypex_opA  <= to_stdlogic(if_src1 = id_dst) and reduce_or(id_dst) and can_bypex;
-            id_bypex_opB  <= '0';
-            id_bypmem_opA <= to_stdlogic(if_src1 = ex_dst) and reduce_or(ex_dst) and can_bypmem;
-            id_bypmem_opB <= '0';
-            id_bypwb_opA  <= to_stdlogic(if_src1 = mem_dst) and reduce_or(mem_dst) and can_bypwb;
-            id_bypwb_opB  <= '0';
+            id_bypex_opa  <= to_stdlogic(if_src1 = id_dst) and reduce_or(id_dst) and can_bypex;
+            id_bypex_opb  <= '0';
+            id_bypmem_opa <= to_stdlogic(if_src1 = ex_dst) and reduce_or(ex_dst) and can_bypmem;
+            id_bypmem_opb <= '0';
+            id_bypwb_opa  <= to_stdlogic(if_src1 = mem_dst) and reduce_or(mem_dst) and can_bypwb;
+            id_bypwb_opb  <= '0';
           when OPC_LOAD =>
-            id_bypex_opA  <= to_stdlogic(if_src1 = id_dst) and reduce_or(id_dst) and can_bypex;
-            id_bypex_opB  <= '0';
-            id_bypmem_opA <= to_stdlogic(if_src1 = ex_dst) and reduce_or(ex_dst) and can_bypmem;
-            id_bypmem_opB <= '0';
-            id_bypwb_opA  <= to_stdlogic(if_src1 = mem_dst) and reduce_or(mem_dst) and can_bypwb;
-            id_bypwb_opB  <= '0';
+            id_bypex_opa  <= to_stdlogic(if_src1 = id_dst) and reduce_or(id_dst) and can_bypex;
+            id_bypex_opb  <= '0';
+            id_bypmem_opa <= to_stdlogic(if_src1 = ex_dst) and reduce_or(ex_dst) and can_bypmem;
+            id_bypmem_opb <= '0';
+            id_bypwb_opa  <= to_stdlogic(if_src1 = mem_dst) and reduce_or(mem_dst) and can_bypwb;
+            id_bypwb_opb  <= '0';
           when OPC_STORE =>
-            id_bypex_opA  <= to_stdlogic(if_src1 = id_dst) and reduce_or(id_dst) and can_bypex;
-            id_bypex_opB  <= to_stdlogic(if_src2 = id_dst) and reduce_or(id_dst) and can_bypex;
-            id_bypmem_opA <= to_stdlogic(if_src1 = ex_dst) and reduce_or(ex_dst) and can_bypmem;
-            id_bypmem_opB <= to_stdlogic(if_src2 = ex_dst) and reduce_or(ex_dst) and can_bypmem;
-            id_bypwb_opA  <= to_stdlogic(if_src1 = mem_dst) and reduce_or(mem_dst) and can_bypwb;
-            id_bypwb_opB  <= to_stdlogic(if_src2 = mem_dst) and reduce_or(mem_dst) and can_bypwb;
+            id_bypex_opa  <= to_stdlogic(if_src1 = id_dst) and reduce_or(id_dst) and can_bypex;
+            id_bypex_opb  <= to_stdlogic(if_src2 = id_dst) and reduce_or(id_dst) and can_bypex;
+            id_bypmem_opa <= to_stdlogic(if_src1 = ex_dst) and reduce_or(ex_dst) and can_bypmem;
+            id_bypmem_opb <= to_stdlogic(if_src2 = ex_dst) and reduce_or(ex_dst) and can_bypmem;
+            id_bypwb_opa  <= to_stdlogic(if_src1 = mem_dst) and reduce_or(mem_dst) and can_bypwb;
+            id_bypwb_opb  <= to_stdlogic(if_src2 = mem_dst) and reduce_or(mem_dst) and can_bypwb;
           when OPC_SYSTEM =>
-            id_bypex_opA  <= to_stdlogic(if_src1 = id_dst) and reduce_or(id_dst) and can_bypex;
-            id_bypex_opB  <= '0';
-            id_bypmem_opA <= to_stdlogic(if_src1 = ex_dst) and reduce_or(ex_dst) and can_bypmem;
-            id_bypmem_opB <= '0';
-            id_bypwb_opA  <= to_stdlogic(if_src1 = mem_dst) and reduce_or(mem_dst) and can_bypwb;
-            id_bypwb_opB  <= '0';
+            id_bypex_opa  <= to_stdlogic(if_src1 = id_dst) and reduce_or(id_dst) and can_bypex;
+            id_bypex_opb  <= '0';
+            id_bypmem_opa <= to_stdlogic(if_src1 = ex_dst) and reduce_or(ex_dst) and can_bypmem;
+            id_bypmem_opb <= '0';
+            id_bypwb_opa  <= to_stdlogic(if_src1 = mem_dst) and reduce_or(mem_dst) and can_bypwb;
+            id_bypwb_opb  <= '0';
           when others =>
-            id_bypex_opA  <= '0';
-            id_bypex_opB  <= '0';
-            id_bypmem_opA <= '0';
-            id_bypmem_opB <= '0';
-            id_bypwb_opA  <= '0';
-            id_bypwb_opB  <= '0';
+            id_bypex_opa  <= '0';
+            id_bypex_opb  <= '0';
+            id_bypmem_opa <= '0';
+            id_bypmem_opb <= '0';
+            id_bypwb_opa  <= '0';
+            id_bypwb_opb  <= '0';
         end case;
       end if;
     end if;
-  end process;
+  end process p_select_bypass;
+
+  -- Wait for older memory requests before fences, privilege changes and CSR side effects.
+  serialize_memory <= to_stdlogic(if_opcode = OPC_MISC_MEM or if_opcode = OPC_SYSTEM);
 
   -- Generate STALL
-
-  -- rih: todo
-  processing_13 : process (bu_flush, du_flush, ex_bubble, ex_dst, ex_opcode, id_bubble_sgn, id_dst, id_opcode, if_bubble, if_opcode, if_src1, if_src2, st_flush, stall)
+  p_stall_decode : process (if_instr, mem_bubble, serialize_memory, bu_flush, du_flush, ex_bubble, ex_dst, ex_opcode, id_bubble_sgn, id_dst, id_opcode, if_bubble, if_opcode, if_src1, if_src2, st_flush, stall)
   begin
     if (bu_flush = '1' or st_flush = '1' or du_flush = '1') then  -- flush overrules stall
       id_stall_sgn <= '0';
     elsif (stall = '1') then  -- ignore NOPs e.g. after flush or IF-stall
       id_stall_sgn <= not if_bubble;
+    elsif id_opcode = OPC_AMO and id_bubble_sgn = '0' then
+      -- An atomic read-modify-write owns the memory path until it completes.
+      id_stall_sgn <= not if_bubble;
+    elsif if_bubble = '0' and if_opcode = OPC_SYSTEM and if_instr(14 downto 12) /= "000" and
+          (if_instr(31 downto 20) = INSTRET or if_instr(31 downto 20) = INSTRETH or
+           if_instr(31 downto 20) = MINSTRET or if_instr(31 downto 20) = MINSTRETH) and
+          (id_bubble_sgn = '0' or ex_bubble = '0' or mem_bubble = '0') then
+      -- Wait until earlier instructions have left the memory stage.
+      id_stall_sgn <= '1';
+    elsif if_bubble = '0' and (serialize_memory = '1' or if_opcode = OPC_LOAD or if_opcode = OPC_STORE or if_opcode = OPC_AMO) and
+          ((id_bubble_sgn = '0' and (id_opcode = OPC_LOAD or id_opcode = OPC_STORE)) or
+           (ex_bubble = '0' and (ex_opcode = OPC_LOAD or ex_opcode = OPC_STORE or ex_opcode = OPC_AMO))) then
+      -- Separate memory requests so one acknowledgement cannot retire two operations.
+      id_stall_sgn <= '1';
     elsif (id_opcode = OPC_LOAD and id_bubble_sgn = '0') then
       case ((if_opcode)) is
         when OPC_OP_IMM =>
           id_stall_sgn <= to_stdlogic(if_src1 = id_dst);
         when OPC_OP_IMM32 =>
           id_stall_sgn <= to_stdlogic(if_src1 = id_dst);
-        when OPC_OP =>
+        when OPC_OP | OPC_AMO =>
           id_stall_sgn <= to_stdlogic(if_src1 = id_dst) or to_stdlogic(if_src2 = id_dst);
         when OPC_OP32 =>
           id_stall_sgn <= to_stdlogic(if_src1 = id_dst) or to_stdlogic(if_src2 = id_dst);
@@ -750,13 +781,13 @@ begin
         when others =>
           id_stall_sgn <= '0';
       end case;
-    elsif (ex_opcode = OPC_LOAD and ex_bubble = '0') then
+    elsif ((ex_opcode = OPC_LOAD or ex_opcode = OPC_AMO) and ex_bubble = '0') then
       case (if_opcode) is
         when OPC_OP_IMM =>
           id_stall_sgn <= to_stdlogic(if_src1 = ex_dst);
         when OPC_OP_IMM32 =>
           id_stall_sgn <= to_stdlogic(if_src1 = ex_dst);
-        when OPC_OP =>
+        when OPC_OP | OPC_AMO =>
           id_stall_sgn <= to_stdlogic(if_src1 = ex_dst) or to_stdlogic(if_src2 = ex_dst);
         when OPC_OP32 =>
           id_stall_sgn <= to_stdlogic(if_src1 = ex_dst) or to_stdlogic(if_src2 = ex_dst);
@@ -774,7 +805,6 @@ begin
           id_stall_sgn <= '0';
       end case;
     else
-
       --  else if (mem_opcode == OPC_LOAD)
       --    casex (if_opcode)
       --      OPC_OP_IMM  : id_stall = (if_src1 == mem_dst);
@@ -791,254 +821,269 @@ begin
 
       id_stall_sgn <= '0';
     end if;
-  end process;
+  end process p_stall_decode;
 
   id_stall <= id_stall_sgn;
 
   -- Generate Illegal Instruction
-  processing_14 : process (if_opcode, has_muldiv, illegal_alu_cond, illegal_alu_instr, illegal_lsu_instr, illegal_muldiv_instr)
+  p_check_instruction : process (if_instr, if_func3, if_src2, has_amo, xlen64, xlen32, if_opcode, has_muldiv, illegal_alu_instr, illegal_lsu_instr, illegal_muldiv_instr)
   begin
     case (if_opcode) is
+      when OPC_AMO =>
+        -- aq/rl are independent of funct5. LR reserves rs2 = x0.
+        case if_instr(31 downto 27) is
+          when "00000" | "00001" | "00010" | "00011" | "00100" | "01000" |
+               "01100" | "10000" | "10100" | "11000" | "11100" =>
+            illegal_instr <= not has_amo or
+              to_stdlogic(not (if_func3 = "010" or (xlen64 = '1' and if_func3 = "011"))) or
+              to_stdlogic(if_instr(31 downto 27) = "00010" and if_src2 /= "00000");
+          when others =>
+            illegal_instr <= '1';
+        end case;
+      when OPC_OP32 | OPC_OP_IMM32 =>
+        illegal_instr <= xlen32 or (illegal_alu_instr and (not has_muldiv or illegal_muldiv_instr));
       when OPC_LOAD =>
         illegal_instr <= illegal_lsu_instr;
       when OPC_STORE =>
         illegal_instr <= illegal_lsu_instr;
       when others =>
-        illegal_instr <= illegal_alu_instr and illegal_alu_cond;
-        if (has_muldiv = '1') then
-          illegal_alu_cond <= illegal_muldiv_instr;
-        else
-          illegal_alu_cond <= '1';
-        end if;
+        illegal_instr <= illegal_alu_instr and (not has_muldiv or illegal_muldiv_instr);
     end case;
-  end process;
+  end process p_check_instruction;
 
   -- ALU
-  processing_15 : process (if_instr, has_s, has_u, if_func3, if_func7, if_opcode, if_src1, illegal_csr_rd, illegal_csr_wr, st_prv, st_tsr, xlen32)
+  -- Check alu.
+  p_check_alu : process (if_instr, has_s, has_u, if_func3, if_func7, if_opcode, if_src1, illegal_csr_rd, illegal_csr_wr, st_prv, st_tsr, st_tvm, st_tw, xlen32)
+    -- Local selection and decode state.
     variable state : std_logic_vector(15 downto 0);
   begin
-    case (if_instr) is
-      when FENCE =>
-        illegal_alu_instr <= '0';
-      when FENCE_I =>
-        illegal_alu_instr <= '0';
-      when ECALL =>
-        illegal_alu_instr <= '0';
-      when EBREAK =>
-        illegal_alu_instr <= '0';
-      when URET =>
-        illegal_alu_instr <= not has_u;
-      when SRET =>
-        illegal_alu_instr <= not has_s or to_stdlogic(st_prv < PRV_S) or (to_stdlogic(st_prv = PRV_S) and st_tsr);
-      when MRET =>
-        illegal_alu_instr <= to_stdlogic(st_prv /= PRV_M);
-      when others =>
-        case (state) is
-          when (LUI) =>
-            illegal_alu_instr <= '0';
-          when (AUIPC) =>
-            illegal_alu_instr <= '0';
-          when (JAL) =>
-            illegal_alu_instr <= '0';
-          when (JALR) =>
-            illegal_alu_instr <= '0';
-          when (BEQ) =>
-            illegal_alu_instr <= '0';
-          when (BNE) =>
-            illegal_alu_instr <= '0';
-          when (BLT) =>
-            illegal_alu_instr <= '0';
-          when (BGE) =>
-            illegal_alu_instr <= '0';
-          when (BLTU) =>
-            illegal_alu_instr <= '0';
-          when (BGEU) =>
-            illegal_alu_instr <= '0';
-          when (ADDI) =>
-            illegal_alu_instr <= '0';
-          when (ADDX) =>
-            illegal_alu_instr <= '0';
-          when (ADDIW) =>
-            -- RV64
-            illegal_alu_instr <= '0';
-          when (ADDW) =>
-            -- RV64
-            illegal_alu_instr <= '0';
-          when (SUBX) =>
-            illegal_alu_instr <= '0';
-          when (SUBW) =>
-            -- RV64
-            illegal_alu_instr <= '0';
-          when (XORI) =>
-            illegal_alu_instr <= '0';
-          when (XORX) =>
-            illegal_alu_instr <= '0';
-          when (ORI) =>
-            illegal_alu_instr <= '0';
-          when (ORX) =>
-            illegal_alu_instr <= '0';
-          when (ANDI) =>
-            illegal_alu_instr <= '0';
-          when (ANDX) =>
-            illegal_alu_instr <= '0';
-          when (SLLI) =>
-            -- shamt[5] illegal for RV32
-            illegal_alu_instr <= xlen32 and if_func7(0);
-          when (SLLX) =>
-            illegal_alu_instr <= '0';
-          when (SLLIW) =>
-            -- RV64
-            illegal_alu_instr <= '0';
-          when (SLLW) =>
-            -- RV64
-            illegal_alu_instr <= '0';
-          when (SLTI) =>
-            illegal_alu_instr <= '0';
-          when (SLT) =>
-            illegal_alu_instr <= '0';
-          when (SLTIU) =>
-            illegal_alu_instr <= '0';
-          when (SLTU) =>
-            illegal_alu_instr <= '0';
-          when (SRLI) =>
-            -- shamt[5] illegal for RV32
-            illegal_alu_instr <= xlen32 and if_func7(0);
-          when (SRLX) =>
-            illegal_alu_instr <= '0';
-          when (SRLIW) =>
-            -- RV64
-            illegal_alu_instr <= '0';
-          when (SRLW) =>
-            -- RV64
-            illegal_alu_instr <= '0';
-          when (SRAI) =>
-            -- shamt[5] illegal for RV32
-            illegal_alu_instr <= xlen32 and if_func7(0);
-          when (SRAX) =>
-            illegal_alu_instr <= '0';
-          when (SRAIW) =>
-            illegal_alu_instr <= '0';
-          when (SRAW) =>
-            illegal_alu_instr <= '0';
-          -- system
-          when (CSRRW) =>
-            illegal_alu_instr <= illegal_csr_rd or illegal_csr_wr;
-          when (CSRRS) =>
-            illegal_alu_instr <= illegal_csr_rd or (reduce_or(if_src1) and illegal_csr_wr);
-          when (CSRRC) =>
-            illegal_alu_instr <= illegal_csr_rd or (reduce_or(if_src1) and illegal_csr_wr);
-          when (CSRRWI) =>
-            illegal_alu_instr <= illegal_csr_rd or (reduce_or(if_src1) and illegal_csr_wr);
-          when (CSRRSI) =>
-            illegal_alu_instr <= illegal_csr_rd or (reduce_or(if_src1) and illegal_csr_wr);
-          when (CSRRCI) =>
-            illegal_alu_instr <= illegal_csr_rd or (reduce_or(if_src1) and illegal_csr_wr);
-          when others =>
-            illegal_alu_instr <= '1';
-        end case;
-    end case;
     state := xlen32 & if_func7 & if_func3 & if_opcode;
-  end process;
+    if instruction_matches(if_instr(31 downto 0), "0001001XXXXXXXXXX000000001110011") then
+        -- SFENCE.VMA observes the TVM restriction in supervisor mode.
+        illegal_alu_instr <= not has_s or to_stdlogic(st_prv < PRV_S) or (to_stdlogic(st_prv = PRV_S) and st_tvm);
+    elsif if_instr(31 downto 0) = WFI(31 downto 0) then
+        illegal_alu_instr <= (to_stdlogic(st_prv /= PRV_M) and st_tw) or (has_s and to_stdlogic(st_prv = PRV_U));
+    elsif instruction_matches(if_instr(31 downto 0), FENCE(31 downto 0)) then
+        illegal_alu_instr <= '0';
+    elsif instruction_matches(if_instr(31 downto 0), FENCE_I(31 downto 0)) then
+        illegal_alu_instr <= '0';
+    elsif instruction_matches(if_instr(31 downto 0), ECALL(31 downto 0)) then
+        illegal_alu_instr <= '0';
+    elsif instruction_matches(if_instr(31 downto 0), EBREAK(31 downto 0)) then
+        illegal_alu_instr <= '0';
+    elsif instruction_matches(if_instr(31 downto 0), URET(31 downto 0)) then
+        illegal_alu_instr <= '1';
+    elsif instruction_matches(if_instr(31 downto 0), SRET(31 downto 0)) then
+        illegal_alu_instr <= not has_s or to_stdlogic(st_prv < PRV_S) or (to_stdlogic(st_prv = PRV_S) and st_tsr);
+    elsif instruction_matches(if_instr(31 downto 0), MRET(31 downto 0)) then
+        illegal_alu_instr <= to_stdlogic(st_prv /= PRV_M);
+    else
+        if instruction_matches(state, LUI) then
+          illegal_alu_instr <= '0';
+        elsif instruction_matches(state, AUIPC) then
+          illegal_alu_instr <= '0';
+        elsif instruction_matches(state, JAL) then
+          illegal_alu_instr <= '0';
+        elsif instruction_matches(state, JALR) then
+          illegal_alu_instr <= '0';
+        elsif instruction_matches(state, BEQ) then
+          illegal_alu_instr <= '0';
+        elsif instruction_matches(state, BNE) then
+          illegal_alu_instr <= '0';
+        elsif instruction_matches(state, BLT) then
+          illegal_alu_instr <= '0';
+        elsif instruction_matches(state, BGE) then
+          illegal_alu_instr <= '0';
+        elsif instruction_matches(state, BLTU) then
+          illegal_alu_instr <= '0';
+        elsif instruction_matches(state, BGEU) then
+          illegal_alu_instr <= '0';
+        elsif instruction_matches(state, ADDI) then
+          illegal_alu_instr <= '0';
+        elsif instruction_matches(state, ADDX) then
+          illegal_alu_instr <= '0';
+        elsif instruction_matches(state, ADDIW) then
+          -- RV64
+            illegal_alu_instr <= '0';
+        elsif instruction_matches(state, ADDW) then
+          -- RV64
+            illegal_alu_instr <= '0';
+        elsif instruction_matches(state, SUBX) then
+          illegal_alu_instr <= '0';
+        elsif instruction_matches(state, SUBW) then
+          -- RV64
+            illegal_alu_instr <= '0';
+        elsif instruction_matches(state, XORI) then
+          illegal_alu_instr <= '0';
+        elsif instruction_matches(state, XORX) then
+          illegal_alu_instr <= '0';
+        elsif instruction_matches(state, ORI) then
+          illegal_alu_instr <= '0';
+        elsif instruction_matches(state, ORX) then
+          illegal_alu_instr <= '0';
+        elsif instruction_matches(state, ANDI) then
+          illegal_alu_instr <= '0';
+        elsif instruction_matches(state, ANDX) then
+          illegal_alu_instr <= '0';
+        elsif instruction_matches(state, SLLI) then
+          -- shamt[5] illegal for RV32
+            illegal_alu_instr <= xlen32 and if_func7(0);
+        elsif instruction_matches(state, SLLX) then
+          illegal_alu_instr <= '0';
+        elsif instruction_matches(state, SLLIW) then
+          -- RV64
+            illegal_alu_instr <= '0';
+        elsif instruction_matches(state, SLLW) then
+          -- RV64
+            illegal_alu_instr <= '0';
+        elsif instruction_matches(state, SLTI) then
+          illegal_alu_instr <= '0';
+        elsif instruction_matches(state, SLT) then
+          illegal_alu_instr <= '0';
+        elsif instruction_matches(state, SLTIU) then
+          illegal_alu_instr <= '0';
+        elsif instruction_matches(state, SLTU) then
+          illegal_alu_instr <= '0';
+        elsif instruction_matches(state, SRLI) then
+          -- shamt[5] illegal for RV32
+            illegal_alu_instr <= xlen32 and if_func7(0);
+        elsif instruction_matches(state, SRLX) then
+          illegal_alu_instr <= '0';
+        elsif instruction_matches(state, SRLIW) then
+          -- RV64
+            illegal_alu_instr <= '0';
+        elsif instruction_matches(state, SRLW) then
+          -- RV64
+            illegal_alu_instr <= '0';
+        elsif instruction_matches(state, SRAI) then
+          -- shamt[5] illegal for RV32
+            illegal_alu_instr <= xlen32 and if_func7(0);
+        elsif instruction_matches(state, SRAX) then
+          illegal_alu_instr <= '0';
+        elsif instruction_matches(state, SRAIW) then
+          illegal_alu_instr <= '0';
+        elsif instruction_matches(state, SRAW) then
+          illegal_alu_instr <= '0';
+          -- system
+        elsif instruction_matches(state(14 downto 0), CSRRW(14 downto 0)) then
+          illegal_alu_instr <= illegal_csr_rd or illegal_csr_wr;
+        elsif instruction_matches(state(14 downto 0), CSRRS(14 downto 0)) then
+          illegal_alu_instr <= illegal_csr_rd or (reduce_or(if_src1) and illegal_csr_wr);
+        elsif instruction_matches(state(14 downto 0), CSRRC(14 downto 0)) then
+          illegal_alu_instr <= illegal_csr_rd or (reduce_or(if_src1) and illegal_csr_wr);
+        elsif instruction_matches(state(14 downto 0), CSRRWI(14 downto 0)) then
+          illegal_alu_instr <= illegal_csr_rd or illegal_csr_wr;
+        elsif instruction_matches(state(14 downto 0), CSRRSI(14 downto 0)) then
+          illegal_alu_instr <= illegal_csr_rd or (reduce_or(if_src1) and illegal_csr_wr);
+        elsif instruction_matches(state(14 downto 0), CSRRCI(14 downto 0)) then
+          illegal_alu_instr <= illegal_csr_rd or (reduce_or(if_src1) and illegal_csr_wr);
+        else
+          illegal_alu_instr <= to_stdlogic(decode_bit_operation(if_instr(31 downto 0), xlen32) = BM_NONE);
+        end if;
+    end if;
+  end process p_check_alu;
 
   -- LSU
-  processing_16 : process (has_amo, if_func3, if_func7, if_opcode, xlen32)
+  -- Check memory.
+  p_check_memory : process (has_amo, if_func3, if_func7, if_opcode, xlen32)
+    -- Local selection and decode state.
     variable state : std_logic_vector(15 downto 0);
   begin
-    case (state) is
-      when (LB) =>
-        illegal_lsu_instr <= '0';
-      when (LH) =>
-        illegal_lsu_instr <= '0';
-      when (LW) =>
-        illegal_lsu_instr <= '0';
-      when (LD) =>
-        -- RV64
-        illegal_lsu_instr <= '0';
-      when (LBU) =>
-        illegal_lsu_instr <= '0';
-      when (LHU) =>
-        illegal_lsu_instr <= '0';
-      when (LWU) =>
-        -- RV64
-        illegal_lsu_instr <= '0';
-      when (SB) =>
-        illegal_lsu_instr <= '0';
-      when (SH) =>
-        illegal_lsu_instr <= '0';
-      when (SW) =>
-        illegal_lsu_instr <= '0';
-      when (SD) =>
-        -- RV64
-        illegal_lsu_instr <= '0';
-      -- AMO
-      when others =>
-        illegal_lsu_instr <= '1';
-    end case;
     state := has_amo & if_func7 & if_func3 & if_opcode;
-  end process;
+    if instruction_matches(state, LB) then
+      illegal_lsu_instr <= '0';
+    elsif instruction_matches(state, LH) then
+      illegal_lsu_instr <= '0';
+    elsif instruction_matches(state, LW) then
+      illegal_lsu_instr <= '0';
+    elsif instruction_matches(state, LD) then
+      -- RV64
+        illegal_lsu_instr <= xlen32;
+    elsif instruction_matches(state, LBU) then
+      illegal_lsu_instr <= '0';
+    elsif instruction_matches(state, LHU) then
+      illegal_lsu_instr <= '0';
+    elsif instruction_matches(state, LWU) then
+      -- RV64
+        illegal_lsu_instr <= xlen32;
+    elsif instruction_matches(state, SB) then
+      illegal_lsu_instr <= '0';
+    elsif instruction_matches(state, SH) then
+      illegal_lsu_instr <= '0';
+    elsif instruction_matches(state, SW) then
+      illegal_lsu_instr <= '0';
+    elsif instruction_matches(state, SD) then
+      -- RV64
+        illegal_lsu_instr <= xlen32;
+      -- AMO
+    else
+      illegal_lsu_instr <= '1';
+    end if;
+  end process p_check_memory;
 
   -- MULDIV
-  processing_17 : process (if_func3, if_func7, if_opcode, xlen32)
+  -- Check multiply divide.
+  p_check_multiply_divide : process (if_func3, if_func7, if_opcode, xlen32)
+    -- Local selection and decode state.
     variable state : std_logic_vector(15 downto 0);
   begin
-    case (state) is
-      when (MUL) =>
-        illegal_muldiv_instr <= '0';
-      when (MULH) =>
-        illegal_muldiv_instr <= '0';
-      when (MULW) =>
-        -- RV64
-        illegal_muldiv_instr <= '0';
-      when (MULHSU) =>
-        illegal_muldiv_instr <= '0';
-      when (MULHU) =>
-        illegal_muldiv_instr <= '0';
-      when (DIV) =>
-        illegal_muldiv_instr <= '0';
-      when (DIVW) =>
-        -- RV64
-        illegal_muldiv_instr <= '0';
-      when (DIVU) =>
-        illegal_muldiv_instr <= '0';
-      when (DIVUW) =>
-        -- RV64
-        illegal_muldiv_instr <= '0';
-      when (REMX) =>
-        illegal_muldiv_instr <= '0';
-      when (REMW) =>
-        -- RV64
-        illegal_muldiv_instr <= '0';
-      when (REMU) =>
-        illegal_muldiv_instr <= '0';
-      when (REMUW) =>
-        illegal_muldiv_instr <= '0';
-      when others =>
-        illegal_muldiv_instr <= '1';
-    end case;
     state := xlen32 & if_func7 & if_func3 & if_opcode;
-  end process;
+    if instruction_matches(state, MUL) then
+      illegal_muldiv_instr <= '0';
+    elsif instruction_matches(state, MULH) then
+      illegal_muldiv_instr <= '0';
+    elsif instruction_matches(state, MULW) then
+      -- RV64
+        illegal_muldiv_instr <= '0';
+    elsif instruction_matches(state, MULHSU) then
+      illegal_muldiv_instr <= '0';
+    elsif instruction_matches(state, MULHU) then
+      illegal_muldiv_instr <= '0';
+    elsif instruction_matches(state, DIV) then
+      illegal_muldiv_instr <= '0';
+    elsif instruction_matches(state, DIVW) then
+      -- RV64
+        illegal_muldiv_instr <= '0';
+    elsif instruction_matches(state, DIVU) then
+      illegal_muldiv_instr <= '0';
+    elsif instruction_matches(state, DIVUW) then
+      -- RV64
+        illegal_muldiv_instr <= '0';
+    elsif instruction_matches(state, REMX) then
+      illegal_muldiv_instr <= '0';
+    elsif instruction_matches(state, REMW) then
+      -- RV64
+        illegal_muldiv_instr <= '0';
+    elsif instruction_matches(state, REMU) then
+      illegal_muldiv_instr <= '0';
+    elsif instruction_matches(state, REMUW) then
+      illegal_muldiv_instr <= '0';
+    else
+      illegal_muldiv_instr <= '1';
+    end if;
+  end process p_check_multiply_divide;
 
   -- Check CSR accesses
-  processing_18 : process (has_fpu_s, has_s, has_u, if_instr, st_mcounteren, st_prv, st_scounteren, st_tvm, xlen32)
+  p_check_csr_read : process (has_fpu_s, has_s, has_u, if_instr, st_mcounteren, st_prv, st_scounteren, st_tvm, xlen32)
   begin
     case ((if_instr(31 downto 20))) is
       -- User
       when USTATUS =>
-        illegal_csr_rd <= not has_u;
+        illegal_csr_rd <= '1';
       when UIE =>
-        illegal_csr_rd <= not has_u;
+        illegal_csr_rd <= '1';
       when UTVEC =>
-        illegal_csr_rd <= not has_u;
+        illegal_csr_rd <= '1';
       when USCRATCH =>
-        illegal_csr_rd <= not has_u;
+        illegal_csr_rd <= '1';
       when UEPC =>
-        illegal_csr_rd <= not has_u;
+        illegal_csr_rd <= '1';
       when UCAUSE =>
-        illegal_csr_rd <= not has_u;
+        illegal_csr_rd <= '1';
       when UTVAL =>
-        illegal_csr_rd <= not has_u;
+        illegal_csr_rd <= '1';
       when UIP =>
-        illegal_csr_rd <= not has_u;
+        illegal_csr_rd <= '1';
       when FFLAGS =>
         illegal_csr_rd <= not has_fpu_s;
       when FRM =>
@@ -1046,19 +1091,23 @@ begin
       when FCSR =>
         illegal_csr_rd <= not has_fpu_s;
       when CYCLE =>
-        illegal_csr_rd <= not has_u or (not has_s and to_stdlogic(st_prv = PRV_U) and not st_mcounteren(CY)) or (has_s and to_stdlogic(st_prv = PRV_S) and not st_mcounteren(CY)) or (has_s and to_stdlogic(st_prv = PRV_U) and st_mcounteren(CY) and st_scounteren(CY));
+        illegal_csr_rd <= (to_stdlogic(st_prv /= PRV_M) and not st_mcounteren(CY)) or
+                          (to_stdlogic(st_prv = PRV_U) and has_s and not st_scounteren(CY));
       when TIMEX =>
-        -- trap on reading TIME. Machine mode must access external timer
-        illegal_csr_rd <= '1';
+        illegal_csr_rd <= (to_stdlogic(st_prv /= PRV_M) and not st_mcounteren(TM)) or
+                          (to_stdlogic(st_prv = PRV_U) and has_s and not st_scounteren(TM));
       when INSTRET =>
-        illegal_csr_rd <= not has_u or (not has_s and to_stdlogic(st_prv = PRV_U) and not st_mcounteren(IR)) or (has_s and to_stdlogic(st_prv = PRV_S) and not st_mcounteren(IR)) or (has_s and to_stdlogic(st_prv = PRV_U) and st_mcounteren(IR) and st_scounteren(IR));
+        illegal_csr_rd <= (to_stdlogic(st_prv /= PRV_M) and not st_mcounteren(IR)) or
+                          (to_stdlogic(st_prv = PRV_U) and has_s and not st_scounteren(IR));
       when CYCLEH =>
-        illegal_csr_rd <= not has_u or not xlen32 or (not has_s and to_stdlogic(st_prv = PRV_U) and not st_mcounteren(CY)) or (has_s and to_stdlogic(st_prv = PRV_S) and not st_mcounteren(CY)) or (has_s and to_stdlogic(st_prv = PRV_U) and st_mcounteren(CY) and st_scounteren(CY));
+        illegal_csr_rd <= not xlen32 or (to_stdlogic(st_prv /= PRV_M) and not st_mcounteren(CY)) or
+                          (to_stdlogic(st_prv = PRV_U) and has_s and not st_scounteren(CY));
       when TIMEH =>
-        -- trap on reading TIMEH. Machine mode must access external timer
-        illegal_csr_rd <= '1';
+        illegal_csr_rd <= not xlen32 or (to_stdlogic(st_prv /= PRV_M) and not st_mcounteren(TM)) or
+                          (to_stdlogic(st_prv = PRV_U) and has_s and not st_scounteren(TM));
       when INSTRETH =>
-        illegal_csr_rd <= not has_u or not xlen32 or (not has_s and to_stdlogic(st_prv = PRV_U) and not st_mcounteren(IR)) or (has_s and to_stdlogic(st_prv = PRV_S) and not st_mcounteren(IR)) or (has_s and to_stdlogic(st_prv = PRV_U) and st_mcounteren(IR) and st_scounteren(IR));
+        illegal_csr_rd <= not xlen32 or (to_stdlogic(st_prv /= PRV_M) and not st_mcounteren(IR)) or
+                          (to_stdlogic(st_prv = PRV_U) and has_s and not st_scounteren(IR));
       -- TO-DO: hpmcounters
       -- Supervisor
       when SSTATUS =>
@@ -1069,7 +1118,7 @@ begin
         illegal_csr_rd <= not has_s or to_stdlogic(st_prv < PRV_S);
       when SIE =>
         illegal_csr_rd <= not has_s or to_stdlogic(st_prv < PRV_S);
-      when STVEC =>
+      when STVEC | SCOUNTEREN =>
         illegal_csr_rd <= not has_s or to_stdlogic(st_prv < PRV_S);
       when SSCRATCH =>
         illegal_csr_rd <= not has_s or to_stdlogic(st_prv < PRV_S);
@@ -1117,7 +1166,7 @@ begin
         illegal_csr_rd <= to_stdlogic(st_prv < PRV_M);
       when MTVEC =>
         illegal_csr_rd <= to_stdlogic(st_prv < PRV_M);
-      when MCOUNTEREN =>
+      when MCOUNTEREN | TSELECT | TDATA1 | TDATA2 | x"7A5" =>
         illegal_csr_rd <= to_stdlogic(st_prv < PRV_M);
       when MSCRATCH =>
         illegal_csr_rd <= to_stdlogic(st_prv < PRV_M);
@@ -1181,27 +1230,28 @@ begin
       when others =>
         illegal_csr_rd <= '1';
     end case;
-  end process;
+  end process p_check_csr_read;
 
-  processing_19 : process (has_fpu_s, has_s, has_u, if_instr, st_prv, st_tvm)
+  -- Check csr write.
+  p_check_csr_write : process (has_fpu_s, has_s, has_u, if_instr, st_prv, st_tvm)
   begin
     case ((if_instr(31 downto 20))) is
       when USTATUS =>
-        illegal_csr_wr <= not has_u;
+        illegal_csr_wr <= '1';
       when UIE =>
-        illegal_csr_wr <= not has_u;
+        illegal_csr_wr <= '1';
       when UTVEC =>
-        illegal_csr_wr <= not has_u;
+        illegal_csr_wr <= '1';
       when USCRATCH =>
-        illegal_csr_wr <= not has_u;
+        illegal_csr_wr <= '1';
       when UEPC =>
-        illegal_csr_wr <= not has_u;
+        illegal_csr_wr <= '1';
       when UCAUSE =>
-        illegal_csr_wr <= not has_u;
+        illegal_csr_wr <= '1';
       when UTVAL =>
-        illegal_csr_wr <= not has_u;
+        illegal_csr_wr <= '1';
       when UIP =>
-        illegal_csr_wr <= not has_u;
+        illegal_csr_wr <= '1';
       when FFLAGS =>
         illegal_csr_wr <= not has_fpu_s;
       when FRM =>
@@ -1282,7 +1332,7 @@ begin
         illegal_csr_wr <= to_stdlogic(st_prv < PRV_M);
       when MNMIVEC =>
         illegal_csr_wr <= to_stdlogic(st_prv < PRV_M);
-      when MCOUNTEREN =>
+      when MCOUNTEREN | TSELECT | TDATA1 | TDATA2 | x"7A5" =>
         illegal_csr_wr <= to_stdlogic(st_prv < PRV_M);
       when MSCRATCH =>
         illegal_csr_wr <= to_stdlogic(st_prv < PRV_M);
@@ -1346,5 +1396,5 @@ begin
       when others =>
         illegal_csr_wr <= '1';
     end case;
-  end process;
+  end process p_check_csr_write;
 end rtl;

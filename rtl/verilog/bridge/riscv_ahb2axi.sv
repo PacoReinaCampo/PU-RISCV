@@ -38,452 +38,304 @@
 // Author(s):
 //   Francisco Javier Reina Campo <pacoreinacampo@queenfield.tech>
 
+// AHB-Lite to AXI4 single-beat bridge. One downstream transfer at a time.
+// Both ports use the same rising clock, active-low reset and 32/64-bit data width.
+// Byte addresses select little-endian lanes. No clock or data width conversion.
+// AXI supports naturally aligned INCR/FIXED singles without exclusive access.
+// Enables gate AXI launch only. AHB address and data phases remain active.
 module riscv_ahb2axi #(
-  parameter AXI_ID_WIDTH   = 10,
-  parameter AXI_ADDR_WIDTH = 64,
-  parameter AXI_DATA_WIDTH = 64,
-  parameter AXI_STRB_WIDTH = 10,
-  parameter AXI_USER_WIDTH = 10,
-
-  parameter AHB_ADDR_WIDTH = 64,
-  parameter AHB_DATA_WIDTH = 64
+  // Address and data widths are in bits. Each byte has one strobe.
+  parameter integer AXI_ID_WIDTH   = 10,
+  parameter integer AXI_ADDR_WIDTH = 64,
+  parameter integer AXI_DATA_WIDTH = 64,
+  parameter integer AXI_STRB_WIDTH = 10,
+  parameter integer AXI_USER_WIDTH = 10,
+  parameter integer AHB_ADDR_WIDTH = 64,
+  parameter integer AHB_DATA_WIDTH = 64
 ) (
-  input clk,
-  input rst_l,
-
-  input scan_mode,
-  input bus_clk_en,
-
-  // AXI4 instruction
-  output reg  [AXI_ID_WIDTH  -1:0] axi4_aw_id,
-  output reg  [AXI_ADDR_WIDTH-1:0] axi4_aw_addr,
-  output reg  [               7:0] axi4_aw_len,
-  output reg  [               2:0] axi4_aw_size,
-  output reg  [               1:0] axi4_aw_burst,
-  output reg                       axi4_aw_lock,
-  output reg  [               3:0] axi4_aw_cache,
-  output reg  [               2:0] axi4_aw_prot,
-  output reg  [               3:0] axi4_aw_qos,
-  output reg  [               3:0] axi4_aw_region,
-  output reg  [AXI_USER_WIDTH-1:0] axi4_aw_user,
-  output reg                       axi4_aw_valid,
-  input  wire                      axi4_aw_ready,
-
-  output reg  [AXI_ID_WIDTH  -1:0] axi4_ar_id,
-  output reg  [AXI_ADDR_WIDTH-1:0] axi4_ar_addr,
-  output reg  [               7:0] axi4_ar_len,
-  output reg  [               2:0] axi4_ar_size,
-  output reg  [               1:0] axi4_ar_burst,
-  output reg                       axi4_ar_lock,
-  output reg  [               3:0] axi4_ar_cache,
-  output reg  [               2:0] axi4_ar_prot,
-  output reg  [               3:0] axi4_ar_qos,
-  output reg  [               3:0] axi4_ar_region,
-  output reg  [AXI_USER_WIDTH-1:0] axi4_ar_user,
-  output reg                       axi4_ar_valid,
-  input  wire                      axi4_ar_ready,
-
-  output reg  [AXI_DATA_WIDTH-1:0] axi4_w_data,
-  output reg  [AXI_STRB_WIDTH-1:0] axi4_w_strb,
-  output reg                       axi4_w_last,
-  output reg  [AXI_USER_WIDTH-1:0] axi4_w_user,
-  output reg                       axi4_w_valid,
-  input  wire                      axi4_w_ready,
-
-  input  wire [AXI_ID_WIDTH  -1:0] axi4_r_id,
-  input  wire [AXI_DATA_WIDTH-1:0] axi4_r_data,
-  input  wire [               1:0] axi4_r_resp,
-  input  wire                      axi4_r_last,
-  input  wire [AXI_USER_WIDTH-1:0] axi4_r_user,
-  input  wire                      axi4_r_valid,
-  output reg                       axi4_r_ready,
-
-  input  wire [AXI_ID_WIDTH  -1:0] axi4_b_id,
-  input  wire [               1:0] axi4_b_resp,
-  input  wire [AXI_USER_WIDTH-1:0] axi4_b_user,
-  input  wire                      axi4_b_valid,
-  output reg                       axi4_b_ready,
-
-  // AHB4 signals
-  input  wire                      ahb4_hsel,
-  input  wire [AHB_ADDR_WIDTH-1:0] ahb4_haddr,
-  input  wire [AHB_DATA_WIDTH-1:0] ahb4_hwdata,
-  output reg  [AHB_DATA_WIDTH-1:0] ahb4_hrdata,
-  input  wire                      ahb4_hwrite,
-  input  wire [               2:0] ahb4_hsize,
-  input  wire [               2:0] ahb4_hburst,
-  input  wire [               3:0] ahb4_hprot,
-  input  wire [               1:0] ahb4_htrans,
-  input  wire                      ahb4_hmastlock,
-  input  wire                      ahb4_hreadyin,
-  output reg                       ahb4_hreadyout,
-  output reg                       ahb4_hresp
+  // Shared rising clock and asynchronous active-low reset.
+  input  logic                      clk,
+  input  logic                      rst_l,
+  input  logic                      scan_mode,
+  input  logic                      bus_clk_en,
+  // AXI write and read addresses with independent handshakes.
+  output logic [  AXI_ID_WIDTH-1:0] axi4_aw_id,
+  output logic [AXI_ADDR_WIDTH-1:0] axi4_aw_addr,
+  output logic [             8-1:0] axi4_aw_len,
+  output logic [             3-1:0] axi4_aw_size,
+  output logic [             2-1:0] axi4_aw_burst,
+  output logic                      axi4_aw_lock,
+  output logic [             4-1:0] axi4_aw_cache,
+  output logic [             3-1:0] axi4_aw_prot,
+  output logic [             4-1:0] axi4_aw_qos,
+  output logic [             4-1:0] axi4_aw_region,
+  output logic [AXI_USER_WIDTH-1:0] axi4_aw_user,
+  output logic                      axi4_aw_valid,
+  input  logic                      axi4_aw_ready,
+  output logic [  AXI_ID_WIDTH-1:0] axi4_ar_id,
+  output logic [AXI_ADDR_WIDTH-1:0] axi4_ar_addr,
+  output logic [             8-1:0] axi4_ar_len,
+  output logic [             3-1:0] axi4_ar_size,
+  output logic [             2-1:0] axi4_ar_burst,
+  output logic                      axi4_ar_lock,
+  output logic [             4-1:0] axi4_ar_cache,
+  output logic [             3-1:0] axi4_ar_prot,
+  output logic [             4-1:0] axi4_ar_qos,
+  output logic [             4-1:0] axi4_ar_region,
+  output logic [AXI_USER_WIDTH-1:0] axi4_ar_user,
+  output logic                      axi4_ar_valid,
+  input  logic                      axi4_ar_ready,
+  // AXI write data and per-byte write strobes.
+  output logic [AXI_DATA_WIDTH-1:0] axi4_w_data,
+  output logic [AXI_STRB_WIDTH-1:0] axi4_w_strb,
+  output logic                      axi4_w_last,
+  output logic [AXI_USER_WIDTH-1:0] axi4_w_user,
+  output logic                      axi4_w_valid,
+  input  logic                      axi4_w_ready,
+  // AXI read data and write completion channels.
+  input  logic [  AXI_ID_WIDTH-1:0] axi4_r_id,
+  input  logic [AXI_DATA_WIDTH-1:0] axi4_r_data,
+  input  logic [             2-1:0] axi4_r_resp,
+  input  logic                      axi4_r_last,
+  input  logic [AXI_USER_WIDTH-1:0] axi4_r_user,
+  input  logic                      axi4_r_valid,
+  output logic                      axi4_r_ready,
+  input  logic [  AXI_ID_WIDTH-1:0] axi4_b_id,
+  input  logic [             2-1:0] axi4_b_resp,
+  input  logic [AXI_USER_WIDTH-1:0] axi4_b_user,
+  input  logic                      axi4_b_valid,
+  output logic                      axi4_b_ready,
+  // AHB address phase and pipelined data phase.
+  input  logic                      ahb4_hsel,
+  input  logic [AHB_ADDR_WIDTH-1:0] ahb4_haddr,
+  input  logic [AHB_DATA_WIDTH-1:0] ahb4_hwdata,
+  output logic [AHB_DATA_WIDTH-1:0] ahb4_hrdata,
+  input  logic                      ahb4_hwrite,
+  input  logic [             3-1:0] ahb4_hsize,
+  input  logic [             3-1:0] ahb4_hburst,
+  input  logic [             4-1:0] ahb4_hprot,
+  input  logic [             2-1:0] ahb4_htrans,
+  input  logic                      ahb4_hmastlock,
+  input  logic                      ahb4_hreadyin,
+  output logic                      ahb4_hreadyout,
+  output logic                      ahb4_hresp
 );
+  // The legacy interfaces use independent generic names for equal widths.
+  localparam integer PLEN = AXI_ADDR_WIDTH;
+  localparam integer XLEN = AXI_DATA_WIDTH;
+  // Lane geometry for a naturally aligned, single-beat command.
+  localparam integer LANES = XLEN / 8;
+  localparam integer LSB = 2 + XLEN / 64;
+  localparam [2:0] FULL_SIZE = LSB[2:0];
+  localparam [LANES-1:0] ALL_LANES = '1;
+  localparam [LANES-1:0] NO_LANES = '0;
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Constants
-  //////////////////////////////////////////////////////////////////////////////
+  // Preserve the address phase until the corresponding data phase completes.
+  typedef enum logic [2:0] {
+    STATE_IDLE,
+    STATE_WDATA,
+    STATE_HOLD,
+    STATE_WAIT,
+    STATE_OK,
+    STATE_ERROR_FIRST,
+    STATE_ERROR_LAST
+  } src_state_t;
 
-  localparam [AHB_ADDR_WIDTH-1:0] RV_PIC_BASE_ADDR = 64'h00000000f00c0000;
-  localparam [AHB_ADDR_WIDTH-1:0] RV_ICCM_SADR = 64'h00000000ee000000;
-  localparam [AHB_ADDR_WIDTH-1:0] RV_DCCM_SADR = 64'h00000000f0040000;
+  // The source holds all command fields through the completion edge.
+  logic             accept_en;
+  logic             cmd_valid;
+  logic             cmd_write;
+  logic [ PLEN-1:0] cmd_addr;
+  logic [ XLEN-1:0] cmd_wdata;
+  logic [LANES-1:0] cmd_mask;
+  logic [      2:0] cmd_size;
+  logic [      2:0] cmd_prot;
+  logic             cmd_done;
+  logic             cmd_error;
+  logic [ XLEN-1:0] cmd_rdata;
 
-  localparam RV_ICCM_SIZE = 1024;
-  localparam RV_DCCM_SIZE = 64;
+  // Current phase of the accepted AHB transfer.
+  src_state_t src_state;
 
-  localparam RV_PIC_SIZE = 64;
+  // Track each command channel separately until the response is consumed.
+  logic dst_aw_sent;
+  logic dst_w_sent;
+  logic dst_ar_sent;
+  logic dst_extra_read;
 
-  localparam RV_ICCM_ENABLE = 1'b1;
-
-  localparam REGION_BITS = 4;
-  localparam MASK_BITS = 10 + $clog2(RV_PIC_SIZE);
-
-  //////////////////////////////////////////////////////////////////////////////
-  // Types
-  //////////////////////////////////////////////////////////////////////////////
-
-  typedef enum logic [1:0] {
-    IDLE = 2'b00,  // Nothing in the buffer. No commands yet recieved
-    WR   = 2'b01,  // Write Command recieved
-    RD   = 2'b10,  // Read Command recieved
-    PEND = 2'b11   // Waiting on Read Data from core
-  } state_t;
-
-  //////////////////////////////////////////////////////////////////////////////
-  // Variables
-  //////////////////////////////////////////////////////////////////////////////
-
-  logic   [               7:0] master_wstrb;
-
-  state_t                      buf_state;
-  state_t                      buf_nxtstate;
-  logic                        buf_state_en;
-
-  // Buffer signals (one entry buffer)
-  logic                        buf_read_error_in;
-  logic                        buf_read_error;
-  logic   [AHB_DATA_WIDTH-1:0] buf_rdata;
-
-  logic                        ahb4_hready;
-  logic                        ahb4_hready_q;
-  logic   [               1:0] ahb4_htrans_in;
-  logic   [               1:0] ahb4_htrans_q;
-  logic   [               2:0] ahb4_hsize_q;
-  logic                        ahb4_hwrite_q;
-  logic   [AHB_ADDR_WIDTH-1:0] ahb4_haddr_q;
-  logic   [AHB_DATA_WIDTH-1:0] ahb4_hwdata_q;
-  logic                        ahb4_hresp_q;
-
-  // Miscellaneous signals
-  logic                        ahb4_addr_in_dccm;
-  logic                        ahb4_addr_in_iccm;
-  logic                        ahb4_addr_in_pic;
-  logic                        ahb4_addr_in_dccm_region_nc;
-  logic                        ahb4_addr_in_iccm_region_nc;
-  logic                        ahb4_addr_in_pic_region_nc;
-
-  // signals needed for the read data coming back from the core and to block any further commands as AHB is a blocking bus
-  logic                        buf_rdata_en;
-
-  logic                        ahb4_bus_addr_clk_en;
-  logic                        buf_rdata_clk_en;
-  logic                        ahb4_clk;
-  logic                        ahb4_addr_clk;
-  logic                        buf_rdata_clk;
-
-  // Command buffer is the holding station where we convert to AXI and send to core
-  logic                        cmdbuf_wr_en;
-  logic                        cmdbuf_rst;
-  logic                        cmdbuf_full;
-  logic                        cmdbuf_vld;
-  logic                        cmdbuf_write;
-  logic   [               1:0] cmdbuf_size;
-  logic   [AXI_STRB_WIDTH-1:0] cmdbuf_wstrb;
-  logic   [AXI_ADDR_WIDTH-1:0] cmdbuf_addr;
-  logic   [AXI_DATA_WIDTH-1:0] cmdbuf_wdata;
-
-  logic                        bus_clk;
-
-  //////////////////////////////////////////////////////////////////////////////
-  // Body
-  //////////////////////////////////////////////////////////////////////////////
-
-  // FSM to control the bus states and when to block the hready and load the command buffer
-  always_comb begin
-    buf_nxtstate      = IDLE;
-    buf_state_en      = 1'b0;
-    buf_rdata_en      = 1'b0;  // signal to load the buffer when the core sends read data back
-    buf_read_error_in = 1'b0;  // signal indicating that an error came back with the read from the core
-    cmdbuf_wr_en      = 1'b0;  // all clear from the gasket to load the buffer with the command for reads, command/dat for writes
-    case (buf_state)
-      IDLE: begin  // No commands recieved
-        buf_nxtstate = ahb4_hwrite ? WR : RD;
-        buf_state_en = ahb4_hready & ahb4_htrans[1] & ahb4_hsel;  // only transition on a valid hrtans
+  // Return an empty mask for a misaligned transfer or a size larger than a word.
+  function automatic [LANES-1:0] lane_mask;
+    input [PLEN-1:0] addr;  // Byte address of the transfer.
+    input [2:0] size;  // Base-two logarithm of the transfer size in bytes.
+    // Byte offset and exponent of the candidate transfer length.
+    integer offset;
+    integer power;
+    begin
+      offset    = {{(32 - LSB) {1'b0}}, addr[LSB-1:0]};
+      lane_mask = NO_LANES;
+      for (power = 0; power <= LSB; power = power + 1) begin
+        if ((size == power[2:0]) && ((offset % (1 << power)) == 0)) begin
+          lane_mask = (ALL_LANES >> (LANES - (1 << power))) << offset;
+        end
       end
-      WR: begin  // Write command recieved last cycle
-        buf_nxtstate = (ahb4_hresp | (ahb4_htrans[1:0] == 2'b0) | ~ahb4_hsel) ? IDLE : (ahb4_hwrite ? WR : RD);
-        buf_state_en = (~cmdbuf_full | ahb4_hresp);
-        cmdbuf_wr_en = ~cmdbuf_full & ~(ahb4_hresp | ((ahb4_htrans[1:0] == 2'b01) & ahb4_hsel));
-        // Don't send command to the buffer in case of an error or when the master is not ready with the data now.
-      end
-      RD: begin  // Read command recieved last cycle.
-        buf_nxtstate = ahb4_hresp ? IDLE : PEND;  // If error go to idle, else wait for read data
-        buf_state_en = (~cmdbuf_full | ahb4_hresp);  // only when command can go, or if its an error
-        cmdbuf_wr_en = ~ahb4_hresp & ~cmdbuf_full;  // send command only when no error
-      end
-      PEND: begin  // Read Command has been sent. Waiting on Data.
-        buf_nxtstate      = IDLE;  // go back for next command and present data next cycle
-        buf_state_en      = axi4_r_valid & ~cmdbuf_write;  // read data is back
-        buf_rdata_en      = buf_state_en;  // buffer the read data coming back from core
-        buf_read_error_in = buf_state_en & |axi4_r_resp[1:0];  // buffer error flag if return has Error ( ECC )
-      end
-    endcase
-  end
+    end
+  endfunction
 
-  always_ff @(posedge ahb4_clk or negedge rst_l) begin
-    if (rst_l == 0) begin
-      buf_state <= IDLE;
+  // Reject unsupported geometries during elaboration.
+  initial begin : p_geometry
+    if (!((XLEN == 32 || XLEN == 64) && PLEN >= LSB && AHB_DATA_WIDTH == XLEN && AHB_ADDR_WIDTH == PLEN &&
+          AXI_STRB_WIDTH >= LANES)) begin
+      $fatal(1, "Unsupported bridge geometry");
+    end
+  end
+  assign accept_en = rst_l && (scan_mode || bus_clk_en);
+
+  // AHB-Lite terminates an ERROR with a low-ready cycle and a high-ready cycle.
+  assign ahb4_hresp = (src_state == STATE_ERROR_FIRST) || (src_state == STATE_ERROR_LAST);
+  assign
+    ahb4_hreadyout = !rst_l || (src_state == STATE_IDLE) || (src_state == STATE_OK) || (src_state == STATE_ERROR_LAST);
+
+  // The last cycle of any response may also accept the next address.
+  // Each NONSEQ or SEQ beat becomes one independent downstream command.
+  always_ff @(posedge clk or negedge rst_l) begin : p_src_ahb_transfer
+    if (!rst_l) begin
+      src_state   <= STATE_IDLE;
+      cmd_valid   <= 1'b0;
+      cmd_write   <= 1'b0;
+      cmd_addr    <= '0;
+      cmd_wdata   <= '0;
+      cmd_mask    <= NO_LANES;
+      cmd_size    <= '0;
+      cmd_prot    <= '0;
+      ahb4_hrdata <= '0;
     end else begin
-      buf_state <= buf_state_en ? buf_nxtstate : buf_state;
+      case (src_state)
+        STATE_IDLE, STATE_OK, STATE_ERROR_LAST: begin
+          if (ahb4_hreadyin) begin
+            src_state <= STATE_IDLE;
+            if (ahb4_hsel && ahb4_htrans[1]) begin
+              cmd_addr  <= ahb4_haddr;
+              cmd_write <= ahb4_hwrite;
+              cmd_size  <= ahb4_hsize;
+              cmd_mask  <= lane_mask(ahb4_haddr, ahb4_hsize);
+              cmd_prot  <= {~ahb4_hprot[0], 1'b0, ahb4_hprot[1]};
+              // Locks cannot be guaranteed across an independent bus.
+              if (ahb4_hmastlock || (lane_mask(ahb4_haddr, ahb4_hsize) == NO_LANES)) begin
+                src_state <= STATE_ERROR_FIRST;
+              end else if (ahb4_hwrite) begin
+                src_state <= STATE_WDATA;
+              end else if (accept_en) begin
+                cmd_valid <= 1'b1;
+                src_state <= STATE_WAIT;
+              end else begin
+                src_state <= STATE_HOLD;
+              end
+            end
+          end
+        end
+        STATE_WDATA, STATE_HOLD: begin
+          // Sample write data exactly once, even when AXI launch is disabled.
+          if (src_state == STATE_WDATA) begin
+            cmd_wdata <= ahb4_hwdata;
+          end
+          if (accept_en) begin
+            cmd_valid <= 1'b1;
+            src_state <= STATE_WAIT;
+          end else begin
+            src_state <= STATE_HOLD;
+          end
+        end
+        STATE_WAIT: begin
+          if (cmd_done) begin
+            cmd_valid <= 1'b0;
+            if (cmd_error) begin
+              src_state <= STATE_ERROR_FIRST;
+            end else begin
+              if (!cmd_write) begin
+                ahb4_hrdata <= cmd_rdata;
+              end
+              src_state <= STATE_OK;
+            end
+          end
+        end
+        STATE_ERROR_FIRST: begin
+          src_state <= STATE_ERROR_LAST;
+        end
+        default: begin
+          cmd_valid <= 1'b0;
+          src_state <= STATE_IDLE;
+        end
+      endcase
     end
   end
 
-  assign master_wstrb[7:0]   = ({8{ahb4_hsize_q == 3'b000}} & (8'b0000_0001 << ahb4_haddr_q[2:0])) |
-                               ({8{ahb4_hsize_q == 3'b001}} & (8'b0000_0011 << ahb4_haddr_q[2:0])) |
-                               ({8{ahb4_hsize_q == 3'b010}} & (8'b0000_1111 << ahb4_haddr_q[2:0])) |
-                               ({8{ahb4_hsize_q == 3'b011}} & (8'b1111_1111));
-
-  // AHB signals
-  assign ahb4_hreadyout = ahb4_hresp ? (ahb4_hresp_q & ~ahb4_hready_q) : ((~cmdbuf_full | (buf_state == IDLE)) & ~(buf_state == RD | buf_state == PEND) & ~buf_read_error);
-
-  assign ahb4_hready = ahb4_hreadyout & ahb4_hreadyin;
-  assign ahb4_htrans_in = {2{ahb4_hsel}} & ahb4_htrans[1:0];
-  assign ahb4_hrdata = buf_rdata[63:0];
-  assign ahb4_hresp = ((ahb4_htrans_q[1:0] != 2'b0) & (buf_state != IDLE) &
-    // request not for ICCM or DCCM
-    ((~(ahb4_addr_in_dccm | ahb4_addr_in_iccm)) |
-    // ICCM Rd/Wr OR DCCM Wr not the right size
-    ((ahb4_addr_in_iccm | (ahb4_addr_in_dccm & ahb4_hwrite_q)) & ~((ahb4_hsize_q[1:0] == 2'b10) | (ahb4_hsize_q[1:0] == 2'b11))) |
-    // HW size but unaligned
-    ((ahb4_hsize_q == 3'h1) & ahb4_haddr_q[0]) |
-    // W size but unaligned
-    ((ahb4_hsize_q == 3'h2) & (|ahb4_haddr_q[1:0])) |
-    // DW size but unaligned
-    ((ahb4_hsize_q == 3'h3) & (|ahb4_haddr_q[2:0])))) |
-    // Read ECC error
-    buf_read_error |
-    // This is for second cycle of hresp protocol
-    (ahb4_hresp_q & ~ahb4_hready_q);
-
-  // Buffer signals - needed for the read data and ECC error response
-  always_ff @(posedge buf_rdata_clk or negedge rst_l) begin
-    if (rst_l == 0) begin
-      buf_rdata <= 0;
-    end else begin
-      buf_rdata <= axi4_r_data;
-    end
-  end
-
-  // buf_read_error will be high only one cycle
-  always_ff @(posedge ahb4_clk or negedge rst_l) begin
-    if (rst_l == 0) begin
-      buf_read_error <= 0;
-    end else begin
-      buf_read_error <= buf_read_error_in;
-    end
-  end
-
-  // All the Master signals are captured before presenting it to the command buffer.
-  // We check for Hresp before sending it to the cmd buffer.
-  always_ff @(posedge ahb4_clk or negedge rst_l) begin
-    if (rst_l == 0) begin
-      ahb4_hresp_q <= 0;
-    end else begin
-      ahb4_hresp_q <= ahb4_hresp;
-    end
-  end
-
-  always_ff @(posedge ahb4_clk or negedge rst_l) begin
-    if (rst_l == 0) begin
-      ahb4_hready_q <= 0;
-    end else begin
-      ahb4_hready_q <= ahb4_hready;
-    end
-  end
-
-  always_ff @(posedge ahb4_clk or negedge rst_l) begin
-    if (rst_l == 0) begin
-      ahb4_htrans_q <= 0;
-    end else begin
-      ahb4_htrans_q <= ahb4_htrans_in;
-    end
-  end
-
-  always_ff @(posedge ahb4_addr_clk or negedge rst_l) begin
-    if (rst_l == 0) begin
-      ahb4_hsize_q <= 0;
-    end else begin
-      ahb4_hsize_q <= ahb4_hsize;
-    end
-  end
-
-  always_ff @(posedge ahb4_addr_clk or negedge rst_l) begin
-    if (rst_l == 0) begin
-      ahb4_hwrite_q <= 0;
-    end else begin
-      ahb4_hwrite_q <= ahb4_hwrite;
-    end
-  end
-
-  always_ff @(posedge ahb4_addr_clk or negedge rst_l) begin
-    if (rst_l == 0) begin
-      ahb4_haddr_q <= 0;
-    end else begin
-      ahb4_haddr_q <= ahb4_haddr;
-    end
-  end
-
-  // Clock header logic
-  assign ahb4_bus_addr_clk_en = bus_clk_en & (ahb4_hready & ahb4_htrans[1]);
-  assign buf_rdata_clk_en     = bus_clk_en & buf_rdata_en;
-
-  always @(negedge clk) begin
-    ahb4_clk      = (bus_clk_en | scan_mode);  // clk &
-    ahb4_addr_clk = (ahb4_bus_addr_clk_en | scan_mode);  // clk &
-    buf_rdata_clk = (buf_rdata_clk_en | scan_mode);  // clk &
-  end
-
-  // Address check  dccm
-  assign ahb4_addr_in_dccm_region_nc = (ahb4_haddr_q[AHB_ADDR_WIDTH-1:(AHB_ADDR_WIDTH-REGION_BITS)] == RV_DCCM_SADR[AHB_ADDR_WIDTH-1:(AHB_ADDR_WIDTH-REGION_BITS)]);
-
-  if (RV_DCCM_SIZE == 48) begin
-    assign ahb4_addr_in_dccm = (ahb4_haddr_q[AHB_ADDR_WIDTH-1:MASK_BITS] == RV_DCCM_SADR[AHB_ADDR_WIDTH-1:MASK_BITS]) & ~(&ahb4_haddr_q[MASK_BITS-1 : MASK_BITS-2]);
-  end else begin
-    assign ahb4_addr_in_dccm = (ahb4_haddr_q[AHB_ADDR_WIDTH-1:MASK_BITS] == RV_DCCM_SADR[AHB_ADDR_WIDTH-1:MASK_BITS]);
-  end
-
-  // Address check  iccm
-`ifdef RV_ICCM_ENABLE
-  assign ahb4_addr_in_iccm_region_nc = (ahb4_haddr_q[AHB_ADDR_WIDTH-1:(AHB_ADDR_WIDTH-REGION_BITS)] == RV_ICCM_SADR[AHB_ADDR_WIDTH-1:(AHB_ADDR_WIDTH-REGION_BITS)]);
-
-  if (RV_ICCM_SIZE == 48) begin
-    assign ahb4_addr_in_iccm = (ahb4_haddr_q[AHB_ADDR_WIDTH-1:MASK_BITS] == RV_ICCM_SADR[AHB_ADDR_WIDTH-1:MASK_BITS]) & ~(&ahb4_haddr_q[MASK_BITS-1 : MASK_BITS-2]);
-  end else begin
-    assign ahb4_addr_in_iccm = (ahb4_haddr_q[AHB_ADDR_WIDTH-1:MASK_BITS] == RV_ICCM_SADR[AHB_ADDR_WIDTH-1:MASK_BITS]);
-  end
-`else
-  assign ahb4_addr_in_iccm           = '0;
-  assign ahb4_addr_in_iccm_region_nc = '0;
-`endif
-
-  // PIC memory address check
-  assign ahb4_addr_in_pic_region_nc = (ahb4_haddr_q[AHB_ADDR_WIDTH-1:(AHB_ADDR_WIDTH-REGION_BITS)] == RV_PIC_BASE_ADDR[AHB_ADDR_WIDTH-1:(AHB_ADDR_WIDTH-REGION_BITS)]);
-
-  if (RV_PIC_SIZE == 48) begin
-    assign ahb4_addr_in_pic = (ahb4_haddr_q[AHB_ADDR_WIDTH-1:MASK_BITS] == RV_PIC_BASE_ADDR[AHB_ADDR_WIDTH-1:MASK_BITS]) & ~(&ahb4_haddr_q[MASK_BITS-1 : MASK_BITS-2]);
-  end else begin
-    assign ahb4_addr_in_pic = (ahb4_haddr_q[AHB_ADDR_WIDTH-1:MASK_BITS] == RV_PIC_BASE_ADDR[AHB_ADDR_WIDTH-1:MASK_BITS]);
-  end
-
-  // Command Buffer
-  // Holding for the commands to be sent for the AXI. It will be converted to the AXI signals.
-  assign cmdbuf_rst  = (((axi4_aw_valid & axi4_aw_ready) | (axi4_ar_valid & axi4_ar_ready)) & ~cmdbuf_wr_en) | (ahb4_hresp & ~cmdbuf_write);
-  assign cmdbuf_full = (cmdbuf_vld & ~((axi4_aw_valid & axi4_aw_ready) | (axi4_ar_valid & axi4_ar_ready)));
-
-  always_ff @(posedge bus_clk or negedge rst_l) begin
-    if (rst_l == 0) begin
-      cmdbuf_vld <= 0;
-    end else begin
-      cmdbuf_vld <= ~cmdbuf_rst & (cmdbuf_wr_en ? 1'b1 : cmdbuf_vld);
-    end
-  end
-
-  always_ff @(posedge bus_clk or negedge rst_l) begin
-    if (rst_l == 0) begin
-      cmdbuf_write <= 0;
-    end else begin
-      cmdbuf_write <= cmdbuf_wr_en ? ahb4_hwrite_q : cmdbuf_write;
-    end
-  end
-
-  always_ff @(posedge bus_clk or negedge rst_l) begin
-    if (rst_l == 0) begin
-      cmdbuf_size <= 0;
-    end else begin
-      cmdbuf_size <= cmdbuf_wr_en ? ahb4_hsize_q[1:0] : cmdbuf_size;
-    end
-  end
-
-  always_ff @(posedge bus_clk or negedge rst_l) begin
-    if (rst_l == 0) begin
-      cmdbuf_wstrb <= 0;
-    end else begin
-      cmdbuf_wstrb <= cmdbuf_wr_en ? master_wstrb : cmdbuf_wstrb;
-    end
-  end
-
-  always_ff @(posedge bus_clk or negedge rst_l) begin
-    if (rst_l == 0) begin
-      cmdbuf_addr <= 0;
-    end else begin
-      cmdbuf_addr <= cmdbuf_wr_en ? ahb4_haddr_q : cmdbuf_addr;
-    end
-  end
-
-  always_ff @(posedge bus_clk or negedge rst_l) begin
-    if (rst_l == 0) begin
-      cmdbuf_wdata <= 0;
-    end else begin
-      cmdbuf_wdata <= cmdbuf_wr_en ? ahb4_hwdata : cmdbuf_wdata;
-    end
-  end
-
-  // AXI Write Command Channel
+  // Issue one naturally aligned AXI transfer. ID zero identifies the only
+  // outstanding transaction. Protection follows the accepted request.
   assign axi4_aw_id     = '0;
-  assign axi4_aw_addr   = cmdbuf_addr;
-  assign axi4_aw_len    = 8'b0000_0000;
-  assign axi4_aw_size   = {1'b0, cmdbuf_size[1:0]};
+  assign axi4_aw_addr   = cmd_addr;
+  assign axi4_aw_len    = '0;
+  assign axi4_aw_size   = cmd_size;
   assign axi4_aw_burst  = 2'b01;
   assign axi4_aw_lock   = 1'b0;
-  assign axi4_aw_cache  = 4'b0000;
-  assign axi4_aw_prot   = 3'b000;
-  assign axi4_aw_qos    = 4'b0000;
-  assign axi4_aw_region = 4'b0000;
+  assign axi4_aw_cache  = '0;
+  assign axi4_aw_prot   = cmd_prot;
+  assign axi4_aw_qos    = '0;
+  assign axi4_aw_region = '0;
   assign axi4_aw_user   = '0;
-  assign axi4_aw_valid  = cmdbuf_vld & cmdbuf_write;
+  assign axi4_aw_valid  = cmd_valid && cmd_write && !dst_aw_sent;
 
-  // AXI Write Data Channel
-  // This is tied to the command channel as we only write the command buffer once we have the data.
-  assign axi4_w_data    = cmdbuf_wdata;
-  assign axi4_w_strb    = cmdbuf_wstrb;
-  assign axi4_w_last    = 1'b1;
-  assign axi4_w_user    = 1'b0;
-  assign axi4_w_valid   = cmdbuf_vld & cmdbuf_write;
+  assign axi4_w_data  = cmd_wdata;
+  assign axi4_w_strb  = {{(AXI_STRB_WIDTH - LANES) {1'b0}}, cmd_mask};
+  assign axi4_w_last  = 1'b1;
+  assign axi4_w_user  = '0;
+  assign axi4_w_valid = cmd_valid && cmd_write && !dst_w_sent;
+  assign axi4_b_ready = dst_aw_sent && dst_w_sent;
 
-  // AXI Write Response
-  // Always ready. AHB does not require a write response.
-  assign axi4_b_ready   = 1'b1;
-
-  // AXI Read Channels
   assign axi4_ar_id     = '0;
-  assign axi4_ar_addr   = cmdbuf_addr;
-  assign axi4_ar_len    = 8'b0000_0000;
-  assign axi4_ar_size   = {1'b0, cmdbuf_size};
+  assign axi4_ar_addr   = cmd_addr;
+  assign axi4_ar_len    = '0;
+  assign axi4_ar_size   = cmd_size;
   assign axi4_ar_burst  = 2'b01;
   assign axi4_ar_lock   = 1'b0;
-  assign axi4_ar_cache  = 4'b0000;
-  assign axi4_ar_prot   = 3'b000;
-  assign axi4_ar_qos    = 4'b0000;
-  assign axi4_ar_region = 4'b0000;
+  assign axi4_ar_cache  = '0;
+  assign axi4_ar_prot   = cmd_prot;
+  assign axi4_ar_qos    = '0;
+  assign axi4_ar_region = '0;
   assign axi4_ar_user   = '0;
-  assign axi4_ar_valid  = cmdbuf_vld & ~cmdbuf_write;
+  assign axi4_ar_valid  = cmd_valid && !cmd_write && !dst_ar_sent;
+  assign axi4_r_ready   = dst_ar_sent;
 
-  // AXI Read Response Channel
-  // Always ready as AHB reads are blocking and the the buffer is available for the read coming back always.
-  assign axi4_r_ready   = 1'b1;
+  assign cmd_done = (axi4_b_ready && axi4_b_valid) || (axi4_r_ready && axi4_r_valid && axi4_r_last);
+  assign cmd_error = cmd_write ?
+    (axi4_b_resp != 2'b00 || axi4_b_id != '0) : (axi4_r_resp != 2'b00 || axi4_r_id != '0 || dst_extra_read);
+  assign cmd_rdata = axi4_r_data;
 
-  // Clock header logic
-  always @(negedge clk) begin
-    bus_clk = (bus_clk_en | scan_mode);  // clk &
+  // Deassert each VALID only after its own handshake. Drain excess R beats
+  // through RLAST and flag a malformed single-beat response.
+  always_ff @(posedge clk or negedge rst_l) begin : p_dst_axi
+    if (!rst_l) begin
+      dst_aw_sent    <= 1'b0;
+      dst_w_sent     <= 1'b0;
+      dst_ar_sent    <= 1'b0;
+      dst_extra_read <= 1'b0;
+    end else if (cmd_done) begin
+      dst_aw_sent    <= 1'b0;
+      dst_w_sent     <= 1'b0;
+      dst_ar_sent    <= 1'b0;
+      dst_extra_read <= 1'b0;
+    end else begin
+      if (axi4_aw_valid && axi4_aw_ready) begin
+        dst_aw_sent <= 1'b1;
+      end
+      if (axi4_w_valid && axi4_w_ready) begin
+        dst_w_sent <= 1'b1;
+      end
+      if (axi4_ar_valid && axi4_ar_ready) begin
+        dst_ar_sent <= 1'b1;
+      end
+      if (axi4_r_valid && axi4_r_ready) begin
+        dst_extra_read <= 1'b1;
+      end
+    end
   end
 endmodule

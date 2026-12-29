@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              Bus Interface Unit                                            //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              AMBA4 APB4     Bus Interface                                  //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2017-2018 by the author(s)
@@ -38,29 +38,30 @@
 // Author(s):
 //   Francisco Javier Reina Campo <pacoreinacampo@queenfield.tech>
 
-import peripheral_apb4_verilog_pkg::*;
 import peripheral_biu_verilog_pkg::*;
 
+// Translate processor BIU requests to APB4 transfers and return completion status.
 module pu_riscv_biu2apb4 #(
+  // Processor word width in bits.
   parameter XLEN = 64,
   parameter PLEN = 64
 ) (
+  // Active-low reset for the bus interface.
   input wire HRESETn,
+  // Clock for the processor and memory links.
   input wire HCLK,
 
   // APB4 Bus
-  output reg              HSEL,
-  output reg  [PLEN -1:0] HADDR,
-  input  wire [XLEN -1:0] HRDATA,
-  output reg  [XLEN -1:0] HWDATA,
-  output reg              HWRITE,
-  output reg  [      2:0] HSIZE,
-  output reg  [      2:0] HBURST,
-  output reg  [      3:0] HPROT,
-  output reg  [      1:0] HTRANS,
-  output reg              HMASTLOCK,
-  input  wire             HREADY,
-  input  wire             HRESP,
+  output reg               PSEL,
+  output reg  [ PLEN -1:0] PADDR,
+  input  wire [ XLEN -1:0] PRDATA,
+  output reg  [ XLEN -1:0] PWDATA,
+  output reg               PWRITE,
+  output reg               PENABLE,
+  output reg  [XLEN/8-1:0] PSTRB,
+  output reg  [       2:0] PPROT,
+  input  wire              PREADY,
+  input  wire              PSLVERR,
 
   // BIU Bus (Core ports)
   input  wire             biu_stb_i,      // strobe
@@ -71,6 +72,7 @@ module pu_riscv_biu2apb4 #(
   input  wire [      2:0] biu_size_i,     // transfer size
   input  wire [      2:0] biu_type_i,     // burst type
   input  wire [      2:0] biu_prot_i,     // protection
+  // Lock, write direction and data for the current request.
   input  wire             biu_lock_i,
   input  wire             biu_we_i,
   input  wire [XLEN -1:0] biu_d_i,
@@ -79,190 +81,115 @@ module pu_riscv_biu2apb4 #(
   output reg              biu_err_o       // transfer error
 );
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Functions
-  //////////////////////////////////////////////////////////////////////////////
+  // HCLK and HRESETn provide the synchronous APB clock and active-low reset.
+  // RV64 uses the project's extended 64-bit APB data path.
+  localparam integer LANES = XLEN / 8;
+  localparam integer OFFSET = $clog2(LANES);
+  // Transaction state encodings for the bus adapter.
+  typedef enum logic [1:0] {
+    IDLE,
+    SETUP,
+    ACCESS_PHASE,
+    REJECT
+  } state_t;
+  // Current transfer phase and captured request fields.
+  state_t            state;
+  // Address bits used for memory selection.
+  logic   [PLEN-1:0] address;
+  // Low address bits allowed to change in a wrapping burst.
+  logic   [PLEN-1:0] wrap_mask;
+  logic   [     2:0] size;
+  logic   [     3:0] remaining;
 
-  function automatic [2:0] biu_size2hsize;
-    input [2:0] size;
-
-    case (size)
-      3'b000:  biu_size2hsize = HSIZE_BYTE;
-      3'b001:  biu_size2hsize = HSIZE_HWORD;
-      3'b010:  biu_size2hsize = HSIZE_WORD;
-      3'b011:  biu_size2hsize = HSIZE_DWORD;
-      default: biu_size2hsize = 3'hx;  // OOPSS
-    endcase
-  endfunction
-
-  // convert burst type to counter length (actually length -1)
-  function automatic [3:0] biu_type2cnt;
-    input [2:0] biu_type;
-
-    case (biu_type)
-      SINGLE:  biu_type2cnt = 0;
-      INCR:    biu_type2cnt = 0;
-      WRAP4:   biu_type2cnt = 3;
-      INCR4:   biu_type2cnt = 3;
-      WRAP8:   biu_type2cnt = 7;
-      INCR8:   biu_type2cnt = 7;
-      WRAP16:  biu_type2cnt = 15;
-      INCR16:  biu_type2cnt = 15;
-      default: biu_type2cnt = 4'hx;  // OOPS
-    endcase
-  endfunction
-
-  // convert burst type to counter length (actually length -1)
-  function automatic [2:0] biu_type2hburst;
-    input [2:0] biu_type;
-
-    case (biu_type)
-      SINGLE:  biu_type2hburst = HBURST_SINGLE;
-      INCR:    biu_type2hburst = HBURST_INCR;
-      WRAP4:   biu_type2hburst = HBURST_WRAP4;
-      INCR4:   biu_type2hburst = HBURST_INCR4;
-      WRAP8:   biu_type2hburst = HBURST_WRAP8;
-      INCR8:   biu_type2hburst = HBURST_INCR8;
-      WRAP16:  biu_type2hburst = HBURST_WRAP16;
-      INCR16:  biu_type2hburst = HBURST_INCR16;
-      default: biu_type2hburst = 3'hx;  // OOPS
-    endcase
-  endfunction
-
-  // convert burst type to counter length (actually length -1)
-  function automatic [3:0] biu_prot2hprot;
-    input [2:0] biu_prot;
-
-    biu_prot2hprot = biu_prot & PROT_DATA ? HPROT_DATA : HPROT_OPCODE;
-    biu_prot2hprot = biu_prot2hprot | (biu_prot & PROT_PRIVILEGED ? HPROT_PRIVILEGED : HPROT_USER);
-    biu_prot2hprot = biu_prot2hprot | (biu_prot & PROT_CACHEABLE ? HPROT_CACHEABLE : HPROT_NON_CACHEABLE);
-  endfunction
-
-  // convert burst type to counter length (actually length -1)
-  function automatic [PLEN-1:0] nxt_addr;
-    input [PLEN -1:0] addr;  // current address
-    input [2:0] hburst;  // AHB HBURST
-
-    // next linear address
-    if (XLEN == 32) begin
-      nxt_addr = (addr + 'h4) & ~'h3;
-    end else begin
-      nxt_addr = (addr + 'h8) & ~'h7;
-    end
-
-    // wrap?
-    case (hburst)
-      HBURST_WRAP4: begin
-        nxt_addr = (XLEN == 32) ? {addr[PLEN-1:4], nxt_addr[3:0]} : {addr[PLEN-1:5], nxt_addr[4:0]};
+  // Fixed BIU bursts become 4, 8 or 16 independent APB transfers.
+  function automatic [3:0] extra_beats(input [2:0] kind);  // BIU burst encoding
+    case (kind)
+      WRAP4, INCR4: begin
+        extra_beats = 3;
       end
-      HBURST_WRAP8: begin
-        nxt_addr = (XLEN == 32) ? {addr[PLEN-1:5], nxt_addr[4:0]} : {addr[PLEN-1:6], nxt_addr[5:0]};
+      WRAP8, INCR8: begin
+        extra_beats = 7;
       end
-      HBURST_WRAP16: begin
-        nxt_addr = (XLEN == 32) ? {addr[PLEN-1:6], nxt_addr[5:0]} : {addr[PLEN-1:7], nxt_addr[6:0]};
+      WRAP16, INCR16: begin
+        extra_beats = 15;
       end
       default: begin
+        extra_beats = 0;
       end
     endcase
   endfunction
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Variables
-  //////////////////////////////////////////////////////////////////////////////
+  // Number of bytes covered by the active transfer.
+  wire [PLEN-1:0] bytes_requested = PLEN'(1) << biu_size_i;
+  wire [PLEN-1:0] next_address;
+  assign next_address = (address & ~wrap_mask) | ((address + (PLEN'(1) << size)) & wrap_mask);
+  // Select the participating lanes.
+  wire [LANES-1:0] mask = ~({LANES{1'b1}} << (1 << size));
+  wire             complete = PENABLE && PREADY;
 
-  logic [3:0] burst_cnt;
-  logic data_ena, data_ena_d;
-  logic [XLEN -1:0] biu_di_dly;
+  assign PSEL          = state == SETUP || state == ACCESS_PHASE;
+  assign PENABLE       = state == ACCESS_PHASE;
+  assign PADDR         = {address[PLEN-1:OFFSET], {OFFSET{1'b0}}};
+  assign PSTRB         = PWRITE ? mask << address[OFFSET-1:0] : '0;
+  assign biu_adro_o    = address;
+  assign biu_q_o       = PRDATA;
+  assign biu_stb_ack_o = HRESETn && state == IDLE && biu_stb_i;
+  assign biu_ack_o     = complete && !PSLVERR;
+  assign biu_err_o     = state == REJECT || (complete && PSLVERR);
+  assign biu_d_ack_o   = biu_ack_o && PWRITE && remaining != 0;
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Body
-  //////////////////////////////////////////////////////////////////////////////
-
-  // State Machine
-  always @(posedge HCLK, negedge HRESETn)
+  // Latch the entire transfer before SETUP. A stalled ACCESS cannot alter it.
+  always @(posedge HCLK or negedge HRESETn) begin : p_apb_transfer
     if (!HRESETn) begin
-      data_ena  <= 1'b0;
-      biu_err_o <= 1'b0;
-      burst_cnt <= 'h0;
-
-      HSEL      <= 1'b0;
-      HADDR     <= 'h0;
-      HWRITE    <= 1'b0;
-      HSIZE     <= 'h0;  // don't care
-      HBURST    <= 'h0;  // don't care
-      HPROT     <= HPROT_DATA | HPROT_PRIVILEGED | HPROT_NON_BUFFERABLE | HPROT_NON_CACHEABLE;
-      HTRANS    <= HTRANS_IDLE;
-      HMASTLOCK <= 1'b0;
+      state     <= IDLE;
+      address   <= '0;
+      PWRITE    <= 1'b0;
+      PWDATA    <= '0;
+      PPROT     <= '0;
+      size      <= '0;
+      remaining <= '0;
+      wrap_mask <= '0;
     end else begin
-      // strobe/ack signals
-      biu_err_o <= 1'b0;
-
-      if (HREADY) begin
-        if (~|burst_cnt) begin  // burst complete
-          if (biu_stb_i && !biu_err_o) begin
-            data_ena  <= 1'b1;
-            burst_cnt <= biu_type2cnt(biu_type_i);
-
-            HSEL      <= 1'b1;
-            HTRANS    <= HTRANS_NONSEQ;  // start of burst
-            HADDR     <= biu_adri_i;
-            HWRITE    <= biu_we_i;
-            HSIZE     <= biu_size2hsize(biu_size_i);
-            HBURST    <= biu_type2hburst(biu_type_i);
-            HPROT     <= biu_prot2hprot(biu_prot_i);
-            HMASTLOCK <= biu_lock_i;
-          end else begin
-            data_ena  <= 1'b0;
-
-            HSEL      <= 1'b0;
-            HTRANS    <= HTRANS_IDLE;  // no new transfer
-            HMASTLOCK <= biu_lock_i;
+      case (state)
+        IDLE: begin
+          if (biu_stb_i) begin
+            address   <= biu_adri_i;
+            PWRITE    <= biu_we_i;
+            PWDATA    <= biu_d_i;
+            // Instruction, secure, privileged. Cacheability has no APB field.
+            PPROT     <= {~biu_prot_i[0], 1'b0, biu_prot_i[1]};
+            size      <= biu_size_i;
+            remaining <= extra_beats(biu_type_i);
+            wrap_mask <= biu_type_i[0] ? '1 : ((PLEN'(extra_beats(biu_type_i)) + 1'b1) << biu_size_i) - 1'b1;
+            // APB has no lock or exclusive access mechanism.
+            if (biu_lock_i || biu_size_i > OFFSET || (biu_adri_i & (bytes_requested - 1'b1)) != 0) begin
+              state <= REJECT;
+            end else begin
+              state <= SETUP;
+            end
           end
-        end else begin  // continue burst
-          data_ena  <= 1'b1;
-          burst_cnt <= burst_cnt - 1;
-
-          HTRANS    <= HTRANS_SEQ;  // continue burst
-          HADDR     <= nxt_addr(HADDR, HBURST);  // next address
         end
-      end else begin
-        // error response
-        if (HRESP == HRESP_ERROR) begin
-          burst_cnt <= 'h0;  // burst done (interrupted)
-
-          HSEL      <= 1'b0;
-          HTRANS    <= HTRANS_IDLE;
-
-          data_ena  <= 1'b0;
-          biu_err_o <= 1'b1;
+        SETUP: begin
+          state <= ACCESS_PHASE;
         end
-      end
-    end
-
-  // Data section
-  always @(posedge HCLK) begin
-    if (HREADY) begin
-      biu_di_dly <= biu_d_i;
-    end
-  end
-
-  always @(posedge HCLK) begin
-    if (HREADY) begin
-      HWDATA     <= biu_di_dly;
-      biu_adro_o <= HADDR;
-    end
-  end
-
-  always @(posedge HCLK, negedge HRESETn) begin
-    if (!HRESETn) begin
-      data_ena_d <= 1'b0;
-    end else if (HREADY) begin
-      data_ena_d <= data_ena;
+        ACCESS_PHASE: begin
+          if (PREADY) begin
+            if (PSLVERR || remaining == 0) begin
+              state <= IDLE;
+            end else begin
+              remaining <= remaining - 1'b1;
+              address   <= next_address;
+              if (PWRITE) begin
+                PWDATA <= biu_d_i;
+              end
+              state <= SETUP;
+            end
+          end
+        end
+        default: begin
+          state <= IDLE;
+        end
+      endcase
     end
   end
-
-  assign biu_q_o       = HRDATA;
-  assign biu_ack_o     = HREADY & data_ena_d;
-  assign biu_d_ack_o   = HREADY & data_ena;
-  assign biu_stb_ack_o = HREADY & ~|burst_cnt & biu_stb_i & ~biu_err_o;
 endmodule

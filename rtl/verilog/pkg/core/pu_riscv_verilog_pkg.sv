@@ -67,8 +67,10 @@ package pu_riscv_verilog_pkg;
   localparam HAS_RVP = 1;
   localparam HAS_EXT = 1;
 
+  // Register file and ISA configuration.
   localparam IS_RV32E = 1;
 
+  // Execution latency and optional arithmetic extensions.
   localparam MULT_LATENCY = 1;
 
   localparam HTIF = 0;  // Host-interface
@@ -97,24 +99,31 @@ package pu_riscv_verilog_pkg;
   localparam DTCM_SIZE = 0;
   localparam WRITEBUFFER_SIZE = 8;
 
+  // Memory implementation and target technology.
   localparam TECHNOLOGY = "GENERIC";
   localparam AVOID_X = 0;
 
+  // Reset values for interrupt and trap vectors.
   localparam MNMIVEC_DEFAULT = PC_INIT - 'h004;
   localparam MTVEC_DEFAULT = PC_INIT - 'h040;
   localparam HTVEC_DEFAULT = PC_INIT - 'h080;
   localparam STVEC_DEFAULT = PC_INIT - 'h0C0;
   localparam UTVEC_DEFAULT = PC_INIT - 'h100;
 
+  // Processor identification fields.
   localparam JEDEC_BANK = 10;
   localparam JEDEC_MANUFACTURER_ID = 'h6e;
 
+  // Hardware thread identifier and processor configuration.
   localparam HARTID = 0;
 
+  // Instruction fetch granularity and buffering.
   localparam PARCEL_SIZE = 32;
 
+  // Synchronizer depth.
   localparam SYNC_DEPTH = 3;
 
+  // Number of buffered requests.
   localparam BUFFER_DEPTH = 4;
 
   // RF Access
@@ -122,6 +131,7 @@ package pu_riscv_verilog_pkg;
   localparam WRPORTS = 1;
   localparam AR_BITS = 5;
 
+  // Writable protection configuration bits.
   localparam PMPCFG_MASK = 8'h9F;
 
   // Definitions Package
@@ -139,7 +149,7 @@ package pu_riscv_verilog_pkg;
   localparam ILEN = 64;
   localparam INSTR_NOP = 64'h13;
 
-  // Opcodes
+  // Instruction opcode encodings.
   localparam OPC_LOAD = 5'b00_000;
   localparam OPC_LOAD_FP = 5'b00_001;
   localparam OPC_MISC_MEM = 5'b00_011;
@@ -165,6 +175,7 @@ package pu_riscv_verilog_pkg;
   // RV32/RV64 Base instructions
 
   // f7 f3 opcode
+  // Integer instruction decode patterns.
   localparam LUI = 15'b???????_???_01101;
   localparam AUIPC = 15'b???????_???_00101;
   localparam JAL = 15'b???????_???_11011;
@@ -235,6 +246,7 @@ package pu_riscv_verilog_pkg;
   localparam WFI = 32'b000100000101_00000_000_00000_1110011;
 
   // f7 f3 opcode
+  // Control register access encodings.
   localparam CSRRW = 15'b???????_001_11100;
   localparam CSRRS = 15'b???????_010_11100;
   localparam CSRRC = 15'b???????_011_11100;
@@ -245,6 +257,7 @@ package pu_riscv_verilog_pkg;
   // RV32/RV64 A-Extensions instructions
 
   // f7 f3 opcode
+  // Atomic word operation encodings.
   localparam LRW = 15'b00010??_010_01011;
   localparam SCW = 15'b00011??_010_01011;
   localparam AMOSWAPW = 15'b00001??_010_01011;
@@ -257,6 +270,7 @@ package pu_riscv_verilog_pkg;
   localparam AMOMINUW = 15'b11000??_010_01011;
   localparam AMOMAXUW = 15'b11100??_010_01011;
 
+  // Atomic doubleword operation encodings.
   localparam LRD = 15'b00010??_011_01011;
   localparam SCD = 15'b00011??_011_01011;
   localparam AMOSWAPD = 15'b00001??_011_01011;
@@ -272,6 +286,7 @@ package pu_riscv_verilog_pkg;
   // RV32/RV64 M-Extensions instructions
 
   // f7 f3 opcode
+  // Multiply and divide instruction encodings.
   localparam MUL = 15'b0000001_000_01100;
   localparam MULH = 15'b0000001_001_01100;
   localparam MULW = 15'b0000001_000_01110;
@@ -290,11 +305,13 @@ package pu_riscv_verilog_pkg;
   // Memory Unit
   //////////////////////////////////////////////////////////////////////////////
 
+  // Memory operation classes.
   localparam MEM_TYPE_EMPTY = 2'h0;
   localparam MEM_TYPE_MAIN = 2'h1;
   localparam MEM_TYPE_IO = 2'h2;
   localparam MEM_TYPE_TCM = 2'h3;
 
+  // Atomic operation selections.
   localparam AMO_TYPE_NONE = 2'h0;
   localparam AMO_TYPE_SWAP = 2'h1;
   localparam AMO_TYPE_LOGICAL = 2'h2;
@@ -432,7 +449,7 @@ package pu_riscv_verilog_pkg;
   // Machine Counter Setup
   localparam MHPEVENT3 = 'h323;  // until MHPEVENT31 'h33f
 
-  // Debug
+  // Debug trigger register addresses.
   localparam TSELECT = 'h7A0;
   localparam TDATA1 = 'h7A1;
   localparam TDATA2 = 'h7A2;
@@ -454,6 +471,7 @@ package pu_riscv_verilog_pkg;
   localparam PRV_U = 2'b00;
 
   // Virtualisation
+  // Virtual memory translation modes.
   localparam VM_MBARE = 4'd0;
   localparam VM_SV32 = 4'd1;
   localparam VM_SV39 = 4'd8;
@@ -483,6 +501,7 @@ package pu_riscv_verilog_pkg;
   // Exception Causes
   localparam EXCEPTION_SIZE = 16;
 
+  // Synchronous trap cause encodings.
   localparam CAUSE_MISALIGNED_INSTRUCTION = 0;
   localparam CAUSE_INSTRUCTION_ACCESS_FAULT = 1;
   localparam CAUSE_ILLEGAL_INSTRUCTION = 2;
@@ -499,6 +518,7 @@ package pu_riscv_verilog_pkg;
   localparam CAUSE_LOAD_PAGE_FAULT = 13;
   localparam CAUSE_STORE_PAGE_FAULT = 15;
 
+  // Interrupt cause encodings.
   localparam CAUSE_USINT = 0;
   localparam CAUSE_SSINT = 1;
   localparam CAUSE_HSINT = 2;
@@ -518,40 +538,40 @@ package pu_riscv_verilog_pkg;
 
   // One Debug Unit per Hardware Thread (hart)
   localparam DBG_ADDR_SIZE = 16;  // 16bit Debug Addresses
-  localparam DU_ADDR_SIZE  = 12;  // 12bit internal address bus
+  localparam DU_ADDR_SIZE = 12;  // 12bit internal address bus
 
   localparam MAX_BREAKPOINTS = 8;
 
- // Debug Unit Memory Map
- //
- // addr_bits  Description
- // ------------------------------
- // 15-12      Debug bank
- // 11- 0      Address inside bank
+  // Debug Unit Memory Map
+  //
+  // addr_bits  Description
+  // ------------------------------
+  // 15-12      Debug bank
+  // 11- 0      Address inside bank
 
- // Bank0      Control & Status
- // Bank1      GPRs
- // Bank2      CSRs
- // Bank3-15   reserved
+  // Bank0      Control & Status
+  // Bank1      GPRs
+  // Bank2      CSRs
+  // Bank3-15   reserved
 
   localparam DBG_INTERNAL = 4'h0;
   localparam DBG_GPRS = 4'h1;
   localparam DBG_CSRS = 4'h2;
 
- // Control registers
- // 0 00 00 ctrl
- // 0 00 01
- // 0 00 10 ie
- // 0 00 11 cause
- //  reserved
- //
- // 1 0000 BP0 Ctrl
- // 1 0001 BP0 Data
- // 1 0010 BP1 Ctrl
- // 1 0011 BP1 Data
- // ...
- // 1 1110 BP7 Ctrl
- // 1 1111 BP7 Data
+  // Control registers
+  // 0 00 00 ctrl
+  // 0 00 01
+  // 0 00 10 ie
+  // 0 00 11 cause
+  //  reserved
+  //
+  // 1 0000 BP0 Ctrl
+  // 1 0001 BP0 Data
+  // 1 0010 BP1 Ctrl
+  // 1 0011 BP1 Data
+  // ...
+  // 1 1110 BP7 Ctrl
+  // 1 1111 BP7 Data
 
   localparam DBG_CTRL = 'h00;  // debug control
   localparam DBG_HIT = 'h01;  // debug HIT register
@@ -578,6 +598,7 @@ package pu_riscv_verilog_pkg;
   localparam DEBUG_SINGLE_STEP_TRACE = 0;
   localparam DEBUG_BRANCH_TRACE = 1;
 
+  // Breakpoint control fields.
   localparam BP_CTRL_IMP = 0;
   localparam BP_CTRL_ENA = 1;
   localparam BP_CTRL_CC_FETCH = 3'h0;
@@ -585,20 +606,165 @@ package pu_riscv_verilog_pkg;
   localparam BP_CTRL_CC_ST_ADR = 3'h2;
   localparam BP_CTRL_CC_LDST_ADR = 3'h3;
 
- // addr         Key  Description
- // --------------------------------------------
- // 0x000-0x01f  GPR  General Purpose Registers
- // 0x100-0x11f  FPR  Floating Point Registers
- // 0x200        PC   Program Counter
- // 0x201        PPC  Previous Program Counter
+  // addr         Key  Description
+  // --------------------------------------------
+  // 0x000-0x01f  GPR  General Purpose Registers
+  // 0x100-0x11f  FPR  Floating Point Registers
+  // 0x200        PC   Program Counter
+  // 0x201        PPC  Previous Program Counter
 
   localparam DBG_GPR = 12'b0000_0000_0000;
   localparam DBG_FPR = 12'b0001_0000_0000;
   localparam DBG_NPC = 12'h200;
   localparam DBG_PPC = 12'h201;
 
- // Bank2 - CSRs
- //
- // Direct mapping to the 12bit CSR address space
+  // Bank2 - CSRs
+  //
+  // Direct mapping to the 12bit CSR address space
+
+  // Zba, Zbb, Zbs and Zbc share a single decode in ID and EX.
+  // Register and immediate forms use the same operation after operand selection.
+  typedef enum logic [5:0] {
+    BM_NONE,
+    BM_SH1ADD,
+    BM_SH2ADD,
+    BM_SH3ADD,
+    BM_ADD_UW,
+    BM_SH1ADD_UW,
+    BM_SH2ADD_UW,
+    BM_SH3ADD_UW,
+    BM_SLLI_UW,
+    BM_ANDN,
+    BM_ORN,
+    BM_XNOR,
+    BM_CLZ,
+    BM_CTZ,
+    BM_CPOP,
+    BM_CLZW,
+    BM_CTZW,
+    BM_CPOPW,
+    BM_MAX,
+    BM_MAXU,
+    BM_MIN,
+    BM_MINU,
+    BM_SEXT_B,
+    BM_SEXT_H,
+    BM_ZEXT_H,
+    BM_ROL,
+    BM_ROR,
+    BM_ROLW,
+    BM_RORW,
+    BM_ORC_B,
+    BM_REV8,
+    BM_BCLR,
+    BM_BEXT,
+    BM_BINV,
+    BM_BSET,
+    BM_CLMUL,
+    BM_CLMULH,
+    BM_CLMULR
+  } bit_operation_t;
+
+  // Match all fixed fields, including rs2 for unary operations.
+  // RV32 rejects a sixth immediate shift bit. Word forms require RV64.
+  function automatic bit_operation_t decode_bit_operation(
+    input logic [31:0] insn,
+    // Reject RV64-only operations when decoding an RV32 instruction.
+    input logic rv32);
+    decode_bit_operation = BM_NONE;
+    if (HAS_RVB) begin
+      if ((insn & 32'hfe00707f) == 32'h20002033) begin
+        decode_bit_operation = BM_SH1ADD;
+      end else if ((insn & 32'hfe00707f) == 32'h20004033) begin
+        decode_bit_operation = BM_SH2ADD;
+      end else if ((insn & 32'hfe00707f) == 32'h20006033) begin
+        decode_bit_operation = BM_SH3ADD;
+      end else if (!rv32 && (insn & 32'hfe00707f) == 32'h0800003b) begin
+        decode_bit_operation = BM_ADD_UW;
+      end else if (!rv32 && (insn & 32'hfe00707f) == 32'h2000203b) begin
+        decode_bit_operation = BM_SH1ADD_UW;
+      end else if (!rv32 && (insn & 32'hfe00707f) == 32'h2000403b) begin
+        decode_bit_operation = BM_SH2ADD_UW;
+      end else if (!rv32 && (insn & 32'hfe00707f) == 32'h2000603b) begin
+        decode_bit_operation = BM_SH3ADD_UW;
+      end else if (!rv32 && (insn & 32'hfc00707f) == 32'h0800101b) begin
+        decode_bit_operation = BM_SLLI_UW;
+      end else if ((insn & 32'hfe00707f) == 32'h40007033) begin
+        decode_bit_operation = BM_ANDN;
+      end else if ((insn & 32'hfe00707f) == 32'h40006033) begin
+        decode_bit_operation = BM_ORN;
+      end else if ((insn & 32'hfe00707f) == 32'h40004033) begin
+        decode_bit_operation = BM_XNOR;
+      end else if ((insn & 32'hfff0707f) == 32'h60001013) begin
+        decode_bit_operation = BM_CLZ;
+      end else if ((insn & 32'hfff0707f) == 32'h60101013) begin
+        decode_bit_operation = BM_CTZ;
+      end else if ((insn & 32'hfff0707f) == 32'h60201013) begin
+        decode_bit_operation = BM_CPOP;
+      end else if (!rv32 && (insn & 32'hfff0707f) == 32'h6000101b) begin
+        decode_bit_operation = BM_CLZW;
+      end else if (!rv32 && (insn & 32'hfff0707f) == 32'h6010101b) begin
+        decode_bit_operation = BM_CTZW;
+      end else if (!rv32 && (insn & 32'hfff0707f) == 32'h6020101b) begin
+        decode_bit_operation = BM_CPOPW;
+      end else if ((insn & 32'hfe00707f) == 32'h0a006033) begin
+        decode_bit_operation = BM_MAX;
+      end else if ((insn & 32'hfe00707f) == 32'h0a007033) begin
+        decode_bit_operation = BM_MAXU;
+      end else if ((insn & 32'hfe00707f) == 32'h0a004033) begin
+        decode_bit_operation = BM_MIN;
+      end else if ((insn & 32'hfe00707f) == 32'h0a005033) begin
+        decode_bit_operation = BM_MINU;
+      end else if ((insn & 32'hfff0707f) == 32'h60401013) begin
+        decode_bit_operation = BM_SEXT_B;
+      end else if ((insn & 32'hfff0707f) == 32'h60501013) begin
+        decode_bit_operation = BM_SEXT_H;
+      end else if (rv32 && (insn & 32'hfff0707f) == 32'h08004033) begin
+        decode_bit_operation = BM_ZEXT_H;
+      end else if (!rv32 && (insn & 32'hfff0707f) == 32'h0800403b) begin
+        decode_bit_operation = BM_ZEXT_H;
+      end else if ((insn & 32'hfe00707f) == 32'h60001033) begin
+        decode_bit_operation = BM_ROL;
+      end else if ((insn & 32'hfe00707f) == 32'h60005033) begin
+        decode_bit_operation = BM_ROR;
+      end else if ((!rv32 || !insn[25]) && (insn & 32'hfc00707f) == 32'h60005013) begin
+        decode_bit_operation = BM_ROR;
+      end else if (!rv32 && (insn & 32'hfe00707f) == 32'h6000103b) begin
+        decode_bit_operation = BM_ROLW;
+      end else if (!rv32 && (insn & 32'hfe00707f) == 32'h6000503b) begin
+        decode_bit_operation = BM_RORW;
+      end else if (!rv32 && (insn & 32'hfe00707f) == 32'h6000501b) begin
+        decode_bit_operation = BM_RORW;
+      end else if ((insn & 32'hfff0707f) == 32'h28705013) begin
+        decode_bit_operation = BM_ORC_B;
+      end else if (rv32 && (insn & 32'hfff0707f) == 32'h69805013) begin
+        decode_bit_operation = BM_REV8;
+      end else if (!rv32 && (insn & 32'hfff0707f) == 32'h6b805013) begin
+        decode_bit_operation = BM_REV8;
+      end else if ((insn & 32'hfe00707f) == 32'h48001033) begin
+        decode_bit_operation = BM_BCLR;
+      end else if ((!rv32 || !insn[25]) && (insn & 32'hfc00707f) == 32'h48001013) begin
+        decode_bit_operation = BM_BCLR;
+      end else if ((insn & 32'hfe00707f) == 32'h48005033) begin
+        decode_bit_operation = BM_BEXT;
+      end else if ((!rv32 || !insn[25]) && (insn & 32'hfc00707f) == 32'h48005013) begin
+        decode_bit_operation = BM_BEXT;
+      end else if ((insn & 32'hfe00707f) == 32'h68001033) begin
+        decode_bit_operation = BM_BINV;
+      end else if ((!rv32 || !insn[25]) && (insn & 32'hfc00707f) == 32'h68001013) begin
+        decode_bit_operation = BM_BINV;
+      end else if ((insn & 32'hfe00707f) == 32'h28001033) begin
+        decode_bit_operation = BM_BSET;
+      end else if ((!rv32 || !insn[25]) && (insn & 32'hfc00707f) == 32'h28001013) begin
+        decode_bit_operation = BM_BSET;
+      end else if ((insn & 32'hfe00707f) == 32'h0a001033) begin
+        decode_bit_operation = BM_CLMUL;
+      end else if ((insn & 32'hfe00707f) == 32'h0a003033) begin
+        decode_bit_operation = BM_CLMULH;
+      end else if ((insn & 32'hfe00707f) == 32'h0a002033) begin
+        decode_bit_operation = BM_CLMULR;
+      end
+    end
+  endfunction
 
 endpackage

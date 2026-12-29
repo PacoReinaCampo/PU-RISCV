@@ -1,0 +1,128 @@
+////////////////////////////////////////////////////////////////////////////////
+//                                            __ _      _     _               //
+//                                           / _(_)    | |   | |              //
+//                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              //
+//               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              //
+//              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              //
+//               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              //
+//                  | |                                                       //
+//                  |_|                                                       //
+//                                                                            //
+//                                                                            //
+//              MPSoC-RISCV CPU                                               //
+//              Core - Core                                                   //
+//              AMBA4 AHB-Lite Bus Interface                                  //
+//                                                                            //
+////////////////////////////////////////////////////////////////////////////////
+// Copyright (c) 2017-2018 by the author(s)
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+// THE SOFTWARE.
+//
+////////////////////////////////////////////////////////////////////////////////
+// Author(s):
+//   Paco Reina Campo <pacoreinacampo@queenfield.tech>
+
+
+// Directed classes transactions for the biu interface.
+task automatic run_component_scenario;
+  bit store_seen;
+  bit data_pending;
+  store_seen   = 0;
+  data_pending = 0;
+  // Route the low 4 KiB to writable I/O and fetch from executable memory.
+  pma_cfg_i[0] = 14'h2c01;
+  pma_adr_i[0] = 'h400;
+  pma_cfg_i[1] = 14'h1f81;
+  pma_adr_i[1] = 32'h2400_0000;
+  check_value(dbiu_stb, 0);
+
+  // The boot request crosses the fetch and protection stages before issuing a read.
+  tick();
+  check_value(ibiu_stb, 0);
+  tick();
+  check_value(ibiu_stb, 0);
+  tick();
+`ifdef PU_RISCV_VHDL
+  // The AHB address phase follows request acceptance at the bridge.
+  ibiu_stb_ack = 1'b1;
+  tick();
+`endif
+  check_value(ibiu_stb, 1);
+  check_value(ibiu_adri, PC_INIT);
+  check_value(ibiu_we, 0);
+  check_value(dbiu_stb, 0);
+  check_value(ibiu_size, XLEN == 32 ? 2 : 3);
+  check_value(ibiu_type, XLEN == 32 ? 6 : 4);
+  check_value(ibiu_lock, 0);
+  check_value(ibiu_prot, 6);
+  check_value(dbg_ack, 0);
+  check_value(dbg_bp, 0);
+  check_value(dbg_dato, 0);
+
+  // Accept the request and withhold the response to check for duplicate reads.
+  ibiu_stb_ack = 1'b1;
+  tick();
+  check_value(ibiu_stb, 0);
+  check_value(ibiu_d, 0);
+  ibiu_stb_ack = 1'b0;
+  tick();
+  check_value(ibiu_stb, 0);
+  check_value(dbiu_stb, 0);
+
+  // Supply a cache line with SW x0,256(x0) followed by NOPs.
+  ibiu_stb_ack = 1;
+  dbiu_stb_ack = 1;
+  ibiu_ack     = 1;
+  for (int beat = 0; beat < ICACHE_BLOCK_SIZE / (XLEN / 8); beat++) begin
+    ibiu_adro = PC_INIT + beat * (XLEN / 8);
+    ibiu_q    = beat == 0 ? 64'h0000_0013_1000_2023 : 64'h0000_0013_0000_0013;
+    tick();
+    if ((^dbiu_stb) === 1'bx) begin
+      $fatal(1, "* FAILED: unknown BIU request qualifier");
+    end
+    if (dbiu_stb) begin
+      if (store_seen) begin
+        $fatal(1, "* FAILED: repeated BIU word write");
+      end
+      store_seen = 1;
+      check_value(dbiu_adri, 12'h100);
+      check_value(dbiu_we, 1);
+      check_value(dbiu_size, 2);
+      check_value(dbiu_type, 0);
+      check_value(dbiu_prot, 3);
+      check_value(dbiu_lock, 0);
+    end
+    // Native BIU carries the payload with the request, AHB one cycle later.
+`ifndef PU_RISCV_VHDL
+    data_pending = dbiu_stb;
+`endif
+    if (data_pending) begin
+      check_value(dbiu_d, 0);
+    end
+`ifdef PU_RISCV_VHDL
+    data_pending = dbiu_stb;
+`else
+    data_pending = 0;
+`endif
+  end
+  if (!store_seen || data_pending) begin
+    $fatal(1, "* FAILED: missing BIU word write");
+  end
+  ibiu_ack = 0;
+endtask

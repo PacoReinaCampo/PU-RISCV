@@ -13,7 +13,6 @@
 ::              Multi-Processor System on Chip                                   ::
 ::                                                                               ::
 :::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
-
 :::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 ::                                                                               ::
 :: Copyright (c) 2015-2016 by the author(s)                                      ::
@@ -41,6 +40,7 @@
 ::   Paco Reina Campo <pacoreinacampo@queenfield.tech>                           ::
 ::                                                                               ::
 :::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
-
-del transcript
-rmdir /s /q work
+@echo off
+cd /d "%~dp0"
+make clean %*
+exit /b %errorlevel%

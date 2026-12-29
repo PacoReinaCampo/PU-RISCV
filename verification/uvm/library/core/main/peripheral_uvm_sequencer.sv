@@ -9,8 +9,6 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -37,17 +35,15 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// A bounded observation request controls the test lifetime independently of the monitor.
 class peripheral_uvm_sequencer extends uvm_sequencer #(peripheral_uvm_sequence_item);
-  // Utility declaration
   `uvm_component_utils(peripheral_uvm_sequencer)
 
-  // Constructor
-  function new(string name = "sequencer", uvm_component parent = null);
+  function new(
+  // Instance name for the UVM hierarchy.
+               input string name,
+               // Owning component in the UVM hierarchy.
+               input uvm_component parent);
     super.new(name, parent);
-  endfunction
-
-  // Build phase
-  function void build_phase(uvm_phase phase);
-    super.build_phase(phase);
   endfunction
 endclass

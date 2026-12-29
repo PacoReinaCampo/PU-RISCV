@@ -43,7 +43,6 @@
 :::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 
 @echo off
-call ../../../../../../../../settings64_verilator.bat
-
-verilator -Wno-lint -Wno-UNOPTFLAT -Wno-COMBDLY --cc -f system.vc --top-module pu_riscv_tl
-pause
+cd /d "%~dp0"
+make simulate %*
+exit /b %errorlevel%

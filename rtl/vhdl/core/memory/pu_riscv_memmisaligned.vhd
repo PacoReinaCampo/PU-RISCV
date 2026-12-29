@@ -47,12 +47,15 @@ use ieee.numeric_std.all;
 use work.peripheral_biu_vhdl_pkg.all;
 use work.vhdl_pkg.all;
 
+-- Transfer alignment checks for the requested size.
 entity pu_riscv_memmisaligned is
   generic (
+    -- Processor word size and interface dimensions.
     XLEN    : integer   := 64;
     HAS_RVC : std_logic := '1'
     );
   port (
+    -- Clock and control signals.
     clk_i : in std_logic;
 
     -- CPU side
@@ -66,17 +69,20 @@ entity pu_riscv_memmisaligned is
     );
 end pu_riscv_memmisaligned;
 
+-- Compare low address bits with the alignment required by the transfer size.
 architecture rtl of pu_riscv_memmisaligned is
   ------------------------------------------------------------------------------
   -- Variables
   ------------------------------------------------------------------------------
+  -- Address alignment check.
   signal misaligned : std_logic;
 
 begin
   ------------------------------------------------------------------------------
   -- Module Body
   ------------------------------------------------------------------------------
-  processing_0 : process (adr_i, instruction_i, size_i)
+  -- Check alignment.
+  p_check_alignment : process (adr_i, instruction_i, size_i)
   begin
     if (instruction_i = '1') then
       if (HAS_RVC /= '0') then
@@ -98,12 +104,13 @@ begin
           misaligned <= '1';
       end case;
     end if;
-  end process;
+  end process p_check_alignment;
 
-  processing_1 : process (clk_i)
+  -- On the rising edge of clk_i, register misalignment.
+  p_register_misalignment : process (clk_i)
   begin
     if (rising_edge(clk_i)) then
       misaligned_o <= req_i and misaligned;
     end if;
-  end process;
+  end process p_register_misalignment;
 end rtl;

@@ -45,14 +45,17 @@ use ieee.numeric_std.all;
 
 use work.vhdl_pkg.all;
 
+-- Integer register storage and source selection.
 entity pu_riscv_rf is
   generic (
+    -- Processor word size and interface dimensions.
     XLEN    : integer := 64;
     AR_BITS : integer := 5;
     RDPORTS : integer := 2;
     WRPORTS : integer := 1
     );
   port (
+    -- Reset and clock connections.
     rstn : in std_logic;
     clk  : in std_logic;
 
@@ -76,6 +79,7 @@ entity pu_riscv_rf is
     );
 end pu_riscv_rf;
 
+-- Track zero-register reads independently of writes to the register array.
 architecture rtl of pu_riscv_rf is
   -- ////////////////////////////////////////////////////////////--
   ------------------------------------------------------------------------------
@@ -83,7 +87,7 @@ architecture rtl of pu_riscv_rf is
   ------------------------------------------------------------------------------
 
   -- Actual register file
-  signal rf : std_logic_matrix(XLEN-1 downto 0)(XLEN-1 downto 0);
+  signal rf : std_logic_matrix(2**AR_BITS-1 downto 0)(XLEN-1 downto 0);
 
   -- read data from register file
   signal src1_is_x0 : std_logic_vector(RDPORTS-1 downto 0);
@@ -97,48 +101,50 @@ begin
   -- Module Body
   ------------------------------------------------------------------------------
 
-  -- Reads are asynchronous
-  generating_0 : for i in 0 to RDPORTS - 1 generate
+  -- Register both source addresses synchronously and enforce the x0 read rule.
+  gen_read_ports : for i in 0 to RDPORTS - 1 generate
     -- per Altera's recommendations. Prevents bypass logic
-    processing_0 : process (clk)
+    p_read_source_a : process (clk)
     begin
       if (rising_edge(clk)) then
         dout1(i) <= rf(to_integer(unsigned(rf_src1(i))));
       end if;
-    end process;
+    end process p_read_source_a;
 
-    processing_1 : process (clk)
+    -- On the rising edge of clk, read source b.
+    p_read_source_b : process (clk)
     begin
       if (rising_edge(clk)) then
         dout2(i) <= rf(to_integer(unsigned(rf_src2(i))));
       end if;
-    end process;
+    end process p_read_source_b;
 
     -- got data from RAM, now handle X0
-    processing_2 : process (clk)
+    p_detect_zero_source_a : process (clk)
     begin
       if (rising_edge(clk)) then
         src1_is_x0(i) <= reduce_nor(rf_src1(i));
       end if;
-    end process;
+    end process p_detect_zero_source_a;
 
-    processing_3 : process (clk)
+    -- On the rising edge of clk, detect zero source b.
+    p_detect_zero_source_b : process (clk)
     begin
       if (rising_edge(clk)) then
         src2_is_x0(i) <= reduce_nor(rf_src2(i));
       end if;
-    end process;
-  end generate;
+    end process p_detect_zero_source_b;
 
-  rf_srcv1 <= (others => (others => '0'));
-  rf_srcv2 <= (others => (others => '0'));
+    rf_srcv1(i) <= (others => '0') when src1_is_x0(i) = '1' else dout1(i);
+    rf_srcv2(i) <= (others => '0') when src2_is_x0(i) = '1' else dout2(i);
+  end generate gen_read_ports;
 
   -- TO-DO: For the Debug Unit ... mux with port0
   du_dati_rf <= rf(to_integer(unsigned(du_addr(AR_BITS-1 downto 0))))
                 when (reduce_or(du_addr(AR_BITS-1 downto 0)) = '1') else (others => '0');
 
   -- Writes are synchronous
-  processing_4 : process (clk)
+  p_write_registers : process (clk)
   begin
     for i in 0 to WRPORTS - 1 loop
       if (rising_edge(clk)) then
@@ -149,5 +155,5 @@ begin
         end if;
       end if;
     end loop;
-  end process;
+  end process p_write_registers;
 end rtl;

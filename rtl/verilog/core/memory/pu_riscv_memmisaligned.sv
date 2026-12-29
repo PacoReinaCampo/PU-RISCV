@@ -40,10 +40,13 @@
 
 import peripheral_biu_verilog_pkg::*;
 
+// Check address alignment against the requested access size.
 module pu_riscv_memmisaligned #(
+  // Processor word size and associated interface widths.
   parameter XLEN    = 64,
   parameter HAS_RVC = 1
 ) (
+  // Clock and memory interface controls.
   input wire clk_i,
 
   // CPU side
@@ -60,13 +63,15 @@ module pu_riscv_memmisaligned #(
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
+  // Address alignment check result.
   logic misaligned;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
-  always @(*) begin
+  // Derive alignment requirements from the transfer size.
+  always @(*) begin : p_misaligned
     if (instruction_i) begin
       misaligned = (HAS_RVC != 0) ? adr_i[0] : |adr_i[1:0];
     end else begin
@@ -90,7 +95,8 @@ module pu_riscv_memmisaligned #(
     end
   end
 
-  always @(posedge clk_i) begin
+  // Report whether the current access violates alignment.
+  always @(posedge clk_i) begin : p_misaligned_o
     misaligned_o <= req_i & misaligned;
   end
 endmodule

@@ -9,8 +9,8 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              PU-RISCV                                                      //
+//              Processor verification                                        //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -37,43 +37,12 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-`include "peripheral_interface.sv"
-`include "peripheral_test.sv"
+// The bus-specific tasks bench owns the CPU, RAM, debug stimulus and clock.
+`include "peripheral_package.sv"
 
-module peripheral_testbench;
-  bit clk;
-  bit rst;
-
-  always #2 clk = ~clk;
-
-  peripheral_design_if vif (
-    clk,
-    rst
-  );
-
-  adder DUT (
-    .clk(vif.clk),
-    .rst(vif.rst),
-
-    .in1(vif.ip1),
-    .in2(vif.ip2),
-
-    .out(vif.out)
-  );
-
-  peripheral_test t1 (vif);
-
-  initial begin
-    clk = 0;
-    rst = 1;
-    #5;
- 
-    rst = 0;
-  end
-
-  initial begin
-    // Dump waves
-    $dumpfile("dump.vcd");
-    $dumpvars(0);
-  end
+// Check processor writebacks and accepted host completions.
+module pu_riscv_observer (
+  `include "peripheral_interface.sv"
+);
+  `include "peripheral_test.sv"
 endmodule

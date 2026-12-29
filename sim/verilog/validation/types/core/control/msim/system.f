@@ -42,10 +42,6 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../validation/types/application/core/ahb4/peripheral_types_design.vhd
-../../../../../../../validation/types/application/core/ahb4/peripheral_types_design_pkg.vhd
-
-../../../../../../../validation/types/library/core/ahb4/peripheral_types_model.vhd
-../../../../../../../validation/types/library/core/ahb4/peripheral_types_model_pkg.vhd
-
-../../../../../../../validation/types/library/core/ahb4/peripheral_types_testbench.vhd
+# Mixed HDL source order for ModelSim. Use make for libraries, generics and elaboration.
+vcom -2008 ../../../../../../../validation/types/library/core/cache/pu_riscv_dcache_core_unit_types_pkg.vhd ../../../../../../../validation/types/library/core/cache/pu_riscv_dcache_core_unit_verilog.vhd ../../../../../../../validation/types/application/core/cache/pu_riscv_dcache_core_unit_testbench.vhd ../../../../../../../validation/types/library/core/cache/pu_riscv_dext_unit_types_pkg.vhd ../../../../../../../validation/types/library/core/cache/pu_riscv_dext_unit_verilog.vhd ../../../../../../../validation/types/application/core/cache/pu_riscv_dext_unit_testbench.vhd ../../../../../../../validation/types/library/core/cache/pu_riscv_icache_core_unit_types_pkg.vhd ../../../../../../../validation/types/library/core/cache/pu_riscv_icache_core_unit_verilog.vhd ../../../../../../../validation/types/application/core/cache/pu_riscv_icache_core_unit_testbench.vhd ../../../../../../../validation/types/library/core/cache/pu_riscv_noicache_core_unit_types_pkg.vhd ../../../../../../../validation/types/library/core/cache/pu_riscv_noicache_core_unit_verilog.vhd ../../../../../../../validation/types/application/core/cache/pu_riscv_noicache_core_unit_testbench.vhd
+vlog -sv ../../../../../../../rtl/verilog/pkg/core/peripheral_biu_verilog_pkg.sv ../../../../../../../rtl/verilog/pkg/core/pu_riscv_verilog_pkg.sv ../../../../../../../rtl/verilog/memory/pu_riscv_ram_1rw_generic.sv ../../../../../../../rtl/verilog/memory/pu_riscv_ram_1rw.sv ../../../../../../../rtl/verilog/core/cache/pu_riscv_dcache_core.sv ../../../../../../../rtl/verilog/core/cache/pu_riscv_dext.sv ../../../../../../../rtl/verilog/core/cache/pu_riscv_icache_core.sv ../../../../../../../rtl/verilog/core/cache/pu_riscv_noicache_core.sv

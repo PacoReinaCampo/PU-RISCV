@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              Processing Unit                                               //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              BackBone Extended Interface                                   //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2017-2018 by the author(s)
@@ -38,10 +38,14 @@
 // Author(s):
 //   Francisco Javier Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Connect the processor and its instruction and data memory controllers to separate BackBone Extended links.
 module pu_riscv_bb #(
+  // Processor word width in bits.
   parameter            XLEN      = 64,
   parameter            PLEN      = 64,
+  // Reset program counter.
   parameter [XLEN-1:0] PC_INIT   = 'h8000_0000,
+  // Privilege levels and optional processor features.
   parameter            HAS_USER  = 1,
   parameter            HAS_SUPER = 1,
   parameter            HAS_HYPER = 1,
@@ -53,6 +57,7 @@ module pu_riscv_bb #(
   parameter            HAS_RVC   = 1,
   parameter            IS_RV32E  = 0,
 
+  // Multiplier pipeline configuration.
   parameter MULT_LATENCY = 1,
 
   parameter BREAKPOINTS = 8,  // Number of hardware breakpoints
@@ -77,56 +82,60 @@ module pu_riscv_bb #(
   parameter DTCM_SIZE          = 0,
   parameter WRITEBUFFER_SIZE   = 8,
 
+  // Memory implementation selected by the platform.
   parameter TECHNOLOGY = "GENERIC",
 
+  // Initial trap vectors for each privilege level.
   parameter [XLEN-1:0] MNMIVEC_DEFAULT = PC_INIT - 'h004,
   parameter [XLEN-1:0] MTVEC_DEFAULT   = PC_INIT - 'h040,
   parameter [XLEN-1:0] HTVEC_DEFAULT   = PC_INIT - 'h080,
   parameter [XLEN-1:0] STVEC_DEFAULT   = PC_INIT - 'h0C0,
   parameter [XLEN-1:0] UTVEC_DEFAULT   = PC_INIT - 'h100,
 
+  // Vendor identification fields.
   parameter JEDEC_BANK            = 10,
   parameter JEDEC_MANUFACTURER_ID = 'h6e,
 
+  // Identifier for this hardware thread.
   parameter HARTID = 0,
 
+  // Instruction fetch parcel width in bits.
   parameter PARCEL_SIZE = 32
 ) (
+  // Active-low reset for the bus interface.
   input HRESETn,
+  // Clock for the processor and memory links.
   input HCLK,
 
+  // Physical memory attributes and region boundaries.
   input wire [PMA_CNT-1:0][    13:0] pma_cfg_i,
   input wire [PMA_CNT-1:0][XLEN-1:0] pma_adr_i,
 
-  // AHB4 instruction
-  output            ins_HSEL,
-  output [PLEN-1:0] ins_HADDR,
-  output [XLEN-1:0] ins_HWDATA,
-  input  [XLEN-1:0] ins_HRDATA,
-  output            ins_HWRITE,
-  output [     2:0] ins_HSIZE,
-  output [     2:0] ins_HBURST,
-  output [     3:0] ins_HPROT,
-  output [     1:0] ins_HTRANS,
-  output            ins_HMASTLOCK,
-  input             ins_HREADY,
-  input             ins_HRESP,
+  // BB-Extended instruction
+  output                   ins_req_valid,
+  output      [  PLEN-1:0] ins_req_addr,
+  output      [  XLEN-1:0] ins_req_wdata,
+  input       [  XLEN-1:0] ins_rsp_rdata,
+  output                   ins_req_write,
+  output                   ins_rsp_ready,
+  output      [XLEN/8-1:0] ins_req_strb,
+  input  wire              ins_rsp_valid,
+  input                    ins_req_ready,
+  input                    ins_rsp_error,
 
-  // AHB4 data
-  output            dat_HSEL,
-  output [PLEN-1:0] dat_HADDR,
-  output [XLEN-1:0] dat_HWDATA,
-  input  [XLEN-1:0] dat_HRDATA,
-  output            dat_HWRITE,
-  output [     2:0] dat_HSIZE,
-  output [     2:0] dat_HBURST,
-  output [     3:0] dat_HPROT,
-  output [     1:0] dat_HTRANS,
-  output            dat_HMASTLOCK,
-  input             dat_HREADY,
-  input             dat_HRESP,
+  // BB-Extended data
+  output                   dat_req_valid,
+  output      [  PLEN-1:0] dat_req_addr,
+  output      [  XLEN-1:0] dat_req_wdata,
+  input       [  XLEN-1:0] dat_rsp_rdata,
+  output                   dat_req_write,
+  output                   dat_rsp_ready,
+  output      [XLEN/8-1:0] dat_req_strb,
+  input  wire              dat_rsp_valid,
+  input                    dat_req_ready,
+  input                    dat_rsp_error,
 
-  // Interrupts
+  // External interrupt sources.
   input       ext_nmi,
   input       ext_tint,
   input       ext_sint,
@@ -147,64 +156,72 @@ module pu_riscv_bb #(
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
-  logic                                if_stall_nxt_pc;
-  logic [XLEN          -1:0]           if_nxt_pc;
-  logic                                if_stall;
-  logic                                if_flush;
-  logic [PARCEL_SIZE   -1:0]           if_parcel;
-  logic [XLEN          -1:0]           if_parcel_pc;
-  logic [PARCEL_SIZE/16-1:0]           if_parcel_valid;
-  logic                                if_parcel_misaligned;
-  logic                                if_parcel_page_fault;
+  // Fetch flow control and the next program counter.
+  logic                      if_stall_nxt_pc;
+  logic [XLEN          -1:0] if_nxt_pc;
+  // Front-end stall and pipeline flush requests.
+  logic                      if_stall;
+  logic                      if_flush;
+  // Instruction bits, validity and fetch exception status.
+  logic [PARCEL_SIZE   -1:0] if_parcel;
+  logic [XLEN          -1:0] if_parcel_pc;
+  logic [PARCEL_SIZE/16-1:0] if_parcel_valid;
+  logic                      if_parcel_misaligned;
+  logic                      if_parcel_page_fault;
 
-  logic                                dmem_req;
-  logic [XLEN          -1:0]           dmem_adr;
-  logic [               2:0]           dmem_size;
-  logic                                dmem_we;
-  logic [XLEN          -1:0]           dmem_d;
-  logic [XLEN          -1:0]           dmem_q;
-  logic                                dmem_ack;
-  logic                                dmem_err;
-  logic                                dmem_misaligned;
-  logic                                dmem_page_fault;
+  // Load and store requests with their completion status.
+  logic                      dmem_req;
+  logic [XLEN          -1:0] dmem_adr;
+  logic [               2:0] dmem_size;
+  logic                      dmem_we;
+  logic [XLEN          -1:0] dmem_d;
+  logic [XLEN          -1:0] dmem_q;
+  logic                      dmem_ack;
+  logic                      dmem_err;
+  logic                      dmem_misaligned;
+  logic                      dmem_page_fault;
 
-  logic [               1:0]           st_prv;
-  logic [       PMP_CNT-1:0][     7:0] st_pmpcfg;
-  logic [       PMP_CNT-1:0][XLEN-1:0] st_pmpaddr;
-  logic                                cacheflush;
-  logic                                dcflush_rdy;
+  // Privilege and protection settings used for address checks.
+  logic [        1:0]           st_prv;
+  wire                          if_parcel_error;
+  wire  [   XLEN+4:0]           vm_context;
+  logic [PMP_CNT-1:0][     7:0] st_pmpcfg;
+  logic [PMP_CNT-1:0][XLEN-1:0] st_pmpaddr;
+  // Coordinate cache flushes with instruction fetch.
+  logic                         cacheflush;
+  logic                         dcflush_rdy;
 
   // Instruction Memory BIU connections
-  logic                                ibb_stb;
-  logic                                ibb_stb_ack;
-  logic                                ibb_d_ack;
-  logic [PLEN          -1:0]           ibb_adri;
-  logic [PLEN          -1:0]           ibb_adro;
-  logic [               2:0]           ibb_size;
-  logic [               2:0]           ibb_type;
-  logic                                ibb_we;
-  logic                                ibb_lock;
-  logic [               2:0]           ibb_prot;
-  logic [XLEN          -1:0]           ibb_d;
-  logic [XLEN          -1:0]           ibb_q;
-  logic                                ibb_ack;
-  logic                                ibb_err;
+  logic                      ibiu_stb;
+  logic                      ibiu_stb_ack;
+  logic                      ibiu_d_ack;
+  logic [PLEN          -1:0] ibiu_adri;
+  logic [PLEN          -1:0] ibiu_adro;
+  logic [               2:0] ibiu_size;
+  logic [               2:0] ibiu_type;
+  logic                      ibiu_we;
+  logic                      ibiu_lock;
+  logic [               2:0] ibiu_prot;
+  logic [XLEN          -1:0] ibiu_d;
+  logic [XLEN          -1:0] ibiu_q;
+  logic                      ibiu_ack;
+  logic                      ibiu_err;
 
   // Data Memory BIU connections
-  logic                                dbb_stb;
-  logic                                dbb_stb_ack;
-  logic                                dbb_d_ack;
-  logic [PLEN          -1:0]           dbb_adri;
-  logic [PLEN          -1:0]           dbb_adro;
-  logic [               2:0]           dbb_size;
-  logic [               2:0]           dbb_type;
-  logic                                dbb_we;
-  logic                                dbb_lock;
-  logic [               2:0]           dbb_prot;
-  logic [XLEN          -1:0]           dbb_d;
-  logic [XLEN          -1:0]           dbb_q;
-  logic                                dbb_ack;
-  logic                                dbb_err;
+  logic                      dbiu_stb;
+  logic                      dbiu_stb_ack;
+  logic                      dbiu_d_ack;
+  logic [PLEN          -1:0] dbiu_adri;
+  logic [PLEN          -1:0] dbiu_adro;
+  logic [               2:0] dbiu_size;
+  logic [               2:0] dbiu_type;
+  logic                      dbiu_we;
+  logic                      dbiu_lock;
+  logic [               2:0] dbiu_prot;
+  logic [XLEN          -1:0] dbiu_d;
+  logic [XLEN          -1:0] dbiu_q;
+  logic                      dbiu_ack;
+  logic                      dbiu_err;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
@@ -272,6 +289,8 @@ module pu_riscv_bb #(
     .dmem_misaligned     (dmem_misaligned),
     .dmem_page_fault     (dmem_page_fault),
     .st_prv              (st_prv),
+    .vm_context_o        (vm_context),
+    .if_parcel_error     (if_parcel_error),
     .st_pmpcfg           (st_pmpcfg),
     .st_pmpaddr          (st_pmpaddr),
 
@@ -312,7 +331,7 @@ module pu_riscv_bb #(
     .ITCM_SIZE         (ITCM_SIZE),
 
     .TECHNOLOGY(TECHNOLOGY)
-  ) imem_ctrl (
+  ) u_imem_ctrl (
     .rst_ni(HRESETn),
     .clk_i (HCLK),
 
@@ -326,7 +345,7 @@ module pu_riscv_bb #(
     .parcel_pc_o   (if_parcel_pc),
     .parcel_o      (if_parcel),
     .parcel_valid_o(if_parcel_valid),
-    .err_o         (),
+    .err_o         (if_parcel_error),
     .misaligned_o  (if_parcel_misaligned),
     .page_fault_o  (if_parcel_page_fault),
 
@@ -334,23 +353,24 @@ module pu_riscv_bb #(
     .dcflush_rdy_i(dcflush_rdy),
 
     .st_prv_i    (st_prv),
+    .vm_context_i(vm_context),
     .st_pmpcfg_i (st_pmpcfg),
     .st_pmpaddr_i(st_pmpaddr),
 
-    .bb_stb_o    (ibb_stb),
-    .bb_stb_ack_i(ibb_stb_ack),
-    .bb_d_ack_i  (ibb_d_ack),
-    .bb_adri_o   (ibb_adri),
-    .bb_adro_i   (ibb_adro),
-    .bb_size_o   (ibb_size),
-    .bb_type_o   (ibb_type),
-    .bb_we_o     (ibb_we),
-    .bb_lock_o   (ibb_lock),
-    .bb_prot_o   (ibb_prot),
-    .bb_d_o      (ibb_d),
-    .bb_q_i      (ibb_q),
-    .bb_ack_i    (ibb_ack),
-    .bb_err_i    (ibb_err)
+    .biu_stb_o    (ibiu_stb),
+    .biu_stb_ack_i(ibiu_stb_ack),
+    .biu_d_ack_i  (ibiu_d_ack),
+    .biu_adri_o   (ibiu_adri),
+    .biu_adro_i   (ibiu_adro),
+    .biu_size_o   (ibiu_size),
+    .biu_type_o   (ibiu_type),
+    .biu_we_o     (ibiu_we),
+    .biu_lock_o   (ibiu_lock),
+    .biu_prot_o   (ibiu_prot),
+    .biu_d_o      (ibiu_d),
+    .biu_q_i      (ibiu_q),
+    .biu_ack_i    (ibiu_ack),
+    .biu_err_i    (ibiu_err)
   );
 
   // Data Memory Access Block
@@ -370,7 +390,7 @@ module pu_riscv_bb #(
     .DTCM_SIZE         (DTCM_SIZE),
 
     .TECHNOLOGY(TECHNOLOGY)
-  ) dmem_ctrl (
+  ) u_dmem_ctrl (
     .rst_ni(HRESETn),
     .clk_i (HCLK),
 
@@ -380,7 +400,7 @@ module pu_riscv_bb #(
     .mem_req_i       (dmem_req),
     .mem_adr_i       (dmem_adr),
     .mem_size_i      (dmem_size),
-    .mem_lock_i      (),
+    .mem_lock_i      (1'b0),
     .mem_we_i        (dmem_we),
     .mem_d_i         (dmem_d),
     .mem_q_o         (dmem_q),
@@ -393,93 +413,91 @@ module pu_riscv_bb #(
     .dcflush_rdy_o(dcflush_rdy),
 
     .st_prv_i    (st_prv),
+    .vm_context_i(vm_context),
     .st_pmpcfg_i (st_pmpcfg),
     .st_pmpaddr_i(st_pmpaddr),
 
-    .bb_stb_o    (dbb_stb),
-    .bb_stb_ack_i(dbb_stb_ack),
-    .bb_d_ack_i  (dbb_d_ack),
-    .bb_adri_o   (dbb_adri),
-    .bb_adro_i   (dbb_adro),
-    .bb_size_o   (dbb_size),
-    .bb_type_o   (dbb_type),
-    .bb_we_o     (dbb_we),
-    .bb_lock_o   (dbb_lock),
-    .bb_prot_o   (dbb_prot),
-    .bb_d_o      (dbb_d),
-    .bb_q_i      (dbb_q),
-    .bb_ack_i    (dbb_ack),
-    .bb_err_i    (dbb_err)
+    .biu_stb_o    (dbiu_stb),
+    .biu_stb_ack_i(dbiu_stb_ack),
+    .biu_d_ack_i  (dbiu_d_ack),
+    .biu_adri_o   (dbiu_adri),
+    .biu_adro_i   (dbiu_adro),
+    .biu_size_o   (dbiu_size),
+    .biu_type_o   (dbiu_type),
+    .biu_we_o     (dbiu_we),
+    .biu_lock_o   (dbiu_lock),
+    .biu_prot_o   (dbiu_prot),
+    .biu_d_o      (dbiu_d),
+    .biu_q_i      (dbiu_q),
+    .biu_ack_i    (dbiu_ack),
+    .biu_err_i    (dbiu_err)
   );
 
   // Instantiate BIU
-  pu_riscv_bb2bb #(
+  pu_riscv_biu2bb #(
     .XLEN(XLEN),
     .PLEN(PLEN)
-  ) ibb (
+  ) ibiu (
     .HRESETn  (HRESETn),
     .HCLK     (HCLK),
-    .HSEL     (ins_HSEL),
-    .HADDR    (ins_HADDR),
-    .HWDATA   (ins_HWDATA),
-    .HRDATA   (ins_HRDATA),
-    .HWRITE   (ins_HWRITE),
-    .HSIZE    (ins_HSIZE),
-    .HBURST   (ins_HBURST),
-    .HPROT    (ins_HPROT),
-    .HTRANS   (ins_HTRANS),
-    .HMASTLOCK(ins_HMASTLOCK),
-    .HREADY   (ins_HREADY),
-    .HRESP    (ins_HRESP),
+    .req_valid(ins_req_valid),
+    .req_addr (ins_req_addr),
+    .req_wdata(ins_req_wdata),
+    .rsp_rdata(ins_rsp_rdata),
+    .req_write(ins_req_write),
+    .rsp_ready(ins_rsp_ready),
+    .req_strb (ins_req_strb),
+    .rsp_valid(ins_rsp_valid),
+    .req_ready(ins_req_ready),
+    .rsp_error(ins_rsp_error),
 
-    .bb_stb_i    (ibb_stb),
-    .bb_stb_ack_o(ibb_stb_ack),
-    .bb_d_ack_o  (ibb_d_ack),
-    .bb_adri_i   (ibb_adri),
-    .bb_adro_o   (ibb_adro),
-    .bb_size_i   (ibb_size),
-    .bb_type_i   (ibb_type),
-    .bb_prot_i   (ibb_prot),
-    .bb_lock_i   (ibb_lock),
-    .bb_we_i     (ibb_we),
-    .bb_d_i      (ibb_d),
-    .bb_q_o      (ibb_q),
-    .bb_ack_o    (ibb_ack),
-    .bb_err_o    (ibb_err)
+    .biu_stb_i    (ibiu_stb),
+    .biu_stb_ack_o(ibiu_stb_ack),
+    .biu_d_ack_o  (ibiu_d_ack),
+    .biu_adri_i   (ibiu_adri),
+    .biu_adro_o   (ibiu_adro),
+    .biu_size_i   (ibiu_size),
+    .biu_type_i   (ibiu_type),
+    .biu_prot_i   (ibiu_prot),
+    .biu_lock_i   (ibiu_lock),
+    .biu_we_i     (ibiu_we),
+    .biu_d_i      (ibiu_d),
+    .biu_q_o      (ibiu_q),
+    .biu_ack_o    (ibiu_ack),
+    .biu_err_o    (ibiu_err)
   );
 
-  pu_riscv_bb2bb #(
+  // Translate data accesses to external bus transactions.
+  pu_riscv_biu2bb #(
     .XLEN(XLEN),
     .PLEN(PLEN)
-  ) dbb (
+  ) dbiu (
     .HRESETn  (HRESETn),
     .HCLK     (HCLK),
-    .HSEL     (dat_HSEL),
-    .HADDR    (dat_HADDR),
-    .HWDATA   (dat_HWDATA),
-    .HRDATA   (dat_HRDATA),
-    .HWRITE   (dat_HWRITE),
-    .HSIZE    (dat_HSIZE),
-    .HBURST   (dat_HBURST),
-    .HPROT    (dat_HPROT),
-    .HTRANS   (dat_HTRANS),
-    .HMASTLOCK(dat_HMASTLOCK),
-    .HREADY   (dat_HREADY),
-    .HRESP    (dat_HRESP),
+    .req_valid(dat_req_valid),
+    .req_addr (dat_req_addr),
+    .req_wdata(dat_req_wdata),
+    .rsp_rdata(dat_rsp_rdata),
+    .req_write(dat_req_write),
+    .rsp_ready(dat_rsp_ready),
+    .req_strb (dat_req_strb),
+    .rsp_valid(dat_rsp_valid),
+    .req_ready(dat_req_ready),
+    .rsp_error(dat_rsp_error),
 
-    .bb_stb_i    (dbb_stb),
-    .bb_stb_ack_o(dbb_stb_ack),
-    .bb_d_ack_o  (dbb_d_ack),
-    .bb_adri_i   (dbb_adri),
-    .bb_adro_o   (dbb_adro),
-    .bb_size_i   (dbb_size),
-    .bb_type_i   (dbb_type),
-    .bb_prot_i   (dbb_prot),
-    .bb_lock_i   (dbb_lock),
-    .bb_we_i     (dbb_we),
-    .bb_d_i      (dbb_d),
-    .bb_q_o      (dbb_q),
-    .bb_ack_o    (dbb_ack),
-    .bb_err_o    (dbb_err)
+    .biu_stb_i    (dbiu_stb),
+    .biu_stb_ack_o(dbiu_stb_ack),
+    .biu_d_ack_o  (dbiu_d_ack),
+    .biu_adri_i   (dbiu_adri),
+    .biu_adro_o   (dbiu_adro),
+    .biu_size_i   (dbiu_size),
+    .biu_type_i   (dbiu_type),
+    .biu_prot_i   (dbiu_prot),
+    .biu_lock_i   (dbiu_lock),
+    .biu_we_i     (dbiu_we),
+    .biu_d_i      (dbiu_d),
+    .biu_q_o      (dbiu_q),
+    .biu_ack_o    (dbiu_ack),
+    .biu_err_o    (dbiu_err)
   );
 endmodule

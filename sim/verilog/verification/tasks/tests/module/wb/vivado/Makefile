@@ -42,14 +42,5 @@
 ##                                                                               ##
 ###################################################################################
 
-all: build simulate
-
-build:
-	xvlog -prj system.prj
-
-simulate:
-	xelab pu_riscv_testbench_wb
-	xsim -R pu_riscv_testbench_wb
-
-clean:
-	rm -rf *.dir *.jou *.log *.pb *.vcd .Xil
+ROOT_DIR := $(abspath ../../../../../../../..)
+include ../multi/bin/Makefile.include

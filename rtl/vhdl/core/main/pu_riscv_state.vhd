@@ -46,13 +46,16 @@ use ieee.numeric_std.all;
 use work.pu_riscv_vhdl_pkg.all;
 use work.vhdl_pkg.all;
 
+-- Privilege transitions, traps and control register state.
 entity pu_riscv_state is
   generic (
+    -- Processor word size and interface dimensions.
     XLEN           : integer := 64;
     FLEN           : integer := 64;
     ILEN           : integer := 64;
     EXCEPTION_SIZE : integer := 16;
 
+    -- Register file and ISA configuration.
     IS_RV32E : std_logic := '0';
     HAS_RVN  : std_logic := '1';
     HAS_RVC  : std_logic := '1';
@@ -65,44 +68,54 @@ entity pu_riscv_state is
     HAS_RVP  : std_logic := '1';
     HAS_EXT  : std_logic := '1';
 
+    -- Privilege and instruction set options.
     HAS_USER  : std_logic := '1';
     HAS_SUPER : std_logic := '1';
     HAS_HYPER : std_logic := '1';
 
+    -- Startup addresses and processor configuration.
     PC_INIT : std_logic_vector(63 downto 0) := X"0000000080000000";
 
+    -- Initial exception and interrupt vectors.
     MNMIVEC_DEFAULT : std_logic_vector(63 downto 0) := X"0000000000000004";
     MTVEC_DEFAULT   : std_logic_vector(63 downto 0) := X"0000000000000040";
     HTVEC_DEFAULT   : std_logic_vector(63 downto 0) := X"0000000000000080";
     STVEC_DEFAULT   : std_logic_vector(63 downto 0) := X"00000000000000C0";
     UTVEC_DEFAULT   : std_logic_vector(63 downto 0) := X"0000000000000100";
 
+    -- Manufacturer identification fields.
     JEDEC_BANK            : integer                      := 10;
     JEDEC_MANUFACTURER_ID : std_logic_vector(7 downto 0) := X"6E";
 
+    -- Physical memory protection entries.
     PMP_CNT : integer := 16;
     HARTID  : integer := 0
     );
   port (
+    -- Reset and clock connections.
     rstn : in std_logic;
     clk  : in std_logic;
 
+    -- Program counter at decode.
     id_pc     : in std_logic_vector(XLEN-1 downto 0);
     id_bubble : in std_logic;
     id_instr  : in std_logic_vector(63 downto 0);
     id_stall  : in std_logic;
 
+    -- Branch redirection controls.
     bu_flush  : in  std_logic;
     bu_nxt_pc : in  std_logic_vector(XLEN-1 downto 0);
     st_flush  : out std_logic;
     st_nxt_pc : out std_logic_vector(XLEN-1 downto 0);
 
+    -- Program counter at writeback.
     wb_pc        : in std_logic_vector(XLEN-1 downto 0);
     wb_bubble    : in std_logic;
     wb_instr     : in std_logic_vector(ILEN-1 downto 0);
     wb_exception : in std_logic_vector(EXCEPTION_SIZE-1 downto 0);
     wb_badaddr   : in std_logic_vector(XLEN-1 downto 0);
 
+    -- Interrupt and trap state.
     st_interrupt  : out std_logic;
     st_prv        : out std_logic_vector(1 downto 0);  -- Privilege level
     st_xlen       : out std_logic_vector(1 downto 0);  -- Active Architecture
@@ -133,22 +146,28 @@ entity pu_riscv_state is
     du_dato       : in  std_logic_vector(XLEN-1 downto 0);  -- output from debug unit
     du_addr       : in  std_logic_vector(11 downto 0);
     du_ie         : in  std_logic_vector(31 downto 0);
-    du_exceptions : out std_logic_vector(31 downto 0)
+    du_exceptions : out std_logic_vector(31 downto 0);
+    vm_context_o : out std_logic_vector(XLEN+4 downto 0) := (others => '0')
     );
 end pu_riscv_state;
 
+-- Decode control register accesses and preserve trap state across privilege transitions.
 architecture rtl of pu_riscv_state is
   ------------------------------------------------------------------------------
   -- Constants
   ------------------------------------------------------------------------------
+  -- Extended operand width.
   constant EXT_XLEN : integer := XLEN-32;
 
   ------------------------------------------------------------------------------
   -- Functions
   ------------------------------------------------------------------------------
+  -- Determine the cause code for an exception vector.
   function get_trap_cause (
+    -- Active exception flags.
     exception : std_logic_vector(EXCEPTION_SIZE-1 downto 0)
     ) return std_logic_vector is
+    -- Accumulate the result of get_trap_cause.
     variable get_trap_cause_return : std_logic_vector(3 downto 0);
   begin
     get_trap_cause_return := "0000";
@@ -168,11 +187,13 @@ architecture rtl of pu_riscv_state is
   signal csr_fcsr_rm    : std_logic_vector(2 downto 0);
   signal csr_fcsr_flags : std_logic_vector(4 downto 0);
 
+  -- Floating point control and status.
   signal csr_fcsr : std_logic_vector(7 downto 0);
 
   -- User trap setup
   signal csr_utvec : std_logic_vector(XLEN-1 downto 0);
 
+  -- Control register write enables.
   signal csr_utvec_we : std_logic_vector(XLEN-1 downto 0);
 
   -- User trap handler
@@ -220,7 +241,7 @@ architecture rtl of pu_riscv_state is
   signal csr_mvendorid : std_logic_vector(14 downto 0);
 
   signal csr_marchid : std_logic_vector(XLEN-1 downto 0);  -- Architecture ID
-  signal csr_mimpid  : std_logic_vector(XLEN-1 downto 0);  -- Revision number
+  signal csr_mimpid  : std_logic_vector(31 downto 0);  -- Revision number
   signal csr_mhartid : std_logic_vector(XLEN-1 downto 0);  -- Hardware Thread ID
 
   -- Machine Trap Setup
@@ -248,7 +269,7 @@ architecture rtl of pu_riscv_state is
   signal csr_mstatus_mie  : std_logic;
   signal csr_mstatus_hie  : std_logic;
   signal csr_mstatus_sie  : std_logic;
-  signal csr_mstatus_uie  : std_logic;  -- interrupt enable bits (per privilege level) 
+  signal csr_mstatus_uie  : std_logic;  -- interrupt enable bits (per privilege level)
 
   signal csr_misa_base       : std_logic_vector(1 downto 0);  -- Machine ISA
   signal csr_misa_extensions : std_logic_vector(25 downto 0);
@@ -261,18 +282,7 @@ architecture rtl of pu_riscv_state is
 
   signal csr_mtvec_we : std_logic_vector(XLEN-1 downto 0);
 
-  signal csr_mie_meie : std_logic;
-  signal csr_mie_heie : std_logic;
-  signal csr_mie_seie : std_logic;
-  signal csr_mie_ueie : std_logic;
-  signal csr_mie_mtie : std_logic;
-  signal csr_mie_htie : std_logic;
-  signal csr_mie_stie : std_logic;
-  signal csr_mie_utie : std_logic;
-  signal csr_mie_msie : std_logic;
-  signal csr_mie_hsie : std_logic;
-  signal csr_mie_ssie : std_logic;
-  signal csr_mie_usie : std_logic;
+  -- Interrupt enable fields.
 
   -- interrupt enable
   signal csr_mie      : std_logic_vector(11 downto 0);
@@ -282,18 +292,6 @@ architecture rtl of pu_riscv_state is
   signal csr_mcause   : std_logic_vector(XLEN-1 downto 0);  -- trap cause
   signal csr_mtval    : std_logic_vector(XLEN-1 downto 0);  -- bad address
 
-  signal csr_mip_meip : std_logic;
-  signal csr_mip_heip : std_logic;
-  signal csr_mip_seip : std_logic;
-  signal csr_mip_ueip : std_logic;
-  signal csr_mip_mtip : std_logic;
-  signal csr_mip_htip : std_logic;
-  signal csr_mip_stip : std_logic;
-  signal csr_mip_utip : std_logic;
-  signal csr_mip_msip : std_logic;
-  signal csr_mip_hsip : std_logic;
-  signal csr_mip_ssip : std_logic;
-  signal csr_mip_usip : std_logic;
 
   -- interrupt pending
   signal csr_mip     : std_logic_vector(11 downto 0);
@@ -302,16 +300,14 @@ architecture rtl of pu_riscv_state is
   signal csr_pmpaddr : std_logic_matrix(PMP_CNT-1 downto 0)(PLEN-1 downto 0);
 
   -- Machine counters/Timers
-  signal csr_mcycle_h : std_logic_vector(31 downto 0);  -- timer for MCYCLE
-  signal csr_mcycle_l : std_logic_vector(31 downto 0);  -- timer for MCYCLE
 
+  signal rtc_ticks : std_logic_vector(63 downto 0);
   signal csr_mcycle : std_logic_vector(63 downto 0);
 
-  signal csr_minstret_h : std_logic_vector(31 downto 0);  -- instruction retire count for MINSTRET
-  signal csr_minstret_l : std_logic_vector(31 downto 0);  -- instruction retire count for MINSTRET
 
   signal csr_minstret : std_logic_vector(63 downto 0);
 
+  -- Active register width selection.
   signal is_rv32    : std_logic;
   signal is_rv32e_s : std_logic;
   signal is_rv64    : std_logic;
@@ -342,6 +338,7 @@ architecture rtl of pu_riscv_state is
 
   signal take_interrupt : std_logic;
 
+  -- Pending interrupt arbitration.
   signal st_int          : std_logic_vector(11 downto 0);
   signal interrupt_cause : std_logic_vector(3 downto 0);
   signal trap_cause      : std_logic_vector(3 downto 0);
@@ -363,13 +360,13 @@ begin
   is_rv64    <= to_stdlogic(XLEN = 64);
   is_rv128   <= to_stdlogic(XLEN = 128);
   is_rv32e_s <= to_stdlogic(IS_RV32E /= '0') and is_rv32;
-  has_n      <= to_stdlogic(HAS_RVN /= '0') and has_u;
+  has_n <= '0';  -- Unimplemented extension.
   has_u      <= to_stdlogic(HAS_USER /= '0');
   has_s      <= to_stdlogic(HAS_SUPER /= '0') and has_u;
   has_h      <= '0';  -- (HAS_HYPER  !=   0) & has_s;   //No Hypervisor
 
   has_rvc_s  <= to_stdlogic(HAS_RVC /= '0');
-  has_fpu_s  <= to_stdlogic(HAS_FPU /= '0');
+  has_fpu_s <= '0';  -- Unimplemented extension.
   has_fpuq   <= to_stdlogic(FLEN = 128) and has_fpu_s;
   has_fpud   <= (to_stdlogic(FLEN = 64) and has_fpu_s) or has_fpuq;
   has_decfpu <= '0';
@@ -377,9 +374,9 @@ begin
   has_muldiv <= to_stdlogic(HAS_RVM /= '0');
   has_amo    <= to_stdlogic(HAS_RVA /= '0');
   has_bm     <= to_stdlogic(HAS_RVB /= '0');
-  has_tmem   <= to_stdlogic(HAS_RVT /= '0');
-  has_simd   <= to_stdlogic(HAS_RVP /= '0');
-  has_ext_s  <= to_stdlogic(HAS_EXT /= '0');
+  has_tmem <= '0';  -- Unimplemented extension.
+  has_simd <= '0';  -- Unimplemented extension.
+  has_ext_s <= '0';  -- Unimplemented extension.
 
   -- Mux address/data for Debug-Unit access
   csr_raddr <= du_addr
@@ -394,7 +391,8 @@ begin
   mstatus_s <= (csr_mstatus_sd & "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" & csr_mstatus_sxl & csr_mstatus_uxl & "000000000" & csr_mstatus_tsr & csr_mstatus_tw & csr_mstatus_tvm & csr_mstatus_mxr & csr_mstatus_sum & csr_mstatus_mprv & csr_mstatus_xs & csr_mstatus_fs & csr_mstatus_mpp & "00" & csr_mstatus_spp & csr_mstatus_mpie & '0' & csr_mstatus_spie & csr_mstatus_upie & csr_mstatus_mie & '0' & csr_mstatus_sie & csr_mstatus_uie);
 
   -- Read
-  processing_0 : process (csr_raddr, csr_fcsr_flags, csr_fcsr_rm, csr_marchid, csr_mcause, csr_mcounteren, csr_mcycle, csr_mcycle_h, csr_medeleg, csr_mepc, csr_mhartid, csr_mideleg, csr_mie, csr_mimpid, csr_minstret, csr_minstret_h, csr_mip, csr_misa_base, csr_misa_extensions, csr_mnmivec, csr_mscratch, csr_mtval, csr_mtvec, csr_mvendorid, csr_pmpaddr, csr_pmpcfg, csr_satp, csr_scause, csr_scounteren, csr_sedeleg, csr_sepc, csr_sscratch, csr_stval, csr_stvec, csr_ucause, csr_uepc, csr_uscratch, csr_utval, csr_utvec, has_fpu_s, has_mmu_s, has_n, has_s, is_rv128, is_rv32, mstatus_s)
+  -- Read csr.
+  p_read_csr : process (rtc_ticks, csr_raddr, csr_fcsr_flags, csr_fcsr_rm, csr_marchid, csr_mcause, csr_mcounteren, csr_mcycle, csr_medeleg, csr_mepc, csr_mhartid, csr_mideleg, csr_mie, csr_mimpid, csr_minstret, csr_mip, csr_misa_base, csr_misa_extensions, csr_mnmivec, csr_mscratch, csr_mtval, csr_mtvec, csr_mvendorid, csr_pmpaddr, csr_pmpcfg, csr_satp, csr_scause, csr_scounteren, csr_sedeleg, csr_sepc, csr_sscratch, csr_stval, csr_stvec, csr_ucause, csr_uepc, csr_uscratch, csr_utval, csr_utvec, has_fpu_s, has_mmu_s, has_n, has_s, is_rv128, is_rv32, mstatus_s)
   begin
     case (csr_raddr) is
       -- User
@@ -462,25 +460,25 @@ begin
         end if;
       when CYCLE =>
         st_csr_rval <= csr_mcycle(XLEN-1 downto 0);
-      -- TIME      : st_csr_rval = csr_timer[XLEN-1:0];
+      when TIMEX => st_csr_rval <= rtc_ticks(XLEN-1 downto 0);
       when INSTRET =>
         st_csr_rval <= csr_minstret(XLEN-1 downto 0);
       when CYCLEH =>
         if (is_rv32 = '1') then
-          st_csr_rval <= (XLEN-1 downto 32 => '0') & csr_mcycle_h;
+          st_csr_rval <= (XLEN-1 downto 32 => '0') & csr_mcycle(63 downto 32);
         else
           st_csr_rval <= (others => '0');
         end if;
-      -- TIMEH     : st_csr_rval = is_rv32 ? csr_timer_h    : 'h0;
+      when TIMEH => st_csr_rval <= std_logic_vector(resize(unsigned(rtc_ticks(63 downto 32)), XLEN)) when XLEN = 32 else (others => '0');
       when INSTRETH =>
         if (is_rv32 = '1') then
-          st_csr_rval <= (XLEN-1 downto 32 => '0') & csr_minstret_h;
+          st_csr_rval <= (XLEN-1 downto 32 => '0') & csr_minstret(63 downto 32);
         else
           st_csr_rval <= (others => '0');
         end if;
       -- Supervisor
       when SSTATUS =>
-        st_csr_rval <= (mstatus_s(127) & mstatus_s(XLEN-2 downto 0)) and (std_logic_vector(to_unsigned(1, XLEN) sll (XLEN-1)) or std_logic_vector(to_unsigned(1, XLEN) sll 32) or X"00000000000DE133");
+        st_csr_rval <= (mstatus_s(127) & mstatus_s(XLEN-2 downto 0)) and (std_logic_vector(to_unsigned(1, XLEN) sll (XLEN-1)) or std_logic_vector(to_unsigned(3, XLEN) sll 32) or std_logic_vector(to_unsigned(16#DE133#, XLEN)));
       when STVEC =>
         if (has_s = '1') then
           st_csr_rval <= csr_stvec;
@@ -495,7 +493,7 @@ begin
         end if;
       when SIE =>
         if (has_s = '1') then
-          st_csr_rval <= (XLEN-1 downto 12 => '0') & (csr_mie and X"333");
+          st_csr_rval <= (XLEN-1 downto 12 => '0') & (csr_mie and csr_mideleg(11 downto 0) and X"222");
         else
           st_csr_rval <= (others => '0');
         end if;
@@ -568,11 +566,8 @@ begin
       when MARCHID =>
         st_csr_rval <= csr_marchid;
       when MIMPID =>
-        if (is_rv32 = '1') then
-          st_csr_rval <= csr_mimpid;
-        else
-          st_csr_rval <= csr_mimpid;
-        end if;
+        -- Extend the four revision bytes to the architectural width.
+        st_csr_rval <= std_logic_vector(resize(unsigned(csr_mimpid), XLEN));
       when MHARTID =>
         st_csr_rval <= csr_mhartid;
       when MSTATUS =>
@@ -620,57 +615,57 @@ begin
           st_csr_rval <= (others => '0');
         end if;
       when PMPADDR0 =>
-        st_csr_rval <= csr_pmpaddr(00);
+        st_csr_rval <= std_logic_vector(resize(unsigned(csr_pmpaddr(00)), XLEN));
       when PMPADDR1 =>
-        st_csr_rval <= csr_pmpaddr(01);
+        st_csr_rval <= std_logic_vector(resize(unsigned(csr_pmpaddr(01)), XLEN));
       when PMPADDR2 =>
-        st_csr_rval <= csr_pmpaddr(02);
+        st_csr_rval <= std_logic_vector(resize(unsigned(csr_pmpaddr(02)), XLEN));
       when PMPADDR3 =>
-        st_csr_rval <= csr_pmpaddr(03);
+        st_csr_rval <= std_logic_vector(resize(unsigned(csr_pmpaddr(03)), XLEN));
       when PMPADDR4 =>
-        st_csr_rval <= csr_pmpaddr(04);
+        st_csr_rval <= std_logic_vector(resize(unsigned(csr_pmpaddr(04)), XLEN));
       when PMPADDR5 =>
-        st_csr_rval <= csr_pmpaddr(05);
+        st_csr_rval <= std_logic_vector(resize(unsigned(csr_pmpaddr(05)), XLEN));
       when PMPADDR6 =>
-        st_csr_rval <= csr_pmpaddr(06);
+        st_csr_rval <= std_logic_vector(resize(unsigned(csr_pmpaddr(06)), XLEN));
       when PMPADDR7 =>
-        st_csr_rval <= csr_pmpaddr(07);
+        st_csr_rval <= std_logic_vector(resize(unsigned(csr_pmpaddr(07)), XLEN));
       when PMPADDR8 =>
-        st_csr_rval <= csr_pmpaddr(08);
+        st_csr_rval <= std_logic_vector(resize(unsigned(csr_pmpaddr(08)), XLEN));
       when PMPADDR9 =>
-        st_csr_rval <= csr_pmpaddr(09);
+        st_csr_rval <= std_logic_vector(resize(unsigned(csr_pmpaddr(09)), XLEN));
       when PMPADDR10 =>
-        st_csr_rval <= csr_pmpaddr(10);
+        st_csr_rval <= std_logic_vector(resize(unsigned(csr_pmpaddr(10)), XLEN));
       when PMPADDR11 =>
-        st_csr_rval <= csr_pmpaddr(11);
+        st_csr_rval <= std_logic_vector(resize(unsigned(csr_pmpaddr(11)), XLEN));
       when PMPADDR12 =>
-        st_csr_rval <= csr_pmpaddr(12);
+        st_csr_rval <= std_logic_vector(resize(unsigned(csr_pmpaddr(12)), XLEN));
       when PMPADDR13 =>
-        st_csr_rval <= csr_pmpaddr(13);
+        st_csr_rval <= std_logic_vector(resize(unsigned(csr_pmpaddr(13)), XLEN));
       when PMPADDR14 =>
-        st_csr_rval <= csr_pmpaddr(14);
+        st_csr_rval <= std_logic_vector(resize(unsigned(csr_pmpaddr(14)), XLEN));
       when PMPADDR15 =>
-        st_csr_rval <= csr_pmpaddr(15);
+        st_csr_rval <= std_logic_vector(resize(unsigned(csr_pmpaddr(15)), XLEN));
       when MCYCLE =>
         st_csr_rval <= csr_mcycle(XLEN-1 downto 0);
       when MINSTRET =>
         st_csr_rval <= csr_minstret(XLEN-1 downto 0);
       when MCYCLEH =>
         if (is_rv32 = '1') then
-          st_csr_rval <= (XLEN-1 downto 32 => '0') & csr_mcycle_h;
+          st_csr_rval <= (XLEN-1 downto 32 => '0') & csr_mcycle(63 downto 32);
         else
           st_csr_rval <= (others => '0');
         end if;
       when MINSTRETH =>
         if (is_rv32 = '1') then
-          st_csr_rval <= (XLEN-1 downto 32 => '0') & csr_minstret_h;
+          st_csr_rval <= (XLEN-1 downto 32 => '0') & csr_minstret(63 downto 32);
         else
           st_csr_rval <= (others => '0');
         end if;
       when others =>
         st_csr_rval <= (others => '0');
     end case;
-  end process;
+  end process p_read_csr;
 
   -- Machine registers
   ------------------------------------------------------------------------------
@@ -703,50 +698,57 @@ begin
   -- mstatus_s
   csr_mstatus_sd <= reduce_and(csr_mstatus_fs) or reduce_and(csr_mstatus_xs);
 
+  -- Pass a snapshot of the translation control fields to the memory system.
+  vm_context_o <= csr_satp & csr_mstatus_mprv & csr_mstatus_mpp & csr_mstatus_sum & csr_mstatus_mxr
+                  when has_mmu_s = '1' else (others => '0');
+
   st_tvm <= csr_mstatus_tvm;
   st_tw  <= csr_mstatus_tw;
   st_tsr <= csr_mstatus_tsr;
 
-  generating_0 : if (XLEN = 128) generate
+  -- Choose the legal privilege widths for the configured register size.
+  gen_privilege_width : if gen_rv128 : (XLEN = 128) generate
     sxl_wval <= csr_wval(35 downto 34)
                 when reduce_or(csr_wval(35 downto 34)) = '1' else csr_mstatus_sxl;
     uxl_wval <= csr_wval(33 downto 32)
                 when reduce_or(csr_wval(33 downto 32)) = '1' else csr_mstatus_uxl;
-  elsif (XLEN = 64) generate
+  elsif gen_rv64 : (XLEN = 64) generate
     sxl_wval <= csr_wval(35 downto 34)
                 when csr_wval(35 downto 34) = RV32I or csr_wval(35 downto 34) = RV64I else csr_mstatus_sxl;
     uxl_wval <= csr_wval(33 downto 32)
                 when csr_wval(33 downto 32) = RV32I or csr_wval(33 downto 32) = RV64I else csr_mstatus_uxl;
-  elsif (XLEN /= 32 and XLEN /= 64) generate
+  elsif gen_default_width : (XLEN /= 32 and XLEN /= 64) generate
     sxl_wval <= "00";
     uxl_wval <= "00";
-  end generate;
+  end generate gen_privilege_width;
 
-  processing_1 : process (csr_misa_base, csr_mstatus_sxl, csr_mstatus_uxl, has_s, has_u, st_prv_sgn)
+  -- Resolve xlen.
+  p_resolve_xlen : process (csr_misa_base, csr_mstatus_sxl, csr_mstatus_uxl, has_s, has_u, st_prv_sgn)
   begin
     case (st_prv_sgn) is
       when PRV_S =>
         if (has_s = '1') then
-          st_xlen <= csr_mstatus_sxl;
+          st_xlen <= csr_misa_base when XLEN = 32 else csr_mstatus_sxl;
         else
           st_xlen <= csr_misa_base;
         end if;
       when PRV_U =>
         if (has_u = '1') then
-          st_xlen <= csr_mstatus_uxl;
+          st_xlen <= csr_misa_base when XLEN = 32 else csr_mstatus_uxl;
         else
           st_xlen <= csr_misa_base;
         end if;
       when others =>
         st_xlen <= csr_misa_base;
     end case;
-  end process;
+  end process p_resolve_xlen;
 
-  processing_2 : process (clk, rstn, csr_misa_base, has_ext_s, has_s, has_u)
+  -- On the rising edge of clk, update privilege control.
+  p_privilege_control : process (clk, rstn, csr_misa_base, has_ext_s, has_s, has_u)
   begin
     if (rstn = '0') then
       st_prv_sgn <= PRV_M;              -- start in machine mode
-      st_nxt_pc  <= PC_INIT;
+      st_nxt_pc  <= PC_INIT(XLEN-1 downto 0);
       st_flush   <= '1';
       -- csr_mstatus_vm   <= VM_MBARE;
       if (has_s = '1') then
@@ -788,13 +790,13 @@ begin
         --            csr_mstatus_vm    <= csr_wval[28:24];
 
         if (has_s = '1' and XLEN > 32) then
-          csr_mstatus_sxl <= sxl_wval;
+          csr_mstatus_sxl <= csr_misa_base;
         else
           csr_mstatus_sxl <= "00";
         end if;
 
         if (has_u = '1' and XLEN > 32) then
-          csr_mstatus_uxl <= uxl_wval;
+          csr_mstatus_uxl <= csr_misa_base when has_u = '1' else "00";
         else
           csr_mstatus_uxl <= "00";
         end if;
@@ -836,18 +838,20 @@ begin
         end if;
 
         if (has_ext_s = '1') then
-          csr_mstatus_uxl <= csr_wval(16 downto 15);
+          csr_mstatus_xs <= csr_wval(16 downto 15);
         else
-          csr_mstatus_uxl <= "00";
+          csr_mstatus_xs <= "00";
         end if;
 
-        if (has_s = '1') then
+        if (has_fpu_s = '1') then
           csr_mstatus_fs <= csr_wval(14 downto 13);
         else
           csr_mstatus_fs <= "00";
         end if;
 
-        csr_mstatus_mpp <= csr_wval(12 downto 11);
+        if csr_wval(12 downto 11) = PRV_M or (has_s = '1' and csr_wval(12 downto 11) = PRV_S) or (has_u = '1' and csr_wval(12 downto 11) = PRV_U) then
+          csr_mstatus_mpp <= csr_wval(12 downto 11);
+        end if;
         csr_mstatus_hpp <= (others => '0');  -- reserved
 
         if (has_s = '1') then
@@ -889,7 +893,7 @@ begin
       -- Supervisor Mode access
       if (has_s = '1') then
         if ((ex_csr_we = '1' and ex_csr_reg = SSTATUS and st_prv_sgn >= PRV_S) or (du_we_csr = '1' and du_addr = SSTATUS)) then
-          csr_mstatus_uxl <= uxl_wval;
+          csr_mstatus_uxl <= csr_misa_base when has_u = '1' else "00";
           csr_mstatus_mxr <= csr_wval(19);
           csr_mstatus_sum <= csr_wval(18);
 
@@ -905,7 +909,7 @@ begin
             csr_mstatus_fs <= "00";
           end if;
 
-          csr_mstatus_spp  <= csr_wval(7);
+          csr_mstatus_spp  <= csr_wval(8);
           csr_mstatus_spie <= csr_wval(5);
 
           if (has_n = '1') then
@@ -919,12 +923,13 @@ begin
         end if;
       end if;
       -- MRET,HRET,SRET,URET
-      if (id_bubble = '0' and bu_flush = '0' and du_stall = '0') then
+      if id_bubble = '0' and bu_flush = '0' and du_stall = '0' and ((id_instr = MRET and st_prv_sgn = PRV_M) or (id_instr = SRET and (st_prv_sgn = PRV_M or (st_prv_sgn = PRV_S and csr_mstatus_tsr = '0')))) then
         case (id_instr) is
           -- pop privilege stack
           when MRET =>
             -- set privilege level
             st_prv_sgn       <= csr_mstatus_mpp;
+            if csr_mstatus_mpp /= PRV_M then csr_mstatus_mprv <= '0'; end if;
             st_nxt_pc        <= csr_mepc;
             st_flush         <= '1';
             -- set MIE
@@ -951,6 +956,7 @@ begin
           when SRET =>
             -- set privilege level
             st_prv_sgn       <= ('0' & csr_mstatus_spp);
+            csr_mstatus_mprv <= '0';
             st_nxt_pc        <= csr_sepc;
             st_flush         <= '1';
             -- set SIE
@@ -995,14 +1001,11 @@ begin
 
           csr_mstatus_upie <= csr_mstatus_uie;
           csr_mstatus_uie  <= '0';
-        elsif (has_s = '1' and st_prv_sgn >= PRV_S and (st_int and csr_mideleg(11 downto 0) and X"333") = X"111") then
+        elsif (has_s = '1' and st_prv_sgn <= PRV_S and csr_mideleg(to_integer(unsigned(interrupt_cause))) = '1') then
           st_prv_sgn <= PRV_S;
-          st_nxt_pc  <= std_logic_vector(unsigned(csr_stvec and not std_logic_vector(to_unsigned(3, XLEN))) + unsigned(csr_stvec_we));
-
-          if (csr_stvec(0) = '1') then
-            csr_stvec_we <= (XLEN-1 downto 4 => '0') & std_logic_vector(unsigned(interrupt_cause) sll 2);
-          else
-            csr_stvec_we <= (others => '0');
+          st_nxt_pc <= csr_stvec and not std_logic_vector(to_unsigned(3, XLEN));
+          if csr_stvec(0) = '1' then
+            st_nxt_pc <= std_logic_vector(unsigned(csr_stvec(XLEN-1 downto 2)) + resize(unsigned(interrupt_cause), XLEN-2)) & "00";
           end if;
 
           csr_mstatus_spie <= csr_mstatus_sie;
@@ -1018,12 +1021,9 @@ begin
 --          csr_mstatus_hpp  <= st_prv_sgn;
 --        end
           st_prv_sgn <= PRV_M;
-          st_nxt_pc  <= std_logic_vector(unsigned(csr_mtvec and not std_logic_vector(to_unsigned(3, XLEN))) + unsigned(csr_mtvec_we));
-
-          if (csr_mtvec(0) = '1') then
-            csr_mtvec_we <= (XLEN-1 downto 4 => '0') & std_logic_vector(unsigned(interrupt_cause) sll 2);
-          else
-            csr_mtvec_we <= (others => '0');
+          st_nxt_pc <= csr_mtvec and not std_logic_vector(to_unsigned(3, XLEN));
+          if csr_mtvec(0) = '1' then
+            st_nxt_pc <= std_logic_vector(unsigned(csr_mtvec(XLEN-1 downto 2)) + resize(unsigned(interrupt_cause), XLEN-2)) & "00";
           end if;
 
           csr_mstatus_mpie <= csr_mstatus_mie;
@@ -1037,14 +1037,13 @@ begin
           st_nxt_pc        <= csr_utvec;
           csr_mstatus_upie <= csr_mstatus_uie;
           csr_mstatus_uie  <= '0';
-        elsif (has_s = '1' and st_prv_sgn >= PRV_S and reduce_or(wb_exception and csr_medeleg(EXCEPTION_SIZE-1 downto 0)) = '1') then
+        elsif (has_s = '1' and st_prv_sgn <= PRV_S and csr_medeleg(to_integer(unsigned(trap_cause))) = '1') then
           st_prv_sgn       <= PRV_S;
-          st_nxt_pc        <= csr_stvec;
+          st_nxt_pc        <= csr_stvec(XLEN-1 downto 2) & "00";
           csr_mstatus_spie <= csr_mstatus_sie;
           csr_mstatus_sie  <= '0';
           csr_mstatus_spp  <= st_prv_sgn(0);
         else
-
 --        else if (has_h && st_prv_sgn >= PRV_H && |(wb_exception & csr_medeleg)) begin
 --          st_prv_sgn <= PRV_H;
 --          st_nxt_pc  <= csr_htvec;
@@ -1055,20 +1054,31 @@ begin
 --        end
 
           st_prv_sgn       <= PRV_M;
-          st_nxt_pc        <= csr_mtvec and not X"0000000000000003";
+          st_nxt_pc        <= csr_mtvec and not std_logic_vector(to_unsigned(3, XLEN));
           csr_mstatus_mpie <= csr_mstatus_mie;
           csr_mstatus_mie  <= '0';
           csr_mstatus_mpp  <= st_prv_sgn;
         end if;
       end if;
     end if;
-  end process;
+  end process p_privilege_control;
 
   st_prv <= st_prv_sgn;
 
+  -- Keep the wall-clock timebase independent of writes to the cycle counter.
+  p_timebase : process (clk, rstn)
+  begin
+    if rstn = '0' then
+      rtc_ticks <= (others => '0');
+    elsif rising_edge(clk) then
+      rtc_ticks <= std_logic_vector(unsigned(rtc_ticks) + 1);
+    end if;
+  end process p_timebase;
+
   -- mcycle, minstret
-  generating_3 : if (XLEN = 32) generate
-    processing_3 : process (clk, rstn)
+  gen_counter_width : if gen_word_counters : (XLEN = 32) generate
+    -- On the rising edge of clk, update split counters.
+    p_split_counters : process (clk, rstn)
     begin
       if (rstn = '0') then
         csr_mcycle   <= (others => '0');
@@ -1076,24 +1086,24 @@ begin
       elsif (rising_edge(clk)) then
         -- cycle always counts (thread active time)
         if ((ex_csr_we = '1' and ex_csr_reg = MCYCLE and st_prv_sgn = PRV_M) or (du_we_csr = '1' and du_addr = MCYCLE)) then
-          csr_mcycle_l <= csr_wval(31 downto 0);
+          csr_mcycle(31 downto 0) <= csr_wval(31 downto 0);
         elsif ((ex_csr_we = '1' and ex_csr_reg = MCYCLEH and st_prv_sgn = PRV_M) or (du_we_csr = '1' and du_addr = MCYCLEH)) then
-          csr_mcycle_h <= csr_wval(31 downto 0);
+          csr_mcycle(63 downto 32) <= csr_wval(31 downto 0);
         else
-          csr_mcycle <= std_logic_vector(unsigned(csr_mcycle)+X"0000000000000001");
+          csr_mcycle <= std_logic_vector(unsigned(csr_mcycle)+1);
         end if;
         -- instruction retire counter
         if ((ex_csr_we = '1' and ex_csr_reg = MINSTRET and st_prv_sgn = PRV_M) or (du_we_csr = '1' and du_addr = MINSTRET)) then
-          csr_minstret_l <= csr_wval(31 downto 0);
+          csr_minstret(31 downto 0) <= csr_wval(31 downto 0);
         elsif ((ex_csr_we = '1' and ex_csr_reg = MINSTRETH and st_prv_sgn = PRV_M) or (du_we_csr = '1' and du_addr = MINSTRETH)) then
-          csr_minstret_h <= csr_wval(31 downto 0);
-        elsif (wb_bubble = '0') then
-          csr_minstret <= std_logic_vector(unsigned(csr_minstret)+X"0000000000000001");
+          csr_minstret(63 downto 32) <= csr_wval(31 downto 0);
+        elsif (wb_bubble = '0' and reduce_or(wb_exception) = '0') then
+          csr_minstret <= std_logic_vector(unsigned(csr_minstret)+1);
         end if;
       end if;
-    end process;
-  elsif (XLEN > 32) generate            -- (XLEN > 32) begin
-    processing_4 : process (clk, rstn)
+    end process p_split_counters;
+  elsif gen_wide_counters : (XLEN > 32) generate            -- (XLEN > 32) begin
+    p_wide_counters : process (clk, rstn)
     begin
       if (rstn = '0') then
         csr_mcycle   <= (others => '0');
@@ -1103,62 +1113,65 @@ begin
         if ((ex_csr_we = '1' and ex_csr_reg = MCYCLE and st_prv_sgn = PRV_M) or (du_we_csr = '1' and du_addr = MCYCLE)) then
           csr_mcycle <= csr_wval(63 downto 0);
         else
-          csr_mcycle <= std_logic_vector(unsigned(csr_mcycle)+X"0000000000000001");
+          csr_mcycle <= std_logic_vector(unsigned(csr_mcycle)+1);
         end if;
         -- instruction retire counter
         if ((ex_csr_we = '1' and ex_csr_reg = MINSTRET and st_prv_sgn = PRV_M) or (du_we_csr = '1' and du_addr = MINSTRET)) then
           csr_minstret <= csr_wval(63 downto 0);
-        elsif (wb_bubble = '0') then
-          csr_minstret <= std_logic_vector(unsigned(csr_minstret)+X"0000000000000001");
+        elsif (wb_bubble = '0' and reduce_or(wb_exception) = '0') then
+          csr_minstret <= std_logic_vector(unsigned(csr_minstret)+1);
         end if;
       end if;
-    end process;
-  end generate;
+    end process p_wide_counters;
+  end generate gen_counter_width;
 
   -- mnmivec - RoaLogic Extension
-  processing_5 : process (clk, rstn)
+  p_nonmaskable_vector : process (clk, rstn)
   begin
     if (rstn = '0') then
-      csr_mnmivec <= MNMIVEC_DEFAULT;
+      csr_mnmivec <= MNMIVEC_DEFAULT(XLEN-1 downto 0);
     elsif (rising_edge(clk)) then
       if ((ex_csr_we = '1' and ex_csr_reg = MNMIVEC and st_prv_sgn = PRV_M) or (du_we_csr = '1' and du_addr = MNMIVEC)) then
         csr_mnmivec <= (csr_wval(XLEN-1 downto 2) & "00");
       end if;
     end if;
-  end process;
+  end process p_nonmaskable_vector;
 
   -- mtvec
-  processing_6 : process (clk, rstn)
+  -- On the rising edge of clk, update machine vector.
+  p_machine_vector : process (clk, rstn)
   begin
     if (rstn = '0') then
-      csr_mtvec <= MTVEC_DEFAULT;
+      csr_mtvec <= MTVEC_DEFAULT(XLEN-1 downto 0);
     elsif (rising_edge(clk)) then
       if ((ex_csr_we = '1' and ex_csr_reg = MTVEC and st_prv_sgn = PRV_M) or (du_we_csr = '1' and du_addr = MTVEC)) then
-        csr_mtvec <= csr_wval and not X"0000000000000007";
+        csr_mtvec <= csr_wval and not std_logic_vector(to_unsigned(2, XLEN));
       end if;
     end if;
-  end process;
+  end process p_machine_vector;
 
   -- mcounteren
-  processing_7 : process (clk, rstn)
+  -- On the rising edge of clk, update machine counter enable.
+  p_machine_counter_enable : process (clk, rstn)
   begin
     if (rstn = '0') then
       csr_mcounteren <= (others => '0');
     elsif (rising_edge(clk)) then
       if ((ex_csr_we = '1' and ex_csr_reg = MCOUNTEREN and st_prv_sgn = PRV_M) or (du_we_csr = '1' and du_addr = MCOUNTEREN)) then
-        csr_mcounteren <= csr_wval and X"0000000000000007";
+        csr_mcounteren <= csr_wval and std_logic_vector(to_unsigned(7, XLEN));
       end if;
     end if;
-  end process;
+  end process p_machine_counter_enable;
 
   st_mcounteren <= csr_mcounteren;
 
   -- medeleg, mideleg
-  generating_5 : if ((HAS_HYPER and HAS_SUPER and HAS_USER) = '0') generate
+  gen_delegation : if gen_limited_modes : ((HAS_HYPER and HAS_SUPER and HAS_USER) = '0') generate
   -- csr_medeleg <= (others => '0');
   -- csr_mideleg <= (others => '0');
-  elsif ((HAS_HYPER or HAS_SUPER or HAS_USER) = '1') generate  -- medeleg
-    processing_8 : process (clk, rstn)
+  elsif gen_delegated_modes : ((HAS_HYPER or HAS_SUPER or HAS_USER) = '1') generate  -- medeleg
+    -- On the rising edge of clk, delegate exceptions.
+    p_delegate_exceptions : process (clk, rstn)
     begin
       if (rstn = '0') then
         csr_medeleg <= (others => '0');
@@ -1167,15 +1180,18 @@ begin
           csr_medeleg <= csr_wval and (XLEN-1 downto 0 => '1');
         end if;
       end if;
-    end process;
+    end process p_delegate_exceptions;
 
     -- mideleg
-    processing_9 : process (clk, rstn)
+    -- On the rising edge of clk, delegate interrupts.
+    p_delegate_interrupts : process (clk, rstn)
     begin
       if (rstn = '0') then
         csr_mideleg <= (others => '0');
       elsif (rising_edge(clk)) then
         if ((ex_csr_we = '1' and ex_csr_reg = MIDELEG and st_prv_sgn = PRV_M) or (du_we_csr = '1' and du_addr = MIDELEG)) then
+          csr_mideleg(SEI) <= has_s and csr_wval(SEI);
+          csr_mideleg(STI) <= has_s and csr_wval(STI);
           csr_mideleg(SSI) <= has_s and csr_wval(SSI);
           csr_mideleg(USI) <= has_n and csr_wval(USI);
 --
@@ -1192,11 +1208,12 @@ begin
           end if;
         end if;
       end if;
-    end process;
-  end generate;
+    end process p_delegate_interrupts;
+  end generate gen_delegation;
 
   -- mip
-  processing_10 : process (clk, rstn)
+  -- On the rising edge of clk, update pending interrupts.
+  p_pending_interrupts : process (clk, rstn)
   begin
     if (rstn = '0') then
       csr_mip   <= (others => '0');
@@ -1204,110 +1221,111 @@ begin
       soft_ueip <= '0';
     elsif (rising_edge(clk)) then
       -- external interrupts
-      csr_mip_meip <= ext_int(to_integer(unsigned(PRV_M)));
-      csr_mip_heip <= has_h and ext_int(to_integer(unsigned(PRV_H)));
-      csr_mip_seip <= has_s and (ext_int(to_integer(unsigned(PRV_S))) or soft_seip);
-      csr_mip_ueip <= has_n and (ext_int(to_integer(unsigned(PRV_U))) or soft_ueip);
+      csr_mip(MEI) <= ext_int(to_integer(unsigned(PRV_M)));
+      csr_mip(HEI) <= has_h and ext_int(to_integer(unsigned(PRV_H)));
+      csr_mip(SEI) <= has_s and (ext_int(to_integer(unsigned(PRV_S))) or soft_seip);
+      csr_mip(UEI) <= has_n and (ext_int(to_integer(unsigned(PRV_U))) or soft_ueip);
       -- may only be written by M-mode
       if ((ex_csr_we = '1' and ex_csr_reg = MIP and st_prv_sgn = PRV_M) or (du_we_csr = '1' and du_addr = MIP)) then
         soft_seip <= csr_wval(SEI) and has_s;
         soft_ueip <= csr_wval(UEI) and has_n;
       end if;
       -- timer interrupts
-      csr_mip_mtip <= ext_tint;
+      csr_mip(MTI) <= ext_tint;
       -- may only be written by M-mode
       if ((ex_csr_we = '1' and ex_csr_reg = MIP and st_prv_sgn = PRV_M) or (du_we_csr = '1' and du_addr = MIP)) then
-        csr_mip_htip <= csr_wval(HTI) and has_h;
-        csr_mip_stip <= csr_wval(STI) and has_s;
-        csr_mip_utip <= csr_wval(UTI) and has_n;
+        csr_mip(HTI) <= csr_wval(HTI) and has_h;
+        csr_mip(STI) <= csr_wval(STI) and has_s;
+        csr_mip(UTI) <= csr_wval(UTI) and has_n;
       end if;
       -- software interrupts
-      csr_mip_msip <= ext_sint;
+      csr_mip(MSI) <= ext_sint;
       -- Machine Mode write
       if ((ex_csr_we = '1' and ex_csr_reg = MIP and st_prv_sgn = PRV_M) or (du_we_csr = '1' and du_addr = MIP)) then
-        csr_mip_hsip <= csr_wval(HSI) and has_h;
-        csr_mip_ssip <= csr_wval(SSI) and has_s;
-        csr_mip_usip <= csr_wval(USI) and has_n;
+        csr_mip(HSI) <= csr_wval(HSI) and has_h;
+        csr_mip(SSI) <= csr_wval(SSI) and has_s;
+        csr_mip(USI) <= csr_wval(USI) and has_n;
 --        else if (has_h) begin
 --          //Hypervisor Mode write
 --          if ( (ex_csr_we && ex_csr_reg == HIP && st_prv_sgn >= PRV_H) ||
 --               (du_we_csr && du_addr    == HIP)                   ) begin
---              csr_mip_hsip <= csr_wval[HSI] & csr_mideleg[HSI];
---              csr_mip_ssip <= csr_wval[SSI] & csr_mideleg[SSI] & has_s;
---              csr_mip_usip <= csr_wval[USI] & csr_mideleg[USI] & has_n;
+--              csr_mip(HSI) <= csr_wval[HSI] & csr_mideleg[HSI];
+--              csr_mip(SSI) <= csr_wval[SSI] & csr_mideleg[SSI] & has_s;
+--              csr_mip(USI) <= csr_wval[USI] & csr_mideleg[USI] & has_n;
 --            end
 --        end
       elsif (has_s = '1') then
         -- Supervisor Mode write
         if ((ex_csr_we = '1' and ex_csr_reg = SIP and st_prv_sgn >= PRV_S) or (du_we_csr = '1' and du_addr = SIP)) then
-          csr_mip_ssip <= csr_wval(SSI) and csr_mideleg(SSI);
-          csr_mip_usip <= csr_wval(USI) and csr_mideleg(USI) and has_n;
+          csr_mip(SSI) <= csr_wval(SSI) and csr_mideleg(SSI);
+          csr_mip(USI) <= csr_wval(USI) and csr_mideleg(USI) and has_n;
         end if;
       elsif (has_n = '1') then
         -- User Mode write
         if ((ex_csr_we = '1' and ex_csr_reg = UIP) or (du_we_csr = '1' and du_addr = UIP)) then
-          csr_mip_usip <= csr_wval(USI) and csr_mideleg(USI);
+          csr_mip(USI) <= csr_wval(USI) and csr_mideleg(USI);
         end if;
       end if;
     end if;
-  end process;
+  end process p_pending_interrupts;
 
   -- mie
-  processing_11 : process (clk, rstn)
+  -- On the rising edge of clk, enable interrupts.
+  p_enable_interrupts : process (clk, rstn)
   begin
     if (rstn = '0') then
       csr_mie <= (others => '0');
     elsif (rising_edge(clk)) then
       if ((ex_csr_we = '1' and ex_csr_reg = MIE and st_prv_sgn = PRV_M) or (du_we_csr = '1' and du_addr = MIE)) then
-        csr_mie_meie <= csr_wval(MEI);
-        csr_mie_heie <= csr_wval(HEI) and has_h;
-        csr_mie_seie <= csr_wval(SEI) and has_s;
-        csr_mie_ueie <= csr_wval(UEI) and has_n;
-        csr_mie_mtie <= csr_wval(MTI);
-        csr_mie_htie <= csr_wval(HTI) and has_h;
-        csr_mie_stie <= csr_wval(STI) and has_s;
-        csr_mie_utie <= csr_wval(UTI) and has_n;
-        csr_mie_msie <= csr_wval(MSI);
-        csr_mie_hsie <= csr_wval(HSI) and has_h;
-        csr_mie_ssie <= csr_wval(SSI) and has_s;
-        csr_mie_usie <= csr_wval(USI) and has_n;
+        csr_mie(MEI) <= csr_wval(MEI);
+        csr_mie(HEI) <= csr_wval(HEI) and has_h;
+        csr_mie(SEI) <= csr_wval(SEI) and has_s;
+        csr_mie(UEI) <= csr_wval(UEI) and has_n;
+        csr_mie(MTI) <= csr_wval(MTI);
+        csr_mie(HTI) <= csr_wval(HTI) and has_h;
+        csr_mie(STI) <= csr_wval(STI) and has_s;
+        csr_mie(UTI) <= csr_wval(UTI) and has_n;
+        csr_mie(MSI) <= csr_wval(MSI);
+        csr_mie(HSI) <= csr_wval(HSI) and has_h;
+        csr_mie(SSI) <= csr_wval(SSI) and has_s;
+        csr_mie(USI) <= csr_wval(USI) and has_n;
 
 --    else if (has_h) begin
 --      if ( (ex_csr_we && ex_csr_reg == HIE && st_prv_sgn >= PRV_H) ||
 --           (du_we_csr && du_addr    == HIE)                  ) begin
---        csr_mie_heie <= csr_wval[HEI];
---        csr_mie_seie <= csr_wval[SEI] & has_s;
---        csr_mie_ueie <= csr_wval[UEI] & has_n;
---        csr_mie_htie <= csr_wval[HTI];
---        csr_mie_stie <= csr_wval[STI] & has_s;
---        csr_mie_utie <= csr_wval[UTI] & has_n;
---        csr_mie_hsie <= csr_wval[HSI];
---        csr_mie_ssie <= csr_wval[SSI] & has_s;
---        csr_mie_usie <= csr_wval[USI] & has_n;
+--        csr_mie(HEI) <= csr_wval[HEI];
+--        csr_mie(SEI) <= csr_wval[SEI] & has_s;
+--        csr_mie(UEI) <= csr_wval[UEI] & has_n;
+--        csr_mie(HTI) <= csr_wval[HTI];
+--        csr_mie(STI) <= csr_wval[STI] & has_s;
+--        csr_mie(UTI) <= csr_wval[UTI] & has_n;
+--        csr_mie(HSI) <= csr_wval[HSI];
+--        csr_mie(SSI) <= csr_wval[SSI] & has_s;
+--        csr_mie(USI) <= csr_wval[USI] & has_n;
 --      end
 --    end
-
       elsif (has_s = '1') then
         if ((ex_csr_we = '1' and ex_csr_reg = SIE and st_prv_sgn >= PRV_S) or (du_we_csr = '1' and du_addr = SIE)) then
-          csr_mie_seie <= csr_wval(SEI);
-          csr_mie_ueie <= csr_wval(UEI) and has_n;
-          csr_mie_stie <= csr_wval(STI);
-          csr_mie_utie <= csr_wval(UTI) and has_n;
-          csr_mie_ssie <= csr_wval(SSI);
-          csr_mie_usie <= csr_wval(USI) and has_n;
+          csr_mie(SEI) <= csr_wval(SEI);
+          csr_mie(UEI) <= csr_wval(UEI) and has_n;
+          csr_mie(STI) <= csr_wval(STI);
+          csr_mie(UTI) <= csr_wval(UTI) and has_n;
+          csr_mie(SSI) <= csr_wval(SSI);
+          csr_mie(USI) <= csr_wval(USI) and has_n;
         end if;
       elsif (has_n = '1') then
         if ((ex_csr_we = '1' and ex_csr_reg = UIE) or (du_we_csr = '1' and du_addr = UIE)) then
-          csr_mie_ueie <= csr_wval(UEI);
-          csr_mie_utie <= csr_wval(UTI);
-          csr_mie_usie <= csr_wval(USI);
+          csr_mie(UEI) <= csr_wval(UEI);
+          csr_mie(UTI) <= csr_wval(UTI);
+          csr_mie(USI) <= csr_wval(USI);
         end if;
       end if;
     end if;
-  end process;
+  end process p_enable_interrupts;
 
   -- mscratch
-  processing_12 : process (clk, rstn)
+  -- On the rising edge of clk, update machine scratch.
+  p_machine_scratch : process (clk, rstn)
   begin
     if (rstn = '0') then
       csr_mscratch <= (others => '0');
@@ -1316,69 +1334,45 @@ begin
         csr_mscratch <= csr_wval;
       end if;
     end if;
-  end process;
+  end process p_machine_scratch;
 
   trap_cause <= get_trap_cause(wb_exception and not du_ie(15 downto 0));
 
   -- decode interrupts
   -- priority external, software, timer
-  st_int(CAUSE_MEINT) <= ((to_stdlogic(st_prv_sgn < PRV_M) or (to_stdlogic(st_prv_sgn = PRV_M) and csr_mstatus_mie)) and (csr_mip_meip and csr_mie_meie));
-  st_int(CAUSE_HEINT) <= ((to_stdlogic(st_prv_sgn < PRV_H) or (to_stdlogic(st_prv_sgn = PRV_H) and csr_mstatus_hie)) and (csr_mip_heip and csr_mie_heie));
-  st_int(CAUSE_SEINT) <= ((to_stdlogic(st_prv_sgn < PRV_S) or (to_stdlogic(st_prv_sgn = PRV_S) and csr_mstatus_sie)) and (csr_mip_seip and csr_mie_seie));
-  st_int(CAUSE_UEINT) <= ((to_stdlogic(st_prv_sgn = PRV_U) and csr_mstatus_uie) and (csr_mip_ueip and csr_mie_ueie));
-
-  st_int(CAUSE_MSINT) <= ((to_stdlogic(st_prv_sgn < PRV_M) or (to_stdlogic(st_prv_sgn = PRV_M) and csr_mstatus_mie)) and (csr_mip_msip and csr_mie_msie)) and not st_int(CAUSE_MEINT);
-  st_int(CAUSE_HSINT) <= ((to_stdlogic(st_prv_sgn < PRV_H) or (to_stdlogic(st_prv_sgn = PRV_H) and csr_mstatus_hie)) and (csr_mip_hsip and csr_mie_hsie)) and not st_int(CAUSE_HEINT);
-  st_int(CAUSE_SSINT) <= ((to_stdlogic(st_prv_sgn < PRV_S) or (to_stdlogic(st_prv_sgn = PRV_S) and csr_mstatus_sie)) and (csr_mip_ssip and csr_mie_ssie)) and not st_int(CAUSE_SEINT);
-  st_int(CAUSE_USINT) <= ((to_stdlogic(st_prv_sgn = PRV_U) and csr_mstatus_uie) and (csr_mip_usip and csr_mie_usie)) and not st_int(CAUSE_UEINT);
-
-  st_int(CAUSE_MTINT) <= ((to_stdlogic(st_prv_sgn < PRV_M) or (to_stdlogic(st_prv_sgn = PRV_M) and csr_mstatus_mie)) and (csr_mip_mtip and csr_mie_mtie)) and not (st_int(CAUSE_MEINT) or st_int(CAUSE_MSINT));
-  st_int(CAUSE_HTINT) <= ((to_stdlogic(st_prv_sgn < PRV_H) or (to_stdlogic(st_prv_sgn = PRV_H) and csr_mstatus_hie)) and (csr_mip_htip and csr_mie_htie)) and not (st_int(CAUSE_HEINT) or st_int(CAUSE_HSINT));
-  st_int(CAUSE_STINT) <= ((to_stdlogic(st_prv_sgn < PRV_S) or (to_stdlogic(st_prv_sgn = PRV_S) and csr_mstatus_sie)) and (csr_mip_stip and csr_mie_stie)) and not (st_int(CAUSE_SEINT) or st_int(CAUSE_SSINT));
-  st_int(CAUSE_UTINT) <= ((to_stdlogic(st_prv_sgn = PRV_U) and csr_mstatus_uie) and (csr_mip_utip and csr_mie_utie)) and not (st_int(CAUSE_UEINT) or st_int(CAUSE_USINT));
-
-  -- interrupt cause priority
-  processing_13 : process (du_ie, st_int)
-    variable state : std_logic_vector(11 downto 0);
+  -- Resolve the destination of each source before applying the global enable.
+  p_interrupt_enable : process (all)
   begin
-    case (state) is
-      when X"001" =>
-        interrupt_cause <= std_logic_vector(to_unsigned(00, 4));
-      when X"002" =>
-        interrupt_cause <= std_logic_vector(to_unsigned(01, 4));
-      when X"004" =>
-        interrupt_cause <= std_logic_vector(to_unsigned(02, 4));
-      when X"008" =>
-        interrupt_cause <= std_logic_vector(to_unsigned(03, 4));
-      when X"010" =>
-        interrupt_cause <= std_logic_vector(to_unsigned(04, 4));
-      when X"020" =>
-        interrupt_cause <= std_logic_vector(to_unsigned(05, 4));
-      when X"040" =>
-        interrupt_cause <= std_logic_vector(to_unsigned(06, 4));
-      when X"080" =>
-        interrupt_cause <= std_logic_vector(to_unsigned(07, 4));
-      when X"100" =>
-        interrupt_cause <= std_logic_vector(to_unsigned(08, 4));
-      when X"200" =>
-        interrupt_cause <= std_logic_vector(to_unsigned(09, 4));
-      when X"400" =>
-        interrupt_cause <= std_logic_vector(to_unsigned(10, 4));
-      when X"800" =>
-        interrupt_cause <= std_logic_vector(to_unsigned(11, 4));
-      when others =>
-        interrupt_cause <= std_logic_vector(to_unsigned(00, 4));
-    end case;
-    state := st_int and not du_ie(31 downto 20);
-  end process;
+    for i in 0 to 11 loop
+      if csr_mideleg(i) = '1' then
+        st_int(i) <= csr_mip(i) and csr_mie(i) and
+                     to_stdlogic(st_prv_sgn < PRV_S or (st_prv_sgn = PRV_S and csr_mstatus_sie = '1'));
+      else
+        st_int(i) <= csr_mip(i) and csr_mie(i) and
+                     to_stdlogic(st_prv_sgn < PRV_M or (st_prv_sgn = PRV_M and csr_mstatus_mie = '1'));
+      end if;
+    end loop;
+  end process p_interrupt_enable;
 
-  take_interrupt <= reduce_or(st_int and not du_ie(31 downto 20));
+  p_select_interrupt_cause : process (all)
+    variable pending_irq : std_logic_vector(11 downto 0);
+  begin
+    pending_irq := st_int and not du_ie(27 downto 16);
+    interrupt_cause <= (others => '0');
+    if pending_irq(5) = '1' then interrupt_cause <= std_logic_vector(to_unsigned(5, 4)); end if;
+    if pending_irq(1) = '1' then interrupt_cause <= std_logic_vector(to_unsigned(1, 4)); end if;
+    if pending_irq(9) = '1' then interrupt_cause <= std_logic_vector(to_unsigned(9, 4)); end if;
+    if pending_irq(7) = '1' then interrupt_cause <= std_logic_vector(to_unsigned(7, 4)); end if;
+    if pending_irq(3) = '1' then interrupt_cause <= std_logic_vector(to_unsigned(3, 4)); end if;
+    if pending_irq(11) = '1' then interrupt_cause <= std_logic_vector(to_unsigned(11, 4)); end if;
+    take_interrupt <= reduce_or(pending_irq) and not reduce_or(wb_exception) and not du_stall and not du_flush;
+  end process p_select_interrupt_cause;
 
   -- for Debug Unit
-  du_exceptions <= (st_int & (4+EXCEPTION_SIZE-1 downto EXCEPTION_SIZE => '0') & wb_exception) and du_ie;
+  du_exceptions <= (X"0" & st_int & wb_exception) and du_ie;
 
   -- Update mepc and mcause
-  processing_14 : process (clk, rstn)
+  p_take_trap : process (clk, rstn)
   begin
     if (rstn = '0') then
       st_interrupt <= '0';
@@ -1462,7 +1456,7 @@ begin
         if (has_n = '1' and st_prv_sgn = PRV_U and (st_int and csr_mideleg(11 downto 0) and X"111") = X"111") then
           csr_ucause <= std_logic_vector(to_unsigned(1, XLEN) sll (XLEN-1)) or ((XLEN-1 downto 4 => '0') & interrupt_cause);
           csr_uepc   <= id_pc;
-        elsif (has_s = '1' and st_prv_sgn >= PRV_S and (st_int and csr_mideleg(11 downto 0) and X"333") = X"111") then
+        elsif (has_s = '1' and st_prv_sgn <= PRV_S and csr_mideleg(to_integer(unsigned(interrupt_cause))) = '1') then
           csr_scause <= std_logic_vector(to_unsigned(1, XLEN) sll (XLEN-1)) or ((XLEN-1 downto 4 => '0') & interrupt_cause);
           csr_sepc   <= id_pc;
         else                            --
@@ -1479,12 +1473,13 @@ begin
           csr_uepc   <= wb_pc;
           csr_ucause <= (XLEN-1 downto 4 => '0') & trap_cause;
           csr_utval  <= wb_badaddr;
-        elsif (has_s = '1' and st_prv_sgn >= PRV_S and reduce_or(wb_exception and csr_medeleg(EXCEPTION_SIZE-1 downto 0)) = '1') then
+        elsif (has_s = '1' and st_prv_sgn <= PRV_S and csr_medeleg(to_integer(unsigned(trap_cause))) = '1') then
           csr_sepc   <= wb_pc;
           csr_scause <= (XLEN-1 downto 4 => '0') & trap_cause;
+          csr_stval <= (others => '0');
 
           if (wb_exception(CAUSE_ILLEGAL_INSTRUCTION) = '1') then
-            csr_stval <= wb_instr;
+            csr_stval <= (others => '0');  -- Raw parcels are unavailable after decompression.
           elsif (wb_exception(CAUSE_MISALIGNED_INSTRUCTION) = '1' or
                  wb_exception(CAUSE_INSTRUCTION_ACCESS_FAULT) = '1' or
                  wb_exception(CAUSE_INSTRUCTION_PAGE_FAULT) = '1' or
@@ -1511,8 +1506,9 @@ begin
 --        end
           csr_mepc   <= wb_pc;
           csr_mcause <= (XLEN -1 downto 4 => '0') & trap_cause;
+          csr_mtval <= (others => '0');
           if (wb_exception(CAUSE_ILLEGAL_INSTRUCTION) = '1') then
-            csr_mtval <= (XLEN-1 downto ILEN => '0') & wb_instr;
+            csr_mtval <= (others => '0');  -- Raw parcels are unavailable after decompression.
           elsif (wb_exception(CAUSE_MISALIGNED_INSTRUCTION) = '1' or
                  wb_exception(CAUSE_INSTRUCTION_ACCESS_FAULT) = '1' or
                  wb_exception(CAUSE_INSTRUCTION_PAGE_FAULT) = '1' or
@@ -1527,13 +1523,16 @@ begin
         end if;
       end if;
     end if;
-  end process;
+  end process p_take_trap;
 
   -- Physical Memory Protection & Translation registers
-  generating_7 : if (XLEN > 64) generate  -- RV128
-    generating_8 : for idx in 0 to 15 generate
-      generating_9 : if (idx < PMP_CNT) generate
-        processing_15 : process (clk, rstn)
+  gen_pmp_wide : if (XLEN > 64) generate  -- RV128
+    -- Replicate PMP wide entries across the selected range.
+    gen_pmp_wide_entries : for idx in 0 to 15 generate
+      -- Select the PMP wide config implementation.
+      gen_pmp_wide_config : if gen_wide_present : (idx < PMP_CNT) generate
+        -- On the rising edge of clk, update PMP configuration wide.
+        p_pmp_configuration_wide : process (clk, rstn)
         begin
           if (rstn = '0') then
             csr_pmpcfg(idx) <= (others => '0');
@@ -1544,18 +1543,20 @@ begin
               end if;
             end if;
           end if;
-        end process;
-      elsif (idx >= PMP_CNT) generate
+        end process p_pmp_configuration_wide;
+      elsif gen_wide_absent : (idx >= PMP_CNT) generate
         csr_pmpcfg(idx) <= (others => '0');
-      end generate;
-    end generate;
-  end generate;
+      end generate gen_pmp_wide_config;
+    end generate gen_pmp_wide_entries;
+  end generate gen_pmp_wide;
   -- next idx
 
   -- pmpaddr not defined for RV128 yet
-  generating_11 : if (XLEN > 32) generate  -- RV64 
-    generating_12 : for idx in 0 to 7 generate
-      processing_16 : process (clk, rstn)
+  gen_pmp_double : if (XLEN > 32) generate  -- RV64
+    -- Replicate PMP double low across the selected range.
+    gen_pmp_double_low : for idx in 0 to 7 generate
+      -- On the rising edge of clk, update PMP configuration low.
+      p_pmp_configuration_low : process (clk, rstn)
       begin
         if (rstn = '0') then
           csr_pmpcfg(idx) <= (others => '0');
@@ -1566,12 +1567,13 @@ begin
             end if;
           end if;
         end if;
-      end process;
-    end generate;
+      end process p_pmp_configuration_low;
+    end generate gen_pmp_double_low;
     -- next idx
 
-    generating_13 : for idx in 8 to 15 generate
-      processing_17 : process (clk, rstn)
+    gen_pmp_double_high : for idx in 8 to 15 generate
+      -- On the rising edge of clk, update PMP configuration high.
+      p_pmp_configuration_high : process (clk, rstn)
       begin
         if (rstn = '0') then
           csr_pmpcfg(idx) <= (others => '0');
@@ -1582,14 +1584,17 @@ begin
             end if;
           end if;
         end if;
-      end process;
-    end generate;
+      end process p_pmp_configuration_high;
+    end generate gen_pmp_double_high;
     -- next idx
 
-    generating_14 : for idx in 0 to 15 generate
-      generating_15 : if (idx < PMP_CNT) generate
-        generating_16 : if (idx = 15) generate
-          processing_18 : process (clk, rstn)
+    gen_pmp_double_entries : for idx in 0 to 15 generate
+      -- Select the PMP double address implementation.
+      gen_pmp_double_address : if gen_double_present : (idx < PMP_CNT) generate
+        -- Select the PMP double boundary implementation.
+        gen_pmp_double_boundary : if gen_double_last : (idx = 15) generate
+          -- On the rising edge of clk, update PMP last address wide.
+          p_pmp_last_address_wide : process (clk, rstn)
           begin
             if (rstn = '0') then
               csr_pmpaddr(idx) <= (others => '0');
@@ -1598,28 +1603,31 @@ begin
                 csr_pmpaddr(idx) <= ((XLEN-1 downto 54 => '0') & csr_wval(53 downto 0));
               end if;
             end if;
-          end process;
-        elsif (idx /= 15) generate
-          processing_19 : process (clk, rstn)
+          end process p_pmp_last_address_wide;
+        elsif gen_double_other : (idx /= 15) generate
+          -- On the rising edge of clk, update PMP address wide.
+          p_pmp_address_wide : process (clk, rstn)
           begin
             if (rstn = '0') then
               csr_pmpaddr(idx) <= (others => '0');
             elsif (rising_edge(clk)) then
-              if ((ex_csr_we = '1' and ex_csr_reg = std_logic_vector(unsigned(PMPADDR0)+to_unsigned(idx, 12)) and st_prv_sgn = PRV_M and csr_pmpcfg(idx)(7) = '0' and (csr_pmpcfg(idx+1)(4 downto 3) /= TOR and csr_pmpcfg(idx+1)(7) = '1')) or (du_we_csr = '1' and du_addr = std_logic_vector(unsigned(PMPADDR0)+to_unsigned(idx, 12)))) then
+              if ((ex_csr_we = '1' and ex_csr_reg = std_logic_vector(unsigned(PMPADDR0)+to_unsigned(idx, 12)) and st_prv_sgn = PRV_M and csr_pmpcfg(idx)(7) = '0' and not (csr_pmpcfg(idx+1)(4 downto 3) = TOR and csr_pmpcfg(idx+1)(7) = '1')) or (du_we_csr = '1' and du_addr = std_logic_vector(unsigned(PMPADDR0)+to_unsigned(idx, 12)))) then
                 csr_pmpaddr(idx) <= ((XLEN-1 downto 54 => '0') & csr_wval(53 downto 0));
               end if;
             end if;
-          end process;
-        end generate;
-      elsif (idx >= PMP_CNT) generate
+          end process p_pmp_address_wide;
+        end generate gen_pmp_double_boundary;
+      elsif gen_double_absent : (idx >= PMP_CNT) generate
         csr_pmpaddr(idx) <= (others => '0');
-      end generate;
-    end generate;
-  end generate;  -- next idx
-  generating_19 : if (XLEN <= 32) generate
+      end generate gen_pmp_double_address;
+    end generate gen_pmp_double_entries;
+  end generate gen_pmp_double;  -- next idx
+  gen_pmp_word : if (XLEN <= 32) generate
     -- RV32
-    generating_20 : for idx in 0 to 3 generate
-      processing_20 : process (clk, rstn)
+    -- Replicate PMP word bank 0 across the selected range.
+    gen_pmp_word_bank_0 : for idx in 0 to 3 generate
+      -- On the rising edge of clk, update PMP configuration bank 0.
+      p_pmp_configuration_bank_0 : process (clk, rstn)
       begin
         if (rstn = '0') then
           csr_pmpcfg(idx) <= (others => '0');
@@ -1630,12 +1638,13 @@ begin
             end if;
           end if;
         end if;
-      end process;
-    end generate;
+      end process p_pmp_configuration_bank_0;
+    end generate gen_pmp_word_bank_0;
     -- next idx
 
-    generating_21 : for idx in 4 to 8 - 1 generate
-      processing_21 : process (clk, rstn)
+    gen_pmp_word_bank_1 : for idx in 4 to 8 - 1 generate
+      -- On the rising edge of clk, update PMP configuration bank 1.
+      p_pmp_configuration_bank_1 : process (clk, rstn)
       begin
         if (rstn = '0') then
           csr_pmpcfg(idx) <= (others => '0');
@@ -1646,12 +1655,13 @@ begin
             end if;
           end if;
         end if;
-      end process;
-    end generate;
+      end process p_pmp_configuration_bank_1;
+    end generate gen_pmp_word_bank_1;
     -- next idx
 
-    generating_22 : for idx in 8 to 12 - 1 generate
-      processing_22 : process (clk, rstn)
+    gen_pmp_word_bank_2 : for idx in 8 to 12 - 1 generate
+      -- On the rising edge of clk, update PMP configuration bank 2.
+      p_pmp_configuration_bank_2 : process (clk, rstn)
       begin
         if (rstn = '0') then
           csr_pmpcfg(idx) <= (others => '0');
@@ -1662,12 +1672,13 @@ begin
             end if;
           end if;
         end if;
-      end process;
-    end generate;
+      end process p_pmp_configuration_bank_2;
+    end generate gen_pmp_word_bank_2;
     -- next idx
 
-    generating_23 : for idx in 12 to 15 generate
-      processing_23 : process (clk, rstn)
+    gen_pmp_word_bank_3 : for idx in 12 to 15 generate
+      -- On the rising edge of clk, update PMP configuration bank 3.
+      p_pmp_configuration_bank_3 : process (clk, rstn)
       begin
         if (rstn = '0') then
           csr_pmpcfg(idx) <= (others => '0');
@@ -1678,40 +1689,44 @@ begin
             end if;
           end if;
         end if;
-      end process;
-    end generate;
+      end process p_pmp_configuration_bank_3;
+    end generate gen_pmp_word_bank_3;
     -- next idx
 
-    generating_24 : for idx in 0 to 15 generate
-      generating_25 : if (idx < PMP_CNT) generate
-        generating_26 : if (idx = 15) generate
-          processing_24 : process (clk, rstn)
+    gen_pmp_word_entries : for idx in 0 to 15 generate
+      -- Select the PMP word address implementation.
+      gen_pmp_word_address : if gen_word_present : (idx < PMP_CNT) generate
+        -- Select the PMP word boundary implementation.
+        gen_pmp_word_boundary : if gen_word_last : (idx = 15) generate
+          -- On the rising edge of clk, update PMP last address word.
+          p_pmp_last_address_word : process (clk, rstn)
           begin
             if (rstn = '0') then
               csr_pmpaddr(idx) <= (others => '0');
             elsif (rising_edge(clk)) then
               if ((ex_csr_we = '1' and ex_csr_reg = std_logic_vector(unsigned(PMPADDR0)+to_unsigned(idx, 12)) and st_prv_sgn = PRV_M and csr_pmpcfg(idx)(7) = '0') or (du_we_csr = '1' and du_addr = std_logic_vector(unsigned(PMPADDR0)+to_unsigned(idx, 12)))) then
-                csr_pmpaddr(idx) <= csr_wval;
+                csr_pmpaddr(idx) <= std_logic_vector(resize(unsigned(csr_wval), PLEN));
               end if;
             end if;
-          end process;
-        elsif (idx /= 15) generate
-          processing_25 : process (clk, rstn)
+          end process p_pmp_last_address_word;
+        elsif gen_word_other : (idx /= 15) generate
+          -- On the rising edge of clk, update PMP address word.
+          p_pmp_address_word : process (clk, rstn)
           begin
             if (rstn = '0') then
               csr_pmpaddr(idx) <= (others => '0');
             elsif (rising_edge(clk)) then
-              if ((ex_csr_we = '1' and ex_csr_reg = std_logic_vector(unsigned(PMPADDR0)+to_unsigned(idx, 12)) and st_prv_sgn = PRV_M and csr_pmpcfg(idx)(7) = '0' and (csr_pmpcfg(idx+1)(4 downto 3) /= TOR and csr_pmpcfg(idx+1)(7) = '1')) or (du_we_csr = '1' and du_addr = std_logic_vector(unsigned(PMPADDR0)+to_unsigned(idx, 12)))) then
-                csr_pmpaddr(idx) <= csr_wval;
+              if ((ex_csr_we = '1' and ex_csr_reg = std_logic_vector(unsigned(PMPADDR0)+to_unsigned(idx, 12)) and st_prv_sgn = PRV_M and csr_pmpcfg(idx)(7) = '0' and not (csr_pmpcfg(idx+1)(4 downto 3) = TOR and csr_pmpcfg(idx+1)(7) = '1')) or (du_we_csr = '1' and du_addr = std_logic_vector(unsigned(PMPADDR0)+to_unsigned(idx, 12)))) then
+                csr_pmpaddr(idx) <= std_logic_vector(resize(unsigned(csr_wval), PLEN));
               end if;
             end if;
-          end process;
-        end generate;
-      elsif (idx < PMP_CNT) generate
+          end process p_pmp_address_word;
+        end generate gen_pmp_word_boundary;
+      elsif gen_word_fallback : (idx < PMP_CNT) generate
         csr_pmpaddr(idx) <= (others => '0');
-      end generate;
-    end generate;
-  end generate;
+      end generate gen_pmp_word_address;
+    end generate gen_pmp_word_entries;
+  end generate gen_pmp_word;
   -- next idx
 
   st_pmpcfg  <= csr_pmpcfg;
@@ -1720,33 +1735,37 @@ begin
   ------------------------------------------------------------------------------
   -- Supervisor Registers
   ------------------------------------------------------------------------------
-  generating_29 : if (HAS_SUPER = '1') generate
+  -- Select the supervisor implementation.
+  gen_supervisor : if gen_with_supervisor : (HAS_SUPER = '1') generate
     -- stvec
-    processing_26 : process (clk, rstn)
+    -- On the rising edge of clk, update supervisor vector.
+    p_supervisor_vector : process (clk, rstn)
     begin
       if (rstn = '0') then
-        csr_stvec <= STVEC_DEFAULT;
+        csr_stvec <= STVEC_DEFAULT(XLEN-1 downto 0);
       elsif (rising_edge(clk)) then
         if ((ex_csr_we = '1' and ex_csr_reg = STVEC and st_prv_sgn >= PRV_S) or (du_we_csr = '1' and du_addr = STVEC)) then
-          csr_stvec <= csr_wval and not X"0000000000000002";
+          csr_stvec <= csr_wval and not std_logic_vector(to_unsigned(2, XLEN));
         end if;
       end if;
-    end process;
+    end process p_supervisor_vector;
 
     -- scounteren
-    processing_27 : process (clk, rstn)
+    -- On the rising edge of clk, update supervisor counter enable.
+    p_supervisor_counter_enable : process (clk, rstn)
     begin
       if (rstn = '0') then
         csr_scounteren <= (others => '0');
       elsif (rising_edge(clk)) then
-        if ((ex_csr_we = '1' and ex_csr_reg = SCOUNTEREN and st_prv_sgn = PRV_M) or (du_we_csr = '1' and du_addr = SCOUNTEREN)) then
-          csr_scounteren <= csr_wval and X"0000000000000007";
+        if ((ex_csr_we = '1' and ex_csr_reg = SCOUNTEREN and st_prv_sgn >= PRV_S) or (du_we_csr = '1' and du_addr = SCOUNTEREN)) then
+          csr_scounteren <= csr_wval and std_logic_vector(to_unsigned(7, XLEN));
         end if;
       end if;
-    end process;
+    end process p_supervisor_counter_enable;
 
     -- sedeleg
-    processing_28 : process (clk, rstn)
+    -- On the rising edge of clk, update supervisor delegation.
+    p_supervisor_delegation : process (clk, rstn)
     begin
       if (rstn = '0') then
         csr_sedeleg <= (others => '0');
@@ -1755,10 +1774,11 @@ begin
           csr_sedeleg <= csr_wval and (std_logic_vector(to_unsigned(2**CAUSE_UMODE_ECALL, XLEN)) or std_logic_vector(to_unsigned(2**CAUSE_SMODE_ECALL, XLEN)));
         end if;
       end if;
-    end process;
+    end process p_supervisor_delegation;
 
     -- sscratch
-    processing_29 : process (clk, rstn)
+    -- On the rising edge of clk, update supervisor scratch.
+    p_supervisor_scratch : process (clk, rstn)
     begin
       if (rstn = '0') then
         csr_sscratch <= (others => '0');
@@ -1767,46 +1787,50 @@ begin
           csr_sscratch <= csr_wval;
         end if;
       end if;
-    end process;
+    end process p_supervisor_scratch;
 
     -- satp
-    processing_30 : process (clk, rstn)
+    -- On the rising edge of clk, update supervisor translation.
+    p_supervisor_translation : process (clk, rstn)
     begin
       if (rstn = '0') then
         csr_satp <= (others => '0');
       elsif (rising_edge(clk)) then
         if ((ex_csr_we = '1' and ex_csr_reg = SATP and st_prv_sgn >= PRV_S) or (du_we_csr = '1' and du_addr = SATP)) then
-          csr_satp <= ex_csr_wval;
+          if XLEN = 32 or csr_wval(XLEN-1 downto XLEN-4) = X"0" or csr_wval(XLEN-1 downto XLEN-4) = X"8" then csr_satp <= csr_wval; end if;
         end if;
       end if;
-    end process;
-  elsif (HAS_SUPER = '0') generate
+    end process p_supervisor_translation;
+  elsif gen_without_supervisor : (HAS_SUPER = '0') generate
     csr_stvec      <= (others => '0');
     csr_scounteren <= (others => '0');
     csr_sedeleg    <= (others => '0');
     csr_sscratch   <= (others => '0');
     csr_satp       <= (others => '0');
-  end generate;
+  end generate gen_supervisor;
 
   st_scounteren <= csr_scounteren;
 
   -- User Registers
   ------------------------------------------------------------------------------
-  generating_31 : if (HAS_USER = '1') generate
+  -- Select the user implementation.
+  gen_user : if gen_with_user : (HAS_USER = '1') generate
     -- utvec
-    processing_31 : process (clk, rstn)
+    -- On the rising edge of clk, update user vector.
+    p_user_vector : process (clk, rstn)
     begin
       if (rstn = '0') then
-        csr_utvec <= UTVEC_DEFAULT;
+        csr_utvec <= UTVEC_DEFAULT(XLEN-1 downto 0);
       elsif (rising_edge(clk)) then
         if ((ex_csr_we = '1' and ex_csr_reg = UTVEC) or (du_we_csr = '1' and du_addr = UTVEC)) then
           csr_utvec <= (csr_wval(XLEN-1 downto 2) & "00");
         end if;
       end if;
-    end process;
+    end process p_user_vector;
 
     -- uscratch
-    processing_32 : process (clk, rstn)
+    -- On the rising edge of clk, update user scratch.
+    p_user_scratch : process (clk, rstn)
     begin
       if (rstn = '0') then
         csr_uscratch <= (others => '0');
@@ -1815,14 +1839,14 @@ begin
           csr_uscratch <= csr_wval;
         end if;
       end if;
-    end process;
+    end process p_user_scratch;
 
     -- Floating point registers
-    generating_32 : if (HAS_FPU = '1') generate
-    end generate;
-  elsif (HAS_USER = '0') generate
+    gen_floating_point : if (HAS_FPU = '1') generate
+    end generate gen_floating_point;
+  elsif gen_without_user : (HAS_USER = '0') generate
     csr_utvec    <= (others => '0');
     csr_uscratch <= (others => '0');
     csr_fcsr     <= (others => '0');
-  end generate;
+  end generate gen_user;
 end rtl;

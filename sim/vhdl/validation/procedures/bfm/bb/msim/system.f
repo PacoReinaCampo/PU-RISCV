@@ -1,0 +1,10 @@
++define+PU_RISCV_VHDL
+../../../../../../../rtl/vhdl/pkg/core/vhdl_pkg.vhd
+../../../../../../../rtl/vhdl/pkg/core/peripheral_biu_vhdl_pkg.vhd
+../../../../../../../rtl/vhdl/pkg/core/pu_riscv_vhdl_pkg.vhd
+../../../../../../../rtl/vhdl/module/bb/pu_riscv_biu2bb.vhd
+../../../../../../../rtl/vhdl/bfm/bb/peripheral_bfm_slave_generic_bb.vhd
+../../../../../../../rtl/vhdl/bfm/bb/peripheral_bfm_slave_bb.vhd
+../../../../../../../validation/procedures/library/bfm/bb/pu_riscv_bfm_pkg.vhd
+../../../../../../../validation/procedures/library/bfm/bb/peripheral_model_pkg.vhd
+../../../../../../../validation/procedures/application/bfm/bb/peripheral_testbench.vhd

@@ -1,7 +1,7 @@
 //----------------------------------------------------------------------
 //   Copyright 2011 Cypress Semiconductor
 //   Copyright 2010 Mentor Graphics Corporation
-//   Copyright 2011 Cadence Design Systems, Inc. 
+//   Copyright 2011 Cadence Design Systems, Inc.
 //   All Rights Reserved Worldwide
 //
 //   Licensed under the Apache License, Version 2.0 (the
@@ -94,7 +94,7 @@
 // class object.
 //----------------------------------------------------------------------
 
-typedef class uvm_resource_base; // forward reference
+typedef class uvm_resource_base;  // forward reference
 
 
 //----------------------------------------------------------------------
@@ -111,20 +111,24 @@ typedef class uvm_resource_base; // forward reference
 class uvm_resource_types;
 
   // types uses for setting overrides
-  typedef bit[1:0] override_t;
-  typedef enum override_t { TYPE_OVERRIDE = 2'b01,
-                            NAME_OVERRIDE = 2'b10 } override_e;
+  typedef bit [1:0] override_t;
+  typedef enum override_t {
+    TYPE_OVERRIDE = 2'b01,
+    NAME_OVERRIDE = 2'b10
+  } override_e;
 
-   // general purpose queue of resourcex
+  // general purpose queue of resourcex
   typedef uvm_queue#(uvm_resource_base) rsrc_q_t;
 
   // enum for setting resource search priority
-  typedef enum { PRI_HIGH, PRI_LOW } priority_e;
+  typedef enum {
+    PRI_HIGH,
+    PRI_LOW
+  } priority_e;
 
   // access record for resources.  A set of these is stored for each
   // resource by accessing object.  It's updated for each read/write.
-  typedef struct
-  {
+  typedef struct {
     time read_time;
     time write_time;
     int unsigned read_count;
@@ -231,8 +235,8 @@ virtual class uvm_resource_base extends uvm_object;
   function new(string name = "", string s = "*");
     super.new(name);
     set_scope(s);
-    modified = 0;
-    read_only = 0;
+    modified   = 0;
+    read_only  = 0;
     precedence = default_precedence;
   endfunction
 
@@ -260,10 +264,10 @@ virtual class uvm_resource_base extends uvm_object;
   // function set_read_write
   //
   // Returns the resource to normal read-write capability.
-  
-  // Implementation question: Not sure if this function is necessary.  
-  // Once a resource is set to read_only no one should be able to change 
-  // that.  If anyone can flip the read_only bit then the resource is not 
+
+  // Implementation question: Not sure if this function is necessary.
+  // Once a resource is set to read_only no one should be able to change
+  // that.  If anyone can flip the read_only bit then the resource is not
   // truly read_only.
 
   function void set_read_write();
@@ -286,9 +290,9 @@ virtual class uvm_resource_base extends uvm_object;
   // Task: wait_modified
   //
   // This task blocks until the resource has been modified -- that is, a
-  // <uvm_resource#(T)::write> operation has been performed.  When a 
-  // <uvm_resource#(T)::write> is performed the modified bit is set which 
-  // releases the block.  Wait_modified() then clears the modified bit so 
+  // <uvm_resource#(T)::write> operation has been performed.  When a
+  // <uvm_resource#(T)::write> is performed the modified bit is set which
+  // releases the block.  Wait_modified() then clears the modified bit so
   // it can be called repeatedly.
 
   task wait_modified();
@@ -305,9 +309,9 @@ virtual class uvm_resource_base extends uvm_object;
   // name is a multi-element string that identifies a scope.  Each
   // element refers to a scope context and the elements are separated by
   // dots (.).
-  // 
+  //
   //|    top.env.agent.monitor
-  // 
+  //
   // Consider the example above of a scope name.  It consists of four
   // elements: "top", "env", "agent", and "monitor".  The elements are
   // strung together with a dot separating each element.  ~top.env.agent~
@@ -318,7 +322,7 @@ virtual class uvm_resource_base extends uvm_object;
   // expression is a special string that contains placeholders which can
   // be substituted in various ways to generate or recognize a
   // particular set of strings.  Here are a few simple examples:
-  // 
+  //
   //|     top\..*	                all of the scopes whose top-level component
   //|                            is top
   //|    top\.env\..*\.monitor	all of the scopes in env that end in monitor;
@@ -328,7 +332,7 @@ virtual class uvm_resource_base extends uvm_object;
   //|                            was used where all monitors are named "monitor")
   //|    top\.u[1-5]\.*	        all of the scopes rooted and named u1, u2, u3,
   //                             u4, or u5, and any of their subscopes.
-  // 
+  //
   // The examples above use POSIX regular expression notation.  This is
   // a very general and expressive notation.  It is not always the case
   // that so much expressiveness is required.  Sometimes an expression
@@ -340,36 +344,36 @@ virtual class uvm_resource_base extends uvm_object;
   // allowed and dots are not a metacharacter in globs as they are in
   // regular expressions.  The following table shows glob
   // metacharacters.
-  // 
+  //
   //|      char	meaning	                regular expression
   //|                                    equivalent
   //|      *	    0 or more characters	.*
   //|      +	    1 or more characters	.+
   //|      ?	    exactly one character	.
-  // 
+  //
   // Of the examples above, the first three can easily be translated
   // into globs.  The last one cannot.  It relies on notation that is
   // not available in glob syntax.
-  // 
+  //
   //|    regular expression	    glob equivalent
   //|    ---------------------      ------------------
   //|    top\..*	            top.*
   //|    top\.env\..*\.monitor	    top.env.*.monitor
   //|    .*\.monitor	            *.monitor
-  // 
+  //
   // The resource facility supports both regular expression and glob
-  // syntax.  Regular expressions are identified as such when they 
+  // syntax.  Regular expressions are identified as such when they
   // surrounded by '/' characters. For example, ~/^top\.*/~ is
   // interpreted as the regular expression ~^top\.*~, where the
   // surrounding '/' characters have been removed. All other expressions
-  // are treated as glob expressions. They are converted from glob 
-  // notation to regular expression notation internally.  Regular expression 
-  // compilation and matching as well as glob-to-regular expression 
+  // are treated as glob expressions. They are converted from glob
+  // notation to regular expression notation internally.  Regular expression
+  // compilation and matching as well as glob-to-regular expression
   // conversion are handled by two DPI functions:
-  // 
+  //
   //|    function int uvm_re_match(string re, string str);
   //|    function string uvm_glob_to_re(string glob);
-  // 
+  //
   // uvm_re_match both compiles and matches the regular expression.
   // All of the matching is done using regular expressions, so globs are
   // converted to regular expressions and then processed.
@@ -419,7 +423,7 @@ virtual class uvm_resource_base extends uvm_object;
   // Change the search priority of the resource based on the value of
   // the priority enum argument.
   //
-  pure virtual function void set_priority (uvm_resource_types::priority_e pri);
+  pure virtual function void set_priority(uvm_resource_types::priority_e pri);
 
   //-------------------------
   // Group: Utility Functions
@@ -440,16 +444,16 @@ virtual class uvm_resource_base extends uvm_object;
   //
   // Implementation of do_print which is called by print().
 
-  function void do_print (uvm_printer printer);
-    printer.print_string("",$sformatf("%s [%s] : %s", get_name(), get_scope(), convert2string()));
+  function void do_print(uvm_printer printer);
+    printer.print_string("", $sformatf("%s [%s] : %s", get_name(), get_scope(), convert2string()));
   endfunction
 
   //-------------------
   // Group: Audit Trail
   //-------------------
   //
-  // To find out what is happening as the simulation proceeds, an audit 
-  // trail of each read and write is kept. The <uvm_resource#(T)::read> and 
+  // To find out what is happening as the simulation proceeds, an audit
+  // trail of each read and write is kept. The <uvm_resource#(T)::read> and
   // <uvm_resource#(T)::write> methods each take an accessor argument.  This is a
   // handle to the object that performed that resource access.
   //
@@ -468,7 +472,7 @@ virtual class uvm_resource_base extends uvm_object;
   //|    rint.write(7, this);
   //|    i = rint.read(this);
   //
-  // The accessor's ~get_full_name()~ is stored as part of the audit trail. 
+  // The accessor's ~get_full_name()~ is stored as part of the audit trail.
   // This way you can find out what object performed each resource access.
   // Each audit record also includes the time of the access (simulation time)
   // and the particular operation performed (read or write).
@@ -479,7 +483,7 @@ virtual class uvm_resource_base extends uvm_object;
 
   function void record_read_access(uvm_object accessor = null);
 
-    string str;
+    string                       str;
     uvm_resource_types::access_t access_record;
 
     // If an accessor object is supplied then get the accessor record.
@@ -487,27 +491,22 @@ virtual class uvm_resource_base extends uvm_object;
     // the access record with information about this access.  Check
     // first to make sure that auditing is turned on.
 
-    if(!uvm_resource_options::is_auditing())
-      return;
+    if (!uvm_resource_options::is_auditing()) return;
 
     // If an accessor is supplied, then use its name
-	// as the database entry for the accessor record.
-	// Otherwise, use "<empty>" as the database entry.
-    if(accessor != null)
-      str = accessor.get_full_name();
-    else
-      str = "<empty>";
+    // as the database entry for the accessor record.
+    // Otherwise, use "<empty>" as the database entry.
+    if (accessor != null) str = accessor.get_full_name();
+    else str = "<empty>";
 
     // Create a new accessor record if one does not exist
-    if(access.exists(str))
-      access_record = access[str];
-    else
-      init_access_record(access_record);
+    if (access.exists(str)) access_record = access[str];
+    else init_access_record(access_record);
 
     // Update the accessor record
     access_record.read_count++;
     access_record.read_time = $realtime;
-    access[str] = access_record;
+    access[str]             = access_record;
 
   endfunction
 
@@ -522,18 +521,16 @@ virtual class uvm_resource_base extends uvm_object;
     // the access record with information about this access.  Check
     // first that auditing is turned on
 
-    if(uvm_resource_options::is_auditing()) begin
-      if(accessor != null) begin
+    if (uvm_resource_options::is_auditing()) begin
+      if (accessor != null) begin
         uvm_resource_types::access_t access_record;
-        string str;
+        string                       str;
         str = accessor.get_full_name();
-        if(access.exists(str))
-          access_record = access[str];
-        else
-          init_access_record(access_record);
+        if (access.exists(str)) access_record = access[str];
+        else init_access_record(access_record);
         access_record.write_count++;
         access_record.write_time = $realtime;
-        access[str] = access_record;
+        access[str]              = access_record;
       end
     end
   endfunction
@@ -544,24 +541,26 @@ virtual class uvm_resource_base extends uvm_object;
   //
   virtual function void print_accessors();
 
-    string str;
-    uvm_component comp;
+    string                       str;
+    uvm_component                comp;
     uvm_resource_types::access_t access_record;
-    string qs[$];
-    
-    if(access.num() == 0)
-      return;
+    string                       qs            [$];
+
+    if (access.num() == 0) return;
 
     foreach (access[i]) begin
-      str = i;
+      str           = i;
       access_record = access[str];
-      qs.push_back($sformatf("%s reads: %0d @ %0t  writes: %0d @ %0t\n",str,
-               access_record.read_count,
-               access_record.read_time,
-               access_record.write_count,
-               access_record.write_time));
+      qs.push_back($sformatf(
+                   "%s reads: %0d @ %0t  writes: %0d @ %0t\n",
+                   str,
+                   access_record.read_count,
+                   access_record.read_time,
+                   access_record.write_count,
+                   access_record.write_time
+                   ));
     end
-    `uvm_info("UVM/RESOURCE/ACCESSOR",`UVM_STRING_QUEUE_STREAMING_PACK(qs),UVM_NONE)
+    `uvm_info("UVM/RESOURCE/ACCESSOR", `UVM_STRING_QUEUE_STREAMING_PACK(qs), UVM_NONE)
 
   endfunction
 
@@ -570,10 +569,10 @@ virtual class uvm_resource_base extends uvm_object;
   //
   // Initialize a new access record
   //
-  function void init_access_record (inout uvm_resource_types::access_t access_record);
-    access_record.read_time = 0;
-    access_record.write_time = 0;
-    access_record.read_count = 0;
+  function void init_access_record(inout uvm_resource_types::access_t access_record);
+    access_record.read_time   = 0;
+    access_record.write_time  = 0;
+    access_record.read_count  = 0;
     access_record.write_count = 0;
   endfunction
 endclass
@@ -632,7 +631,7 @@ endclass
 // other resources whose type is T and whose name may or may not be A.
 //
 // Resources are added to the pool by calling <set>; they are retrieved
-// from the pool by calling <get_by_name> or <get_by_type>.  When an object 
+// from the pool by calling <get_by_name> or <get_by_type>.  When an object
 // creates a new resource and calls <set> the resource is made available to be
 // retrieved by other objects outside of itself; an object gets a
 // resource when it wants to access a resource not currently available
@@ -643,7 +642,7 @@ endclass
 // the same.
 //
 // As an auditing capability, the pool contains a history of gets.  A
-// record of each get, whether by <get_by_type> or <get_by_name>, is stored 
+// record of each get, whether by <get_by_type> or <get_by_name>, is stored
 // in the audit record.  Both successful and failed gets are recorded. At
 // the end of simulation, or any time for that matter, you can dump the
 // history list.  This will tell which resources were successfully
@@ -658,12 +657,13 @@ class uvm_resource_pool;
 
   static local uvm_resource_pool rp = get();
 
-  uvm_resource_types::rsrc_q_t rtab [string];
-  uvm_resource_types::rsrc_q_t ttab [uvm_resource_base];
+  uvm_resource_types::rsrc_q_t rtab[string];
+  uvm_resource_types::rsrc_q_t ttab[uvm_resource_base];
 
-  get_t get_record [$];  // history of gets
+  get_t get_record[$];  // history of gets
 
-  local function new();
+  local
+  function new();
   endfunction
 
 
@@ -672,8 +672,7 @@ class uvm_resource_pool;
   // Returns the singleton handle to the resource pool
 
   static function uvm_resource_pool get();
-    if(rp == null)
-      rp = new();
+    if (rp == null) rp = new();
     return rp;
   endfunction
 
@@ -711,51 +710,41 @@ class uvm_resource_pool;
   // <set_override>, <set_name_override>, or <set_type_override>
   // functions.
   //
-  function void set (uvm_resource_base rsrc, 
-                     uvm_resource_types::override_t override = 0);
+  function void set(uvm_resource_base rsrc, uvm_resource_types::override_t override = 0);
 
     uvm_resource_types::rsrc_q_t rq;
-    string name;
-    uvm_resource_base type_handle;
+    string                       name;
+    uvm_resource_base            type_handle;
 
     // If resource handle is ~null~ then there is nothing to do.
-    if(rsrc == null)
-      return;
+    if (rsrc == null) return;
 
     // insert into the name map.  Resources with empty names are
     // anonymous resources and are not entered into the name map
     name = rsrc.get_name();
-    if(name != "") begin
-      if(rtab.exists(name))
-        rq = rtab[name];
-      else
-        rq = new();
+    if (name != "") begin
+      if (rtab.exists(name)) rq = rtab[name];
+      else rq = new();
 
       // Insert the resource into the queue associated with its name.
       // If we are doing a name override then insert it in the front of
       // the queue, otherwise insert it in the back.
-      if(override & uvm_resource_types::NAME_OVERRIDE)
-        rq.push_front(rsrc);
-      else
-        rq.push_back(rsrc);
+      if (override & uvm_resource_types::NAME_OVERRIDE) rq.push_front(rsrc);
+      else rq.push_back(rsrc);
 
       rtab[name] = rq;
     end
 
     // insert into the type map
     type_handle = rsrc.get_type_handle();
-    if(ttab.exists(type_handle))
-      rq = ttab[type_handle];
-    else
-      rq = new();
+    if (ttab.exists(type_handle)) rq = ttab[type_handle];
+    else rq = new();
 
     // insert the resource into the queue associated with its type.  If
     // we are doing a type override then insert it in the front of the
     // queue, otherwise insert it in the back of the queue.
-    if(override & uvm_resource_types::TYPE_OVERRIDE)
-      rq.push_front(rsrc);
-    else
-      rq.push_back(rsrc);
+    if (override & uvm_resource_types::TYPE_OVERRIDE) rq.push_front(rsrc);
+    else rq.push_back(rsrc);
     ttab[type_handle] = rq;
 
   endfunction
@@ -766,8 +755,7 @@ class uvm_resource_pool;
   // and will override both by name and type.
 
   function void set_override(uvm_resource_base rsrc);
-    set(rsrc, (uvm_resource_types::NAME_OVERRIDE |
-               uvm_resource_types::TYPE_OVERRIDE));
+    set(rsrc, (uvm_resource_types::NAME_OVERRIDE | uvm_resource_types::TYPE_OVERRIDE));
   endfunction
 
 
@@ -795,14 +783,12 @@ class uvm_resource_pool;
   //
   // Insert a new record into the get history list.
 
-  function void push_get_record(string name, string scope,
-                                  uvm_resource_base rsrc);
+  function void push_get_record(string name, string scope, uvm_resource_base rsrc);
     get_t impt;
 
     // if auditing is turned off then there is no reason
     // to save a get record
-    if(!uvm_resource_options::is_auditing())
-      return;
+    if (!uvm_resource_options::is_auditing()) return;
 
     impt = new();
 
@@ -820,27 +806,26 @@ class uvm_resource_pool;
 
   function void dump_get_records();
 
-    get_t record;
-    bit success;
-    string qs[$];
+    get_t  record;
+    bit    success;
+    string qs      [$];
 
     qs.push_back("--- resource get records ---\n");
     foreach (get_record[i]) begin
-      record = get_record[i];
+      record  = get_record[i];
       success = (record.rsrc != null);
-      qs.push_back($sformatf("get: name=%s  scope=%s  %s @ %0t\n",
-               record.name, record.scope,
-               ((success)?"success":"fail"),
-               record.t));
+      qs.push_back(
+        $sformatf(
+        "get: name=%s  scope=%s  %s @ %0t\n", record.name, record.scope, ((success) ? "success" : "fail"), record.t));
     end
-    `uvm_info("UVM/RESOURCE/GETRECORD",`UVM_STRING_QUEUE_STREAMING_PACK(qs),UVM_NONE)
+    `uvm_info("UVM/RESOURCE/GETRECORD", `UVM_STRING_QUEUE_STREAMING_PACK(qs), UVM_NONE)
   endfunction
 
   //--------------
   // Group: Lookup
   //--------------
   //
-  // This group of functions is for finding resources in the resource database.  
+  // This group of functions is for finding resources in the resource database.
   //
   // <lookup_name> and <lookup_type> locate the set of resources that
   // matches the name or type (respectively) and is visible in the
@@ -865,44 +850,39 @@ class uvm_resource_pool;
   // not made and resources are returned that match only ~name~ and
   // ~scope~.
 
-  function uvm_resource_types::rsrc_q_t lookup_name(string scope = "",
-                                                    string name,
-                                                    uvm_resource_base type_handle = null,
-                                                    bit rpterr = 1);
+  function uvm_resource_types::rsrc_q_t lookup_name(string scope = "", string name,
+                                                    uvm_resource_base type_handle = null, bit rpterr = 1);
     uvm_resource_types::rsrc_q_t rq;
     uvm_resource_types::rsrc_q_t q;
-    uvm_resource_base rsrc;
-    uvm_resource_base r;
+    uvm_resource_base            rsrc;
+    uvm_resource_base            r;
 
-     // ensure rand stability during lookup
-     begin
-	process p = process::self();
-	string s;
-	if(p!=null) s=p.get_randstate();
-	q=new();
-	if(p!=null) p.set_randstate(s);
-     end
+    // ensure rand stability during lookup
+    begin
+      process p = process::self();
+      string  s;
+      if (p != null) s = p.get_randstate();
+      q = new();
+      if (p != null) p.set_randstate(s);
+    end
 
-     
+
     // resources with empty names are anonymous and do not exist in the name map
-    if(name == "")
-      return q;
+    if (name == "") return q;
 
     // Does an entry in the name map exist with the specified name?
     // If not, then we're done
-    if(!rtab.exists(name)) begin
-	    if(rpterr) void'(spell_check(name));	
-		return q;
-    end	
+    if (!rtab.exists(name)) begin
+      if (rpterr) void'(spell_check(name));
+      return q;
+    end
 
     rsrc = null;
-    rq = rtab[name];
-    for(int i=0; i<rq.size(); ++i) begin 
+    rq   = rtab[name];
+    for (int i = 0; i < rq.size(); ++i) begin
       r = rq.get(i);
       // does the type and scope match?
-      if(((type_handle == null) || (r.get_type_handle() == type_handle)) &&
-          r.match_scope(scope))
-        q.push_back(r);
+      if (((type_handle == null) || (r.get_type_handle() == type_handle)) && r.match_scope(scope)) q.push_back(r);
     end
 
     return q;
@@ -920,20 +900,19 @@ class uvm_resource_pool;
 
     uvm_resource_base rsrc;
     uvm_resource_base r;
-    int unsigned i;
-    int unsigned prec;
+    int unsigned      i;
+    int unsigned      prec;
 
-    if(q.size() == 0)
-      return null;
+    if (q.size() == 0) return null;
 
     // get the first resources in the queue
     rsrc = q.get(0);
     prec = rsrc.precedence;
 
     // start searching from the second resource
-    for(int i = 1; i < q.size(); ++i) begin
+    for (int i = 1; i < q.size(); ++i) begin
       r = q.get(i);
-      if(r.precedence > prec) begin
+      if (r.precedence > prec) begin
         rsrc = r;
         prec = r.precedence;
       end
@@ -953,16 +932,15 @@ class uvm_resource_pool;
 
   static function void sort_by_precedence(ref uvm_resource_types::rsrc_q_t q);
     uvm_resource_types::rsrc_q_t all[int];
-    uvm_resource_base r;
-    for(int i=0; i<q.size(); ++i) begin
+    uvm_resource_base            r;
+    for (int i = 0; i < q.size(); ++i) begin
       r = q.get(i);
-      if(!all.exists(r.precedence))
-         all[r.precedence] = new;
-      all[r.precedence].push_front(r); //since we will push_front in the final
+      if (!all.exists(r.precedence)) all[r.precedence] = new;
+      all[r.precedence].push_front(r);  //since we will push_front in the final
     end
     q.delete();
-    foreach(all[i]) begin
-      for(int j=0; j<all[i].size(); ++j) begin
+    foreach (all[i]) begin
+      for (int j = 0; j < all[i].size(); ++j) begin
         r = all[i].get(j);
         q.push_front(r);
       end
@@ -979,17 +957,14 @@ class uvm_resource_pool;
   // checker will be invoked and warnings about multiple resources will
   // be produced.
 
-  function uvm_resource_base get_by_name(string scope = "",
-                                         string name,
-                                         uvm_resource_base type_handle,
-                                         bit rpterr = 1);
+  function uvm_resource_base get_by_name(string scope = "", string name, uvm_resource_base type_handle, bit rpterr = 1);
 
     uvm_resource_types::rsrc_q_t q;
-    uvm_resource_base rsrc;
+    uvm_resource_base            rsrc;
 
     q = lookup_name(scope, name, type_handle, rpterr);
 
-    if(q.size() == 0) begin
+    if (q.size() == 0) begin
       push_get_record(name, scope, null);
       return null;
     end
@@ -997,7 +972,7 @@ class uvm_resource_pool;
     rsrc = get_highest_precedence(q);
     push_get_record(name, scope, rsrc);
     return rsrc;
-    
+
   endfunction
 
 
@@ -1007,23 +982,21 @@ class uvm_resource_pool;
   // the ~type_handle~ and ~scope~.  If no resources match then the returned
   // queue is empty.
 
-  function uvm_resource_types::rsrc_q_t lookup_type(string scope = "",
-                                                    uvm_resource_base type_handle);
+  function uvm_resource_types::rsrc_q_t lookup_type(string scope = "", uvm_resource_base type_handle);
 
     uvm_resource_types::rsrc_q_t q = new();
     uvm_resource_types::rsrc_q_t rq;
-    uvm_resource_base r;
-    int unsigned i;
+    uvm_resource_base            r;
+    int unsigned                 i;
 
-    if(type_handle == null || !ttab.exists(type_handle)) begin
+    if (type_handle == null || !ttab.exists(type_handle)) begin
       return q;
     end
 
     rq = ttab[type_handle];
-    for(int i = 0; i < rq.size(); ++i) begin 
+    for (int i = 0; i < rq.size(); ++i) begin
       r = rq.get(i);
-      if(r.match_scope(scope))
-        q.push_back(r);
+      if (r.match_scope(scope)) q.push_back(r);
     end
 
     return q;
@@ -1035,15 +1008,14 @@ class uvm_resource_pool;
   // Lookup a resource by ~type_handle~ and ~scope~.  Insert a record into
   // the get history list whether or not the get succeeded.
 
-  function uvm_resource_base get_by_type(string scope = "",
-                                         uvm_resource_base type_handle);
+  function uvm_resource_base get_by_type(string scope = "", uvm_resource_base type_handle);
 
     uvm_resource_types::rsrc_q_t q;
-    uvm_resource_base rsrc;
+    uvm_resource_base            rsrc;
 
     q = lookup_type(scope, type_handle);
 
-    if(q.size() == 0) begin
+    if (q.size() == 0) begin
       push_get_record("<type>", scope, null);
       return null;
     end
@@ -1051,7 +1023,7 @@ class uvm_resource_pool;
     rsrc = q.get(0);
     push_get_record("<type>", scope, rsrc);
     return rsrc;
-    
+
   endfunction
 
   // Function: lookup_regex_names
@@ -1059,13 +1031,12 @@ class uvm_resource_pool;
   // This utility function answers the question, for a given ~name~,
   // ~scope~, and ~type_handle~, what are all of the resources with requested name,
   // a matching scope (where the resource scope may be a
-  // regular expression), and a matching type? 
+  // regular expression), and a matching type?
   // ~name~ and ~scope~ are explicit values.
 
-  function uvm_resource_types::rsrc_q_t lookup_regex_names(string scope,
-                                                           string name,
+  function uvm_resource_types::rsrc_q_t lookup_regex_names(string scope, string name,
                                                            uvm_resource_base type_handle = null);
-      return lookup_name(scope, name, type_handle, 0);
+    return lookup_name(scope, name, type_handle, 0);
   endfunction
 
   // Function: lookup_regex
@@ -1077,20 +1048,18 @@ class uvm_resource_pool;
 
     uvm_resource_types::rsrc_q_t rq;
     uvm_resource_types::rsrc_q_t result_q;
-    int unsigned i;
-    uvm_resource_base r;
+    int unsigned                 i;
+    uvm_resource_base            r;
 
-    re = uvm_glob_to_re(re);
+    re       = uvm_glob_to_re(re);
     result_q = new();
 
     foreach (rtab[name]) begin
-      if(uvm_re_match(re, name))
-        continue;
+      if (uvm_re_match(re, name)) continue;
       rq = rtab[name];
-      for(i = 0; i < rq.size(); i++) begin
+      for (i = 0; i < rq.size(); i++) begin
         r = rq.get(i);
-        if(r.match_scope(scope))
-          result_q.push_back(r);
+        if (r.match_scope(scope)) result_q.push_back(r);
       end
     end
 
@@ -1109,30 +1078,32 @@ class uvm_resource_pool;
   function uvm_resource_types::rsrc_q_t lookup_scope(string scope);
 
     uvm_resource_types::rsrc_q_t rq;
-    uvm_resource_base r;
-    int unsigned i;
+    uvm_resource_base            r;
+    int unsigned                 i;
 
-    int unsigned err;
+    int unsigned                 err;
     uvm_resource_types::rsrc_q_t q = new();
 
     //iterate in reverse order for the special case of autoconfig
     //of arrays. The array name with no [] needs to be higher priority.
     //This has no effect an manual accesses.
     string name;
-    if(rtab.last(name)) begin
-    do begin
-      rq = rtab[name];
-      for(int i = 0; i < rq.size(); ++i) begin
-        r = rq.get(i);
-        if(r.match_scope(scope)) begin
-          q.push_back(r);
+    if (rtab.last(name)) begin
+      do begin
+        rq = rtab[name];
+        for (int i = 0; i < rq.size(); ++i) begin
+          r = rq.get(i);
+          if (r.match_scope(scope)) begin
+            q.push_back(r);
+          end
         end
-      end
-    end while(rtab.prev(name));
+      end while (rtab.prev(
+        name
+      ));
     end
 
     return q;
-    
+
   endfunction
 
   //--------------------
@@ -1154,22 +1125,21 @@ class uvm_resource_pool;
   // This function handles the mechanics of moving a resource to either
   // the front or back of the queue.
 
-  local function void set_priority_queue(uvm_resource_base rsrc,
-                                         ref uvm_resource_types::rsrc_q_t q,
+  local function void set_priority_queue(uvm_resource_base rsrc, ref uvm_resource_types::rsrc_q_t q,
                                          uvm_resource_types::priority_e pri);
 
     uvm_resource_base r;
-    int unsigned i;
+    int unsigned      i;
 
     string msg;
     string name = rsrc.get_name();
 
-    for(i = 0; i < q.size(); i++) begin
+    for (i = 0; i < q.size(); i++) begin
       r = q.get(i);
-      if(r == rsrc) break;
+      if (r == rsrc) break;
     end
 
-    if(r != rsrc) begin
+    if (r != rsrc) begin
       $sformat(msg, "Handle for resource named %s is not in the name name; cannot change its priority", name);
       uvm_report_error("NORSRC", msg);
       return;
@@ -1177,7 +1147,7 @@ class uvm_resource_pool;
 
     q.delete(i);
 
-    case(pri)
+    case (pri)
       uvm_resource_types::PRI_HIGH: q.push_front(rsrc);
       uvm_resource_types::PRI_LOW:  q.push_back(rsrc);
     endcase
@@ -1191,21 +1161,21 @@ class uvm_resource_pool;
   // priority enum argument.  This function changes the priority only in
   // the type map, leaving the name map untouched.
 
-  function void set_priority_type(uvm_resource_base rsrc,
-                                  uvm_resource_types::priority_e pri);
+  function void set_priority_type(uvm_resource_base rsrc, uvm_resource_types::priority_e pri);
 
-    uvm_resource_base type_handle;
-    string msg;
+    uvm_resource_base            type_handle;
+    string                       msg;
     uvm_resource_types::rsrc_q_t q;
 
-    if(rsrc == null) begin
+    if (rsrc == null) begin
       uvm_report_warning("NULLRASRC", "attempting to change the serach priority of a null resource");
       return;
     end
 
     type_handle = rsrc.get_type_handle();
-    if(!ttab.exists(type_handle)) begin
-      $sformat(msg, "Type handle for resrouce named %s not found in type map; cannot change its search priority", rsrc.get_name());
+    if (!ttab.exists(type_handle)) begin
+      $sformat(msg, "Type handle for resrouce named %s not found in type map; cannot change its search priority",
+               rsrc.get_name());
       uvm_report_error("RNFTYPE", msg);
       return;
     end
@@ -1221,20 +1191,19 @@ class uvm_resource_pool;
   // priority enum argument.  This function changes the priority only in
   // the name map, leaving the type map untouched.
 
-  function void set_priority_name(uvm_resource_base rsrc,
-                                  uvm_resource_types::priority_e pri);
+  function void set_priority_name(uvm_resource_base rsrc, uvm_resource_types::priority_e pri);
 
-    string name;
-    string msg;
+    string                       name;
+    string                       msg;
     uvm_resource_types::rsrc_q_t q;
 
-    if(rsrc == null) begin
+    if (rsrc == null) begin
       uvm_report_warning("NULLRASRC", "attempting to change the serach priority of a null resource");
       return;
     end
 
     name = rsrc.get_name();
-    if(!rtab.exists(name)) begin
+    if (!rtab.exists(name)) begin
       $sformat(msg, "Resrouce named %s not found in name map; cannot change its search priority", name);
       uvm_report_error("RNFNAME", msg);
       return;
@@ -1252,8 +1221,7 @@ class uvm_resource_pool;
   // the priority enum argument.  This function changes the priority in
   // both the name and type maps.
 
-  function void set_priority (uvm_resource_base rsrc,
-                              uvm_resource_types::priority_e pri);
+  function void set_priority(uvm_resource_base rsrc, uvm_resource_types::priority_e pri);
     set_priority_type(rsrc, pri);
     set_priority_name(rsrc, pri);
   endfunction
@@ -1270,25 +1238,24 @@ class uvm_resource_pool;
 
     uvm_resource_types::rsrc_q_t rq;
     uvm_resource_types::rsrc_q_t q = new;
-    int unsigned i;
-    uvm_resource_base r;
+    int unsigned                 i;
+    uvm_resource_base            r;
     uvm_resource_types::access_t a;
-    int reads;
-    int writes;
+    int                          reads;
+    int                          writes;
 
     foreach (rtab[name]) begin
       rq = rtab[name];
-      for(int i=0; i<rq.size(); ++i) begin
-        r = rq.get(i);
-        reads = 0;
+      for (int i = 0; i < rq.size(); ++i) begin
+        r      = rq.get(i);
+        reads  = 0;
         writes = 0;
-        foreach(r.access[str]) begin
+        foreach (r.access[str]) begin
           a = r.access[str];
           reads += a.read_count;
           writes += a.write_count;
         end
-        if(writes > 0 && reads == 0)
-          q.push_back(r);
+        if (writes > 0 && reads == 0) q.push_back(r);
       end
     end
 
@@ -1307,26 +1274,25 @@ class uvm_resource_pool;
 
   function void print_resources(uvm_resource_types::rsrc_q_t rq, bit audit = 0);
 
-    int unsigned i;
-    uvm_resource_base r;
+    int unsigned            i;
+    uvm_resource_base       r;
     static uvm_line_printer printer = new();
 
-    printer.knobs.separator="";
-    printer.knobs.full_name=0;
-    printer.knobs.identifier=0;
-    printer.knobs.type_name=0;
-    printer.knobs.reference=0;
+    printer.knobs.separator  = "";
+    printer.knobs.full_name  = 0;
+    printer.knobs.identifier = 0;
+    printer.knobs.type_name  = 0;
+    printer.knobs.reference  = 0;
 
-    if(rq == null || rq.size() == 0) begin
-      `uvm_info("UVM/RESOURCE/PRINT","<none>",UVM_NONE)
+    if (rq == null || rq.size() == 0) begin
+      `uvm_info("UVM/RESOURCE/PRINT", "<none>", UVM_NONE)
       return;
     end
 
-    for(int i=0; i<rq.size(); ++i) begin
+    for (int i = 0; i < rq.size(); ++i) begin
       r = rq.get(i);
       r.print(printer);
-      if(audit == 1)
-        r.print_accessors();
+      if (audit == 1) r.print_accessors();
     end
 
   endfunction
@@ -1342,19 +1308,19 @@ class uvm_resource_pool;
   function void dump(bit audit = 0);
 
     uvm_resource_types::rsrc_q_t rq;
-    string name;
+    string                       name;
 
-    `uvm_info("UVM/RESOURCE/DUMP","\n=== resource pool ===",UVM_NONE)
+    `uvm_info("UVM/RESOURCE/DUMP", "\n=== resource pool ===", UVM_NONE)
 
     foreach (rtab[name]) begin
       rq = rtab[name];
       print_resources(rq, audit);
     end
 
-    `uvm_info("UVM/RESOURCE/DUMP","=== end of resource pool ===",UVM_NONE)
+    `uvm_info("UVM/RESOURCE/DUMP", "=== end of resource pool ===", UVM_NONE)
 
   endfunction
-  
+
 endclass
 
 `ifdef UVM_USE_RESOURCE_CONVERTER
@@ -1365,10 +1331,12 @@ typedef class m_uvm_resource_converter;
 // Class: uvm_resource #(T)
 //
 // Parameterized resource.  Provides essential access methods to read
-// from and write to the resource database. 
+// from and write to the resource database.
 //----------------------------------------------------------------------
 
-class uvm_resource #(type T=int) extends uvm_resource_base;
+class uvm_resource #(
+  type T = int
+) extends uvm_resource_base;
 
   typedef uvm_resource#(T) this_type;
 
@@ -1381,17 +1349,17 @@ class uvm_resource #(type T=int) extends uvm_resource_base;
 `ifdef UVM_USE_RESOURCE_CONVERTER
 
   // Singleton used to convert this resource to a string
-  local static m_uvm_resource_converter#(T) m_r2s;
+  local static m_uvm_resource_converter #(T) m_r2s;
 
   // Function- m_get_converter
   // Get the conversion policy class that specifies how to convert the value
   // of a resource of this type to a string
   //
   static function m_uvm_resource_converter#(T) m_get_converter();
-    if (m_r2s==null) m_r2s = new();
+    if (m_r2s == null) m_r2s = new();
     return m_r2s;
   endfunction
-    
+
 
   // Function- m_set_converter
   // Specify how to convert the value of a resource of this type to a string
@@ -1403,23 +1371,24 @@ class uvm_resource #(type T=int) extends uvm_resource_base;
   static function void m_set_converter(m_uvm_resource_converter#(T) r2s);
     m_r2s = r2s;
   endfunction
-   
+
 `endif
 
-  function new(string name="", scope="");
+  function new(string name = "", scope = "");
     super.new(name, scope);
-    
-`ifndef UVM_NO_DEPRECATED
-begin
-	for(int i=0;i<name.len();i++) begin
-		if(name.getc(i) inside {".","/","[","*","{"}) begin
-			`uvm_warning("UVM/RSRC/NOREGEX", $sformatf("a resource with meta characters in the field name has been created \"%s\"",name))
-			break;
-		end	
-	end	
-end
 
-`endif    
+`ifndef UVM_NO_DEPRECATED
+    begin
+      for (int i = 0; i < name.len(); i++) begin
+        if (name.getc(i) inside {".", "/", "[", "*", "{"}) begin
+          `uvm_warning("UVM/RSRC/NOREGEX",
+                       $sformatf("a resource with meta characters in the field name has been created \"%s\"", name))
+          break;
+        end
+      end
+    end
+
+`endif
   endfunction
 
   function string convert2string();
@@ -1427,7 +1396,7 @@ end
     void'(m_get_converter());
     return m_r2s.convert2string(val);
 `else
-  	return $sformatf("(%s) %0p", `uvm_typename(val), val);
+    return $sformatf("(%s) %0p", `uvm_typename(val), val);
 `endif
   endfunction
 
@@ -1447,8 +1416,7 @@ end
   // type is this_type, which is the type of the parameterized class.
 
   static function this_type get_type();
-    if(my_type == null)
-      my_type = new();
+    if (my_type == null) my_type = new();
     return my_type;
   endfunction
 
@@ -1484,7 +1452,7 @@ end
     rp.set(this);
   endfunction
 
-  
+
   // Function: set_override
   //
   // Put a resource into the global resource pool as an override.  This
@@ -1510,21 +1478,18 @@ end
   // on resource names that exist in the database, gathered by the spell
   // checker.
 
-  static function this_type get_by_name(string scope,
-                                        string name,
-                                        bit rpterr = 1);
+  static function this_type get_by_name(string scope, string name, bit rpterr = 1);
 
     uvm_resource_pool rp = uvm_resource_pool::get();
     uvm_resource_base rsrc_base;
-    this_type rsrc;
-    string msg;
+    this_type         rsrc;
+    string            msg;
 
     rsrc_base = rp.get_by_name(scope, name, my_type, rpterr);
-    if(rsrc_base == null)
-      return null;
+    if (rsrc_base == null) return null;
 
-    if(!$cast(rsrc, rsrc_base)) begin
-      if(rpterr) begin
+    if (!$cast(rsrc, rsrc_base)) begin
+      if (rpterr) begin
         $sformat(msg, "Resource with name %s in scope %s has incorrect type", name, scope);
         `uvm_warning("RSRCTYPE", msg);
       end
@@ -1532,7 +1497,7 @@ end
     end
 
     return rsrc;
-    
+
   endfunction
 
   // Function: get_by_type
@@ -1542,22 +1507,19 @@ end
   // returned, if one exists. If there is no resource matching the specifications,
   // ~null~ is returned.
 
-  static function this_type get_by_type(string scope = "",
-                                        uvm_resource_base type_handle);
+  static function this_type get_by_type(string scope = "", uvm_resource_base type_handle);
 
     uvm_resource_pool rp = uvm_resource_pool::get();
     uvm_resource_base rsrc_base;
-    this_type rsrc;
-    string msg;
+    this_type         rsrc;
+    string            msg;
 
-    if(type_handle == null)
-      return null;
+    if (type_handle == null) return null;
 
     rsrc_base = rp.get_by_type(scope, type_handle);
-    if(rsrc_base == null)
-      return null;
+    if (rsrc_base == null) return null;
 
-    if(!$cast(rsrc, rsrc_base)) begin
+    if (!$cast(rsrc, rsrc_base)) begin
       $sformat(msg, "Resource with specified type handle in scope %s was not located", scope);
       `uvm_warning("RSRCNF", msg);
       return null;
@@ -1566,7 +1528,7 @@ end
     return rsrc;
 
   endfunction
-  
+
   //----------------------------
   // Group: Read/Write Interface
   //----------------------------
@@ -1604,20 +1566,19 @@ end
 
   function void write(T t, uvm_object accessor = null);
 
-    if(is_read_only()) begin
+    if (is_read_only()) begin
       uvm_report_error("resource", $sformatf("resource %s is read only -- cannot modify", get_name()));
       return;
     end
 
     // Set the modified bit and record the transaction only if the value
     // has actually changed.
-    if(val == t)
-      return;
+    if (val == t) return;
 
     record_write_access(accessor);
 
     // set the value and set the dirty bit
-    val = t;
+    val      = t;
     modified = 1;
   endfunction
 
@@ -1627,7 +1588,7 @@ end
   //
   // Functions for manipulating the search priority of resources.  These
   // implementations of the interface defined in the base class delegate
-  // to the resource pool. 
+  // to the resource pool.
 
 
   // Function: set priority
@@ -1635,7 +1596,7 @@ end
   // Change the search priority of the resource based on the value of
   // the priority enum argument, ~pri~.
 
-  function void set_priority (uvm_resource_types::priority_e pri);
+  function void set_priority(uvm_resource_types::priority_e pri);
     uvm_resource_pool rp = uvm_resource_pool::get();
     rp.set_priority(this, pri);
   endfunction
@@ -1649,33 +1610,31 @@ end
 
   static function this_type get_highest_precedence(ref uvm_resource_types::rsrc_q_t q);
 
-    this_type rsrc;
-    this_type r;
+    this_type    rsrc;
+    this_type    r;
     int unsigned i;
     int unsigned prec;
     int unsigned first;
 
-    if(q.size() == 0)
-      return null;
+    if (q.size() == 0) return null;
 
     first = 0;
-    rsrc = null;
-    prec = 0;
+    rsrc  = null;
+    prec  = 0;
 
     // Locate first resources in the queue whose type is T
-    for(first = 0; first < q.size() && !$cast(rsrc, q.get(first)); first++);
+    for (first = 0; first < q.size() && !$cast(rsrc, q.get(first)); first++);
 
     // no resource in the queue whose type is T
-    if(rsrc == null)
-      return null;
+    if (rsrc == null) return null;
 
     prec = rsrc.precedence;
 
     // start searching from the next resource after the first resource
     // whose type is T
-    for(int i = first+1; i < q.size(); ++i) begin
-      if($cast(r, q.get(i))) begin
-        if(r.precedence > prec) begin
+    for (int i = first + 1; i < q.size(); ++i) begin
+      if ($cast(r, q.get(i))) begin
+        if (r.precedence > prec) begin
           rsrc = r;
           prec = r.precedence;
         end

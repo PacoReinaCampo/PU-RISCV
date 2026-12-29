@@ -42,10 +42,22 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../rtl/verilog/pkg/peripheral/axi4/peripheral_axi4_pkg.sv
-
++define+UVM_NO_DPI
++incdir+../../../../../../../verification/uvm/library/core/cache
 +incdir+../../../../../../../verification/uvm/src
-
-../../../../../../../verification/uvm/library/core/ahb4/peripheral_uvm_testbench.sv
-
-../../../../../../../verification/uvm/application/core/ahb4/peripheral_design.sv
+../../../../../../../rtl/verilog/pkg/core/peripheral_biu_verilog_pkg.sv
+../../../../../../../rtl/verilog/pkg/core/pu_riscv_verilog_pkg.sv
+../../../../../../../rtl/verilog/memory/pu_riscv_ram_1rw_generic.sv
+../../../../../../../rtl/verilog/memory/pu_riscv_ram_1rw.sv
+../../../../../../../rtl/verilog/core/cache/pu_riscv_dcache_core.sv
+../../../../../../../verification/uvm/library/core/cache/pu_riscv_dcache_core_unit_uvm.sv
+../../../../../../../verification/uvm/application/core/cache/pu_riscv_dcache_core_unit_testbench.sv
+../../../../../../../rtl/verilog/core/cache/pu_riscv_dext.sv
+../../../../../../../verification/uvm/library/core/cache/pu_riscv_dext_unit_uvm.sv
+../../../../../../../verification/uvm/application/core/cache/pu_riscv_dext_unit_testbench.sv
+../../../../../../../rtl/verilog/core/cache/pu_riscv_icache_core.sv
+../../../../../../../verification/uvm/library/core/cache/pu_riscv_icache_core_unit_uvm.sv
+../../../../../../../verification/uvm/application/core/cache/pu_riscv_icache_core_unit_testbench.sv
+../../../../../../../rtl/verilog/core/cache/pu_riscv_noicache_core.sv
+../../../../../../../verification/uvm/library/core/cache/pu_riscv_noicache_core_unit_uvm.sv
+../../../../../../../verification/uvm/application/core/cache/pu_riscv_noicache_core_unit_testbench.sv

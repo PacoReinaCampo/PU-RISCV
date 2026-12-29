@@ -47,14 +47,17 @@ use ieee.math_real.all;
 use work.peripheral_biu_vhdl_pkg.all;
 use work.vhdl_pkg.all;
 
+-- Instruction fetch buffering for the uncached path.
 entity pu_riscv_noicache_core is
   generic (
+    -- Processor word size and interface dimensions.
     XLEN        : integer := 64;
     PLEN        : integer := 64;
     PARCEL_SIZE : integer := 64
     );
 
   port (
+    -- Reset and clock connections.
     rstn : in std_logic;
     clk  : in std_logic;
 
@@ -91,22 +94,29 @@ entity pu_riscv_noicache_core is
     );
 end pu_riscv_noicache_core;
 
+-- Queue returned parcels and track fetches that cross a flush.
 architecture rtl of pu_riscv_noicache_core is
   ------------------------------------------------------------------------------
   -- Variables
   ------------------------------------------------------------------------------
+  -- Memory access attributes.
   signal is_cacheable : std_logic;
 
+  -- Outstanding bus strobe count.
   signal biu_stb_cnt : std_logic_vector(1 downto 0);
 
+  -- Valid entries in the bus response queue.
   signal biu_fifo_valid : std_logic_vector(2 downto 0);
   signal biu_fifo_dat   : std_logic_matrix(2 downto 0)(XLEN-1 downto 0);
   signal biu_fifo_adr   : std_logic_matrix(2 downto 0)(PLEN-1 downto 0);
 
+  -- Delayed fetch flush.
   signal if_flush_dly : std_logic;
 
+  -- Fetched parcel payload and status.
   signal if_parcel_signal : std_logic;
 
+  -- Address of the returned parcel.
   signal if_parcel_pc_o : std_logic_vector(XLEN-1 downto 0);
 
 begin
@@ -123,21 +133,24 @@ begin
   if_parcel_misaligned <= reduce_or(if_nxt_pc(1 downto 0));  -- send out together with instruction
 
   -- delay IF-flush
-  processing_0 : process (clk, rstn)
+  p_delay_flush : process (clk, rstn)
   begin
     if (rstn = '0') then
       if_flush_dly <= '0';
     elsif (rising_edge(clk)) then
       if_flush_dly <= if_flush;
     end if;
-  end process;
+  end process p_delay_flush;
 
   -- To CPU
   if_stall_nxt_pc  <= not dcflush_rdy or not biu_stb_ack or biu_fifo_valid(1);
   if_parcel_signal <= dcflush_rdy and not (if_flush or if_flush_dly) and not if_stall and biu_fifo_valid(0);
-  if_parcel_pc_o   <= biu_fifo_adr(0);
+  if_parcel_pc_o   <= std_logic_vector(resize(unsigned(biu_fifo_adr(0)), XLEN));
   if_parcel_pc     <= if_parcel_pc_o;
-  if_parcel        <= biu_fifo_dat(0)(to_integer(unsigned(if_parcel_pc_o(integer(log2(real(XLEN/32)))+1 downto 1)))*16+PARCEL_SIZE downto PARCEL_SIZE);
+  -- An empty slot has no address. Decode the live FIFO head only when valid.
+  if_parcel <= std_logic_vector(resize(shift_right(unsigned(biu_fifo_dat(0)),
+    16 * to_integer(unsigned(biu_fifo_adr(0)(integer(log2(real(XLEN/16))) downto 1)))), PARCEL_SIZE))
+    when biu_fifo_valid(0) = '1' else (others => '0');
 
   -- External Interface
   biu_stb  <= dcflush_rdy and not if_flush and not if_stall and not biu_fifo_valid(1);  -- TO-DO: when is ~biu_fifo[1] required?
@@ -155,7 +168,8 @@ begin
   biu_prv            <= st_prv;
 
   -- FIFO
-  processing_1 : process (clk, rstn)
+  -- On the rising edge of clk, count bus strobes.
+  p_count_bus_strobes : process (clk, rstn)
   begin
     if (rstn = '0') then
       biu_stb_cnt <= (others => '0');
@@ -166,10 +180,11 @@ begin
         biu_stb_cnt <= ('1' & biu_stb_cnt(1));
       end if;
     end if;
-  end process;
+  end process p_count_bus_strobes;
 
   -- valid bits
-  processing_2 : process (clk, rstn)
+  p_track_fifo_valid : process (clk, rstn)
+    -- Buffered instruction data.
     variable if_parcel_biu : std_logic_vector(1 downto 0);
     variable biu_fifo2     : std_logic_vector(1 downto 0);
   begin
@@ -219,10 +234,11 @@ begin
         end case;
       end if;
     end if;
-  end process;
+  end process p_track_fifo_valid;
 
   -- Address & Data
-  processing_3 : process (clk)
+  p_buffer_parcels : process (clk)
+    -- Buffered instruction data.
     variable if_parcel_biu : std_logic_vector(1 downto 0);
     variable biu_fifo2     : std_logic_vector(1 downto 0);
     variable biu_fifo3     : std_logic_vector(2 downto 0);
@@ -295,7 +311,7 @@ begin
           null;
       end case;
     end if;
-  end process;
+  end process p_buffer_parcels;
 
   if_parcel_valid <= if_parcel_signal;
 end rtl;

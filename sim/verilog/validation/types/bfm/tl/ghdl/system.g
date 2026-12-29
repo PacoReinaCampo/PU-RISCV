@@ -1,5 +1,3 @@
-ghdl -a --std=08 ../../../../../../../validation/types/application/bfm/tl/peripheral_types_design.vhd
-ghdl -a --std=08 ../../../../../../../validation/types/application/bfm/tl/peripheral_types_design_pkg.vhd
-ghdl -a --std=08 ../../../../../../../validation/types/library/bfm/tl/peripheral_types_model.vhd
-ghdl -a --std=08 ../../../../../../../validation/types/library/bfm/tl/peripheral_types_model_pkg.vhd
-ghdl -a --std=08 ../../../../../../../validation/types/library/bfm/tl/peripheral_types_testbench.vhd
+# Mixed HDL source order for ModelSim. Use make for libraries, generics and elaboration.
+vcom -2008 ../../../../../../../validation/types/library/bfm/tl/pu_riscv_bfm_pkg.vhd ../../../../../../../validation/types/library/bfm/tl/peripheral_model_pkg.vhd ../../../../../../../validation/types/application/bfm/tl/peripheral_testbench.vhd
+vlog -sv ../../../../../../../rtl/verilog/pkg/module/peripheral_tl_verilog_pkg.sv ../../../../../../../rtl/verilog/pkg/core/peripheral_biu_verilog_pkg.sv ../../../../../../../rtl/verilog/pkg/core/pu_riscv_verilog_pkg.sv ../../../../../../../rtl/verilog/module/tl/pu_riscv_biu2tl.sv ../../../../../../../rtl/verilog/bfm/tl/peripheral_bfm_slave_generic_tl.sv ../../../../../../../rtl/verilog/bfm/tl/peripheral_bfm_slave_tl.sv

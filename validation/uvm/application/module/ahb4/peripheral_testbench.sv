@@ -9,8 +9,8 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              PU-RISCV verification                                         //
+//              Processor UVM application                                     //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -37,51 +37,17 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-module peripheral_testbench;
-  reg        clk;
-  reg        rst;
-
-  reg  [7:0] ip1;
-  reg  [7:0] ip2;
-
-  wire [8:0] out;
-
-  peripheral_design dut (
-    .clk(clk),
-    .rst(rst),
-
-    .in1(ip1),
-    .in2(ip2),
-
-    .out(out)
-  );
-
-  always #1 clk = ~clk;
-
-  initial begin
-    // Dump waves
-    $dumpfile("system.vcd");
-    $dumpvars(0, peripheral_testbench);
-
-    clk = 0;
-    rst = 0;
-
-    ip1 = 0;
-    ip2 = 0;
-    #2;
-
-    rst = 1;
-    #2;
-
-    rst = 0;
-    #4;
-
-    ip1 = 5;
-    ip2 = 2;
-    #5;
-
-    $display("End");
-    $finish();
-  end
-
+// Compile with the UVM observer and the local processor harness for this bus.
+module peripheral_testbench #(
+  // Register width, workload image and memory response delay.
+  parameter integer XLEN        = 32,
+  parameter         HEX_FILE    = "test.hex",
+  parameter integer MEM_LATENCY = 1
+) ();
+  // Forward the workload settings to the selected processor configuration.
+  peripheral_design #(
+    .XLEN       (XLEN),
+    .MEM_LATENCY(MEM_LATENCY),
+    .HEX_FILE   (HEX_FILE)
+  ) u_system_under_test ();
 endmodule

@@ -20,18 +20,18 @@
 `define UVM_GLOBAL_DEFINES_SVH
 
 //
-// Title: Global Macros 
+// Title: Global Macros
 //------------------------
 // Group: Global object Macro definitions can be used in multiple locations
 //------------------------
 //
 // MACRO: `UVM_MAX_STREAMBITS
 //
-// Defines the maximum bit vector size for integral types. 
+// Defines the maximum bit vector size for integral types.
 // Used to set uvm_bitstream_t
 
 `ifndef UVM_MAX_STREAMBITS
- `define UVM_MAX_STREAMBITS 4096
+`define UVM_MAX_STREAMBITS 4096
 `endif
 
 
@@ -41,7 +41,7 @@
 // the <uvm_packer>. Default is <`UVM_MAX_STREAMBITS>, in ~bytes~.
 
 `ifndef UVM_PACKER_MAX_BYTES
- `define UVM_PACKER_MAX_BYTES `UVM_MAX_STREAMBITS
+`define UVM_PACKER_MAX_BYTES `UVM_MAX_STREAMBITS
 `endif
 
 //------------------------
@@ -56,4 +56,4 @@
 
 `define UVM_DEFAULT_TIMEOUT 9200s
 
-`endif //  `ifndef UVM_GLOBAL_DEFINES_SVH
+`endif  //  `ifndef UVM_GLOBAL_DEFINES_SVH

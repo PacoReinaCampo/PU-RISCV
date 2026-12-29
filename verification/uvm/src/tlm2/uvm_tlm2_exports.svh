@@ -30,8 +30,9 @@
 //
 // Blocking transport export class.
 
-class uvm_tlm_b_transport_export #(type T=uvm_tlm_generic_payload)
-  extends uvm_port_base #(uvm_tlm_if #(T));
+class uvm_tlm_b_transport_export #(
+  type T = uvm_tlm_generic_payload
+) extends uvm_port_base #(uvm_tlm_if #(T));
   `UVM_EXPORT_COMMON(`UVM_TLM_B_MASK, "uvm_tlm_b_transport_export")
   `UVM_TLM_B_TRANSPORT_IMP(this.m_if, T, t, delay)
 endclass
@@ -40,11 +41,12 @@ endclass
 
 // Class: uvm_tlm_nb_transport_fw_export
 //
-// Non-blocking forward transport export class 
+// Non-blocking forward transport export class
 
-class uvm_tlm_nb_transport_fw_export #(type T=uvm_tlm_generic_payload,
-                                   type P=uvm_tlm_phase_e)
-  extends uvm_port_base #(uvm_tlm_if #(T,P));
+class uvm_tlm_nb_transport_fw_export #(
+  type T = uvm_tlm_generic_payload,
+  type P = uvm_tlm_phase_e
+) extends uvm_port_base #(uvm_tlm_if #(T, P));
   `UVM_EXPORT_COMMON(`UVM_TLM_NB_FW_MASK, "uvm_tlm_nb_transport_fw_export")
   `UVM_TLM_NB_TRANSPORT_FW_IMP(this.m_if, T, P, t, p, delay)
 endclass
@@ -53,12 +55,13 @@ endclass
 
 // Class: uvm_tlm_nb_transport_bw_export
 //
-// Non-blocking backward transport export class 
+// Non-blocking backward transport export class
 
-class uvm_tlm_nb_transport_bw_export #(type T=uvm_tlm_generic_payload,
-                                   type P=uvm_tlm_phase_e)
-  extends uvm_port_base #(uvm_tlm_if #(T,P));
-   // Function: new
+class uvm_tlm_nb_transport_bw_export #(
+  type T = uvm_tlm_generic_payload,
+  type P = uvm_tlm_phase_e
+) extends uvm_port_base #(uvm_tlm_if #(T, P));
+  // Function: new
   `UVM_EXPORT_COMMON(`UVM_TLM_NB_BW_MASK, "uvm_tlm_nb_transport_bw_export")
   `UVM_TLM_NB_TRANSPORT_BW_IMP(this.m_if, T, P, t, p, delay)
 endclass

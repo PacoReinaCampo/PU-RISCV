@@ -42,10 +42,15 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../rtl/verilog/pkg/peripheral/axi4/peripheral_axi4_pkg.sv
-
-+incdir+../../../../../../../verification/uvm/src
-
-../../../../../../../verification/uvm/library/bfm/ahb4/peripheral_uvm_testbench.sv
-
-../../../../../../../verification/uvm/application/bfm/ahb4/peripheral_design.sv
++define+PU_RISCV_BFM
++define+PU_RISCV_OBSERVER
++define+UVM_NO_DPI
++incdir+../../../../../../../validation/uvm/library/bfm/ahb4
++incdir+../../../../../../../validation/uvm/src
+../../../../../../../rtl/verilog/pkg/module/peripheral_ahb4_verilog_pkg.sv
+../../../../../../../rtl/verilog/pkg/core/peripheral_biu_verilog_pkg.sv
+../../../../../../../rtl/verilog/pkg/core/pu_riscv_verilog_pkg.sv
+../../../../../../../rtl/verilog/module/ahb4/pu_riscv_biu2ahb4.sv
+../../../../../../../validation/uvm/library/bfm/ahb4/pu_riscv_memory_model_ahb4.sv
+../../../../../../../validation/uvm/library/bfm/ahb4/peripheral_bfm_testbench_ahb4.sv
+../../../../../../../validation/uvm/application/bfm/ahb4/peripheral_testbench.sv

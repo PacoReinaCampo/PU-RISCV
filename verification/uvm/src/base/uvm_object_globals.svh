@@ -1,7 +1,7 @@
 //
 //------------------------------------------------------------------------------
 //   Copyright 2007-2011 Mentor Graphics Corporation
-//   Copyright 2007-2010 Cadence Design Systems, Inc. 
+//   Copyright 2007-2010 Cadence Design Systems, Inc.
 //   Copyright 2010-2013 Synopsys, Inc.
 //   Copyright 2013      NVIDIA Corporation
 //   All Rights Reserved Worldwide
@@ -36,14 +36,14 @@ bit uvm_start_uvm_declarations = 1;
 //------------------------
 
 
-parameter UVM_STREAMBITS = `UVM_MAX_STREAMBITS; 
+parameter UVM_STREAMBITS = `UVM_MAX_STREAMBITS;
 
 
 // Type: uvm_bitstream_t
 //
 // The bitstream type is used as a argument type for passing integral values
-// in such methods as <uvm_object::set_int_local>, <uvm_config_int>, 
-// <uvm_printer::print_field>, <uvm_recorder::record_field>, 
+// in such methods as <uvm_object::set_int_local>, <uvm_config_int>,
+// <uvm_printer::print_field>, <uvm_recorder::record_field>,
 // <uvm_packer::pack_field> and <uvm_packer::unpack_field>.
 
 typedef logic signed [UVM_STREAMBITS-1:0] uvm_bitstream_t;
@@ -51,8 +51,8 @@ typedef logic signed [UVM_STREAMBITS-1:0] uvm_bitstream_t;
 // Type: uvm_integral_t
 //
 // The integral type is used as a argument type for passing integral values
-// of 64 bits or less in such methods as 
-// <uvm_printer::print_field_int>, <uvm_recorder::record_field_int>, 
+// of 64 bits or less in such methods as
+// <uvm_printer::print_field_int>, <uvm_recorder::record_field_int>,
 // <uvm_packer::pack_field_int> and <uvm_packer::unpack_field_int>.
 //
 
@@ -80,43 +80,43 @@ typedef logic signed [63:0] uvm_integral_t;
 // UVM_REAL_EXP  - Selects real (%e) in exponential format
 
 typedef enum {
-   UVM_BIN       = 'h1000000,
-   UVM_DEC       = 'h2000000,
-   UVM_UNSIGNED  = 'h3000000,
-   UVM_UNFORMAT2 = 'h4000000,
-   UVM_UNFORMAT4 = 'h5000000,
-   UVM_OCT       = 'h6000000,
-   UVM_HEX       = 'h7000000,
-   UVM_STRING    = 'h8000000,
-   UVM_TIME      = 'h9000000,
-   UVM_ENUM      = 'ha000000,
-   UVM_REAL      = 'hb000000,
-   UVM_REAL_DEC  = 'hc000000,
-   UVM_REAL_EXP  = 'hd000000,
-   UVM_NORADIX   = 0
+  UVM_BIN       = 'h1000000,
+  UVM_DEC       = 'h2000000,
+  UVM_UNSIGNED  = 'h3000000,
+  UVM_UNFORMAT2 = 'h4000000,
+  UVM_UNFORMAT4 = 'h5000000,
+  UVM_OCT       = 'h6000000,
+  UVM_HEX       = 'h7000000,
+  UVM_STRING    = 'h8000000,
+  UVM_TIME      = 'h9000000,
+  UVM_ENUM      = 'ha000000,
+  UVM_REAL      = 'hb000000,
+  UVM_REAL_DEC  = 'hc000000,
+  UVM_REAL_EXP  = 'hd000000,
+  UVM_NORADIX   = 0
 } uvm_radix_enum;
 
-parameter UVM_RADIX = 'hf000000; //4 bits setting the radix
+parameter UVM_RADIX = 'hf000000;  //4 bits setting the radix
 
 
 // Function- uvm_radix_to_string
 
 function string uvm_radix_to_string(uvm_radix_enum radix);
-  case(radix)
-    UVM_BIN:        return "b";
-    UVM_OCT:        return "o";
-    UVM_DEC:        return "d";
-    UVM_HEX:        return "h";
-    UVM_UNSIGNED:   return "u";
-    UVM_UNFORMAT2:  return "u";
-    UVM_UNFORMAT4:  return "z";
-    UVM_STRING:     return "s";
-    UVM_TIME:       return "t";
-    UVM_ENUM:       return "s";
-    UVM_REAL:       return "g";
-    UVM_REAL_DEC:   return "f";
-    UVM_REAL_EXP:   return "e";
-    default:        return "x"; //hex
+  case (radix)
+    UVM_BIN:       return "b";
+    UVM_OCT:       return "o";
+    UVM_DEC:       return "d";
+    UVM_HEX:       return "h";
+    UVM_UNSIGNED:  return "u";
+    UVM_UNFORMAT2: return "u";
+    UVM_UNFORMAT4: return "z";
+    UVM_STRING:    return "s";
+    UVM_TIME:      return "t";
+    UVM_ENUM:      return "s";
+    UVM_REAL:      return "g";
+    UVM_REAL_DEC:  return "f";
+    UVM_REAL_EXP:  return "e";
+    default:       return "x";  //hex
   endcase
 endfunction
 
@@ -129,12 +129,12 @@ endfunction
 // UVM_SHALLOW   - Objects are shallow copied using default SV copy.
 // UVM_REFERENCE - Only object handles are copied.
 
-typedef enum { 
-  UVM_DEFAULT_POLICY = 0, 
-  UVM_DEEP           = 'h400, 
-  UVM_SHALLOW        = 'h800, 
+typedef enum {
+  UVM_DEFAULT_POLICY = 0,
+  UVM_DEEP           = 'h400,
+  UVM_SHALLOW        = 'h800,
   UVM_REFERENCE      = 'h1000
- } uvm_recursion_policy_enum;
+} uvm_recursion_policy_enum;
 
 
 // Enum: uvm_active_passive_enum
@@ -144,7 +144,10 @@ typedef enum {
 //
 // UVM_PASSIVE - "Passive" mode
 // UVM_ACTIVE  - "Active" mode
-typedef enum bit { UVM_PASSIVE=0, UVM_ACTIVE=1 } uvm_active_passive_enum;
+typedef enum bit {
+  UVM_PASSIVE = 0,
+  UVM_ACTIVE  = 1
+} uvm_active_passive_enum;
 
 
 // Parameter: `uvm_field_* macro flags
@@ -172,52 +175,52 @@ typedef enum bit { UVM_PASSIVE=0, UVM_ACTIVE=1 } uvm_active_passive_enum;
 // UVM_READONLY  - Object field will NOT be automatically configured.
 
 
-parameter UVM_MACRO_NUMFLAGS    = 17;
+parameter UVM_MACRO_NUMFLAGS = 17;
 //A=ABSTRACT Y=PHYSICAL
 //F=REFERENCE, S=SHALLOW, D=DEEP
 //K=PACK, R=RECORD, P=PRINT, M=COMPARE, C=COPY
 //--------------------------- AYFSD K R P M C
-parameter UVM_DEFAULT     = 'b000010101010101;
-parameter UVM_ALL_ON      = 'b000000101010101;
-parameter UVM_FLAGS_ON    = 'b000000101010101;
-parameter UVM_FLAGS_OFF   = 0;
+parameter UVM_DEFAULT = 'b000010101010101;
+parameter UVM_ALL_ON = 'b000000101010101;
+parameter UVM_FLAGS_ON = 'b000000101010101;
+parameter UVM_FLAGS_OFF = 0;
 
 //Values are OR'ed into a 32 bit value
 //and externally
-parameter UVM_COPY         = (1<<0);
-parameter UVM_NOCOPY       = (1<<1);
-parameter UVM_COMPARE      = (1<<2);
-parameter UVM_NOCOMPARE    = (1<<3);
-parameter UVM_PRINT        = (1<<4);
-parameter UVM_NOPRINT      = (1<<5);
-parameter UVM_RECORD       = (1<<6);
-parameter UVM_NORECORD     = (1<<7);
-parameter UVM_PACK         = (1<<8);
-parameter UVM_NOPACK       = (1<<9);
+parameter UVM_COPY = (1 << 0);
+parameter UVM_NOCOPY = (1 << 1);
+parameter UVM_COMPARE = (1 << 2);
+parameter UVM_NOCOMPARE = (1 << 3);
+parameter UVM_PRINT = (1 << 4);
+parameter UVM_NOPRINT = (1 << 5);
+parameter UVM_RECORD = (1 << 6);
+parameter UVM_NORECORD = (1 << 7);
+parameter UVM_PACK = (1 << 8);
+parameter UVM_NOPACK = (1 << 9);
 //parameter UVM_DEEP         = (1<<10);
 //parameter UVM_SHALLOW      = (1<<11);
 //parameter UVM_REFERENCE    = (1<<12);
-parameter UVM_PHYSICAL     = (1<<13);
-parameter UVM_ABSTRACT     = (1<<14);
-parameter UVM_READONLY     = (1<<15);
-parameter UVM_NODEFPRINT   = (1<<16);
+parameter UVM_PHYSICAL = (1 << 13);
+parameter UVM_ABSTRACT = (1 << 14);
+parameter UVM_READONLY = (1 << 15);
+parameter UVM_NODEFPRINT = (1 << 16);
 
 //Extra values that are used for extra methods
-parameter UVM_MACRO_EXTRAS  = (1<<UVM_MACRO_NUMFLAGS);
-parameter UVM_FLAGS        = UVM_MACRO_EXTRAS+1;
-parameter UVM_UNPACK       = UVM_MACRO_EXTRAS+2;
-parameter UVM_CHECK_FIELDS = UVM_MACRO_EXTRAS+3;
-parameter UVM_END_DATA_EXTRA = UVM_MACRO_EXTRAS+4;
+parameter UVM_MACRO_EXTRAS = (1 << UVM_MACRO_NUMFLAGS);
+parameter UVM_FLAGS = UVM_MACRO_EXTRAS + 1;
+parameter UVM_UNPACK = UVM_MACRO_EXTRAS + 2;
+parameter UVM_CHECK_FIELDS = UVM_MACRO_EXTRAS + 3;
+parameter UVM_END_DATA_EXTRA = UVM_MACRO_EXTRAS + 4;
 
 
 //Get and set methods (in uvm_object). Used by the set/get* functions
 //to tell the object what operation to perform on the fields.
-parameter UVM_START_FUNCS  = UVM_END_DATA_EXTRA+1;
-parameter UVM_SET           = UVM_START_FUNCS+1;
-parameter UVM_SETINT        = UVM_SET;
-parameter UVM_SETOBJ        = UVM_START_FUNCS+2;
-parameter UVM_SETSTR        = UVM_START_FUNCS+3;
-parameter UVM_END_FUNCS     = UVM_SETSTR;
+parameter UVM_START_FUNCS = UVM_END_DATA_EXTRA + 1;
+parameter UVM_SET = UVM_START_FUNCS + 1;
+parameter UVM_SETINT = UVM_SET;
+parameter UVM_SETOBJ = UVM_START_FUNCS + 2;
+parameter UVM_SETSTR = UVM_START_FUNCS + 3;
+parameter UVM_END_FUNCS = UVM_SETSTR;
 
 //Global string variables
 string uvm_aa_string_key;
@@ -239,8 +242,7 @@ string uvm_aa_string_key;
 //   UVM_FATAL   - Indicates a problem from which simulation cannot
 //                 recover. Simulation exits via $finish after a #0 delay.
 
-typedef enum bit [1:0]
-{
+typedef enum bit [1:0] {
   UVM_INFO,
   UVM_WARNING,
   UVM_ERROR,
@@ -263,7 +265,7 @@ typedef uvm_severity uvm_severity_type;
 //   UVM_COUNT     - Counts the number of reports with the COUNT attribute.
 //                   When this value reaches max_quit_count, the simulation terminates
 //   UVM_EXIT      - Terminates the simulation immediately.
-//   UVM_CALL_HOOK - Callback the report hook methods 
+//   UVM_CALL_HOOK - Callback the report hook methods
 //   UVM_STOP      - Causes ~$stop~ to be executed, putting the simulation into
 //                   interactive mode.
 //   UVM_RM_RECORD - Sends the report to the recorder
@@ -271,8 +273,7 @@ typedef uvm_severity uvm_severity_type;
 
 typedef int uvm_action;
 
-typedef enum
-{
+typedef enum {
   UVM_NO_ACTION = 'b0000000,
   UVM_DISPLAY   = 'b0000001,
   UVM_LOG       = 'b0000010,
@@ -299,8 +300,7 @@ typedef enum
 //  UVM_FULL   - Report is issued if configured verbosity is set to UVM_FULL
 //               or above.
 
-typedef enum
-{
+typedef enum {
   UVM_NONE   = 0,
   UVM_LOW    = 100,
   UVM_MEDIUM = 200,
@@ -330,10 +330,9 @@ typedef int UVM_FILE;
 //                      parameter, and it is bound to the component that
 //                      implements the interface.
 
-typedef enum
-{
-  UVM_PORT ,
-  UVM_EXPORT ,
+typedef enum {
+  UVM_PORT,
+  UVM_EXPORT,
   UVM_IMPLEMENTATION
 } uvm_port_type_e;
 
@@ -351,13 +350,12 @@ typedef enum
 // UVM_SEQ_ARB_RANDOM        - Requests are granted randomly
 // UVM_SEQ_ARB_STRICT_FIFO   - Requests at highest priority granted in fifo order
 // UVM_SEQ_ARB_STRICT_RANDOM - Requests at highest priority granted in randomly
-// UVM_SEQ_ARB_USER          - Arbitration is delegated to the user-defined 
+// UVM_SEQ_ARB_USER          - Arbitration is delegated to the user-defined
 //                             function, user_priority_arbitration. That function
 //                             will specify the next sequence to grant.
 
 
-typedef enum
-{
+typedef enum {
   UVM_SEQ_ARB_FIFO,
   UVM_SEQ_ARB_WEIGHTED,
   UVM_SEQ_ARB_RANDOM,
@@ -367,7 +365,7 @@ typedef enum
 } uvm_sequencer_arb_mode;
 
 
-typedef uvm_sequencer_arb_mode UVM_SEQ_ARB_TYPE; // backward compat
+typedef uvm_sequencer_arb_mode UVM_SEQ_ARB_TYPE;  // backward compat
 
 
 // Enum: uvm_sequence_state_enum
@@ -384,7 +382,7 @@ typedef uvm_sequencer_arb_mode UVM_SEQ_ARB_TYPE; // backward compat
 // UVM_BODY               - The sequence is started and the
 //                          <uvm_sequence_base::body()> task is
 //                          being executed.
-// UVM_ENDED              - The sequence has completed the execution of the 
+// UVM_ENDED              - The sequence has completed the execution of the
 //                          <uvm_sequence_base::body()> task.
 // UVM_POST_BODY          - The sequence is started and the
 //                          <uvm_sequence_base::post_body()> task is
@@ -396,20 +394,19 @@ typedef uvm_sequencer_arb_mode UVM_SEQ_ARB_TYPE; // backward compat
 //                          <uvm_sequence_base::kill()> on the sequence.
 // UVM_FINISHED           - The sequence is completely finished executing.
 
-typedef enum
-{
-  UVM_CREATED   = 1,
-  UVM_PRE_START = 2,
-  UVM_PRE_BODY  = 4,
-  UVM_BODY      = 8,
-  UVM_POST_BODY = 16,
-  UVM_POST_START= 32,
-  UVM_ENDED     = 64,
-  UVM_STOPPED   = 128,
-  UVM_FINISHED  = 256
+typedef enum {
+  UVM_CREATED    = 1,
+  UVM_PRE_START  = 2,
+  UVM_PRE_BODY   = 4,
+  UVM_BODY       = 8,
+  UVM_POST_BODY  = 16,
+  UVM_POST_START = 32,
+  UVM_ENDED      = 64,
+  UVM_STOPPED    = 128,
+  UVM_FINISHED   = 256
 } uvm_sequence_state;
 
-typedef uvm_sequence_state uvm_sequence_state_enum; // backward compat
+typedef uvm_sequence_state uvm_sequence_state_enum;  // backward compat
 
 
 // Enum: uvm_sequence_lib_mode
@@ -421,8 +418,7 @@ typedef uvm_sequence_state uvm_sequence_state_enum; // backward compat
 // UVM_SEQ_LIB_ITEM  - Emit only items, no sequence execution
 // UVM_SEQ_LIB_USER  - Apply a user-defined random-selection algorithm
 
-typedef enum
-{
+typedef enum {
   UVM_SEQ_LIB_RAND,
   UVM_SEQ_LIB_RANDC,
   UVM_SEQ_LIB_ITEM,
@@ -438,7 +434,7 @@ typedef enum
 // Enum: uvm_phase_type
 //
 // This is an attribute of a <uvm_phase> object which defines the phase
-// type. 
+// type.
 //
 //   UVM_PHASE_IMP      - The phase object is used to traverse the component
 //                        hierarchy and call the component phase method as
@@ -450,7 +446,7 @@ typedef enum
 //
 //   UVM_PHASE_NODE     - The object represents a simple node instance in
 //                        the graph. These nodes will contain a reference to
-//                        their corresponding IMP object. 
+//                        their corresponding IMP object.
 //
 //   UVM_PHASE_SCHEDULE - The object represents a portion of the phasing graph,
 //                        typically consisting of several NODE types, in series,
@@ -467,12 +463,13 @@ typedef enum
 //                        starting with ~pre_reset~ and ending with
 //                        ~post_shutdown~.
 //
-typedef enum { UVM_PHASE_IMP,
-               UVM_PHASE_NODE,
-               UVM_PHASE_TERMINAL,
-               UVM_PHASE_SCHEDULE,
-               UVM_PHASE_DOMAIN,
-               UVM_PHASE_GLOBAL
+typedef enum {
+  UVM_PHASE_IMP,
+  UVM_PHASE_NODE,
+  UVM_PHASE_TERMINAL,
+  UVM_PHASE_SCHEDULE,
+  UVM_PHASE_DOMAIN,
+  UVM_PHASE_GLOBAL
 } uvm_phase_type;
 
 
@@ -502,13 +499,13 @@ typedef enum { UVM_PHASE_IMP,
 //              being executed. Its process is tracked by the phaser.
 //
 //   UVM_PHASE_READY_TO_END - no objections remain in this phase or in any
-//              predecessors of its successors or in any sync'd phases. This 
-//              state indicates an opportunity for any phase that needs extra  
-//              time for a clean exit to raise an objection, thereby causing a 
+//              predecessors of its successors or in any sync'd phases. This
+//              state indicates an opportunity for any phase that needs extra
+//              time for a clean exit to raise an objection, thereby causing a
 //              return to UVM_PHASE_EXECUTING.  If no objection is raised, state
 //              will transition to UVM_PHASE_ENDED after a delta cycle.
 //              (An example of predecessors of successors: The successor to
-//              phase 'run' is 'extract', whose predecessors are 'run' and 
+//              phase 'run' is 'extract', whose predecessors are 'run' and
 //              'post_shutdown'. Therefore, 'run' will go to this state when
 //              both its objections and those of 'post_shutdown' are all dropped.
 //
@@ -529,18 +526,19 @@ typedef enum { UVM_PHASE_IMP,
 //|                       |                      <-- jump_to                      |
 //|                       +-------------------------------------------- JUMPING< -+
 
-   typedef enum { UVM_PHASE_UNINITIALIZED = 0,
-                  UVM_PHASE_DORMANT      = 1,
-                  UVM_PHASE_SCHEDULED    = 2,
-                  UVM_PHASE_SYNCING      = 4,
-                  UVM_PHASE_STARTED      = 8,
-                  UVM_PHASE_EXECUTING    = 16,
-                  UVM_PHASE_READY_TO_END = 32,
-                  UVM_PHASE_ENDED        = 64,
-                  UVM_PHASE_CLEANUP      = 128,
-                  UVM_PHASE_DONE         = 256,
-                  UVM_PHASE_JUMPING      = 512
-                  } uvm_phase_state;
+typedef enum {
+  UVM_PHASE_UNINITIALIZED = 0,
+  UVM_PHASE_DORMANT       = 1,
+  UVM_PHASE_SCHEDULED     = 2,
+  UVM_PHASE_SYNCING       = 4,
+  UVM_PHASE_STARTED       = 8,
+  UVM_PHASE_EXECUTING     = 16,
+  UVM_PHASE_READY_TO_END  = 32,
+  UVM_PHASE_ENDED         = 64,
+  UVM_PHASE_CLEANUP       = 128,
+  UVM_PHASE_DONE          = 256,
+  UVM_PHASE_JUMPING       = 512
+} uvm_phase_state;
 
 
 
@@ -555,12 +553,13 @@ typedef enum { UVM_PHASE_IMP,
 // UVM_GT  - greater than
 // UVM_GTE - greater than or equal to
 //
-typedef enum { UVM_LT,
-               UVM_LTE,
-               UVM_NE,
-               UVM_EQ,
-               UVM_GT,
-               UVM_GTE
+typedef enum {
+  UVM_LT,
+  UVM_LTE,
+  UVM_NE,
+  UVM_EQ,
+  UVM_GT,
+  UVM_GTE
 } uvm_wait_op;
 
 
@@ -577,9 +576,10 @@ typedef enum { UVM_LT,
 // UVM_DROPPED     - an objection was raised
 // UVM_ALL_DROPPED - all objections have been dropped
 //
-typedef enum { UVM_RAISED      = 'h01, 
-               UVM_DROPPED     = 'h02,
-               UVM_ALL_DROPPED = 'h04
+typedef enum {
+  UVM_RAISED      = 'h01,
+  UVM_DROPPED     = 'h02,
+  UVM_ALL_DROPPED = 'h04
 } uvm_objection_event;
 
 
@@ -615,7 +615,7 @@ uvm_table_printer uvm_default_table_printer = new();
 // The tree printer is a global object that can be used with
 // <uvm_object::do_print> to get multi-line tree style printing.
 
-uvm_tree_printer uvm_default_tree_printer  = new();
+uvm_tree_printer uvm_default_tree_printer = new();
 
 
 // Variable: uvm_default_line_printer
@@ -623,7 +623,7 @@ uvm_tree_printer uvm_default_tree_printer  = new();
 // The line printer is a global object that can be used with
 // <uvm_object::do_print> to get single-line style printing.
 
-uvm_line_printer uvm_default_line_printer  = new();
+uvm_line_printer uvm_default_line_printer = new();
 
 
 // Variable: uvm_default_printer
@@ -651,7 +651,4 @@ uvm_packer uvm_default_packer = new();
 // The default compare policy. Used when calls to <uvm_object::compare>
 // do not specify a comparer policy.
 
-uvm_comparer uvm_default_comparer = new(); // uvm_comparer::init();
-
-
-
+uvm_comparer uvm_default_comparer = new();  // uvm_comparer::init();

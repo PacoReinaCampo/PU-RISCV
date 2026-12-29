@@ -46,13 +46,16 @@ use ieee.math_real.all;
 
 use work.vhdl_pkg.all;
 
+-- External data requests and discard handling for outstanding transfers.
 entity pu_riscv_dext is
   generic (
+    -- Processor word size and interface dimensions.
     XLEN  : integer := 64;
     PLEN  : integer := 64;              -- Physical address bus size
     DEPTH : integer := 2                -- number of instructions in flight
     );
   port (
+    -- Reset and clock connections.
     rst_ni : in std_logic;
     clk_i  : in std_logic;
     clr_i  : in std_logic;
@@ -89,11 +92,13 @@ entity pu_riscv_dext is
     );
 end pu_riscv_dext;
 
+-- Hold request fields while the external transfer is in flight.
 architecture rtl of pu_riscv_dext is
 
   ------------------------------------------------------------------------------
   -- Variables
   ------------------------------------------------------------------------------
+  -- Request retained across bus stalls.
   signal hold_mem_req  : std_logic;
   signal hold_mem_adr  : std_logic_vector(XLEN-1 downto 0);
   signal hold_mem_d    : std_logic_vector(XLEN-1 downto 0);
@@ -103,9 +108,11 @@ architecture rtl of pu_riscv_dext is
   signal hold_mem_lock : std_logic;
   signal hold_mem_we   : std_logic;
 
+  -- Outstanding bus request state.
   signal inflight : std_logic_vector(integer(log2(real(DEPTH))) downto 0);
   signal discard  : std_logic_vector(integer(log2(real(DEPTH))) downto 0);
 
+  -- Bus request and handshake.
   signal biu_stb : std_logic;
 
 begin
@@ -114,21 +121,23 @@ begin
   ------------------------------------------------------------------------------
 
   -- State Machine
-  processing_0 : process (clk_i)
+  p_hold_request_fields : process (clk_i)
   begin
     if (rising_edge(clk_i)) then
       if (mem_req_i = '1') then
         hold_mem_adr  <= mem_adr_i;
         hold_mem_size <= mem_size_i;
         hold_mem_type <= mem_type_i;
+        hold_mem_prot <= mem_prot_i;
         hold_mem_lock <= mem_lock_i;
         hold_mem_we   <= mem_we_i;
         hold_mem_d    <= mem_d_i;
       end if;
     end if;
-  end process;
+  end process p_hold_request_fields;
 
-  processing_1 : process (clk_i)
+  -- On the rising edge of clk_i, hold request.
+  p_hold_request : process (clk_i)
   begin
     if (rising_edge(clk_i)) then
       if (rst_ni = '0') then
@@ -139,9 +148,11 @@ begin
         hold_mem_req <= (mem_req_i or hold_mem_req) and not biu_stb_ack_i;
       end if;
     end if;
-  end process;
+  end process p_hold_request;
 
-  processing_2 : process (clk_i, rst_ni)
+  -- On the rising edge of clk_i, track transfer.
+  p_track_transfer : process (clk_i, rst_ni)
+    -- Bus command fields for the current request.
     variable biu : std_logic_vector(1 downto 0);
   begin
     if (rst_ni = '0') then
@@ -158,9 +169,10 @@ begin
           null;
       end case;
     end if;
-  end process;
+  end process p_track_transfer;
 
-  processing_3 : process (clk_i, rst_ni)
+  -- On the rising edge of clk_i, discard response.
+  p_discard_response : process (clk_i, rst_ni)
   begin
     if (rst_ni = '0') then
       discard <= (others => '0');
@@ -175,7 +187,7 @@ begin
         discard <= std_logic_vector(unsigned(discard)-(discard'range => '1'));
       end if;
     end if;
-  end process;
+  end process p_discard_response;
 
   -- External Interface
   biu_stb    <= (mem_req_i or hold_mem_req) and not clr_i;

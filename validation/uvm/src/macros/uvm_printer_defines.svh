@@ -1,6 +1,6 @@
 //----------------------------------------------------------------------
 //   Copyright 2007-2010 Mentor Graphics Corporation
-//   Copyright 2007-2011 Cadence Design Systems, Inc. 
+//   Copyright 2007-2011 Cadence Design Systems, Inc.
 //   Copyright 2010 Synopsys, Inc.
 //   All Rights Reserved Worldwide
 //
@@ -51,7 +51,7 @@
     if ($bits(F) > 64) \
       P.print_field(NM, F, $bits(F), R, "["); \
     else \
-      P.print_field_int(NM, F, $bits(F), R, "["); 
+      P.print_field_int(NM, F, $bits(F), R, "[");
 
 
 // uvm_print_enum
@@ -96,7 +96,7 @@
 
 `define uvm_print_array_int(F, R) \
   `uvm_print_array_int3(F, R, uvm_default_printer)
-   
+
 `define uvm_print_array_int3(F, R, P) \
   `uvm_print_qda_int4(F, R, P, da)
 
@@ -141,7 +141,7 @@
     p__.print_array_footer(max__); \
     //p__.print_footer(); \
   end
- 
+
 `define uvm_print_qda_enum(F, P, T, ET) \
   begin \
     uvm_printer p__; \
@@ -176,26 +176,26 @@
     p__.print_array_footer(max__); \
     //p__.print_footer(); \
   end
- 
+
 `define uvm_print_queue_int(F, R) \
   `uvm_print_queue_int3(F, R, uvm_default_printer)
 
 `define uvm_print_queue_int3(F, R, P) \
   `uvm_print_qda_int3(F, R, P, queue)
 
-`define uvm_print_array_object(F,FLAG) \
+`define uvm_print_array_object(F, FLAG) \
   `uvm_print_array_object3(F, uvm_default_printer,FLAG)
-   
-`define uvm_print_sarray_object(F,FLAG) \
+
+`define uvm_print_sarray_object(F, FLAG) \
   `uvm_print_sarray_object3(F, uvm_default_printer,FLAG)
-   
-`define uvm_print_array_object3(F, P,FLAG) \
+
+`define uvm_print_array_object3(F, P, FLAG) \
   `uvm_print_object_qda4(F, P, da,FLAG)
 
-`define uvm_print_sarray_object3(F, P,FLAG) \
+`define uvm_print_sarray_object3(F, P, FLAG) \
   `uvm_print_object_qda4(F, P, sa,FLAG)
 
-`define uvm_print_object_qda4(F, P, T,FLAG) \
+`define uvm_print_object_qda4(F, P, T, FLAG) \
   do begin \
     int curr, max__; \
     uvm_printer p__; \
@@ -236,18 +236,18 @@
     p__.print_array_footer(max__); \
     //p__.print_footer(); \
   end while(0);
- 
-`define uvm_print_object_queue(F,FLAG) \
+
+`define uvm_print_object_queue(F, FLAG) \
   `uvm_print_object_queue3(F, uvm_default_printer,FLAG)
-   
-`define uvm_print_object_queue3(F, P,FLAG) \
+
+`define uvm_print_object_queue3(F, P, FLAG) \
   do begin \
     `uvm_print_object_qda4(F,P, queue,FLAG); \
   end while(0);
- 
+
 `define uvm_print_array_string(F) \
   `uvm_print_array_string2(F, uvm_default_printer)
-   
+
 `define uvm_print_array_string2(F, P) \
    `uvm_print_string_qda3(F, P, da)
 
@@ -288,10 +288,10 @@
     p__.print_array_footer(max__); \
     //p__.print_footer(); \
   end while(0);
- 
+
 `define uvm_print_string_queue(F) \
   `uvm_print_string_queue2(F, uvm_default_printer)
-   
+
 `define uvm_print_string_queue2(F, P) \
   do begin \
     `uvm_print_string_qda3(F,P, queue); \
@@ -324,10 +324,10 @@
     //p__.print_footer(); \
   end
 
-`define uvm_print_aa_string_object(F,FLAG) \
+`define uvm_print_aa_string_object(F, FLAG) \
   `uvm_print_aa_string_object_3(F, uvm_default_printer,FLAG)
-  
-`define uvm_print_aa_string_object3(F, P,FLAG) \
+
+`define uvm_print_aa_string_object3(F, P, FLAG) \
   begin \
     uvm_printer p__; \
     uvm_printer_knobs k__; \
@@ -351,7 +351,7 @@
 
 `define uvm_print_aa_string_string(F) \
   `uvm_print_aa_string_string_2(F, uvm_default_printer)
-  
+
 `define uvm_print_aa_string_string2(F, P) \
   begin \
     uvm_printer p__; \
@@ -369,10 +369,10 @@
     //p__.print_footer(); \
   end
 
-`define uvm_print_aa_int_object(F,FLAG) \
+`define uvm_print_aa_int_object(F, FLAG) \
   `uvm_print_aa_int_object_3(F, uvm_default_printer,FLAG)
 
-`define uvm_print_aa_int_object3(F, P,FLAG) \
+`define uvm_print_aa_int_object3(F, P, FLAG) \
   begin \
     uvm_printer p__; \
     uvm_printer_knobs k__; \

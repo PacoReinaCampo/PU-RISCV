@@ -1,0 +1,4 @@
+vhdl2008 work ../../../../../../../rtl/vhdl/pkg/core/vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/memory/pu_riscv_ram_1rw_generic.vhd
+sv work ../../../../../../../verification/uvm/library/memory/pu_riscv_memory_uvm.sv
+sv work ../../../../../../../verification/uvm/application/memory/pu_riscv_ram_1rw_generic_testbench.sv

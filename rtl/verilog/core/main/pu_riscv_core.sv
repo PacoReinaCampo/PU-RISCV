@@ -39,6 +39,7 @@
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 module pu_riscv_core #(
+  // Processor word size and associated interface widths.
   parameter            XLEN           = 64,
   parameter            PLEN           = 64,
   parameter            ILEN           = 64,
@@ -53,39 +54,50 @@ module pu_riscv_core #(
   parameter            HAS_RVA        = 1,
   parameter            HAS_RVM        = 1,
   parameter            HAS_RVC        = 1,
-  parameter            IS_RV32E       = 1,
+  parameter            IS_RV32E       = 0,
 
+  // Execution latency and optional arithmetic extensions.
   parameter MULT_LATENCY = 1,
 
+  // Available debug comparators.
   parameter BREAKPOINTS = 8,
 
+  // Number of configurable memory attribute regions.
   parameter PMA_CNT = 4,
   parameter PMP_CNT = 16,
 
+  // Branch history and predictor table geometry.
   parameter BP_GLOBAL_BITS    = 2,
   parameter BP_LOCAL_BITS     = 10,
   parameter BP_LOCAL_BITS_LSB = 2,
 
+  // Width of debug register addresses.
   parameter DU_ADDR_SIZE    = 12,
   parameter MAX_BREAKPOINTS = 8,
 
+  // Memory implementation and target technology.
   parameter TECHNOLOGY = "GENERIC",
 
+  // Reset values for interrupt and trap vectors.
   parameter MNMIVEC_DEFAULT = PC_INIT - 'h004,
   parameter MTVEC_DEFAULT   = PC_INIT - 'h040,
   parameter HTVEC_DEFAULT   = PC_INIT - 'h080,
   parameter STVEC_DEFAULT   = PC_INIT - 'h0C0,
   parameter UTVEC_DEFAULT   = PC_INIT - 'h100,
 
+  // Processor identification fields.
   parameter JEDEC_BANK            = 10,
   parameter JEDEC_MANUFACTURER_ID = 'h6e,
 
+  // Hardware thread identifier and processor configuration.
   parameter HARTID = 0,
 
+  // Instruction fetch granularity and buffering.
   parameter PARCEL_SIZE = 64
 ) (
+  // Reset and clock inputs.
   input rstn,  // Reset
-  input clk,   // Clock
+  input clk,   // Rising-edge clock
 
   // Instruction Memory Access bus
   input                       if_stall_nxt_pc,
@@ -115,23 +127,26 @@ module pu_riscv_core #(
   output [PMP_CNT-1:0][     7:0] st_pmpcfg,
   output [PMP_CNT-1:0][XLEN-1:0] st_pmpaddr,
 
+  // Cache invalidation and pipeline controls.
   output bu_cacheflush,
 
-  // Interrupts
+  // External interrupt sources.
   input       ext_nmi,
   input       ext_tint,
   input       ext_sint,
   input [3:0] ext_int,
 
   // Debug Interface
-  input                      dbg_stall,
-  input                      dbg_strb,
-  input                      dbg_we,
-  input  [PLEN         -1:0] dbg_addr,
-  input  [XLEN         -1:0] dbg_dati,
-  output [XLEN         -1:0] dbg_dato,
-  output                     dbg_ack,
-  output                     dbg_bp
+  input                           dbg_stall,
+  input                           dbg_strb,
+  input                           dbg_we,
+  input       [PLEN         -1:0] dbg_addr,
+  input       [XLEN         -1:0] dbg_dati,
+  output      [XLEN         -1:0] dbg_dato,
+  output                          dbg_ack,
+  output                          dbg_bp,
+  output wire [         XLEN+4:0] vm_context_o,
+  input  wire                     if_parcel_error
 );
 
   //////////////////////////////////////////////////////////////////////////////
@@ -147,127 +162,181 @@ module pu_riscv_core #(
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
-  logic [XLEN           -1:0]              bu_nxt_pc;
-  logic [XLEN           -1:0]              st_nxt_pc;
-  logic [XLEN           -1:0]              if_pc;
-  logic [XLEN           -1:0]              id_pc;
-  logic [XLEN           -1:0]              ex_pc;
-  logic [XLEN           -1:0]              mem_pc;
-  logic [XLEN           -1:0]              wb_pc;
+  // Address selected by the branch unit.
+  logic [XLEN           -1:0] bu_nxt_pc;
+  logic [XLEN           -1:0] st_nxt_pc;
+  logic [XLEN           -1:0] if_pc;
+  logic [XLEN           -1:0] id_pc;
+  logic [XLEN           -1:0] ex_pc;
+  logic [XLEN           -1:0] mem_pc;
+  logic [XLEN           -1:0] wb_pc;
 
-  logic [ILEN           -1:0]              if_instr;
-  logic [ILEN           -1:0]              id_instr;
-  logic [ILEN           -1:0]              ex_instr;
-  logic [ILEN           -1:0]              mem_instr;
-  logic [ILEN           -1:0]              wb_instr;
+  // Instruction fields passed from fetch.
+  logic [ILEN           -1:0] if_instr;
+  logic [ILEN           -1:0] id_instr;
+  logic [ILEN           -1:0] ex_instr;
+  logic [ILEN           -1:0] mem_instr;
+  logic [ILEN           -1:0] wb_instr;
 
-  logic                                    if_bubble;
-  logic                                    id_bubble;
-  logic                                    ex_bubble;
-  logic                                    mem_bubble;
-  logic                                    wb_bubble;
+  // Fetch stage validity.
+  logic if_bubble;
+  logic id_bubble;
+  logic ex_bubble;
+  logic mem_bubble;
+  logic wb_bubble;
 
-  logic                                    bu_flush;
-  logic                                    st_flush;
-  logic                                    du_flush;
+  // Branch redirection and flush controls.
+  logic bu_flush;
+  logic st_flush;
+  logic du_flush;
 
-  logic                                    id_stall;
-  logic                                    ex_stall;
-  logic                                    wb_stall;
-  logic                                    du_stall;
-  logic                                    du_stall_dly;
+  // Pipeline stall and bypass controls.
+  logic id_stall;
+  logic ex_stall;
+  logic wb_stall;
+  logic du_stall;
+  logic du_stall_dly;
 
   // Branch Prediction
-  logic [                1:0]              bp_bp_predict;
-  logic [                1:0]              if_bp_predict;
-  logic [                1:0]              id_bp_predict;
-  logic [                1:0]              bu_bp_predict;
+  logic [1:0] bp_bp_predict;
+  logic [1:0] if_bp_predict;
+  logic [1:0] id_bp_predict;
+  logic [1:0] bu_bp_predict;
 
-  logic [BP_GLOBAL_BITS -1:0]              bu_bp_history;
-  logic                                    bu_bp_btaken;
-  logic                                    bu_bp_update;
+  // Branch prediction history and update information.
+  logic [BP_GLOBAL_BITS -1:0] bu_bp_history;
+  logic                       bu_bp_btaken;
+  logic                       bu_bp_update;
 
-  // Exceptions
-  logic [EXCEPTION_SIZE -1:0]              if_exception;
-  logic [EXCEPTION_SIZE -1:0]              id_exception;
-  logic [EXCEPTION_SIZE -1:0]              ex_exception;
-  logic [EXCEPTION_SIZE -1:0]              mem_exception;
-  logic [EXCEPTION_SIZE -1:0]              wb_exception;
+  // Pipeline exceptions originating in fetch.
+  logic [EXCEPTION_SIZE -1:0] if_exception;
+  logic [EXCEPTION_SIZE -1:0] id_exception;
+  logic [EXCEPTION_SIZE -1:0] ex_exception;
+  logic [EXCEPTION_SIZE -1:0] mem_exception;
+  logic [EXCEPTION_SIZE -1:0] wb_exception;
 
-  logic [        XLEN   -1:0]              id_srcv2;
-  logic [        RDPORTS-1:0][AR_BITS-1:0] rf_src1;
-  logic [        RDPORTS-1:0][AR_BITS-1:0] rf_src2;
-  logic [        WRPORTS-1:0][AR_BITS-1:0] rf_dst;
-  logic [        RDPORTS-1:0][XLEN   -1:0] rf_srcv1;
-  logic [        RDPORTS-1:0][XLEN   -1:0] rf_srcv2;
-  logic [        WRPORTS-1:0][XLEN   -1:0] rf_dstv;
-  logic [        WRPORTS-1:0]              rf_we;
+  // Decoded source values.
+  logic [XLEN   -1:0]              id_srcv2;
+  logic [RDPORTS-1:0][AR_BITS-1:0] rf_src1;
+  logic [RDPORTS-1:0][AR_BITS-1:0] rf_src2;
+  logic [WRPORTS-1:0][AR_BITS-1:0] rf_dst;
+  logic [RDPORTS-1:0][XLEN   -1:0] rf_srcv1;
+  logic [RDPORTS-1:0][XLEN   -1:0] rf_srcv2;
+  logic [WRPORTS-1:0][XLEN   -1:0] rf_dstv;
+  logic [WRPORTS-1:0]              rf_we;
 
   // ALU signals
-  logic [XLEN           -1:0]              id_opA;
-  logic [XLEN           -1:0]              id_opB;
-  logic [XLEN           -1:0]              ex_r;
-  logic [XLEN           -1:0]              ex_memadr;
-  logic [XLEN           -1:0]              mem_r;
-  logic [XLEN           -1:0]              mem_memadr;
+  logic [XLEN           -1:0] id_op_a;
+  logic [XLEN           -1:0] id_op_b;
+  logic [XLEN           -1:0] ex_r;
+  logic [XLEN           -1:0] ex_memadr;
+  logic [XLEN           -1:0] mem_r;
+  logic [XLEN           -1:0] mem_memadr;
 
-  logic                                    id_userf_opA;
-  logic                                    id_userf_opB;
-  logic                                    id_bypex_opA;
-  logic                                    id_bypex_opB;
-  logic                                    id_bypmem_opA;
-  logic                                    id_bypmem_opB;
-  logic                                    id_bypwb_opA;
-  logic                                    id_bypwb_opB;
+  // Register file and forwarding controls.
+  logic id_userf_op_a;
+  logic id_userf_op_b;
+  logic id_bypex_op_a;
+  logic id_bypex_op_b;
+  logic id_bypmem_op_a;
+  logic id_bypmem_op_b;
+  logic id_bypwb_op_a;
+  logic id_bypwb_op_b;
 
   // CPU state
-  logic [                1:0]              st_xlen;
-  logic                                    st_tvm;
-  logic                                    st_tw;
-  logic                                    st_tsr;
-  logic [XLEN           -1:0]              st_mcounteren;
-  logic [XLEN           -1:0]              st_scounteren;
-  logic                                    st_interrupt;
-  logic [               11:0]              ex_csr_reg;
-  logic [XLEN           -1:0]              ex_csr_wval;
-  logic [XLEN           -1:0]              st_csr_rval;
-  logic                                    ex_csr_we;
+  logic [                1:0] st_xlen;
+  logic                       st_tvm;
+  logic                       st_tw;
+  logic                       st_tsr;
+  logic [XLEN           -1:0] st_mcounteren;
+  logic [XLEN           -1:0] st_scounteren;
+  logic                       st_interrupt;
+  logic [               11:0] ex_csr_reg;
+  logic [XLEN           -1:0] ex_csr_wval;
+  logic [XLEN           -1:0] st_csr_rval;
+  logic                       ex_csr_we;
 
   // Write back
-  logic [                4:0]              wb_dst;
-  logic [XLEN           -1:0]              wb_r;
-  logic [                0:0]              wb_we;
-  logic [XLEN           -1:0]              wb_badaddr;
+  logic [                4:0] wb_dst;
+  logic [XLEN           -1:0] wb_r;
+  logic [                0:0] wb_we;
+  logic [XLEN           -1:0] wb_badaddr;
 
-  // Debug
-  logic                                    du_we_rf;
-  logic                                    du_we_frf;
-  logic                                    du_we_csr;
-  logic                                    du_we_pc;
-  logic [DU_ADDR_SIZE   -1:0]              du_addr;
-  logic [XLEN           -1:0]              du_dato;
-  logic [XLEN           -1:0]              du_dati_rf;
-  logic [XLEN           -1:0]              du_dati_frf;
-  logic [XLEN           -1:0]              du_dati_csr;
-  logic [               31:0]              du_ie;
-  logic [               31:0]              du_exceptions;
+  // Debug register write enables.
+  logic                       du_we_rf;
+  logic                       du_we_frf;
+  logic                       du_we_csr;
+  logic                       du_we_pc;
+  logic [DU_ADDR_SIZE   -1:0] du_addr;
+  logic [XLEN           -1:0] du_dato;
+  logic [XLEN           -1:0] du_dati_rf;
+  logic [XLEN           -1:0] du_dati_frf;
+  logic [XLEN           -1:0] du_dati_csr;
+  logic [               31:0] du_ie;
+  logic [               31:0] du_exceptions;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
+  // Single machine-mode address trigger. TSELECT is WARL zero. The compare
+  // precedes fetch retirement and suppresses matching data bus side effects.
+  logic [          XLEN-1:0] trigger_address;
+  logic [          XLEN-1:0] trigger_config;
+  logic [          XLEN-1:0] trigger_control;
+  wire  [          XLEN-1:0] state_value;
+  wire  [EXCEPTION_SIZE-1:0] fetch_exception;
+  wire  [EXCEPTION_SIZE-1:0] execute_exception;
+  wire                       memory_request;
+  wire                       trigger_active = st_prv == 3 && trigger_control[3] && trigger_config[6];
+  wire                       fetch_match;
+  assign
+    fetch_match = trigger_active && trigger_config[2] && !if_bubble && if_pc == trigger_address && !(|fetch_exception);
+  wire data_match;
+  assign data_match = trigger_active && memory_request && dmem_adr == trigger_address &&
+    (dmem_we ? trigger_config[1] : trigger_config[0]) && (ex_instr[6:0] == 7'h03 || ex_instr[6:0] == 7'h23);
+  assign if_exception = fetch_match ? EXCEPTION_SIZE'(8) : fetch_exception;
+  assign ex_exception = data_match ? EXCEPTION_SIZE'(8) : execute_exception;
+  assign dmem_req = memory_request && !data_match;
+  assign st_csr_rval = du_stall ? state_value : ex_csr_reg == 12'h7a0 ? '0 : ex_csr_reg == 12'h7a1 ? trigger_config :
+    ex_csr_reg == 12'h7a2 ? trigger_address : ex_csr_reg == 12'h7a5 ? trigger_control : state_value;
+
+  always @(posedge clk or negedge rstn) begin : p_address_trigger
+    if (!rstn) begin
+      trigger_address <= '0;
+      trigger_config  <= '0;
+      trigger_control <= '0;
+    end else if (ex_csr_we && st_prv == 3) begin
+      case (ex_csr_reg)
+        12'h7a1: begin
+          trigger_config <= ex_csr_wval[XLEN-1-:4] == 2 ?
+            {4'h2, {(XLEN - 11) {1'b0}}, ex_csr_wval[6], 3'b000, ex_csr_wval[2:0]} : '0;
+        end
+        12'h7a2: begin
+          trigger_address <= ex_csr_wval;
+        end
+        12'h7a5: begin
+          trigger_control <= ex_csr_wval & 'h8;
+        end
+        default: begin
+        end
+      endcase
+    end
+  end
+
   // Instruction Fetch
   //
   // Calculate next Program Counter
   // Fetch next instruction
- 
+
   pu_riscv_if #(
     .XLEN(XLEN),
     .ILEN(ILEN),
 
+    .HAS_RVC       (HAS_RVC),
     .PARCEL_SIZE   (PARCEL_SIZE),
     .EXCEPTION_SIZE(EXCEPTION_SIZE)
-  ) if_unit (
+  ) u_if_unit (
     .rstn                (rstn),
     .clk                 (clk),
     .id_stall            (id_stall),
@@ -277,9 +346,10 @@ module pu_riscv_core #(
     .if_parcel_valid     (if_parcel_valid),
     .if_parcel_misaligned(if_parcel_misaligned),
     .if_parcel_page_fault(if_parcel_page_fault),
+    .if_parcel_error     (if_parcel_error === 1'b1),
     .if_instr            (if_instr),
     .if_bubble           (if_bubble),
-    .if_exception        (if_exception),
+    .if_exception        (fetch_exception),
     .bp_bp_predict       (bp_bp_predict),
     .if_bp_predict       (if_bp_predict),
     .bu_flush            (bu_flush),
@@ -296,13 +366,17 @@ module pu_riscv_core #(
   // Instruction Decoder
   //
   // Data from RF/ROB is available here
- 
+
   pu_riscv_id #(
-    .XLEN(XLEN),
-    .ILEN(ILEN),
+    .HAS_RVA  (HAS_RVA),
+    .HAS_RVM  (HAS_RVM),
+    .HAS_USER (HAS_USER),
+    .HAS_SUPER(HAS_SUPER),
+    .XLEN     (XLEN),
+    .ILEN     (ILEN),
 
     .EXCEPTION_SIZE(EXCEPTION_SIZE)
-  ) id_unit (
+  ) u_id_unit (
     .rstn         (rstn),
     .clk          (clk),
     .id_stall     (id_stall),
@@ -343,16 +417,16 @@ module pu_riscv_core #(
     .id_src1(rf_src1[0]),
     .id_src2(rf_src2[0]),
 
-    .id_opA       (id_opA),
-    .id_opB       (id_opB),
-    .id_userf_opA (id_userf_opA),
-    .id_userf_opB (id_userf_opB),
-    .id_bypex_opA (id_bypex_opA),
-    .id_bypex_opB (id_bypex_opB),
-    .id_bypmem_opA(id_bypmem_opA),
-    .id_bypmem_opB(id_bypmem_opB),
-    .id_bypwb_opA (id_bypwb_opA),
-    .id_bypwb_opB (id_bypwb_opB),
+    .id_opA       (id_op_a),
+    .id_opB       (id_op_b),
+    .id_userf_opA (id_userf_op_a),
+    .id_userf_opB (id_userf_op_b),
+    .id_bypex_opA (id_bypex_op_a),
+    .id_bypex_opB (id_bypex_op_b),
+    .id_bypmem_opA(id_bypmem_op_a),
+    .id_bypmem_opB(id_bypmem_op_b),
+    .id_bypwb_opA (id_bypwb_op_a),
+    .id_bypwb_opB (id_bypwb_op_b),
     .mem_r        (mem_r),
     .wb_r         (wb_r)
   );
@@ -373,7 +447,8 @@ module pu_riscv_core #(
 
     .PC_INIT(PC_INIT)
 
-  ) execution_unit (
+  ) u_execution_unit (
+    .dmem_err     (dmem_err),
     .rstn         (rstn),
     .clk          (clk),
     .wb_stall     (wb_stall),
@@ -395,17 +470,17 @@ module pu_riscv_core #(
     .id_exception (id_exception),
     .mem_exception(mem_exception),
     .wb_exception (wb_exception),
-    .ex_exception (ex_exception),
-    .id_userf_opA (id_userf_opA),
-    .id_userf_opB (id_userf_opB),
-    .id_bypex_opA (id_bypex_opA),
-    .id_bypex_opB (id_bypex_opB),
-    .id_bypmem_opA(id_bypmem_opA),
-    .id_bypmem_opB(id_bypmem_opB),
-    .id_bypwb_opA (id_bypwb_opA),
-    .id_bypwb_opB (id_bypwb_opB),
-    .id_opA       (id_opA),
-    .id_opB       (id_opB),
+    .ex_exception (execute_exception),
+    .id_userf_opA (id_userf_op_a),
+    .id_userf_opB (id_userf_op_b),
+    .id_bypex_opA (id_bypex_op_a),
+    .id_bypex_opB (id_bypex_op_b),
+    .id_bypmem_opA(id_bypmem_op_a),
+    .id_bypmem_opB(id_bypmem_op_b),
+    .id_bypwb_opA (id_bypwb_op_a),
+    .id_bypwb_opB (id_bypwb_op_b),
+    .id_opA       (id_op_a),
+    .id_opB       (id_op_b),
 
     .rf_srcv1(rf_srcv1[0]),
     .rf_srcv2(rf_srcv2[0]),
@@ -422,7 +497,7 @@ module pu_riscv_core #(
     .st_csr_rval    (st_csr_rval),
     .dmem_adr       (dmem_adr),
     .dmem_d         (dmem_d),
-    .dmem_req       (dmem_req),
+    .dmem_req       (memory_request),
     .dmem_we        (dmem_we),
     .dmem_size      (dmem_size),
     .dmem_ack       (dmem_ack),
@@ -446,13 +521,13 @@ module pu_riscv_core #(
 
     .PC_INIT(PC_INIT)
 
-  ) memory_unit (
+  ) u_memory_unit (
     .rstn         (rstn),
     .clk          (clk),
     .wb_stall     (wb_stall),
     .ex_pc        (ex_pc),
     .mem_pc       (mem_pc),
-    .ex_bubble    (ex_bubble),
+    .ex_bubble    (ex_bubble | (|wb_exception)),
     .ex_instr     (ex_instr),
     .mem_bubble   (mem_bubble),
     .mem_instr    (mem_instr),
@@ -474,14 +549,14 @@ module pu_riscv_core #(
 
     .PC_INIT(PC_INIT)
 
-  ) wb_unit (
+  ) u_wb_unit (
     .rst_ni           (rstn),
     .clk_i            (clk),
     .mem_pc_i         (mem_pc),
     .mem_instr_i      (mem_instr),
-    .mem_bubble_i     (mem_bubble),
+    .mem_bubble_i     (mem_bubble | (|wb_exception)),
     .mem_r_i          (mem_r),
-    .mem_exception_i  (mem_exception),
+    .mem_exception_i  ((|wb_exception) ? '0 : mem_exception),
     .mem_memadr_i     (mem_memadr),
     .wb_pc_o          (wb_pc),
     .wb_stall_o       (wb_stall),
@@ -505,6 +580,10 @@ module pu_riscv_core #(
 
   // Thread state
   pu_riscv_state #(
+    .HAS_RVA  (HAS_RVA),
+    .HAS_RVM  (HAS_RVM),
+    .HAS_RVC  (HAS_RVC),
+    .IS_RV32E (IS_RV32E),
     .XLEN     (XLEN),
     .PC_INIT  (PC_INIT),
     .HAS_FPU  (HAS_FPU),
@@ -524,7 +603,8 @@ module pu_riscv_core #(
 
     .PMP_CNT(PMP_CNT),
     .HARTID (HARTID)
-  ) cpu_state (
+  ) u_cpu_state (
+    .vm_context_o (vm_context_o),
     .rstn         (rstn),
     .clk          (clk),
     .id_pc        (id_pc),
@@ -536,7 +616,7 @@ module pu_riscv_core #(
     .st_flush     (st_flush),
     .st_nxt_pc    (st_nxt_pc),
     .wb_pc        (wb_pc),
-    .wb_bubble    (wb_bubble),
+    .wb_bubble    (wb_bubble | wb_stall),
     .wb_instr     (wb_instr),
     .wb_exception (wb_exception),
     .wb_badaddr   (wb_badaddr),
@@ -557,7 +637,7 @@ module pu_riscv_core #(
     .ex_csr_reg   (ex_csr_reg),
     .ex_csr_we    (ex_csr_we),
     .ex_csr_wval  (ex_csr_wval),
-    .st_csr_rval  (st_csr_rval),
+    .st_csr_rval  (state_value),
     .du_stall     (du_stall),
     .du_flush     (du_flush),
     .du_we_csr    (du_we_csr),
@@ -575,7 +655,7 @@ module pu_riscv_core #(
 
     .RDPORTS(RDPORTS),
     .WRPORTS(WRPORTS)
-  ) rf_unit (
+  ) u_rf_unit (
     .rstn      (rstn),
     .clk       (clk),
     .rf_src1   (rf_src1),
@@ -596,9 +676,11 @@ module pu_riscv_core #(
 
   // Get Branch Prediction for Next Program Counter
   generate
-    if (HAS_BPU == 0) begin
+    // Disable branch prediction.
+    if (HAS_BPU == 0) begin : gen_without_bpu
       assign bp_bp_predict = 2'b00;
-    end else begin
+    end else begin : gen_with_bpu  // Instantiate the configured branch predictor.
+      // Predict branch direction using fetch history.
       pu_riscv_bp #(
         .XLEN(XLEN),
 
@@ -609,7 +691,7 @@ module pu_riscv_core #(
         .TECHNOLOGY(TECHNOLOGY),
 
         .PC_INIT(PC_INIT)
-      ) bp_unit (
+      ) u_bp_unit (
         .rst_ni(rstn),
         .clk_i (clk),
 
@@ -638,7 +720,7 @@ module pu_riscv_core #(
     .MAX_BREAKPOINTS(MAX_BREAKPOINTS),
 
     .BREAKPOINTS(BREAKPOINTS)
-  ) du_unit (
+  ) u_du_unit (
     .rstn         (rstn),
     .clk          (clk),
     .dbg_stall    (dbg_stall),

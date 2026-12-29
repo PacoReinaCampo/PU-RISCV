@@ -1,0 +1,133 @@
+////////////////////////////////////////////////////////////////////////////////
+//                                            __ _      _     _               //
+//                                           / _(_)    | |   | |              //
+//                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              //
+//               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              //
+//              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              //
+//               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              //
+//                  | |                                                       //
+//                  |_|                                                       //
+//                                                                            //
+//                                                                            //
+//              MPSoC-RISCV CPU                                               //
+//              Core - Core                                                   //
+//              AMBA4 AHB-Lite Bus Interface                                  //
+//                                                                            //
+////////////////////////////////////////////////////////////////////////////////
+// Copyright (c) 2017-2018 by the author(s)
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+// THE SOFTWARE.
+//
+////////////////////////////////////////////////////////////////////////////////
+// Author(s):
+//   Paco Reina Campo <pacoreinacampo@queenfield.tech>
+
+
+
+
+// Exercise the mmu component in isolation using the tasks methodology.
+module pu_riscv_mmu_unit_testbench #(
+  // Architectural width selected at elaboration.
+  parameter integer XLEN = 32
+);
+  // Match the native port widths and feature configuration.
+  localparam PLEN = XLEN;
+
+  // Drive every request and control input from the directed sequence.
+  logic            rst_ni;
+  logic            clk_i;
+  logic            clr_i;
+  logic            vreq_i;
+  logic [XLEN-1:0] vadr_i;
+  logic [     2:0] vsize_i;
+  logic            vlock_i;
+  logic [     2:0] vprot_i;
+  logic            vwe_i;
+  logic [XLEN-1:0] vd_i;
+  logic [XLEN-1:0] pq_i;
+  logic            pack_i;
+
+  // Observe only the DUT response pins.
+  wire            preq_o;
+  wire [PLEN-1:0] padr_o;
+  wire [     2:0] psize_o;
+  wire            plock_o;
+  wire [     2:0] pprot_o;
+  wire            pwe_o;
+  wire [XLEN-1:0] pd_o;
+  wire            page_fault_o;
+
+  // Count successful comparisons in execution order.
+  integer samples;
+
+  // Bind all pins explicitly so interface changes fail during elaboration.
+  pu_riscv_mmu #(
+    .XLEN(XLEN),
+    .PLEN(PLEN)
+  ) u_dut (
+    .rst_ni      (rst_ni),
+    .clk_i       (clk_i),
+    .clr_i       (clr_i),
+    .vreq_i      (vreq_i),
+    .vadr_i      (vadr_i),
+    .vsize_i     (vsize_i),
+    .vlock_i     (vlock_i),
+    .vprot_i     (vprot_i),
+    .vwe_i       (vwe_i),
+    .vd_i        (vd_i),
+    .preq_o      (preq_o),
+    .padr_o      (padr_o),
+    .psize_o     (psize_o),
+    .plock_o     (plock_o),
+    .pprot_o     (pprot_o),
+    .pwe_o       (pwe_o),
+    .pd_o        (pd_o),
+    .pq_i        (pq_i),
+    .pack_i      (pack_i),
+    .page_fault_o(page_fault_o)
+  );
+
+  // Settle responses away from the rising edge, including combinational units.
+  task automatic tick;
+    #4;
+    clk_i = 1;
+    #5;
+    clk_i = 0;
+    #1;
+  endtask
+
+  // Detect a stalled sequence independently of the scoreboard.
+  initial begin : p_timeout
+    #100000;
+    $fatal(1, "mmu unit timeout");
+  end
+
+  `include "pu_riscv_mmu_unit_tasks.svh"
+
+  // Completion requires the full directed test, including the last comparison.
+  initial begin : p_test
+    run_scenarios();
+    if (samples != 13) begin
+      $fatal(1, "Incomplete mmu sequence");
+    end
+    $display("TASKS mmu checks=%0d", samples);
+    $display("* PASSED 1");
+    $finish;
+  end
+endmodule

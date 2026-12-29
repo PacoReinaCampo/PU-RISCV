@@ -1,2 +1,4 @@
-del transcript *.vcd
-rmdir /s /q work
+@echo off
+cd /d "%~dp0"
+make clean %*
+exit /b %errorlevel%

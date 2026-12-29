@@ -42,8 +42,12 @@
 //                                                                               //
 ///////////////////////////////////////////////////////////////////////////////////
 
-sv work ../../../../../../../rtl/verilog/pkg/peripheral/axi4/peripheral_axi4_pkg.sv
-
-sv work ../../../../../../../validation/uvm/library/bfm/wb/peripheral_uvm_testbench.sv
-
-sv work ../../../../../../../validation/uvm/application/bfm/wb/peripheral_design.sv
+vhdl2008 work ../../../../../../../rtl/vhdl/pkg/core/vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/pkg/core/peripheral_biu_vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/pkg/core/pu_riscv_vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/pkg/module/peripheral_wb_vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/module/wb/pu_riscv_biu2wb.vhd
+sv work ../../../../../../../validation/uvm/library/bfm/wb/pu_riscv_wb_constants.sv
+sv work ../../../../../../../validation/uvm/library/bfm/wb/pu_riscv_memory_model_wb.sv
+sv work ../../../../../../../validation/uvm/library/bfm/wb/peripheral_bfm_testbench_wb.sv
+sv work ../../../../../../../validation/uvm/application/bfm/wb/peripheral_testbench.sv

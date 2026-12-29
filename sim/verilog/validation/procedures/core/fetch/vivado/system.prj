@@ -1,0 +1,6 @@
+vhdl2008 work ../../../../../../../validation/procedures/library/core/fetch/pu_riscv_if_unit_procedures_pkg.vhd
+vhdl2008 work ../../../../../../../validation/procedures/library/core/fetch/pu_riscv_if_unit_verilog.vhd
+vhdl2008 work ../../../../../../../validation/procedures/application/core/fetch/pu_riscv_if_unit_testbench.vhd
+sv work ../../../../../../../rtl/verilog/pkg/core/peripheral_biu_verilog_pkg.sv
+sv work ../../../../../../../rtl/verilog/pkg/core/pu_riscv_verilog_pkg.sv
+sv work ../../../../../../../rtl/verilog/core/fetch/pu_riscv_if.sv

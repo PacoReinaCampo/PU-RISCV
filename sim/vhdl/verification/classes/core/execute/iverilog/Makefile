@@ -42,13 +42,5 @@
 ##                                                                               ##
 ###################################################################################
 
-all: build simulate
-
-build:
-	iverilog -g2012 -o system.vvp -c system.s -s peripheral_testbench
-
-simulate:
-	vvp system.vvp
-
-clean:
-	rm -rf *.vvp
+ROOT_DIR := $(abspath ../../../../../../..)
+include ../multi/bin/Makefile.include

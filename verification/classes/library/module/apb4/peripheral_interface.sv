@@ -9,8 +9,8 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              PU-RISCV                                                      //
+//              Processor verification                                        //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -37,18 +37,12 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-interface peripheral_design_if (
-  input logic clk,
-  input logic rst
-);
-
-  logic [7:0] ip1;
-  logic [7:0] ip2;
-
-  logic [8:0] out;
-
-  // clocking driver_cb @(posedge clk);
-  // default input #1 output #1;
-  // endclocking
-
-endinterface
+// Explicit four-state writeback adapter shared by the task harness and class monitor.
+  // Sample retirement and host completion on the rising edge.
+  input wire clk_i,
+  input wire rst_ni,
+  input wire valid_i,
+  input wire [63:0] pc_i,
+  input wire [31:0] instr_i,
+  input wire done_i,
+  input wire [31:0] status_i

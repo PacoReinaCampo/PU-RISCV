@@ -56,35 +56,35 @@ typedef class uvm_reg_indirect_data;
 //
 // 2-state data value with <`UVM_REG_DATA_WIDTH> bits
 //
-typedef  bit unsigned [`UVM_REG_DATA_WIDTH-1:0]  uvm_reg_data_t ;
+typedef bit unsigned [`UVM_REG_DATA_WIDTH-1:0] uvm_reg_data_t;
 
 
 // Type: uvm_reg_data_logic_t
 //
 // 4-state data value with <`UVM_REG_DATA_WIDTH> bits
 //
-typedef  logic unsigned [`UVM_REG_DATA_WIDTH-1:0]  uvm_reg_data_logic_t ;
+typedef logic unsigned [`UVM_REG_DATA_WIDTH-1:0] uvm_reg_data_logic_t;
 
 
 // Type: uvm_reg_addr_t
 //
 // 2-state address value with <`UVM_REG_ADDR_WIDTH> bits
 //
-typedef  bit unsigned [`UVM_REG_ADDR_WIDTH-1:0]  uvm_reg_addr_t ;
+typedef bit unsigned [`UVM_REG_ADDR_WIDTH-1:0] uvm_reg_addr_t;
 
 
 // Type: uvm_reg_addr_logic_t
 //
 // 4-state address value with <`UVM_REG_ADDR_WIDTH> bits
 //
-typedef  logic unsigned [`UVM_REG_ADDR_WIDTH-1:0]  uvm_reg_addr_logic_t ;
+typedef logic unsigned [`UVM_REG_ADDR_WIDTH-1:0] uvm_reg_addr_logic_t;
 
 
 // Type: uvm_reg_byte_en_t
 //
 // 2-state byte_enable value with <`UVM_REG_BYTENABLE_WIDTH> bits
 //
-typedef  bit unsigned [`UVM_REG_BYTENABLE_WIDTH-1:0]  uvm_reg_byte_en_t ;
+typedef bit unsigned [`UVM_REG_BYTENABLE_WIDTH-1:0] uvm_reg_byte_en_t;
 
 
 // Type: uvm_reg_cvr_t
@@ -102,7 +102,7 @@ typedef  bit unsigned [`UVM_REG_BYTENABLE_WIDTH-1:0]  uvm_reg_byte_en_t ;
 // 16-23   - User-defined coverage models
 // 24..    - Reserved
 //
-typedef  bit [`UVM_REG_CVR_WIDTH-1:0]  uvm_reg_cvr_t ;
+typedef bit [`UVM_REG_CVR_WIDTH-1:0] uvm_reg_cvr_t;
 
 
 // Type: uvm_hdl_path_slice
@@ -123,9 +123,9 @@ typedef  bit [`UVM_REG_CVR_WIDTH-1:0]  uvm_reg_cvr_t ;
 //|
 //
 typedef struct {
-   string path;
-   int offset;
-   int size;
+  string path;
+  int offset;
+  int size;
 } uvm_hdl_path_slice;
 
 
@@ -145,11 +145,11 @@ typedef uvm_resource_db#(uvm_reg_cvr_t) uvm_reg_cvr_rsrc_db;
 // UVM_HAS_X      - Operation completed successfully bit had unknown bits.
 //
 
-   typedef enum {
-      UVM_IS_OK,
-      UVM_NOT_OK,
-      UVM_HAS_X
-   } uvm_status_e;
+typedef enum {
+  UVM_IS_OK,
+  UVM_NOT_OK,
+  UVM_HAS_X
+} uvm_status_e;
 
 
 // Enum: uvm_path_e
@@ -162,12 +162,12 @@ typedef uvm_resource_db#(uvm_reg_cvr_t) uvm_reg_cvr_rsrc_db;
 //                    the <uvm_reg_predictor> class.
 // UVM_DEFAULT_PATH - Operation specified by the context
 //
-   typedef enum {
-      UVM_FRONTDOOR,
-      UVM_BACKDOOR,
-      UVM_PREDICT,
-      UVM_DEFAULT_PATH
-   } uvm_path_e;
+typedef enum {
+  UVM_FRONTDOOR,
+  UVM_BACKDOOR,
+  UVM_PREDICT,
+  UVM_DEFAULT_PATH
+} uvm_path_e;
 
 
 // Enum: uvm_check_e
@@ -176,11 +176,11 @@ typedef uvm_resource_db#(uvm_reg_cvr_t) uvm_reg_cvr_rsrc_db;
 //
 // UVM_NO_CHECK   - Read only
 // UVM_CHECK      - Read and check
-//   
-   typedef enum {
-      UVM_NO_CHECK,
-      UVM_CHECK
-   } uvm_check_e;
+//
+typedef enum {
+  UVM_NO_CHECK,
+  UVM_CHECK
+} uvm_check_e;
 
 
 // Enum: uvm_endianness_e
@@ -192,14 +192,14 @@ typedef uvm_resource_db#(uvm_reg_cvr_t) uvm_reg_cvr_rsrc_db;
 // UVM_BIG_ENDIAN     - Most-significant bytes first in consecutive addresses
 // UVM_LITTLE_FIFO    - Least-significant bytes first at the same address
 // UVM_BIG_FIFO       - Most-significant bytes first at the same address
-//   
-   typedef enum {
-      UVM_NO_ENDIAN,
-      UVM_LITTLE_ENDIAN,
-      UVM_BIG_ENDIAN,
-      UVM_LITTLE_FIFO,
-      UVM_BIG_FIFO
-   } uvm_endianness_e;
+//
+typedef enum {
+  UVM_NO_ENDIAN,
+  UVM_LITTLE_ENDIAN,
+  UVM_BIG_ENDIAN,
+  UVM_LITTLE_FIFO,
+  UVM_BIG_FIFO
+} uvm_endianness_e;
 
 
 // Enum: uvm_elem_kind_e
@@ -210,11 +210,11 @@ typedef uvm_resource_db#(uvm_reg_cvr_t) uvm_reg_cvr_rsrc_db;
 // UVM_FIELD    - Field
 // UVM_MEM      - Memory location
 //
-   typedef enum {
-      UVM_REG,
-      UVM_FIELD,
-      UVM_MEM
-   } uvm_elem_kind_e;
+typedef enum {
+  UVM_REG,
+  UVM_FIELD,
+  UVM_MEM
+} uvm_elem_kind_e;
 
 
 // Enum: uvm_access_e
@@ -224,12 +224,12 @@ typedef uvm_resource_db#(uvm_reg_cvr_t) uvm_reg_cvr_rsrc_db;
 // UVM_READ     - Read operation
 // UVM_WRITE    - Write operation
 //
-   typedef enum {
-      UVM_READ,
-      UVM_WRITE,
-      UVM_BURST_READ,
-      UVM_BURST_WRITE
-   } uvm_access_e;
+typedef enum {
+  UVM_READ,
+  UVM_WRITE,
+  UVM_BURST_READ,
+  UVM_BURST_WRITE
+} uvm_access_e;
 
 
 // Enum: uvm_hier_e
@@ -239,10 +239,10 @@ typedef uvm_resource_db#(uvm_reg_cvr_t) uvm_reg_cvr_rsrc_db;
 // UVM_NO_HIER - Provide info from the local context
 // UVM_HIER    - Provide info based on the hierarchical context
 
-   typedef enum {
-      UVM_NO_HIER,
-      UVM_HIER
-   } uvm_hier_e;
+typedef enum {
+  UVM_NO_HIER,
+  UVM_HIER
+} uvm_hier_e;
 
 
 // Enum: uvm_predict_e
@@ -253,11 +253,11 @@ typedef uvm_resource_db#(uvm_reg_cvr_t) uvm_reg_cvr_rsrc_db;
 // UVM_PREDICT_READ    - Predict based on the specified value having been read
 // UVM_PREDICT_WRITE   - Predict based on the specified value having been written
 //
-   typedef enum {
-      UVM_PREDICT_DIRECT,
-      UVM_PREDICT_READ,
-      UVM_PREDICT_WRITE
-   } uvm_predict_e;
+typedef enum {
+  UVM_PREDICT_DIRECT,
+  UVM_PREDICT_READ,
+  UVM_PREDICT_WRITE
+} uvm_predict_e;
 
 
 // Enum: uvm_coverage_model_e
@@ -271,13 +271,13 @@ typedef uvm_resource_db#(uvm_reg_cvr_t) uvm_reg_cvr_rsrc_db;
 // UVM_CVR_FIELD_VALS   - Field values
 // UVM_CVR_ALL          - All coverage models
 //
-   typedef enum uvm_reg_cvr_t {
-      UVM_NO_COVERAGE      = 'h0000,
-      UVM_CVR_REG_BITS     = 'h0001,
-      UVM_CVR_ADDR_MAP     = 'h0002,
-      UVM_CVR_FIELD_VALS   = 'h0004,
-      UVM_CVR_ALL          = -1
-   } uvm_coverage_model_e;
+typedef enum uvm_reg_cvr_t {
+  UVM_NO_COVERAGE    = 'h0000,
+  UVM_CVR_REG_BITS   = 'h0001,
+  UVM_CVR_ADDR_MAP   = 'h0002,
+  UVM_CVR_FIELD_VALS = 'h0004,
+  UVM_CVR_ALL        = -1
+} uvm_coverage_model_e;
 
 
 // Enum: uvm_reg_mem_tests_e
@@ -305,7 +305,7 @@ typedef enum bit [63:0] {
   UVM_DO_MEM_ACCESS        = 64'h0000_0000_0000_0008,
   UVM_DO_SHARED_ACCESS     = 64'h0000_0000_0000_0010,
   UVM_DO_MEM_WALK          = 64'h0000_0000_0000_0020,
-  UVM_DO_ALL_REG_MEM_TESTS = 64'hffff_ffff_ffff_ffff 
+  UVM_DO_ALL_REG_MEM_TESTS = 64'hffff_ffff_ffff_ffff
 } uvm_reg_mem_tests_e;
 
 
@@ -345,38 +345,36 @@ typedef enum bit [63:0] {
 
 class uvm_hdl_path_concat;
 
-   // Variable: slices
-   // Array of individual slices,
-   // stored in most-to-least significant order
-   uvm_hdl_path_slice slices[];
+  // Variable: slices
+  // Array of individual slices,
+  // stored in most-to-least significant order
+  uvm_hdl_path_slice slices[];
 
-   // Function: set
-   // Initialize the concatenation using an array literal
-   function void set(uvm_hdl_path_slice t[]);
-      slices = t;
-   endfunction
+  // Function: set
+  // Initialize the concatenation using an array literal
+  function void set(uvm_hdl_path_slice t[]);
+    slices = t;
+  endfunction
 
-   // Function: add_slice
-   // Append the specified ~slice~ literal to the path concatenation
-   function void add_slice(uvm_hdl_path_slice slice);
-      slices = new [slices.size()+1] (slices);
-      slices[slices.size()-1] = slice;
-   endfunction
+  // Function: add_slice
+  // Append the specified ~slice~ literal to the path concatenation
+  function void add_slice(uvm_hdl_path_slice slice);
+    slices                  = new[slices.size() + 1] (slices);
+    slices[slices.size()-1] = slice;
+  endfunction
 
-   // Function: add_path
-   // Append the specified ~path~ to the path concatenation,
-   // for the specified number of bits at the specified ~offset~.
-   function void add_path(string path,
-                          int unsigned offset = -1,
-                          int unsigned size = -1);
-      uvm_hdl_path_slice t;
-      t.offset = offset;
-      t.path   = path;
-      t.size   = size;
-      
-      add_slice(t);
-   endfunction
-   
+  // Function: add_path
+  // Append the specified ~path~ to the path concatenation,
+  // for the specified number of bits at the specified ~offset~.
+  function void add_path(string path, int unsigned offset = -1, int unsigned size = -1);
+    uvm_hdl_path_slice t;
+    t.offset = offset;
+    t.path   = path;
+    t.size   = size;
+
+    add_slice(t);
+  endfunction
+
 endclass
 
 
@@ -385,31 +383,28 @@ endclass
 // concat2string
 
 function automatic string uvm_hdl_concat2string(uvm_hdl_path_concat concat);
-   string image = "{";
-   
-   if (concat.slices.size() == 1 &&
-       concat.slices[0].offset == -1 &&
-       concat.slices[0].size == -1)
-      return concat.slices[0].path;
+  string image = "{";
 
-   foreach (concat.slices[i]) begin
-      uvm_hdl_path_slice slice=concat.slices[i];
+  if (concat.slices.size() == 1 && concat.slices[0].offset == -1 && concat.slices[0].size == -1)
+    return concat.slices[0].path;
 
-      image = { image, (i == 0) ? "" : ", ", slice.path };
-      if (slice.offset >= 0)
-         image = { image, "@", $sformatf("[%0d +: %0d]", slice.offset, slice.size) };
-   end
+  foreach (concat.slices[i]) begin
+    uvm_hdl_path_slice slice = concat.slices[i];
 
-   image = { image, "}" };
+    image = {image, (i == 0) ? "" : ", ", slice.path};
+    if (slice.offset >= 0) image = {image, "@", $sformatf("[%0d +: %0d]", slice.offset, slice.size)};
+  end
 
-   return image;
+  image = {image, "}"};
+
+  return image;
 endfunction
 
 typedef struct packed {
   uvm_reg_addr_t min;
   uvm_reg_addr_t max;
-  int unsigned stride;
-  } uvm_reg_map_addr_range;
+  int unsigned   stride;
+} uvm_reg_map_addr_range;
 
 
 `include "reg/uvm_reg_item.svh"
@@ -439,4 +434,4 @@ typedef struct packed {
 `include "reg/sequences/uvm_reg_mem_built_in_seq.svh"
 `include "reg/sequences/uvm_reg_mem_hdl_paths_seq.svh"
 
-`endif // UVM_REG_MODEL__SV
+`endif  // UVM_REG_MODEL__SV

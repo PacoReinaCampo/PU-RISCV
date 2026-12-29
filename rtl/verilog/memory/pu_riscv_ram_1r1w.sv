@@ -39,10 +39,12 @@
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 module pu_riscv_ram_1r1w #(
+  // RAM address and data widths.
   parameter ABITS      = 10,
   parameter DBITS      = 32,
   parameter TECHNOLOGY = "GENERIC"
 ) (
+  // Reset and clock inputs.
   input rst_ni,
   input clk_i,
 
@@ -62,6 +64,7 @@ module pu_riscv_ram_1r1w #(
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
+  // Detect concurrent read and write access to one location.
   logic             contention;
   logic             contention_reg;
   logic [DBITS-1:0] mem_dout;
@@ -72,12 +75,13 @@ module pu_riscv_ram_1r1w #(
   //////////////////////////////////////////////////////////////////////////////
 
   generate
-    if (TECHNOLOGY == "N3XS" || TECHNOLOGY == "n3xs") begin
+    // Use the N3XS memory implementation.
+    if (TECHNOLOGY == "N3XS" || TECHNOLOGY == "n3xs") begin : gen_n3xs_memory
       // eASIC N3XS
       pu_riscv_ram_1r1w_easic_n3xs #(
         .ABITS(ABITS),
         .DBITS(DBITS)
-      ) ram_inst (
+      ) u_ram (
         .rst_ni(rst_ni),
         .clk_i (clk_i),
 
@@ -90,12 +94,14 @@ module pu_riscv_ram_1r1w #(
         .re_i   (~contention),
         .dout_o (mem_dout)
       );
-    end else if (TECHNOLOGY == "N3X" || TECHNOLOGY == "n3x") begin
+    end else
+      if (TECHNOLOGY == "N3X" || TECHNOLOGY == "n3x") begin : gen_n3x_memory  // Use the N3X memory implementation.
       // eASIC N3X
+      // Bind the memory array to the selected implementation.
       pu_riscv_ram_1r1w_easic_n3x #(
         .ABITS(ABITS),
         .DBITS(DBITS)
-      ) ram_inst (
+      ) u_ram (
         .rst_ni(rst_ni),
         .clk_i (clk_i),
 
@@ -108,7 +114,7 @@ module pu_riscv_ram_1r1w #(
         .re_i   (~contention),
         .dout_o (mem_dout)
       );
-    end else begin
+    end else begin : gen_generic_memory  // Use the portable RAM implementation.
       // (TECHNOLOGY == "GENERIC")
 
       // GENERIC  -- inferrable memory
@@ -117,10 +123,11 @@ module pu_riscv_ram_1r1w #(
       //   $display ("INFO : No memory technology specified. Using generic inferred memory (%m)");
       // end
 
+      // Bind the memory array to the selected implementation.
       pu_riscv_ram_1r1w_generic #(
         .ABITS(ABITS),
         .DBITS(DBITS)
-      ) ram_inst (
+      ) u_ram (
         .rst_ni(rst_ni),
         .clk_i (clk_i),
 
@@ -140,7 +147,7 @@ module pu_riscv_ram_1r1w #(
   // now ... write-first; we'll still need some bypass logic
   assign contention = we_i && (raddr_i == waddr_i) ? re_i : 1'b0;  // prevent 'x' from propagating from eASIC memories
 
-  always @(posedge clk_i) begin
+  always @(posedge clk_i) begin : p_contention_reg
     contention_reg <= contention;
     din_dly        <= din_i;
   end

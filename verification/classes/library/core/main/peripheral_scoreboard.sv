@@ -9,8 +9,8 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              PU-RISCV                                                      //
+//              Processor verification                                        //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -37,32 +37,50 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-class peripheral_scoreboard;
-  int compare_cnt;
+// Check boot flow independently of the memory bus and host-completion scoreboard.
+class core_scoreboard;
+  // Count instruction commits since reset and retain the first direct jump target.
+  int unsigned commits;
+  logic [63:0] entry_target;
+  bit check_target;
 
-  mailbox monitor_to_scoreboard;
-
-  // Constructor
-  function new(mailbox monitor_to_scoreboard);
-    this.monitor_to_scoreboard = monitor_to_scoreboard;
+  // Start a new boot sequence.
+  function void clear();
+    commits      = 0;
+    check_target = 1'b0;
   endfunction
 
-  task run;
-    forever begin
-      // Transaction method instantiation
-      peripheral_transaction transaction;
-
-      // Create transaction method
-      transaction = new();
-
-      monitor_to_scoreboard.get(transaction);
-
-      if (transaction.rdata !== transaction.wrdata) begin
-        $display("Dis-Matched: Read = 0x%04x; Expected = 0x%04x", transaction.rdata, transaction.wrdata);
-      end else begin
-        $display("Matched: Read = 0x%04x; Expected = 0x%04x", transaction.rdata, transaction.wrdata);
+  // The reset vector contains a direct jump in the standard RISC-V test images.
+  function void compare(
+  // Address of the retiring instruction.
+                        input logic [63:0] pc,
+                        // Decode the jump displacement from the original instruction bits.
+                        input logic [31:0] instruction);
+    // Sign-extend the J-type immediate before adding it to the jump PC.
+    logic [63:0] displacement;
+    if (commits == 0) begin
+      if (pc !== 64'h0000_0000_8000_0000) begin
+        $fatal(1, "* FAILED: unexpected reset vector %h", pc);
       end
-      compare_cnt++;
+      if (instruction[6:0] == 7'b1101111) begin
+        displacement = {{44{instruction[31]}}, instruction[19:12], instruction[20], instruction[30:21], 1'b0};
+        entry_target = pc + displacement;
+        check_target = 1'b1;
+      end
+    end else if (check_target) begin
+      if (pc !== entry_target) begin
+        $fatal(1, "* FAILED: boot jump expected %h, observed %h", entry_target, pc);
+      end
+      check_target = 1'b0;
     end
-  endtask
+    commits = commits + 1;
+  endfunction
+
+  // At least one instruction after the reset vector must have retired.
+  function void drain();
+    if (commits < 2 || check_target) begin
+      $fatal(1, "* FAILED: incomplete core boot sequence");
+    end
+    $display("CLASSES CORE commits=%0d", commits);
+  endfunction
 endclass

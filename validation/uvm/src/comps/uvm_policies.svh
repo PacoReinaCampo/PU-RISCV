@@ -1,7 +1,7 @@
 //
 //----------------------------------------------------------------------
 //   Copyright 2007-2011 Mentor Graphics Corporation
-//   Copyright 2007-2010 Cadence Design Systems, Inc. 
+//   Copyright 2007-2010 Cadence Design Systems, Inc.
 //   Copyright 2010 Synopsys, Inc.
 //   All Rights Reserved Worldwide
 //
@@ -25,20 +25,22 @@
 //
 // Policy classes are used to implement polymorphic operations that
 // differ between built-in types and class-based types. Generic
-// components can then be built that work with either classes or 
+// components can then be built that work with either classes or
 // built-in types, depending on what policy class is used.
 
 
 //----------------------------------------------------------------------
 // CLASS: uvm_built_in_comp #(T)
-// 
+//
 // This policy class is used to compare built-in types.
 //
 // Provides a comp method that compares the built-in type,
 // T, for which the == operator is defined.
 //----------------------------------------------------------------------
 
-class uvm_built_in_comp #(type T=int);
+class uvm_built_in_comp #(
+  type T = int
+);
 
   static function bit comp(T a, T b);
     return a == b;
@@ -56,9 +58,11 @@ endclass
 // to a string using the %p format specifier.
 //----------------------------------------------------------------------
 
-class uvm_built_in_converter #(type T=int);
+class uvm_built_in_converter #(
+  type T = int
+);
   static function string convert2string(input T t);
-    return $sformatf("%p" , t );
+    return $sformatf("%p", t);
   endfunction
 endclass
 
@@ -71,7 +75,9 @@ endclass
 // Provides a clone method that returns a copy of the built-in type, T.
 //----------------------------------------------------------------------
 
-class uvm_built_in_clone #(type T=int);
+class uvm_built_in_clone #(
+  type T = int
+);
 
   static function T clone(input T from);
     return from;
@@ -90,7 +96,9 @@ endclass
 // similar to the <uvm_object::compare> method.
 //----------------------------------------------------------------------
 
-class uvm_class_comp #(type T=int);
+class uvm_class_comp #(
+  type T = int
+);
 
   static function bit comp(input T a, input T b);
     return a.compare(b);
@@ -110,7 +118,9 @@ endclass
 // similar to the <uvm_object::convert2string> method.
 //----------------------------------------------------------------------
 
-class uvm_class_converter #(type T=int);
+class uvm_class_converter #(
+  type T = int
+);
 
   static function string convert2string(input T t);
     return t.convert2string();
@@ -131,11 +141,12 @@ endclass
 // indirectly through use of the `uvm_field macros.
 //----------------------------------------------------------------------
 
-class uvm_class_clone #(type T=int);
+class uvm_class_clone #(
+  type T = int
+);
 
   static function uvm_object clone(input T from);
     return from.clone();
   endfunction
 
 endclass
-

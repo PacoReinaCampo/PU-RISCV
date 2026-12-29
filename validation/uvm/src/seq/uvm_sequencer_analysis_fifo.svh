@@ -1,6 +1,6 @@
 //----------------------------------------------------------------------
 //   Copyright 2007-2011 Mentor Graphics Corporation
-//   Copyright 2007-2010 Cadence Design Systems, Inc. 
+//   Copyright 2007-2010 Cadence Design Systems, Inc.
 //   Copyright 2010 Synopsys, Inc.
 //   All Rights Reserved Worldwide
 //
@@ -20,19 +20,21 @@
 //----------------------------------------------------------------------
 
 
-class uvm_sequencer_analysis_fifo #(type RSP = uvm_sequence_item) extends uvm_tlm_fifo #(RSP);
+class uvm_sequencer_analysis_fifo #(
+  type RSP = uvm_sequence_item
+) extends uvm_tlm_fifo #(RSP);
 
   uvm_analysis_imp #(RSP, uvm_sequencer_analysis_fifo #(RSP)) analysis_export;
   uvm_sequencer_base sequencer_ptr;
 
-  function new (string name, uvm_component parent = null);
+  function new(string name, uvm_component parent = null);
     super.new(name, parent, 0);
-    analysis_export = new ("analysis_export", this);
+    analysis_export = new("analysis_export", this);
   endfunction
 
   function void write(input RSP t);
     if (sequencer_ptr == null)
-      uvm_report_fatal ("SEQRNULL", "The sequencer pointer is null when attempting a write", UVM_NONE);
+      uvm_report_fatal("SEQRNULL", "The sequencer pointer is null when attempting a write", UVM_NONE);
     sequencer_ptr.analysis_write(t);
-  endfunction // void
+  endfunction  // void
 endclass

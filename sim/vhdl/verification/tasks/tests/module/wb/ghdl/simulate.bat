@@ -43,9 +43,6 @@
 :::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 
 @echo off
-call ../../../../../../../../settings64_ghdl.bat
-sh system.g
-
-ghdl -e --std=08 pu_riscv_testbench_wb
-ghdl -r --std=08 pu_riscv_testbench_wb --ieee-asserts=disable-at-0 --vcd=riscv_testbench_wb.vcd --wave=system.ghw --stop-time=1ms
-pause
+cd /d "%~dp0"
+make simulate %*
+exit /b %errorlevel%

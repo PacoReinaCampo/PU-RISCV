@@ -9,8 +9,6 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -37,105 +35,215 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-`include "peripheral_uvm_sequence_item.sv"
-`include "peripheral_uvm_sequencer.sv"
-`include "peripheral_uvm_sequence.sv"
-`include "peripheral_uvm_driver.sv"
-`include "peripheral_uvm_monitor.sv"
-`include "peripheral_uvm_scoreboard.sv"
-`include "peripheral_uvm_agent.sv"
-`include "peripheral_uvm_environment.sv"
+// The passive observer never drives the bus or supplies data to the reference model.
+interface pu_riscv_bfm_if (
+  // Sample completed reads and the terminal event on the rising edge.
+  input logic        clk_i,
+  input logic        rst_ni,
+  input logic        valid_i,
+  input logic [63:0] address_i,
+  input logic [63:0] expected_i,
+  input logic [63:0] actual_i,
+  input logic        done_i
+);
+endinterface
 
-class peripheral_uvm_test extends uvm_test;
-  // Virtual Interface
-  virtual peripheral_design_if vif;
+// Collect responses and check the four directed memory patterns.
+package pu_riscv_bfm_pkg;
+  import uvm_pkg::*;
+  `include "uvm_macros.svh"
 
-  // Environment method instantiation
-  peripheral_uvm_environment environment;
+  // Preserve all four states until the subscriber verifies each returned word.
+  class readback extends uvm_sequence_item;
+    `uvm_object_utils(readback)
+    // Keep the address and both payloads in the same transaction.
+    logic [63:0] address;
+    logic [63:0] expected;
+    logic [63:0] actual;
 
-  // Sequence method instantiation
-  peripheral_uvm_sequence   base_sequence;
+    function new(string name = "readback");
+      super.new(name);
+    endfunction
+  endclass
 
-  // Utility declaration
-  `uvm_component_utils(peripheral_uvm_test)
+  // Publish each accepted read as a separate analysis transaction.
+  class readback_monitor extends uvm_monitor;
+    `uvm_component_utils(readback_monitor)
+    // Sample the physical interface and publish reads until completion.
+    virtual pu_riscv_bfm_if vif;
+    uvm_analysis_port #(readback) observed;
+    bit complete;
 
-  // Constructor
-  function new(string name = "base_test", uvm_component parent = null);
-    super.new(name, parent);
-  endfunction
+    function new(
+    // Name used in the UVM hierarchy.
+                 input string name,
+                 // Component that owns this instance.
+                 input uvm_component parent);
+      super.new(name, parent);
+      observed = new("observed", this);
+    endfunction
 
-  // Build phase
-  function void build_phase(uvm_phase phase);
-    super.build_phase(phase);
-    if (!uvm_config_db#(virtual peripheral_design_if)::get(this, "", "vif", vif)) begin
-      `uvm_fatal(get_type_name(), "Not set at top level");
-    end
+    // Prepare component dependencies before starting observation.
+    function void build_phase(
+    // Phase supplied by the UVM scheduler.
+                              uvm_phase phase);
+      super.build_phase(phase);
+      if (!uvm_config_db#(virtual pu_riscv_bfm_if)::get(this, "", "vif", vif)) begin
+        `uvm_fatal("CONFIG", "Missing BFM interface")
+      end
+    endfunction
 
-    // Create environment method
-    environment = peripheral_uvm_environment::type_id::create("environment", this);
-  endfunction
+    // Every rising-edge valid sample must precede the terminal event.
+    task run_phase(
+    // Phase supplied by the UVM scheduler.
+                   uvm_phase phase);
+      // Create a fresh object for each accepted response.
+      readback item;
+      wait (vif.rst_ni === 1'b0);
+      wait (vif.rst_ni === 1'b1);
+      forever begin
+        @(posedge vif.clk_i);
+        if (vif.rst_ni !== 1'b1 || $isunknown(
+            {vif.valid_i, vif.done_i}
+          ) || (vif.valid_i && vif.done_i) || complete) begin
+          `uvm_fatal("CONTROL", "Unexpected readback control state")
+        end
+        if (vif.valid_i) begin
+          item          = readback::type_id::create("item");
+          item.address  = vif.address_i;
+          item.expected = vif.expected_i;
+          item.actual   = vif.actual_i;
+          observed.write(item);
+        end
+        complete = vif.done_i;
+      end
+    endtask
+  endclass
 
-  // Run phase
-  task run_phase(uvm_phase phase);
-    phase.raise_objection(this);
+  // Fixed hit bins work on simulators without covergroup support.
+  class readback_scoreboard extends uvm_subscriber #(readback);
+    `uvm_component_utils(readback_scoreboard)
+    // Track the accepted count, inferred word width and per-address coverage.
+    int unsigned checked;
+    logic [63:0] stride;
+    bit [3:0] hits;
 
-    // Create sequence method
-    base_sequence = peripheral_uvm_sequence::type_id::create("base_sequence");
+    function new(
+    // Name used in the UVM hierarchy.
+                 input string name,
+                 // Component that owns this instance.
+                 input uvm_component parent);
+      super.new(name, parent);
+    endfunction
 
-    apply_reset();
+    // Check address order and data against the independent directed stimulus table.
+    function void write(
+    // Observation delivered by the analysis port.
+                        readback t);
+      // Truncate the reference word for four-byte transfers.
+      logic [63:0] pattern;
+      if ($isunknown({t.address, t.expected, t.actual})) begin
+        `uvm_fatal("UNKNOWN", "Unknown readback address or payload")
+      end
+      if (checked == 0) begin
+        stride = t.address;
+        if (stride != 4 && stride != 8) begin
+          `uvm_fatal("SIZE", "Expected a four- or eight-byte initial address")
+        end
+      end
+      case (checked)
+        0: begin
+          pattern = 64'h0123_4567_dead_beef;
+        end
+        1: begin
+          pattern = 64'h89ab_cdef_1234_5678;
+        end
+        2: begin
+          pattern = 64'hcafe_3401_abcd_ef00;
+        end
+        3: begin
+          pattern = 64'h55aa_9944_aa55_66bb;
+        end
+        default: begin
+          `uvm_fatal("EXTRA", "Unexpected fifth response")
+        end
+      endcase
+      if (stride == 4) begin
+        pattern[63:32] = 0;
+      end
+      if (t.address != (checked + 1) * stride || t.expected != pattern || t.actual != pattern) begin
+        `uvm_fatal("READBACK", $sformatf("word=%0d addr=%h expected=%h got=%h", checked, t.address, pattern, t.actual))
+      end
+      hits[checked] = 1'b1;
+      checked++;
+    endfunction
 
-    repeat (5) begin
-      repeat (10) @(posedge vif.aclk);
+    // Check that the required activity occurred before shutdown.
+    function void check_phase(
+    // Phase supplied by the UVM scheduler.
+                              uvm_phase phase);
+      if (checked != 4 || hits != 4'hf) begin
+        `uvm_error("COVERAGE", "All four readback locations must be checked")
+      end
+    endfunction
+  endclass
 
-      base_sequence.start(environment.agent.sequencer);
-    end
+  // Hold the test open until all readback callbacks have drained.
+  class pu_riscv_bfm_test extends uvm_test;
+    `uvm_component_utils(pu_riscv_bfm_test)
+    // The monitor supplies the checker with ordered readbacks.
+    readback_monitor monitor;
+    readback_scoreboard scoreboard;
 
-    phase.drop_objection(this);
-    `uvm_info(get_type_name, "End of TestCase", UVM_LOW);
-  endtask
+    function new(
+    // Name used in the UVM hierarchy.
+                 input string name,
+                 // Component that owns this instance.
+                 input uvm_component parent);
+      super.new(name, parent);
+    endfunction
 
-  task apply_reset();
-    // Global Signals
-    vif.aresetn <= 0;  // Active LOW
+    // Prepare component dependencies before starting observation.
+    function void build_phase(
+    // Phase supplied by the UVM scheduler.
+                              uvm_phase phase);
+      super.build_phase(phase);
+      monitor    = readback_monitor::type_id::create("monitor", this);
+      scoreboard = readback_scoreboard::type_id::create("scoreboard", this);
+    endfunction
 
-    // Write Address Channel
-    vif.awid <= 0;     // Address Write ID
-    vif.awadr <= 0;    // Write Address
-    vif.awlen <= 0;    // Burst Length
-    vif.awsize <= 0;   // Burst Size
-    vif.awburst <= 0;  // Burst Type
-    vif.awlock <= 0;   // Lock Type
-    vif.awcache <= 0;  // Cache Type
-    vif.awprot <= 0;   // Protection Type
-    vif.awvalid <= 0;  // Write Address Valid
+    // Send each readback to the independent subscriber.
+    function void connect_phase(
+    // Phase supplied by the UVM scheduler.
+                                uvm_phase phase);
+      monitor.observed.connect(scoreboard.analysis_export);
+    endfunction
 
-    // Write Data Channel
-    vif.wid <= 0;     // Write ID
-    vif.wrdata <= 0;  // Write Data
-    vif.wstrb <= 0;   // Write Strobes
-    vif.wlast <= 0;   // Write Last
-    vif.wvalid <= 0;  // Write Valid
+    // Wait through completion and all associated analysis callbacks.
+    task run_phase(
+    // Phase supplied by the UVM scheduler.
+                   uvm_phase phase);
+      phase.raise_objection(this);
+      wait (monitor.complete);
+      @(negedge monitor.vif.clk_i);
+      phase.drop_objection(this);
+    endtask
 
-    // Write Response CHannel
-    vif.bid <= 0;     // Response ID
-    vif.bresp <= 0;   // Write Response
-    vif.bvalid <= 0;  // Write Response Valid
-
-    // Read Address Channel
-    vif.arid <= 0;     // Read Address ID
-    vif.araddr <= 0;   // Read Address
-    vif.arlen <= 0;    // Burst Length
-    vif.arsize <= 0;   // Burst Size
-    vif.arlock <= 0;   // Lock Type
-    vif.arcache <= 0;  // Cache Type
-    vif.arprot <= 0;   // Protection Type
-    vif.arvalid <= 0;  // Read Address Valid
-
-    // Read Data Channel
-    vif.rready <= 0;  // Read Ready
-
-    repeat (5) @(posedge vif.aclk);
-
-    vif.aresetn <= 1;  // Inactive HIGH
-  endtask
-endclass
+    // Report the final read count and coverage mask.
+    function void report_phase(
+    // Phase supplied by the UVM scheduler.
+                               uvm_phase phase);
+      // Suppress the pass marker when any component reports a failure.
+      uvm_report_server reports;
+      reports = uvm_report_server::get_server();
+      if (monitor.complete && reports.get_severity_count(
+          UVM_ERROR
+        ) == 0 && reports.get_severity_count(
+          UVM_FATAL
+        ) == 0) begin
+        $display("UVM BFM checked=%0d hits=%b", scoreboard.checked, scoreboard.hits);
+        $display("* PASSED 1");
+      end
+    endfunction
+  endclass
+endpackage

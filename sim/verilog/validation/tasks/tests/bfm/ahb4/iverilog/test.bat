@@ -1,5 +1,4 @@
 @echo off
-call ../../../../../../../../settings64_iverilog.bat
-
-gtkwave basic.vcd
-pause
+cd /d "%~dp0"
+make test %*
+exit /b %errorlevel%

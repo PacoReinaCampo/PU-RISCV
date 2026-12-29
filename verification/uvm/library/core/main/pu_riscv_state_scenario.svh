@@ -1,0 +1,93 @@
+////////////////////////////////////////////////////////////////////////////////
+//                                            __ _      _     _               //
+//                                           / _(_)    | |   | |              //
+//                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              //
+//               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              //
+//              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              //
+//               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              //
+//                  | |                                                       //
+//                  |_|                                                       //
+//                                                                            //
+//                                                                            //
+//              MPSoC-RISCV CPU                                               //
+//              Core - Core                                                   //
+//              AMBA4 AHB-Lite Bus Interface                                  //
+//                                                                            //
+////////////////////////////////////////////////////////////////////////////////
+// Copyright (c) 2017-2018 by the author(s)
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+// THE SOFTWARE.
+//
+////////////////////////////////////////////////////////////////////////////////
+// Author(s):
+//   Paco Reina Campo <pacoreinacampo@queenfield.tech>
+
+
+// Directed uvm transactions for the state interface.
+task automatic run_component_scenario;
+  // Machine mode begins with a clear MSCRATCH register.
+  id_bubble  = 1'b1;
+  wb_bubble  = 1'b1;
+  ex_csr_reg = 12'h340;
+  #1;
+  check_value(st_prv, 3);
+  check_value(st_csr_rval, 0);
+  check_value(du_exceptions, 0);
+  check_value(st_flush, 1);
+  check_value(st_interrupt, 0);
+  check_value(st_mcounteren, 0);
+  check_value(st_nxt_pc, 32'h200);
+  check_value(st_scounteren, 0);
+  check_value(st_tsr, 0);
+  check_value(st_tvm, 0);
+  check_value(st_tw, 0);
+  check_value(st_xlen, XLEN == 32 ? 1 : 2);
+
+  // Validate every region before the first state-changing instruction.
+  for (int region = 0; region < PMP_CNT; region++) begin
+    check_value(st_pmpcfg[region], 0);
+    check_value(st_pmpaddr[region], 0);
+  end
+
+  // Check a machine write and retention while the write gate is low.
+  ex_csr_we   = 1'b1;
+  ex_csr_wval = 32'h7654_3210;
+  tick();
+  check_value(st_csr_rval, 32'h7654_3210);
+  ex_csr_we   = 1'b0;
+  ex_csr_wval = 0;
+  tick();
+  check_value(st_csr_rval, 32'h7654_3210);
+
+  // The halted debug port can update MSCRATCH independently of the execution address.
+  du_stall   = 1'b1;
+  du_addr    = 12'h340;
+  du_dato    = 32'h1234_5678;
+  du_we_csr  = 1'b1;
+  ex_csr_reg = 12'hf14;
+  tick();
+  check_value(st_csr_rval, 32'h1234_5678);
+  du_stall  = 1'b0;
+  du_we_csr = 1'b0;
+  #1;
+  check_value(st_csr_rval, 0);
+  ex_csr_reg = 12'h340;
+  #1;
+  check_value(st_csr_rval, 32'h1234_5678);
+endtask

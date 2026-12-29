@@ -44,6 +44,7 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 use ieee.math_real.all;
 
+-- Shared definitions for BIU.
 package peripheral_biu_vhdl_pkg is
 
   -- BIU Constants Package
@@ -54,6 +55,7 @@ package peripheral_biu_vhdl_pkg is
   constant QWORD      : std_logic_vector(2 downto 0) := "100";
   constant UNDEF_SIZE : std_logic_vector(2 downto 0) := "XXX";
 
+  -- Single and burst transfer encodings.
   constant SINGLE      : std_logic_vector(2 downto 0) := "000";
   constant INCR        : std_logic_vector(2 downto 0) := "001";
   constant WRAP4       : std_logic_vector(2 downto 0) := "010";

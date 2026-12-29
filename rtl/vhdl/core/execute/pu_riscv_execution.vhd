@@ -40,11 +40,14 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
+use work.vhdl_pkg.instruction_matches;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
+-- Operand selection and execution unit coordination.
 entity pu_riscv_execution is
   generic (
+    -- Processor word size and interface dimensions.
     XLEN           : integer   := 64;
     ILEN           : integer   := 64;
     EXCEPTION_SIZE : integer   := 64;
@@ -54,12 +57,15 @@ entity pu_riscv_execution is
     HAS_RVM        : std_logic := '1';
     MULT_LATENCY   : std_logic := '1';
 
+    -- Startup addresses and processor configuration.
     PC_INIT : std_logic_vector(63 downto 0) := X"0000000080000000"
     );
   port (
+    -- Reset and clock connections.
     rstn : in std_logic;
     clk  : in std_logic;
 
+    -- Writeback stage backpressure.
     wb_stall : in  std_logic;
     ex_stall : out std_logic;
 
@@ -75,28 +81,29 @@ entity pu_riscv_execution is
     bu_bp_btaken  : out std_logic;
     bu_bp_update  : out std_logic;
 
-    -- Instruction
+    -- Decode validity and instruction data.
     id_bubble : in  std_logic;
     id_instr  : in  std_logic_vector(ILEN-1 downto 0);
     ex_bubble : out std_logic;
     ex_instr  : out std_logic_vector(ILEN-1 downto 0);
 
+    -- Decode stage exceptions.
     id_exception  : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
     mem_exception : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
     wb_exception  : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
     ex_exception  : out std_logic_vector(EXCEPTION_SIZE-1 downto 0);
 
     -- from ID
-    id_userf_opA  : in std_logic;
-    id_userf_opB  : in std_logic;
-    id_bypex_opA  : in std_logic;
-    id_bypex_opB  : in std_logic;
-    id_bypmem_opA : in std_logic;
-    id_bypmem_opB : in std_logic;
-    id_bypwb_opA  : in std_logic;
-    id_bypwb_opB  : in std_logic;
-    id_opA        : in std_logic_vector(XLEN-1 downto 0);
-    id_opB        : in std_logic_vector(XLEN-1 downto 0);
+    id_userf_opa  : in std_logic;
+    id_userf_opb  : in std_logic;
+    id_bypex_opa  : in std_logic;
+    id_bypex_opb  : in std_logic;
+    id_bypmem_opa : in std_logic;
+    id_bypmem_opb : in std_logic;
+    id_bypwb_opa  : in std_logic;
+    id_bypwb_opb  : in std_logic;
+    id_opa        : in std_logic_vector(XLEN-1 downto 0);
+    id_opb        : in std_logic_vector(XLEN-1 downto 0);
 
     -- from RF
     rf_srcv1 : in std_logic_vector(XLEN-1 downto 0);
@@ -106,6 +113,7 @@ entity pu_riscv_execution is
     ex_r : out std_logic_vector(XLEN-1 downto 0);
 
     -- Bypasses
+    -- Memory stage result.
     mem_r : in std_logic_vector(XLEN-1 downto 0);
     wb_r  : in std_logic_vector(XLEN-1 downto 0);
 
@@ -137,33 +145,38 @@ entity pu_riscv_execution is
     du_flush     : in std_logic;
     du_we_pc     : in std_logic;
     du_dato      : in std_logic_vector(XLEN-1 downto 0);
-    du_ie        : in std_logic_vector(31 downto 0)
+    du_ie        : in std_logic_vector(31 downto 0);
+    dmem_err     : in std_logic := '0'
     );
 end pu_riscv_execution;
 
+-- Forward operands to the enabled functional units and select their outputs.
 architecture rtl of pu_riscv_execution is
   component pu_riscv_alu
     generic (
+      -- Processor word size and interface dimensions.
       XLEN    : integer   := 64;
       ILEN    : integer   := 64;
       HAS_RVC : std_logic := '1'
       );
     port (
+      -- Reset and clock connections.
       rstn : in std_logic;
       clk  : in std_logic;
 
+      -- Execution stage backpressure.
       ex_stall : in std_logic;
 
       -- Program counter
       id_pc : in std_logic_vector(XLEN-1 downto 0);
 
-      -- Instruction
+      -- Decode validity and instruction data.
       id_bubble : in std_logic;
       id_instr  : in std_logic_vector(ILEN-1 downto 0);
 
-      -- Operands
-      opA : in std_logic_vector(XLEN-1 downto 0);
-      opB : in std_logic_vector(XLEN-1 downto 0);
+      -- Execution operand values.
+      opa : in std_logic_vector(XLEN-1 downto 0);
+      opb : in std_logic_vector(XLEN-1 downto 0);
 
       -- to WB
       alu_bubble : out std_logic;
@@ -182,64 +195,76 @@ architecture rtl of pu_riscv_execution is
 
   component pu_riscv_lsu
     generic (
+      -- Processor word size and interface dimensions.
       XLEN           : integer := 64;
       ILEN           : integer := 64;
       EXCEPTION_SIZE : integer := 16
       );
     port (
+      -- Reset and clock connections.
       rstn : in std_logic;
       clk  : in std_logic;
 
+      -- Execution stage backpressure.
       ex_stall  : in  std_logic;
       lsu_stall : out std_logic;
 
-      -- Instruction
+      -- Decode validity and instruction data.
       id_bubble : in std_logic;
       id_instr  : in std_logic_vector(ILEN-1 downto 0);
 
+      -- Load and store pipeline status.
       lsu_bubble : out std_logic;
       lsu_r      : out std_logic_vector(XLEN-1 downto 0);
 
+      -- Decode stage exceptions.
       id_exception  : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
       ex_exception  : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
       mem_exception : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
       wb_exception  : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
       lsu_exception : out std_logic_vector(EXCEPTION_SIZE-1 downto 0);
 
-      -- Operands
-      opA : in std_logic_vector(XLEN-1 downto 0);
-      opB : in std_logic_vector(XLEN-1 downto 0);
+      -- Execution operand values.
+      opa : in std_logic_vector(XLEN-1 downto 0);
+      opb : in std_logic_vector(XLEN-1 downto 0);
 
       -- From State
       st_xlen : in std_logic_vector(1 downto 0);
 
       -- To Memory
-      dmem_adr, dmem_d  : out std_logic_vector(XLEN-1 downto 0);
-      dmem_req, dmem_we : out std_logic;
+      dmem_adr          : out std_logic_vector(XLEN-1 downto 0);
+      dmem_d            : out std_logic_vector(XLEN-1 downto 0);
+      dmem_req          : out std_logic;
+      dmem_we           : out std_logic;
       dmem_size         : out std_logic_vector(2 downto 0);
 
       -- From Memory (for AMO)
       dmem_ack        : in std_logic;
       dmem_q          : in std_logic_vector(XLEN-1 downto 0);
       dmem_misaligned : in std_logic;
-      dmem_page_fault : in std_logic
+      dmem_page_fault : in std_logic;
+      dmem_err        : in std_logic := '0'
       );
   end component;
 
   component pu_riscv_bu
     generic (
+      -- Processor word size and interface dimensions.
       XLEN           : integer := 64;
       ILEN           : integer := 64;
       EXCEPTION_SIZE : integer := 16;
       BP_GLOBAL_BITS : integer := 2;
 
+      -- Instruction set feature switches.
       HAS_RVC : std_logic                     := '1';
       PC_INIT : std_logic_vector(63 downto 0) := X"0000000080000000"
       );
     port (
+      -- Reset and clock connections.
       rstn : in std_logic;
       clk  : in std_logic;
 
+      -- Execution stage backpressure.
       ex_stall : in std_logic;
       st_flush : in std_logic;
 
@@ -254,10 +279,11 @@ architecture rtl of pu_riscv_execution is
       bu_bp_btaken  : out std_logic;
       bu_bp_update  : out std_logic;
 
-      -- Instruction
+      -- Decode validity and instruction data.
       id_bubble : in std_logic;
       id_instr  : in std_logic_vector(ILEN-1 downto 0);
 
+      -- Decode stage exceptions.
       id_exception  : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
       ex_exception  : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
       mem_exception : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
@@ -265,8 +291,8 @@ architecture rtl of pu_riscv_execution is
       bu_exception  : out std_logic_vector(EXCEPTION_SIZE-1 downto 0);
 
       -- from ID
-      opA : in std_logic_vector(XLEN-1 downto 0);
-      opB : in std_logic_vector(XLEN-1 downto 0);
+      opa : in std_logic_vector(XLEN-1 downto 0);
+      opb : in std_logic_vector(XLEN-1 downto 0);
 
       -- Debug Unit
       du_stall : in std_logic;
@@ -279,23 +305,26 @@ architecture rtl of pu_riscv_execution is
 
   component pu_riscv_multiplier
     generic (
+      -- Processor word size and interface dimensions.
       XLEN : integer := 64;
       ILEN : integer := 64
       );
     port (
+      -- Reset and clock connections.
       rstn : in std_logic;
       clk  : in std_logic;
 
+      -- Execution stage backpressure.
       ex_stall  : in  std_logic;
       mul_stall : out std_logic;
 
-      -- Instruction
+      -- Decode validity and instruction data.
       id_bubble : in std_logic;
       id_instr  : in std_logic_vector(ILEN-1 downto 0);
 
-      -- Operands
-      opA : in std_logic_vector(XLEN-1 downto 0);
-      opB : in std_logic_vector(XLEN-1 downto 0);
+      -- Execution operand values.
+      opa : in std_logic_vector(XLEN-1 downto 0);
+      opb : in std_logic_vector(XLEN-1 downto 0);
 
       -- from State
       st_xlen : in std_logic_vector(1 downto 0);
@@ -308,23 +337,26 @@ architecture rtl of pu_riscv_execution is
 
   component pu_riscv_divider
     generic (
+      -- Processor word size and interface dimensions.
       XLEN : integer := 64;
       ILEN : integer := 64
       );
     port (
+      -- Reset and clock connections.
       rstn : in std_logic;
       clk  : in std_logic;
 
+      -- Execution stage backpressure.
       ex_stall  : in  std_logic;
       div_stall : out std_logic;
 
-      -- Instruction
+      -- Decode validity and instruction data.
       id_bubble : in std_logic;
       id_instr  : in std_logic_vector(ILEN-1 downto 0);
 
-      -- Operands
-      opA : in std_logic_vector(XLEN-1 downto 0);
-      opB : in std_logic_vector(XLEN-1 downto 0);
+      -- Execution operand values.
+      opa : in std_logic_vector(XLEN-1 downto 0);
+      opb : in std_logic_vector(XLEN-1 downto 0);
 
       -- From State
       st_xlen : in std_logic_vector(1 downto 0);
@@ -340,9 +372,10 @@ architecture rtl of pu_riscv_execution is
   ------------------------------------------------------------------------------
 
   -- Operand generation
-  signal opA : std_logic_vector(XLEN-1 downto 0);
-  signal opB : std_logic_vector(XLEN-1 downto 0);
+  signal opa : std_logic_vector(XLEN-1 downto 0);
+  signal opb : std_logic_vector(XLEN-1 downto 0);
 
+  -- Functional unit results.
   signal alu_r : std_logic_vector(XLEN-1 downto 0);
   signal lsu_r : std_logic_vector(XLEN-1 downto 0);
   signal mul_r : std_logic_vector(XLEN-1 downto 0);
@@ -360,9 +393,12 @@ architecture rtl of pu_riscv_execution is
   signal div_stall : std_logic;
 
   -- Exceptions
+  -- Branch and execution exceptions.
   signal bu_exception  : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
+  signal branch_exception : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
   signal lsu_exception : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
 
+  -- Execution backpressure.
   signal ex_stall_sgn     : std_logic;
   signal ex_r_sgn         : std_logic_vector(XLEN-1 downto 0);
   signal ex_exception_sgn : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
@@ -373,94 +409,95 @@ begin
   ------------------------------------------------------------------------------
 
   -- Program Counter
-  processing_0 : process (clk, rstn)
+  p_pipeline_pc : process (clk, rstn)
   begin
     if (rstn = '0') then
-      ex_pc <= PC_INIT;
+      ex_pc <= PC_INIT(XLEN-1 downto 0);
     elsif (rising_edge(clk)) then
       if (ex_stall_sgn = '0' and du_stall = '0') then  -- stall during DBG to retain PPC
         ex_pc <= id_pc;
       end if;
     end if;
-  end process;
+  end process p_pipeline_pc;
 
-  -- Instruction
-  processing_1 : process (clk)
+  -- On the rising edge of clk, pipeline instruction.
+  p_pipeline_instruction : process (clk)
   begin
     if (rising_edge(clk)) then
       if (ex_stall_sgn = '0') then
         ex_instr <= id_instr;
       end if;
     end if;
-  end process;
+  end process p_pipeline_instruction;
 
   -- Bypasses
 
   -- Ignore the bypasses during dbg_stall, use register-file instead
   -- use du_stall_dly, because this is combinatorial
   -- When the pipeline is longer than the time for the debugger to access the system, this fails
-  processing_2 : process (du_stall_dly, ex_r_sgn, id_bypex_opA, id_bypmem_opA, id_bypwb_opA, id_opA, id_userf_opA, mem_r, rf_srcv1, wb_r)
+  p_select_operand_a : process (du_stall_dly, ex_r_sgn, id_bypex_opa, id_bypmem_opa, id_bypwb_opa, id_opa, id_userf_opa, mem_r, rf_srcv1, wb_r)
+    -- Local selection and decode state.
     variable state : std_logic_vector(3 downto 0);
   begin
-    case (state) is
-      when "XXX1" =>
+    state := id_userf_opa & id_bypwb_opa & id_bypmem_opa & id_bypex_opa;
+    if instruction_matches(state, "XXX1") then
         if (du_stall_dly = '1') then
-          opA <= rf_srcv1;
+          opa <= rf_srcv1;
         else
-          opA <= ex_r_sgn;
+          opa <= ex_r_sgn;
         end if;
-      when "XX10" =>
+    elsif instruction_matches(state, "XX10") then
         if (du_stall_dly = '1') then
-          opA <= rf_srcv1;
+          opa <= rf_srcv1;
         else
-          opA <= mem_r;
+          opa <= mem_r;
         end if;
-      when "X100" =>
+    elsif instruction_matches(state, "X100") then
         if (du_stall_dly = '1') then
-          opA <= rf_srcv1;
+          opa <= rf_srcv1;
         else
-          opA <= wb_r;
+          opa <= wb_r;
         end if;
-      when "1000" =>
-        opA <= rf_srcv1;
-      when others =>
-        opA <= id_opA;
-    end case;
-    state := id_userf_opA & id_bypwb_opA & id_bypmem_opA & id_bypex_opA;
-  end process;
+    elsif instruction_matches(state, "1000") then
+        opa <= rf_srcv1;
+    else
+        opa <= id_opa;
+    end if;
+  end process p_select_operand_a;
 
-  processing_3 : process (du_stall_dly, ex_r_sgn, id_bypex_opB, id_bypmem_opB, id_bypwb_opB, id_opB, id_userf_opB, mem_r, rf_srcv2, wb_r)
+  -- Select operand b.
+  p_select_operand_b : process (du_stall_dly, ex_r_sgn, id_bypex_opb, id_bypmem_opb, id_bypwb_opb, id_opb, id_userf_opb, mem_r, rf_srcv2, wb_r)
+    -- Local selection and decode state.
     variable state : std_logic_vector(3 downto 0);
   begin
-    case (state) is
-      when "XXX1" =>
+    state := id_userf_opb & id_bypwb_opb & id_bypmem_opb & id_bypex_opb;
+    if instruction_matches(state, "XXX1") then
         if (du_stall_dly = '1') then
-          opB <= rf_srcv2;
+          opb <= rf_srcv2;
         else
-          opB <= ex_r_sgn;
+          opb <= ex_r_sgn;
         end if;
-      when "XX10" =>
+    elsif instruction_matches(state, "XX10") then
         if (du_stall_dly = '1') then
-          opB <= rf_srcv2;
+          opb <= rf_srcv2;
         else
-          opB <= mem_r;
+          opb <= mem_r;
         end if;
-      when "X100" =>
+    elsif instruction_matches(state, "X100") then
         if (du_stall_dly = '1') then
-          opB <= rf_srcv2;
+          opb <= rf_srcv2;
         else
-          opB <= wb_r;
+          opb <= wb_r;
         end if;
-      when "1000" =>
-        opB <= rf_srcv2;
-      when others =>
-        opB <= id_opB;
-    end case;
-    state := id_userf_opB & id_bypwb_opB & id_bypmem_opB & id_bypex_opB;
-  end process;
+    elsif instruction_matches(state, "1000") then
+        opb <= rf_srcv2;
+    else
+        opb <= id_opb;
+    end if;
+  end process p_select_operand_b;
 
   -- Execution Units
-  alu : pu_riscv_alu
+  u_alu : pu_riscv_alu
     generic map (
       XLEN    => XLEN,
       ILEN    => ILEN,
@@ -473,8 +510,8 @@ begin
       id_pc       => id_pc,
       id_bubble   => id_bubble,
       id_instr    => id_instr,
-      opA         => opA,
-      opB         => opB,
+      opa         => opa,
+      opb         => opb,
       alu_bubble  => alu_bubble,
       alu_r       => alu_r,
       ex_csr_reg  => ex_csr_reg,
@@ -485,7 +522,7 @@ begin
       );
 
   -- Load-Store Unit
-  lsu : pu_riscv_lsu
+  u_lsu : pu_riscv_lsu
     generic map (
       XLEN           => XLEN,
       ILEN           => ILEN,
@@ -505,8 +542,8 @@ begin
       mem_exception   => mem_exception,
       wb_exception    => wb_exception,
       lsu_exception   => lsu_exception,
-      opA             => opA,
-      opB             => opB,
+      opa             => opa,
+      opb             => opb,
       st_xlen         => st_xlen,
       dmem_adr        => dmem_adr,
       dmem_d          => dmem_d,
@@ -516,11 +553,12 @@ begin
       dmem_ack        => dmem_ack,
       dmem_q          => dmem_q,
       dmem_misaligned => dmem_misaligned,
-      dmem_page_fault => dmem_page_fault
+      dmem_page_fault => dmem_page_fault,
+      dmem_err        => dmem_err
       );
 
   -- Branch Unit
-  bu : pu_riscv_bu
+  u_bu : pu_riscv_bu
     generic map (
       XLEN           => XLEN,
       ILEN           => ILEN,
@@ -550,9 +588,9 @@ begin
       ex_exception  => ex_exception_sgn,
       mem_exception => mem_exception,
       wb_exception  => wb_exception,
-      bu_exception  => ex_exception_sgn,
-      opA           => opA,
-      opB           => opB,
+      bu_exception  => branch_exception,
+      opa           => opa,
+      opb           => opb,
       du_stall      => du_stall,
       du_flush      => du_flush,
       du_we_pc      => du_we_pc,
@@ -560,10 +598,13 @@ begin
       du_ie         => du_ie
       );
 
+  ex_exception_sgn <= branch_exception or lsu_exception;
   ex_exception <= ex_exception_sgn;
 
-  generating_0 : if (HAS_RVM = '1') generate
-    multiplier : pu_riscv_multiplier
+  -- Include the multiplier and divider when the M extension is enabled.
+  gen_multiply_divide : if gen_with_rvm : (HAS_RVM = '1') generate
+    -- Connect the multiplier interface.
+    u_multiplier : pu_riscv_multiplier
       generic map (
         XLEN => XLEN,
         ILEN => ILEN
@@ -575,14 +616,15 @@ begin
         mul_stall  => mul_stall,
         id_bubble  => id_bubble,
         id_instr   => id_instr,
-        opA        => opA,
-        opB        => opB,
+        opa        => opa,
+        opb        => opb,
         st_xlen    => st_xlen,
         mul_bubble => mul_bubble,
         mul_r      => mul_r
         );
 
-    divider : pu_riscv_divider
+    -- Connect the divider interface.
+    u_divider : pu_riscv_divider
       generic map (
         XLEN => XLEN,
         ILEN => ILEN
@@ -594,13 +636,13 @@ begin
         div_stall  => div_stall,
         id_bubble  => id_bubble,
         id_instr   => id_instr,
-        opA        => opA,
-        opB        => opB,
+        opa        => opa,
+        opb        => opb,
         st_xlen    => st_xlen,
         div_bubble => div_bubble,
         div_r      => div_r
         );
-  elsif (HAS_RVM = '0') generate
+  elsif gen_without_rvm : (HAS_RVM = '0') generate
     mul_bubble <= '1';
     mul_r      <= (others => '0');
     mul_stall  <= '0';
@@ -608,7 +650,7 @@ begin
     div_bubble <= '1';
     div_r      <= (others => '0');
     div_stall  <= '0';
-  end generate;
+  end generate gen_multiply_divide;
 
   -- Combine outputs into 1 single EX output
   ex_bubble    <= alu_bubble and lsu_bubble and mul_bubble and div_bubble;
@@ -617,21 +659,22 @@ begin
   ex_stall <= ex_stall_sgn;
 
   -- result
-  processing_4 : process (alu_r, div_bubble, div_r, lsu_bubble, lsu_r, mul_bubble, mul_r)
+  -- Select result.
+  p_select_result : process (alu_r, div_bubble, div_r, lsu_bubble, lsu_r, mul_bubble, mul_r)
+    -- Local selection and decode state.
     variable state : std_logic_vector(2 downto 0);
   begin
-    case (state) is
-      when "110" =>
-        ex_r_sgn <= lsu_r;
-      when "101" =>
-        ex_r_sgn <= div_r;
-      when "011" =>
-        ex_r_sgn <= mul_r;
-      when others =>
-        ex_r_sgn <= alu_r;
-    end case;
     state := mul_bubble & div_bubble & lsu_bubble;
-  end process;
+    if instruction_matches(state, "110") then
+        ex_r_sgn <= lsu_r;
+    elsif instruction_matches(state, "101") then
+        ex_r_sgn <= div_r;
+    elsif instruction_matches(state, "011") then
+        ex_r_sgn <= mul_r;
+    else
+        ex_r_sgn <= alu_r;
+    end if;
+  end process p_select_result;
 
   ex_r <= ex_r_sgn;
 end rtl;

@@ -9,8 +9,6 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -37,29 +35,35 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Observe the hardware passively. An active configuration also services time budgets.
 class peripheral_uvm_agent extends uvm_agent;
   `uvm_component_utils(peripheral_uvm_agent)
-  peripheral_uvm_driver    driver;
+  // The monitor runs even when the sequencer is passive.
+  peripheral_uvm_monitor monitor;
+  peripheral_uvm_driver driver;
   peripheral_uvm_sequencer sequencer;
-  peripheral_uvm_monitor   monitor;
 
-  function new(string name = "peripheral_uvm_agent", uvm_component parent = null);
+  function new(
+  // Instance name for the UVM hierarchy.
+               input string name,
+               // Owning component in the UVM hierarchy.
+               input uvm_component parent);
     super.new(name, parent);
   endfunction
 
-  function void build_phase(uvm_phase phase);
+  // Set up component dependencies before execution.
+  function void build_phase(uvm_phase phase);  // Current UVM phase.
     super.build_phase(phase);
-
-    if (get_is_active == UVM_ACTIVE) begin
+    monitor = peripheral_uvm_monitor::type_id::create("monitor", this);
+    if (get_is_active() == UVM_ACTIVE) begin
       driver    = peripheral_uvm_driver::type_id::create("driver", this);
       sequencer = peripheral_uvm_sequencer::type_id::create("sequencer", this);
     end
-
-    monitor = peripheral_uvm_monitor::type_id::create("monitor", this);
   endfunction
 
-  function void connect_phase(uvm_phase phase);
-    if (get_is_active == UVM_ACTIVE) begin
+  // Connect the analysis or sequence path after construction.
+  function void connect_phase(uvm_phase phase);  // Current UVM phase.
+    if (get_is_active() == UVM_ACTIVE) begin
       driver.seq_item_port.connect(sequencer.seq_item_export);
     end
   endfunction

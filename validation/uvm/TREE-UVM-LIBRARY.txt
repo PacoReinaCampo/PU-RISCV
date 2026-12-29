@@ -1,307 +1,374 @@
 library
 ├── bfm
 │   ├── ahb4
-│   │   ├── peripheral_uvm_agent.sv
-│   │   ├── peripheral_uvm_driver.sv
-│   │   ├── peripheral_uvm_environment.sv
-│   │   ├── peripheral_uvm_interface.sv
-│   │   ├── peripheral_uvm_monitor.sv
-│   │   ├── peripheral_uvm_scoreboard.sv
-│   │   ├── peripheral_uvm_sequence_item.sv
-│   │   ├── peripheral_uvm_sequencer.sv
-│   │   ├── peripheral_uvm_sequence.sv
-│   │   ├── peripheral_uvm_testbench.sv
-│   │   └── peripheral_uvm_test.sv
+│   │   ├── peripheral_bfm_testbench_ahb4.sv
+│   │   ├── peripheral_uvm_test.sv
+│   │   ├── pu_riscv_ahb4_constants.sv
+│   │   ├── pu_riscv_bfm_driver.svh
+│   │   ├── pu_riscv_bfm_pair_ahb4.sv
+│   │   └── pu_riscv_memory_model_ahb4.sv
 │   ├── apb4
-│   │   ├── peripheral_uvm_agent.sv
-│   │   ├── peripheral_uvm_driver.sv
-│   │   ├── peripheral_uvm_environment.sv
-│   │   ├── peripheral_uvm_interface.sv
-│   │   ├── peripheral_uvm_monitor.sv
-│   │   ├── peripheral_uvm_scoreboard.sv
-│   │   ├── peripheral_uvm_sequence_item.sv
-│   │   ├── peripheral_uvm_sequencer.sv
-│   │   ├── peripheral_uvm_sequence.sv
-│   │   ├── peripheral_uvm_testbench.sv
-│   │   └── peripheral_uvm_test.sv
+│   │   ├── peripheral_bfm_testbench_apb4.sv
+│   │   ├── peripheral_uvm_test.sv
+│   │   ├── pu_riscv_bfm_driver.svh
+│   │   ├── pu_riscv_bfm_pair_apb4.sv
+│   │   └── pu_riscv_memory_model_apb4.sv
 │   ├── axi4
-│   │   ├── peripheral_uvm_agent.sv
-│   │   ├── peripheral_uvm_driver.sv
-│   │   ├── peripheral_uvm_environment.sv
-│   │   ├── peripheral_uvm_interface.sv
-│   │   ├── peripheral_uvm_monitor.sv
-│   │   ├── peripheral_uvm_scoreboard.sv
+│   │   ├── peripheral_bfm_testbench_axi4.sv
+│   │   ├── peripheral_uvm_coverage.sv
+│   │   ├── peripheral_uvm_reference_model.sv
 │   │   ├── peripheral_uvm_sequence_item.sv
-│   │   ├── peripheral_uvm_sequencer.sv
-│   │   ├── peripheral_uvm_sequence.sv
-│   │   ├── peripheral_uvm_testbench.sv
-│   │   └── peripheral_uvm_test.sv
+│   │   ├── peripheral_uvm_test.sv
+│   │   ├── peripheral_uvm_transaction.sv
+│   │   ├── pu_riscv_bfm_driver.svh
+│   │   ├── pu_riscv_bfm_pair_axi4.sv
+│   │   └── pu_riscv_memory_model_axi4.sv
 │   ├── bb
-│   │   ├── peripheral_uvm_agent.sv
-│   │   ├── peripheral_uvm_driver.sv
-│   │   ├── peripheral_uvm_environment.sv
-│   │   ├── peripheral_uvm_interface.sv
-│   │   ├── peripheral_uvm_monitor.sv
-│   │   ├── peripheral_uvm_scoreboard.sv
+│   │   ├── peripheral_bfm_testbench_bb.sv
+│   │   ├── peripheral_uvm_coverage.sv
+│   │   ├── peripheral_uvm_reference_model.sv
 │   │   ├── peripheral_uvm_sequence_item.sv
-│   │   ├── peripheral_uvm_sequencer.sv
-│   │   ├── peripheral_uvm_sequence.sv
-│   │   ├── peripheral_uvm_testbench.sv
-│   │   └── peripheral_uvm_test.sv
+│   │   ├── peripheral_uvm_test.sv
+│   │   ├── peripheral_uvm_transaction.sv
+│   │   ├── pu_riscv_bfm_driver.svh
+│   │   ├── pu_riscv_bfm_pair_bb.sv
+│   │   └── pu_riscv_memory_model_bb.sv
 │   ├── tl
-│   │   ├── peripheral_uvm_agent.sv
-│   │   ├── peripheral_uvm_driver.sv
-│   │   ├── peripheral_uvm_environment.sv
-│   │   ├── peripheral_uvm_interface.sv
-│   │   ├── peripheral_uvm_monitor.sv
-│   │   ├── peripheral_uvm_scoreboard.sv
-│   │   ├── peripheral_uvm_sequence_item.sv
-│   │   ├── peripheral_uvm_sequencer.sv
-│   │   ├── peripheral_uvm_sequence.sv
-│   │   ├── peripheral_uvm_testbench.sv
-│   │   └── peripheral_uvm_test.sv
+│   │   ├── peripheral_bfm_testbench_tl.sv
+│   │   ├── peripheral_uvm_test.sv
+│   │   ├── pu_riscv_bfm_driver.svh
+│   │   ├── pu_riscv_bfm_pair_tl.sv
+│   │   └── pu_riscv_memory_model_tl.sv
 │   └── wb
-│       ├── peripheral_uvm_agent.sv
-│       ├── peripheral_uvm_driver.sv
-│       ├── peripheral_uvm_environment.sv
-│       ├── peripheral_uvm_interface.sv
-│       ├── peripheral_uvm_monitor.sv
-│       ├── peripheral_uvm_scoreboard.sv
-│       ├── peripheral_uvm_sequence_item.sv
-│       ├── peripheral_uvm_sequencer.sv
-│       ├── peripheral_uvm_sequence.sv
-│       ├── peripheral_uvm_testbench.sv
-│       └── peripheral_uvm_test.sv
+│       ├── peripheral_bfm_testbench_wb.sv
+│       ├── peripheral_uvm_test.sv
+│       ├── pu_riscv_bfm_driver.svh
+│       ├── pu_riscv_bfm_pair_wb.sv
+│       ├── pu_riscv_memory_model_wb.sv
+│       └── pu_riscv_wb_constants.sv
 ├── core
 │   ├── cache
-│   │   ├── peripheral_uvm_agent.sv
-│   │   ├── peripheral_uvm_driver.sv
-│   │   ├── peripheral_uvm_environment.sv
-│   │   ├── peripheral_uvm_interface.sv
-│   │   ├── peripheral_uvm_monitor.sv
-│   │   ├── peripheral_uvm_scoreboard.sv
-│   │   ├── peripheral_uvm_sequence_item.sv
-│   │   ├── peripheral_uvm_sequencer.sv
-│   │   ├── peripheral_uvm_sequence.sv
-│   │   ├── peripheral_uvm_testbench.sv
-│   │   └── peripheral_uvm_test.sv
+│   │   ├── pu_riscv_dcache_core_scenario.svh
+│   │   ├── pu_riscv_dcache_core_unit_uvm.sv
+│   │   ├── pu_riscv_dext_scenario.svh
+│   │   ├── pu_riscv_dext_unit_uvm.sv
+│   │   ├── pu_riscv_icache_core_scenario.svh
+│   │   ├── pu_riscv_icache_core_unit_uvm.sv
+│   │   ├── pu_riscv_noicache_core_scenario.svh
+│   │   └── pu_riscv_noicache_core_unit_uvm.sv
 │   ├── decode
-│   │   ├── peripheral_uvm_agent.sv
-│   │   ├── peripheral_uvm_driver.sv
-│   │   ├── peripheral_uvm_environment.sv
-│   │   ├── peripheral_uvm_interface.sv
-│   │   ├── peripheral_uvm_monitor.sv
-│   │   ├── peripheral_uvm_scoreboard.sv
-│   │   ├── peripheral_uvm_sequence_item.sv
-│   │   ├── peripheral_uvm_sequencer.sv
-│   │   ├── peripheral_uvm_sequence.sv
-│   │   ├── peripheral_uvm_testbench.sv
-│   │   └── peripheral_uvm_test.sv
+│   │   ├── pu_riscv_id_scenario.svh
+│   │   └── pu_riscv_id_unit_uvm.sv
 │   ├── execute
-│   │   ├── peripheral_uvm_agent.sv
-│   │   ├── peripheral_uvm_driver.sv
-│   │   ├── peripheral_uvm_environment.sv
-│   │   ├── peripheral_uvm_interface.sv
-│   │   ├── peripheral_uvm_monitor.sv
-│   │   ├── peripheral_uvm_scoreboard.sv
-│   │   ├── peripheral_uvm_sequence_item.sv
-│   │   ├── peripheral_uvm_sequencer.sv
-│   │   ├── peripheral_uvm_sequence.sv
-│   │   ├── peripheral_uvm_testbench.sv
-│   │   └── peripheral_uvm_test.sv
+│   │   ├── pu_riscv_alu_scenario.svh
+│   │   ├── pu_riscv_alu_unit_uvm.sv
+│   │   ├── pu_riscv_bu_scenario.svh
+│   │   ├── pu_riscv_bu_unit_uvm.sv
+│   │   ├── pu_riscv_divider_scenario.svh
+│   │   ├── pu_riscv_divider_unit_uvm.sv
+│   │   ├── pu_riscv_execution_scenario.svh
+│   │   ├── pu_riscv_execution_unit_uvm.sv
+│   │   ├── pu_riscv_lsu_scenario.svh
+│   │   ├── pu_riscv_lsu_unit_uvm.sv
+│   │   ├── pu_riscv_multiplier_scenario.svh
+│   │   └── pu_riscv_multiplier_unit_uvm.sv
 │   ├── fetch
-│   │   ├── peripheral_uvm_agent.sv
-│   │   ├── peripheral_uvm_driver.sv
-│   │   ├── peripheral_uvm_environment.sv
-│   │   ├── peripheral_uvm_interface.sv
-│   │   ├── peripheral_uvm_monitor.sv
-│   │   ├── peripheral_uvm_scoreboard.sv
+│   │   ├── peripheral_uvm_coverage.sv
+│   │   ├── peripheral_uvm_reference_model.sv
 │   │   ├── peripheral_uvm_sequence_item.sv
-│   │   ├── peripheral_uvm_sequencer.sv
-│   │   ├── peripheral_uvm_sequence.sv
-│   │   ├── peripheral_uvm_testbench.sv
-│   │   └── peripheral_uvm_test.sv
+│   │   ├── peripheral_uvm_transaction.sv
+│   │   ├── pu_riscv_if_scenario.svh
+│   │   └── pu_riscv_if_unit_uvm.sv
 │   ├── main
 │   │   ├── peripheral_uvm_agent.sv
 │   │   ├── peripheral_uvm_driver.sv
 │   │   ├── peripheral_uvm_environment.sv
 │   │   ├── peripheral_uvm_interface.sv
 │   │   ├── peripheral_uvm_monitor.sv
+│   │   ├── peripheral_uvm_package.sv
+│   │   ├── peripheral_uvm_retire_test.sv
 │   │   ├── peripheral_uvm_scoreboard.sv
+│   │   ├── peripheral_uvm_sequence.sv
 │   │   ├── peripheral_uvm_sequence_item.sv
 │   │   ├── peripheral_uvm_sequencer.sv
-│   │   ├── peripheral_uvm_sequence.sv
-│   │   ├── peripheral_uvm_testbench.sv
-│   │   └── peripheral_uvm_test.sv
+│   │   ├── peripheral_uvm_test.sv
+│   │   ├── pu_riscv_biu_scenario.svh
+│   │   ├── pu_riscv_biu_unit_uvm.sv
+│   │   ├── pu_riscv_bp_scenario.svh
+│   │   ├── pu_riscv_bp_unit_uvm.sv
+│   │   ├── pu_riscv_core_scenario.svh
+│   │   ├── pu_riscv_core_testbench.sv
+│   │   ├── pu_riscv_core_unit_uvm.sv
+│   │   ├── pu_riscv_du_scenario.svh
+│   │   ├── pu_riscv_du_unit_uvm.sv
+│   │   ├── pu_riscv_memory_scenario.svh
+│   │   ├── pu_riscv_memory_unit_uvm.sv
+│   │   ├── pu_riscv_rf_scenario.svh
+│   │   ├── pu_riscv_rf_unit_uvm.sv
+│   │   ├── pu_riscv_state_scenario.svh
+│   │   ├── pu_riscv_state_unit_uvm.sv
+│   │   ├── pu_riscv_writeback_scenario.svh
+│   │   └── pu_riscv_writeback_unit_uvm.sv
 │   └── memory
-│       ├── peripheral_uvm_agent.sv
-│       ├── peripheral_uvm_driver.sv
-│       ├── peripheral_uvm_environment.sv
-│       ├── peripheral_uvm_interface.sv
-│       ├── peripheral_uvm_monitor.sv
-│       ├── peripheral_uvm_scoreboard.sv
-│       ├── peripheral_uvm_sequence_item.sv
-│       ├── peripheral_uvm_sequencer.sv
-│       ├── peripheral_uvm_sequence.sv
-│       ├── peripheral_uvm_testbench.sv
-│       └── peripheral_uvm_test.sv
+│       ├── pu_riscv_dmem_ctrl_scenario.svh
+│       ├── pu_riscv_dmem_ctrl_unit_uvm.sv
+│       ├── pu_riscv_imem_ctrl_scenario.svh
+│       ├── pu_riscv_imem_ctrl_unit_uvm.sv
+│       ├── pu_riscv_membuf_scenario.svh
+│       ├── pu_riscv_membuf_unit_uvm.sv
+│       ├── pu_riscv_memmisaligned_scenario.svh
+│       ├── pu_riscv_memmisaligned_unit_uvm.sv
+│       ├── pu_riscv_mmu_scenario.svh
+│       ├── pu_riscv_mmu_unit_uvm.sv
+│       ├── pu_riscv_mux_scenario.svh
+│       ├── pu_riscv_mux_unit_uvm.sv
+│       ├── pu_riscv_pmachk_scenario.svh
+│       ├── pu_riscv_pmachk_unit_uvm.sv
+│       ├── pu_riscv_pmpchk_scenario.svh
+│       └── pu_riscv_pmpchk_unit_uvm.sv
+├── memory
+│   └── pu_riscv_memory_uvm.sv
 ├── module
 │   ├── ahb4
 │   │   ├── peripheral_uvm_agent.sv
 │   │   ├── peripheral_uvm_driver.sv
 │   │   ├── peripheral_uvm_environment.sv
 │   │   ├── peripheral_uvm_interface.sv
+│   │   ├── peripheral_uvm_module_test.sv
 │   │   ├── peripheral_uvm_monitor.sv
 │   │   ├── peripheral_uvm_package.sv
 │   │   ├── peripheral_uvm_scoreboard.sv
+│   │   ├── peripheral_uvm_sequence.sv
 │   │   ├── peripheral_uvm_sequence_item.sv
 │   │   ├── peripheral_uvm_sequencer.sv
-│   │   ├── peripheral_uvm_sequence.sv
+│   │   ├── peripheral_uvm_test.sv
 │   │   ├── peripheral_uvm_testbench.sv
-│   │   └── peripheral_uvm_test.sv
+│   │   ├── pu_riscv_ahb4_constants.sv
+│   │   ├── pu_riscv_dbg_bfm.sv
+│   │   ├── pu_riscv_htif.sv
+│   │   ├── pu_riscv_memory_model_ahb4.sv
+│   │   ├── pu_riscv_mmio_if_ahb4.sv
+│   │   └── pu_riscv_testbench_ahb4.sv
 │   ├── apb4
 │   │   ├── peripheral_uvm_agent.sv
 │   │   ├── peripheral_uvm_driver.sv
 │   │   ├── peripheral_uvm_environment.sv
 │   │   ├── peripheral_uvm_interface.sv
+│   │   ├── peripheral_uvm_module_test.sv
 │   │   ├── peripheral_uvm_monitor.sv
 │   │   ├── peripheral_uvm_package.sv
 │   │   ├── peripheral_uvm_scoreboard.sv
+│   │   ├── peripheral_uvm_sequence.sv
 │   │   ├── peripheral_uvm_sequence_item.sv
 │   │   ├── peripheral_uvm_sequencer.sv
-│   │   ├── peripheral_uvm_sequence.sv
+│   │   ├── peripheral_uvm_test.sv
 │   │   ├── peripheral_uvm_testbench.sv
-│   │   └── peripheral_uvm_test.sv
+│   │   ├── pu_riscv_apb4_constants.sv
+│   │   ├── pu_riscv_dbg_bfm.sv
+│   │   ├── pu_riscv_htif.sv
+│   │   ├── pu_riscv_memory_model_apb4.sv
+│   │   ├── pu_riscv_mmio_if_apb4.sv
+│   │   └── pu_riscv_testbench_apb4.sv
 │   ├── axi4
 │   │   ├── peripheral_uvm_agent.sv
 │   │   ├── peripheral_uvm_driver.sv
 │   │   ├── peripheral_uvm_environment.sv
 │   │   ├── peripheral_uvm_interface.sv
+│   │   ├── peripheral_uvm_module_test.sv
 │   │   ├── peripheral_uvm_monitor.sv
 │   │   ├── peripheral_uvm_package.sv
 │   │   ├── peripheral_uvm_scoreboard.sv
+│   │   ├── peripheral_uvm_sequence.sv
 │   │   ├── peripheral_uvm_sequence_item.sv
 │   │   ├── peripheral_uvm_sequencer.sv
-│   │   ├── peripheral_uvm_sequence.sv
+│   │   ├── peripheral_uvm_test.sv
 │   │   ├── peripheral_uvm_testbench.sv
-│   │   └── peripheral_uvm_test.sv
+│   │   ├── pu_riscv_axi4_constants.sv
+│   │   ├── pu_riscv_dbg_bfm.sv
+│   │   ├── pu_riscv_htif.sv
+│   │   ├── pu_riscv_memory_model_axi4.sv
+│   │   ├── pu_riscv_mmio_if_axi4.sv
+│   │   └── pu_riscv_testbench_axi4.sv
 │   ├── bb
 │   │   ├── peripheral_uvm_agent.sv
 │   │   ├── peripheral_uvm_driver.sv
 │   │   ├── peripheral_uvm_environment.sv
 │   │   ├── peripheral_uvm_interface.sv
+│   │   ├── peripheral_uvm_module_test.sv
 │   │   ├── peripheral_uvm_monitor.sv
 │   │   ├── peripheral_uvm_package.sv
 │   │   ├── peripheral_uvm_scoreboard.sv
+│   │   ├── peripheral_uvm_sequence.sv
 │   │   ├── peripheral_uvm_sequence_item.sv
 │   │   ├── peripheral_uvm_sequencer.sv
-│   │   ├── peripheral_uvm_sequence.sv
+│   │   ├── peripheral_uvm_test.sv
 │   │   ├── peripheral_uvm_testbench.sv
-│   │   └── peripheral_uvm_test.sv
+│   │   ├── pu_riscv_bb_constants.sv
+│   │   ├── pu_riscv_dbg_bfm.sv
+│   │   ├── pu_riscv_htif.sv
+│   │   ├── pu_riscv_memory_model_bb.sv
+│   │   ├── pu_riscv_mmio_if_bb.sv
+│   │   └── pu_riscv_testbench_bb.sv
 │   ├── tl
 │   │   ├── peripheral_uvm_agent.sv
 │   │   ├── peripheral_uvm_driver.sv
 │   │   ├── peripheral_uvm_environment.sv
 │   │   ├── peripheral_uvm_interface.sv
+│   │   ├── peripheral_uvm_module_test.sv
 │   │   ├── peripheral_uvm_monitor.sv
 │   │   ├── peripheral_uvm_package.sv
 │   │   ├── peripheral_uvm_scoreboard.sv
+│   │   ├── peripheral_uvm_sequence.sv
 │   │   ├── peripheral_uvm_sequence_item.sv
 │   │   ├── peripheral_uvm_sequencer.sv
-│   │   ├── peripheral_uvm_sequence.sv
+│   │   ├── peripheral_uvm_test.sv
 │   │   ├── peripheral_uvm_testbench.sv
-│   │   └── peripheral_uvm_test.sv
+│   │   ├── pu_riscv_dbg_bfm.sv
+│   │   ├── pu_riscv_htif.sv
+│   │   ├── pu_riscv_memory_model_tl.sv
+│   │   ├── pu_riscv_mmio_if_tl.sv
+│   │   ├── pu_riscv_testbench_tl.sv
+│   │   └── pu_riscv_tl_constants.sv
 │   └── wb
 │       ├── peripheral_uvm_agent.sv
 │       ├── peripheral_uvm_driver.sv
 │       ├── peripheral_uvm_environment.sv
 │       ├── peripheral_uvm_interface.sv
+│       ├── peripheral_uvm_module_test.sv
 │       ├── peripheral_uvm_monitor.sv
 │       ├── peripheral_uvm_package.sv
 │       ├── peripheral_uvm_scoreboard.sv
+│       ├── peripheral_uvm_sequence.sv
 │       ├── peripheral_uvm_sequence_item.sv
 │       ├── peripheral_uvm_sequencer.sv
-│       ├── peripheral_uvm_sequence.sv
+│       ├── peripheral_uvm_test.sv
 │       ├── peripheral_uvm_testbench.sv
-│       └── peripheral_uvm_test.sv
+│       ├── pu_riscv_dbg_bfm.sv
+│       ├── pu_riscv_htif.sv
+│       ├── pu_riscv_memory_model_wb.sv
+│       ├── pu_riscv_mmio_if_wb.sv
+│       ├── pu_riscv_testbench_wb.sv
+│       └── pu_riscv_wb_constants.sv
 └── pu
     ├── ahb4
     │   ├── peripheral_uvm_agent.sv
     │   ├── peripheral_uvm_driver.sv
     │   ├── peripheral_uvm_environment.sv
     │   ├── peripheral_uvm_interface.sv
+    │   ├── peripheral_uvm_module_test.sv
     │   ├── peripheral_uvm_monitor.sv
     │   ├── peripheral_uvm_package.sv
     │   ├── peripheral_uvm_scoreboard.sv
+    │   ├── peripheral_uvm_sequence.sv
     │   ├── peripheral_uvm_sequence_item.sv
     │   ├── peripheral_uvm_sequencer.sv
-    │   ├── peripheral_uvm_sequence.sv
+    │   ├── peripheral_uvm_test.sv
     │   ├── peripheral_uvm_testbench.sv
-    │   └── peripheral_uvm_test.sv
+    │   ├── pu_riscv_ahb4_constants.sv
+    │   ├── pu_riscv_dbg_bfm.sv
+    │   ├── pu_riscv_htif.sv
+    │   ├── pu_riscv_memory_model_ahb4.sv
+    │   ├── pu_riscv_mmio_if_ahb4.sv
+    │   └── pu_riscv_testbench_ahb4.sv
     ├── apb4
     │   ├── peripheral_uvm_agent.sv
     │   ├── peripheral_uvm_driver.sv
     │   ├── peripheral_uvm_environment.sv
     │   ├── peripheral_uvm_interface.sv
+    │   ├── peripheral_uvm_module_test.sv
     │   ├── peripheral_uvm_monitor.sv
     │   ├── peripheral_uvm_package.sv
     │   ├── peripheral_uvm_scoreboard.sv
+    │   ├── peripheral_uvm_sequence.sv
     │   ├── peripheral_uvm_sequence_item.sv
     │   ├── peripheral_uvm_sequencer.sv
-    │   ├── peripheral_uvm_sequence.sv
+    │   ├── peripheral_uvm_test.sv
     │   ├── peripheral_uvm_testbench.sv
-    │   └── peripheral_uvm_test.sv
+    │   ├── pu_riscv_apb4_constants.sv
+    │   ├── pu_riscv_dbg_bfm.sv
+    │   ├── pu_riscv_htif.sv
+    │   ├── pu_riscv_memory_model_apb4.sv
+    │   ├── pu_riscv_mmio_if_apb4.sv
+    │   └── pu_riscv_testbench_apb4.sv
     ├── axi4
     │   ├── peripheral_uvm_agent.sv
     │   ├── peripheral_uvm_driver.sv
     │   ├── peripheral_uvm_environment.sv
     │   ├── peripheral_uvm_interface.sv
+    │   ├── peripheral_uvm_module_test.sv
     │   ├── peripheral_uvm_monitor.sv
     │   ├── peripheral_uvm_package.sv
     │   ├── peripheral_uvm_scoreboard.sv
+    │   ├── peripheral_uvm_sequence.sv
     │   ├── peripheral_uvm_sequence_item.sv
     │   ├── peripheral_uvm_sequencer.sv
-    │   ├── peripheral_uvm_sequence.sv
+    │   ├── peripheral_uvm_test.sv
     │   ├── peripheral_uvm_testbench.sv
-    │   └── peripheral_uvm_test.sv
+    │   ├── pu_riscv_axi4_constants.sv
+    │   ├── pu_riscv_dbg_bfm.sv
+    │   ├── pu_riscv_htif.sv
+    │   ├── pu_riscv_memory_model_axi4.sv
+    │   ├── pu_riscv_mmio_if_axi4.sv
+    │   └── pu_riscv_testbench_axi4.sv
     ├── bb
     │   ├── peripheral_uvm_agent.sv
     │   ├── peripheral_uvm_driver.sv
     │   ├── peripheral_uvm_environment.sv
     │   ├── peripheral_uvm_interface.sv
+    │   ├── peripheral_uvm_module_test.sv
     │   ├── peripheral_uvm_monitor.sv
     │   ├── peripheral_uvm_package.sv
     │   ├── peripheral_uvm_scoreboard.sv
+    │   ├── peripheral_uvm_sequence.sv
     │   ├── peripheral_uvm_sequence_item.sv
     │   ├── peripheral_uvm_sequencer.sv
-    │   ├── peripheral_uvm_sequence.sv
+    │   ├── peripheral_uvm_test.sv
     │   ├── peripheral_uvm_testbench.sv
-    │   └── peripheral_uvm_test.sv
+    │   ├── pu_riscv_bb_constants.sv
+    │   ├── pu_riscv_dbg_bfm.sv
+    │   ├── pu_riscv_htif.sv
+    │   ├── pu_riscv_memory_model_bb.sv
+    │   ├── pu_riscv_mmio_if_bb.sv
+    │   └── pu_riscv_testbench_bb.sv
     ├── tl
     │   ├── peripheral_uvm_agent.sv
     │   ├── peripheral_uvm_driver.sv
     │   ├── peripheral_uvm_environment.sv
     │   ├── peripheral_uvm_interface.sv
+    │   ├── peripheral_uvm_module_test.sv
     │   ├── peripheral_uvm_monitor.sv
     │   ├── peripheral_uvm_package.sv
     │   ├── peripheral_uvm_scoreboard.sv
+    │   ├── peripheral_uvm_sequence.sv
     │   ├── peripheral_uvm_sequence_item.sv
     │   ├── peripheral_uvm_sequencer.sv
-    │   ├── peripheral_uvm_sequence.sv
+    │   ├── peripheral_uvm_test.sv
     │   ├── peripheral_uvm_testbench.sv
-    │   └── peripheral_uvm_test.sv
+    │   ├── pu_riscv_dbg_bfm.sv
+    │   ├── pu_riscv_htif.sv
+    │   ├── pu_riscv_memory_model_tl.sv
+    │   ├── pu_riscv_mmio_if_tl.sv
+    │   ├── pu_riscv_testbench_tl.sv
+    │   └── pu_riscv_tl_constants.sv
     └── wb
         ├── peripheral_uvm_agent.sv
         ├── peripheral_uvm_driver.sv
         ├── peripheral_uvm_environment.sv
         ├── peripheral_uvm_interface.sv
+        ├── peripheral_uvm_module_test.sv
         ├── peripheral_uvm_monitor.sv
         ├── peripheral_uvm_package.sv
         ├── peripheral_uvm_scoreboard.sv
+        ├── peripheral_uvm_sequence.sv
         ├── peripheral_uvm_sequence_item.sv
         ├── peripheral_uvm_sequencer.sv
-        ├── peripheral_uvm_sequence.sv
+        ├── peripheral_uvm_test.sv
         ├── peripheral_uvm_testbench.sv
-        └── peripheral_uvm_test.sv
+        ├── pu_riscv_dbg_bfm.sv
+        ├── pu_riscv_htif.sv
+        ├── pu_riscv_memory_model_wb.sv
+        ├── pu_riscv_mmio_if_wb.sv
+        ├── pu_riscv_testbench_wb.sv
+        └── pu_riscv_wb_constants.sv
 
-28 directories, 276 files
+29 directories, 342 files

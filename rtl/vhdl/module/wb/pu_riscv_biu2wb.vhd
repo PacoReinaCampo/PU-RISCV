@@ -40,319 +40,188 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use ieee.math_real.all;
+  use work.peripheral_wb_vhdl_pkg.all;
+  use work.peripheral_biu_vhdl_pkg.all;
+  use work.vhdl_pkg.all;
 
-use work.peripheral_wb_vhdl_pkg.all;
-use work.peripheral_biu_vhdl_pkg.all;
-use work.vhdl_pkg.all;
+-- Translate processor BIU requests to Wishbone Classic transfers and return completion status.
 
 entity pu_riscv_biu2wb is
   generic (
+    -- Processor word width in bits.
     XLEN : integer := 64;
     PLEN : integer := 64
-    );
+  );
   port (
-    HRESETn : in std_logic;
-    HCLK    : in std_logic;
+    -- Active-low reset for the bus interface.
+    hresetn : in    std_logic;
+    -- Clock for the processor and memory links.
+    hclk : in    std_logic;
 
     -- Wishbone Bus
-    wb_adr_o : out std_logic_vector(PLEN-1 downto 0);
-    wb_dat_o : out std_logic_vector(XLEN-1 downto 0);
-    wb_sel_o : out std_logic_vector(3 downto 0);
-    wb_we_o  : out std_logic;
-    wb_stb_o : out std_logic;
-    wb_cyc_o : out std_logic;
-    wb_cti_o : out std_logic_vector(2 downto 0);
-    wb_bte_o : out std_logic_vector(1 downto 0);
-    wb_dat_i : in  std_logic_vector(XLEN-1 downto 0);
-    wb_ack_i : in  std_logic;
-    wb_err_i : in  std_logic;
-    wb_rty_i : in  std_logic_vector(2 downto 0);
+    wb_adr_o : out   std_logic_vector(PLEN - 1 downto 0);
+    wb_dat_o : out   std_logic_vector(XLEN - 1 downto 0);
+    wb_sel_o : out   std_logic_vector(XLEN / 8 - 1 downto 0);
+    wb_we_o  : out   std_logic;
+    wb_stb_o : out   std_logic;
+    wb_cyc_o : out   std_logic;
+    wb_cti_o : out   std_logic_vector(2 downto 0);
+    wb_bte_o : out   std_logic_vector(1 downto 0);
+    wb_dat_i : in    std_logic_vector(XLEN - 1 downto 0);
+    wb_ack_i : in    std_logic;
+    wb_err_i : in    std_logic;
+    wb_rty_i : in    std_logic_vector(2 downto 0);
 
     -- BIU Bus (Core ports)
-    biu_stb_i     : in  std_logic;      -- strobe
-    biu_stb_ack_o : out std_logic;  -- strobe acknowledge; can send new strobe
-    biu_d_ack_o   : out std_logic;  -- data acknowledge (send new biu_d_i); for pipelined buses
-    biu_adri_i    : in  std_logic_vector(PLEN-1 downto 0);
-    biu_adro_o    : out std_logic_vector(PLEN-1 downto 0);
-    biu_size_i    : in  std_logic_vector(2 downto 0);  -- transfer size
-    biu_type_i    : in  std_logic_vector(2 downto 0);  -- burst type
-    biu_prot_i    : in  std_logic_vector(2 downto 0);  -- protection
-    biu_lock_i    : in  std_logic;
-    biu_we_i      : in  std_logic;
-    biu_d_i       : in  std_logic_vector(XLEN-1 downto 0);
-    biu_q_o       : out std_logic_vector(XLEN-1 downto 0);
-    biu_ack_o     : out std_logic;      -- transfer acknowledge
-    biu_err_o     : out std_logic       -- transfer error
-    );
-end pu_riscv_biu2wb;
+    biu_stb_i     : in    std_logic;                    -- strobe
+    biu_stb_ack_o : out   std_logic;                    -- strobe acknowledge; can send new strobe
+    biu_d_ack_o   : out   std_logic;                    -- data acknowledge (send new biu_d_i); for pipelined buses
+    biu_adri_i    : in    std_logic_vector(PLEN - 1 downto 0);
+    biu_adro_o    : out   std_logic_vector(PLEN - 1 downto 0);
+    biu_size_i    : in    std_logic_vector(2 downto 0); -- transfer size
+    biu_type_i    : in    std_logic_vector(2 downto 0); -- burst type
+    biu_prot_i    : in    std_logic_vector(2 downto 0); -- protection
+    -- Bus transfer attributes.
+    biu_lock_i    : in    std_logic;
+    biu_we_i      : in    std_logic;
+    biu_d_i       : in    std_logic_vector(XLEN - 1 downto 0);
+    biu_q_o       : out   std_logic_vector(XLEN - 1 downto 0);
+    biu_ack_o     : out   std_logic;                    -- transfer acknowledge
+    biu_err_o     : out   std_logic                     -- transfer error
+  );
+end entity pu_riscv_biu2wb;
+
+-- Implement the bus handshake and retain the transfer state across wait cycles.
 
 architecture rtl of pu_riscv_biu2wb is
-  ------------------------------------------------------------------------------
-  -- Functions
-  ------------------------------------------------------------------------------
-  function biu_size2hsize (
-    size : std_logic_vector(2 downto 0)
-    ) return std_logic_vector is
-    variable biu_size2hsize_return : std_logic_vector (2 downto 0);
+
+  -- Byte lanes per processor word.
+  constant LANES  : positive := XLEN / 8;
+  constant OFFSET : positive := natural(log2(real(LANES)));
+
+  -- Control states for this transaction.
+  type state_t is (IDLE, TRANSFER, GAP, REJECT_REQUEST);
+
+  -- Current transfer phase and captured request fields.
+  signal state   : state_t;
+  -- Match the asynchronous reset value before the first lane decode.
+  signal address : unsigned(PLEN - 1 downto 0) := (others => '0');
+
+  -- Low address bits allowed to change in a wrapping burst.
+  signal wrap_mask : unsigned(PLEN - 1 downto 0);
+  signal size      : natural range 0 to 7;
+  signal remaining : natural range 0 to 15;
+  signal writing   : std_logic;
+  signal active    : std_logic;
+  signal retry     : std_logic;
+  signal complete  : std_logic;
+  signal lane_mask : unsigned(LANES - 1 downto 0);
+
+  -- Expand fixed BIU bursts into independent Classic transfers.
+
+  -- Decode the burst length for this interface.
+  function extra_beats (
+    -- Encoded BIU burst type.
+    kind : std_logic_vector(2 downto 0)
+  ) return natural is
   begin
-    case ((size)) is
-      when "000" =>
-        biu_size2hsize_return := HSIZE_BYTE;
-      when "001" =>
-        biu_size2hsize_return := HSIZE_HWORD;
-      when "010" =>
-        biu_size2hsize_return := HSIZE_WORD;
-      when "011" =>
-        biu_size2hsize_return := HSIZE_DWORD;
-      when others =>
-        -- OOPSS
-        biu_size2hsize_return := "XXX";
+    case kind is
+      when WRAP4 | INCR4 => return 3;
+      when WRAP8 | INCR8 => return 7;
+      when WRAP16 | INCR16 => return 15;
+      when others => return 0;
     end case;
-    return biu_size2hsize_return;
-  end biu_size2hsize;
-
-  -- convert burst type to counter length (actually length -1)
-  function biu_type2cnt (
-    biu_type : std_logic_vector(2 downto 0)
-    ) return std_logic_vector is
-    variable biu_type2cnt_return : std_logic_vector (3 downto 0);
-  begin
-    case ((biu_type)) is
-      when SINGLE =>
-        biu_type2cnt_return := "0000";
-      when INCR =>
-        biu_type2cnt_return := "0000";
-      when WRAP4 =>
-        biu_type2cnt_return := "0011";
-      when INCR4 =>
-        biu_type2cnt_return := "0011";
-      when WRAP8 =>
-        biu_type2cnt_return := "0111";
-      when INCR8 =>
-        biu_type2cnt_return := "0111";
-      when WRAP16 =>
-        biu_type2cnt_return := "1111";
-      when INCR16 =>
-        biu_type2cnt_return := "1111";
-      when others =>
-        -- OOPS
-        biu_type2cnt_return := "XXXX";
-    end case;
-    return biu_type2cnt_return;
-  end biu_type2cnt;
-
-  -- convert burst type to counter length (actually length -1)
-  function biu_type2hburst (
-    biu_type : std_logic_vector(2 downto 0)
-    ) return std_logic_vector is
-    variable biu_type2hburst_return : std_logic_vector (2 downto 0);
-  begin
-    case ((biu_type)) is
-      when SINGLE =>
-        biu_type2hburst_return := HBURST_SINGLE;
-      when INCR =>
-        biu_type2hburst_return := HBURST_INCR;
-      when WRAP4 =>
-        biu_type2hburst_return := HBURST_WRAP4;
-      when INCR4 =>
-        biu_type2hburst_return := HBURST_INCR4;
-      when WRAP8 =>
-        biu_type2hburst_return := HBURST_WRAP8;
-      when INCR8 =>
-        biu_type2hburst_return := HBURST_INCR8;
-      when WRAP16 =>
-        biu_type2hburst_return := HBURST_WRAP16;
-      when INCR16 =>
-        biu_type2hburst_return := HBURST_INCR16;
-      when others =>
-        -- OOPS
-        biu_type2hburst_return := "XXX";
-    end case;
-    return biu_type2hburst_return;
-  end biu_type2hburst;
-
-  -- convert burst type to counter length (actually length -1)
-  function biu_prot2hprot (
-    biu_prot : std_logic_vector(2 downto 0)
-    ) return std_logic_vector is
-    variable biu_prot2hprot_return     : std_logic_vector (3 downto 0);
-    variable biu_prot2hprot_privileged : std_logic_vector (3 downto 0);
-    variable biu_prot2hprot_cacheable  : std_logic_vector (3 downto 0);
-  begin
-    if ((biu_prot and PROT_DATA) = "111") then
-      biu_prot2hprot_return := HPROT_DATA;
-    else
-      biu_prot2hprot_return := HPROT_OPCODE;
-    end if;
-
-    if ((biu_prot and PROT_PRIVILEGED) = "111") then
-      biu_prot2hprot_privileged := HPROT_PRIVILEGED;
-    else
-      biu_prot2hprot_privileged := HPROT_USER;
-    end if;
-
-    biu_prot2hprot_return := biu_prot2hprot_return or biu_prot2hprot_privileged;
-
-    if ((biu_prot and PROT_CACHEABLE) = "111") then
-      biu_prot2hprot_cacheable := HPROT_CACHEABLE;
-    else
-      biu_prot2hprot_cacheable := HPROT_NON_CACHEABLE;
-    end if;
-
-    biu_prot2hprot_return := biu_prot2hprot_return or biu_prot2hprot_cacheable;
-
-    return biu_prot2hprot_return;
-  end biu_prot2hprot;
-
-  -- convert burst type to counter length (actually length -1)
-  function nxt_addr (
-    addr   : std_logic_vector(PLEN-1 downto 0);  -- current address
-    hburst : std_logic_vector(2 downto 0)        -- AHB HBURST
-    ) return std_logic_vector is
-    variable nxt_addr_return : std_logic_vector (PLEN-1 downto 0);
-  begin
-    -- next linear address
-    if (XLEN = 32) then
-      nxt_addr_return := std_logic_vector(unsigned(addr)+to_unsigned(4, PLEN)) and not std_logic_vector(to_unsigned(3, PLEN));
-    else
-      nxt_addr_return := std_logic_vector(unsigned(addr)+to_unsigned(8, PLEN)) and not std_logic_vector(to_unsigned(7, PLEN));
-    end if;
-    -- wrap?
-    case (hburst) is
-      when HBURST_WRAP4 =>
-        if (XLEN = 32) then
-          nxt_addr_return := (addr(PLEN-1 downto 4) & nxt_addr_return(3 downto 0));
-        else
-          nxt_addr_return := (addr(PLEN-1 downto 5) & nxt_addr_return(4 downto 0));
-        end if;
-      when HBURST_WRAP8 =>
-        if (XLEN = 32) then
-          nxt_addr_return := (addr(PLEN-1 downto 5) & nxt_addr_return(4 downto 0));
-        else
-          nxt_addr_return := (addr(PLEN-1 downto 6) & nxt_addr_return(5 downto 0));
-        end if;
-      when HBURST_WRAP16 =>
-        if (XLEN = 32) then
-          nxt_addr_return := (addr(PLEN-1 downto 6) & nxt_addr_return(5 downto 0));
-        else
-          nxt_addr_return := (addr(PLEN-1 downto 7) & nxt_addr_return(6 downto 0));
-        end if;
-      when others =>
-        null;
-    end case;
-    return nxt_addr_return;
-  end nxt_addr;
-
-  ------------------------------------------------------------------------------
-  -- Variables
-  ------------------------------------------------------------------------------
-  signal burst_cnt  : std_logic_vector(3 downto 0);
-  signal data_ena   : std_logic;
-  signal data_ena_d : std_logic;
-  signal biu_di_dly : std_logic_vector(XLEN-1 downto 0);
-
-  signal biu_err : std_logic;
+  end function;
 
 begin
-  ------------------------------------------------------------------------------
-  -- Module Body
-  ------------------------------------------------------------------------------
 
-  -- State Machine
-  processing_0 : process (HCLK, HRESETn)
-  begin
-    if (HRESETn = '0') then
-      data_ena  <= '0';
-      biu_err   <= '0';
-      burst_cnt <= (others => '0');
-
-      wb_stb_o <= '0';
-      wb_adr_o <= (others => '0');
-      wb_we_o  <= '0';
-      wb_cti_o <= (others => '0');      -- don't care
-      wb_sel_o <= HPROT_DATA or HPROT_PRIVILEGED or HPROT_NON_BUFFERABLE or HPROT_NON_CACHEABLE;
-      wb_bte_o <= HTRANS_IDLE;
-      wb_cyc_o <= '0';
-    elsif (rising_edge(HCLK) or falling_edge(HRESETn)) then
-      -- strobe/ack signals
-      biu_err <= '0';
-
-      if (wb_ack_i = '1') then
-        if (reduce_nor(burst_cnt) = '1') then  -- burst complete
-          if (biu_stb_i = '1' and biu_err = '0') then
-            data_ena  <= '1';
-            burst_cnt <= biu_type2cnt(biu_type_i);
-
-            wb_stb_o <= '1';
-            wb_bte_o <= HTRANS_NONSEQ;  -- start of burst
-            wb_adr_o <= biu_adri_i;
-            wb_we_o  <= biu_we_i;
-            wb_cti_o <= biu_type2hburst(biu_type_i);
-            wb_sel_o <= biu_prot2hprot(biu_prot_i);
-            wb_cyc_o <= biu_lock_i;
-          else
-            data_ena <= '0';
-            wb_stb_o <= '0';
-            wb_bte_o <= HTRANS_IDLE;    -- no new transfer
-            wb_cyc_o <= biu_lock_i;
-          end if;
-        else                            -- continue burst
-          data_ena  <= '1';
-          burst_cnt <= std_logic_vector(unsigned(burst_cnt)-to_unsigned(1, 4));
-
-          wb_bte_o <= HTRANS_SEQ;                    -- continue burst
-          wb_adr_o <= nxt_addr(wb_adr_o, wb_cti_o);  -- next address
-        end if;
-      -- error response
-      elsif (wb_err_i = HRESP_ERROR) then
-        burst_cnt <= (others => '0');                -- burst done (interrupted)
-
-        wb_stb_o <= '0';
-        wb_bte_o <= HTRANS_IDLE;
-
-        data_ena <= '0';
-        biu_err  <= '1';
-      end if;
-    end if;
-  end process;
-
-  biu_err_o <= biu_err;
-
-  -- Data section
-  processing_1 : process (HCLK)
-  begin
-    if (rising_edge(HCLK)) then
-      if (wb_ack_i = '1') then
-        biu_di_dly <= biu_d_i;
-      end if;
-    end if;
-  end process;
-
-  processing_2 : process (HCLK)
-  begin
-    if (rising_edge(HCLK)) then
-      if (wb_ack_i = '1') then
-        wb_dat_o   <= biu_di_dly;
-        biu_adro_o <= wb_adr_o;
-      end if;
-    end if;
-  end process;
-
-  processing_3 : process (HCLK, HRESETn)
-  begin
-    if (HRESETn = '0') then
-      data_ena_d <= '0';
-    elsif (rising_edge(HCLK) or falling_edge(HRESETn)) then
-      if (wb_ack_i = '1') then
-        data_ena_d <= data_ena;
-      end if;
-    end if;
-  end process;
-
+  -- Byte addresses and little-endian lanes. The existing retry vector is
+  -- treated as a single retry indication if any bit is high.
+  active        <= '1' when state = TRANSFER else '0';
+  retry         <= '0' when wb_rty_i = "000" else '1';
+  complete      <= active and wb_ack_i and not wb_err_i and not retry;
+  lane_mask     <= not shift_left(to_unsigned(2 ** LANES - 1, LANES), to_integer(shift_left(to_unsigned(1, 8), size)));
+  wb_sel_o      <= std_logic_vector(shift_left(lane_mask, to_integer(address(OFFSET - 1 downto 0))));
+  wb_adr_o      <= std_logic_vector(address);
+  wb_we_o       <= writing;
+  wb_cyc_o      <= active;
+  wb_stb_o      <= active;
+  wb_cti_o      <= CTI_CLASSIC;
+  wb_bte_o      <= BTE_LINEAR;
+  biu_stb_ack_o <= hresetn and biu_stb_i when state = IDLE else '0';
+  biu_adro_o    <= std_logic_vector(address);
   biu_q_o       <= wb_dat_i;
-  biu_ack_o     <= wb_ack_i and data_ena_d;
-  biu_d_ack_o   <= wb_ack_i and data_ena;
-  biu_stb_ack_o <= wb_ack_i and reduce_nor(burst_cnt) and biu_stb_i and not biu_err;
-end rtl;
+  biu_ack_o     <= complete;
+  biu_err_o     <= '1' when state = REJECT_REQUEST else active and wb_err_i;
+  biu_d_ack_o   <= complete and writing when remaining /= 0 else '0';
+
+  -- Hold all request fields through waits. Retry inserts a full idle cycle
+  -- and replays the same beat without acknowledging the BIU.
+  p_wishbone_cycle : process (hclk, hresetn)
+
+    -- Size of the selected transfer.
+    variable transfer_size  : natural range 0 to 7;
+    variable extra          : natural range 0 to 15;
+    variable transfer_bytes : unsigned(PLEN - 1 downto 0);
+
+  begin
+    if hresetn = '0' then
+      state     <= IDLE;
+      address   <= (others => '0');
+      wb_dat_o  <= (others => '0');
+      writing   <= '0';
+      size      <= 0;
+      remaining <= 0;
+      wrap_mask <= (others => '0');
+    elsif rising_edge(hclk) then
+      case state is
+        when IDLE =>
+          if biu_stb_i = '1' then
+            transfer_size  := to_integer(unsigned(biu_size_i));
+            transfer_bytes := shift_left(to_unsigned(1, PLEN), transfer_size);
+            extra          := extra_beats(biu_type_i);
+            address        <= unsigned(biu_adri_i);
+            wb_dat_o       <= biu_d_i;
+            writing        <= biu_we_i;
+            size           <= transfer_size;
+            remaining      <= extra;
+            if biu_type_i(0) = '1' then
+              wrap_mask <= (others => '1');
+            else
+              wrap_mask <= shift_left(to_unsigned(extra + 1, PLEN), transfer_size) - 1;
+            end if;
+            if biu_lock_i = '1' or transfer_size > OFFSET or
+               (unsigned(biu_adri_i) and (transfer_bytes - 1)) /= 0 then
+              state <= REJECT_REQUEST;
+            else
+              state <= TRANSFER;
+            end if;
+          end if;
+        when TRANSFER =>
+          if wb_err_i = '1' then
+            state <= IDLE;
+          elsif retry = '1' then
+            state <= GAP;
+          elsif wb_ack_i = '1' then
+            if remaining = 0 then
+              state <= IDLE;
+            else
+              remaining <= remaining - 1;
+              address   <= (address and not wrap_mask) or
+                         ((address + shift_left(to_unsigned(1, PLEN), size)) and wrap_mask);
+              if writing = '1' then
+                wb_dat_o <= biu_d_i;
+              end if;
+              state <= GAP;
+            end if;
+          end if;
+        when GAP => state <= TRANSFER;
+        when REJECT_REQUEST => state <= IDLE;
+      end case;
+    end if;
+  end process p_wishbone_cycle;
+
+end architecture rtl;

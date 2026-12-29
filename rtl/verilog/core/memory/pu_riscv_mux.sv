@@ -40,11 +40,14 @@
 
 import peripheral_biu_verilog_pkg::*;
 
+// Select a pending memory port and retain its grant across burst transfers.
 module pu_riscv_mux #(
+  // Processor word size and associated interface widths.
   parameter XLEN  = 64,
   parameter PLEN  = 64,
   parameter PORTS = 2
 ) (
+  // Reset and clock inputs.
   input wire rst_ni,
   input wire clk_i,
 
@@ -56,6 +59,7 @@ module pu_riscv_mux #(
   output reg  [PORTS-1:0][PLEN-1:0] biu_adro_o,     // biu response address
   input  wire [PORTS-1:0][     2:0] biu_size_i,     // access data size
   input  wire [PORTS-1:0][     2:0] biu_type_i,     // access burst type
+  // Lock, write direction and data for the current request.
   input  wire [PORTS-1:0]           biu_lock_i,     // access locked access
   input  wire [PORTS-1:0][     2:0] biu_prot_i,     // access protection
   input  wire [PORTS-1:0]           biu_we_i,       // access write enable
@@ -87,22 +91,42 @@ module pu_riscv_mux #(
 
   // convert burst type to counter length (actually length -1)
   function [3:0] biu_type2cnt;
+    // Requested burst mode.
     input [2:0] biu_type;
 
     case (biu_type)
-      SINGLE: biu_type2cnt = 0;
-      INCR:   biu_type2cnt = 0;
-      WRAP4:  biu_type2cnt = 3;
-      INCR4:  biu_type2cnt = 3;
-      WRAP8:  biu_type2cnt = 7;
-      INCR8:  biu_type2cnt = 7;
-      WRAP16: biu_type2cnt = 15;
-      INCR16: biu_type2cnt = 15;
+      SINGLE: begin
+        biu_type2cnt = 0;
+      end
+      INCR: begin
+        biu_type2cnt = 0;
+      end
+      WRAP4: begin
+        biu_type2cnt = 3;
+      end
+      INCR4: begin
+        biu_type2cnt = 3;
+      end
+      WRAP8: begin
+        biu_type2cnt = 7;
+      end
+      INCR8: begin
+        biu_type2cnt = 7;
+      end
+      WRAP16: begin
+        biu_type2cnt = 15;
+      end
+      INCR16: begin
+        biu_type2cnt = 15;
+      end
     endcase
   endfunction
 
+  // Combine the selected bus response values.
   function automatic busor;
+    // Request bits in port order.
     input [PORTS-1:0] req;
+    // Local index for the current search.
     integer n;
 
     busor = 0;
@@ -111,15 +135,18 @@ module pu_riscv_mux #(
     end
   endfunction
 
+  // Determine which request port is granted.
   function automatic [$clog2(PORTS)-1:0] port_select;
+    // Request bits in port order.
     input [PORTS-1:0] req;
+    // Local index for the current search.
     integer n;
 
     // default port
     port_select = 0;
 
     // check other ports
-    for (n = PORTS - 1; n > 0; n = n - 1) begin
+    for (n = 1; n < PORTS; n = n + 1) begin
       if (req[n]) begin
         port_select = n;
       end
@@ -130,6 +157,7 @@ module pu_riscv_mux #(
   // Constants
   //////////////////////////////////////////////////////////////////////////////
 
+  // Control state encodings.
   parameter IDLE = 1'b0;
   parameter BURST = 1'b1;
 
@@ -137,15 +165,18 @@ module pu_riscv_mux #(
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
+  // Arbitration state and burst progress.
   logic                     fsm_state;
   logic                     pending_req;
   logic [$clog2(PORTS)-1:0] pending_port;
   logic [$clog2(PORTS)-1:0] selected_port;
   logic [              2:0] pending_size;
 
-  logic [              3:0] pending_burst_cnt;
-  logic [              3:0] burst_cnt;
+  // Number of transfers pending in the current burst.
+  logic [3:0] pending_burst_cnt;
+  logic [3:0] burst_cnt;
 
+  // Port index used during arbitration.
   genvar p;
 
   //////////////////////////////////////////////////////////////////////////////
@@ -158,25 +189,32 @@ module pu_riscv_mux #(
   assign pending_burst_cnt = biu_type2cnt(biu_type_i[pending_port]);
 
   // Access Statemachine
-  always @(posedge clk_i, negedge rst_ni) begin
+  always @(posedge clk_i, negedge rst_ni) begin : p_fsm_state
     if (!rst_ni) begin
-      fsm_state <= IDLE;
-      burst_cnt <= 'h0;
+      fsm_state     <= IDLE;
+      burst_cnt     <= 'h0;
+      selected_port <= '0;
     end else begin
       case (fsm_state)
         IDLE: begin
-          if (pending_req && |pending_burst_cnt) begin
+          if (pending_req && biu_req_ack_i && |pending_burst_cnt) begin
             fsm_state     <= BURST;
             burst_cnt     <= pending_burst_cnt;
             selected_port <= pending_port;
-          end else selected_port <= pending_port;
+          end else if (pending_req && biu_req_ack_i) begin
+            // Retain the single-transfer owner until another request arrives.
+            selected_port <= pending_port;
+          end
         end
         BURST: begin
-          if (biu_ack_i) begin
+          if (biu_err_i) begin
+            fsm_state <= IDLE;
+            burst_cnt <= '0;
+          end else if (biu_ack_i) begin
             burst_cnt <= burst_cnt - 1;
             if (~|burst_cnt) begin
               // Burst done
-              if (pending_req && |pending_burst_cnt) begin
+              if (pending_req && biu_req_ack_i && |pending_burst_cnt) begin
                 burst_cnt     <= pending_burst_cnt;
                 selected_port <= pending_port;
               end else begin
@@ -191,7 +229,7 @@ module pu_riscv_mux #(
   end
 
   // Mux BIU ports
-  always @(*) begin
+  always @(*) begin : p_biu_req_o
     case (fsm_state)
       IDLE: begin
         biu_req_o  = pending_req;
@@ -203,13 +241,14 @@ module pu_riscv_mux #(
         biu_d_o    = biu_d_i[pending_port];
       end
       BURST: begin
-        biu_req_o  = biu_ack_i & ~|burst_cnt & pending_req;
+        biu_req_o = biu_ack_i & ~|burst_cnt & pending_req;
         biu_adri_o = biu_adri_i[pending_port];
         biu_size_o = biu_size_i[pending_port];
         biu_type_o = biu_type_i[pending_port];
         biu_lock_o = biu_lock_i[pending_port];
-        biu_we_o   = biu_we_i[pending_port];
-        biu_d_o    = biu_ack_i & ~|burst_cnt ? biu_d_i[pending_port] : biu_d_i[selected_port];  // TO-DO: ~|burst_cnt & biu_ack_i ??
+        biu_we_o = biu_we_i[pending_port];
+        biu_d_o = biu_ack_i & ~|burst_cnt ? biu_d_i[pending_port] :
+          biu_d_i[selected_port];  // TO-DO: ~|burst_cnt & biu_ack_i ??
       end
 
       //      WAIT4BIU: begin
@@ -236,7 +275,8 @@ module pu_riscv_mux #(
 
   // Decode MEM ports
   generate
-    for (p = 0; p < PORTS; p = p + 1) begin : decode_ports
+    // Return the bus response to the selected port.
+    for (p = 0; p < PORTS; p = p + 1) begin : gen_decode_ports
       assign biu_req_ack_o[p] = (p == pending_port) ? biu_req_ack_i : 1'b0;
       assign biu_d_ack_o[p]   = (p == selected_port) ? biu_d_ack_i : 1'b0;
       assign biu_adro_o[p]    = biu_adro_i;
@@ -246,5 +286,6 @@ module pu_riscv_mux #(
     end
   endgenerate
 
-  assign biu_prot_o = 3'b0;
+  // Protection follows the address phase, including back-to-back grants.
+  assign biu_prot_o = biu_prot_i[pending_port];
 endmodule

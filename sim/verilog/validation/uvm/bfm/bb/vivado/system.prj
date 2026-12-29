@@ -42,8 +42,9 @@
 //                                                                               //
 ///////////////////////////////////////////////////////////////////////////////////
 
-sv work ../../../../../../../rtl/verilog/pkg/peripheral/axi4/peripheral_axi4_pkg.sv
-
-sv work ../../../../../../../verification/uvm/library/bfm/bb/peripheral_uvm_testbench.sv
-
-sv work ../../../../../../../verification/uvm/application/bfm/bb/peripheral_design.sv
+sv work ../../../../../../../rtl/verilog/pkg/core/peripheral_biu_verilog_pkg.sv
+sv work ../../../../../../../rtl/verilog/pkg/core/pu_riscv_verilog_pkg.sv
+sv work ../../../../../../../rtl/verilog/module/bb/pu_riscv_biu2bb.sv
+sv work ../../../../../../../validation/uvm/library/bfm/bb/pu_riscv_memory_model_bb.sv
+sv work ../../../../../../../validation/uvm/library/bfm/bb/peripheral_bfm_testbench_bb.sv
+sv work ../../../../../../../validation/uvm/application/bfm/bb/peripheral_testbench.sv

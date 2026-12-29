@@ -1,0 +1,306 @@
+--------------------------------------------------------------------------------
+--                                            __ _      _     _               --
+--                                           / _(_)    | |   | |              --
+--                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              --
+--               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              --
+--              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              --
+--               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              --
+--                  | |                                                       --
+--                  |_|                                                       --
+--                                                                            --
+--                                                                            --
+--              MPSoC-RISCV CPU                                               --
+--              Core - Core                                                   --
+--              AMBA4 AHB-Lite Bus Interface                                  --
+--                                                                            --
+--------------------------------------------------------------------------------
+-- Copyright (c) 2017-2018 by the author(s)
+--
+-- Permission is hereby granted, free of charge, to any person obtaining a copy
+-- of this software and associated documentation files (the "Software"), to deal
+-- in the Software without restriction, including without limitation the rights
+-- to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+-- copies of the Software, and to permit persons to whom the Software is
+-- furnished to do so, subject to the following conditions:
+--
+-- The above copyright notice and this permission notice shall be included in
+-- all copies or substantial portions of the Software.
+--
+-- THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+-- IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+-- FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+-- AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+-- LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+-- OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+-- THE SOFTWARE.
+--
+--------------------------------------------------------------------------------
+-- Author(s):
+--   Paco Reina Campo <pacoreinacampo@queenfield.tech>
+
+
+library ieee;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
+use work.pu_riscv_dcache_core_unit_procedures_pkg.all;
+
+-- Drive and sample the dcache_core DUT directly at RV32 or RV64.
+entity pu_riscv_dcache_core_unit_testbench is
+  generic (
+    -- Select a physical DUT interface at elaboration.
+    XLEN : positive := 32;
+    RTL_VHDL : boolean := true
+  );
+end entity pu_riscv_dcache_core_unit_testbench;
+
+-- Keep the component oracle independent of the stimulus and observed pins.
+architecture test of pu_riscv_dcache_core_unit_testbench is
+  -- Freeze the directed scenario configuration.
+  constant PLEN : integer := XLEN;
+  constant DCACHE_SIZE : integer := 64;
+  constant DCACHE_BLOCK_SIZE : integer := 64;
+  constant DCACHE_WAYS : integer := 2;
+  constant DCACHE_REPLACE_ALG : integer := 0;
+  constant TECHNOLOGY : string := "GENERIC";
+
+  -- Only the stimulus process drives input pins.
+  signal rst_ni : std_logic;
+  signal clk_i : std_logic;
+  signal mem_vreq_i : std_logic;
+  signal mem_preq_i : std_logic;
+  signal mem_vadr_i : std_logic_vector(XLEN-1 downto 0);
+  signal mem_padr_i : std_logic_vector(PLEN-1 downto 0);
+  signal mem_size_i : std_logic_vector(2 downto 0);
+  signal mem_lock_i : std_logic;
+  signal mem_prot_i : std_logic_vector(2 downto 0);
+  signal mem_d_i : std_logic_vector(XLEN-1 downto 0);
+  signal mem_we_i : std_logic;
+  signal flush_i : std_logic;
+  signal biu_stb_ack_i : std_logic;
+  signal biu_d_ack_i : std_logic;
+  signal biu_adro_i : std_logic_vector(PLEN-1 downto 0);
+  signal biu_q_i : std_logic_vector(XLEN-1 downto 0);
+  signal biu_ack_i : std_logic;
+  signal biu_err_i : std_logic;
+
+  -- Sample only the component outputs.
+  signal mem_q_o : std_logic_vector(XLEN-1 downto 0);
+  signal mem_ack_o : std_logic;
+  signal mem_err_o : std_logic;
+  signal flushrdy_o : std_logic;
+  signal biu_stb_o : std_logic;
+  signal biu_adri_o : std_logic_vector(PLEN-1 downto 0);
+  signal biu_size_o : std_logic_vector(2 downto 0);
+  signal biu_type_o : std_logic_vector(2 downto 0);
+  signal biu_lock_o : std_logic;
+  signal biu_prot_o : std_logic_vector(2 downto 0);
+  signal biu_we_o : std_logic;
+  signal biu_d_o : std_logic_vector(XLEN-1 downto 0);
+
+  -- Ordered reference responses for RV32, independent of the sampled pins.
+  function expected_rv32 return expected_array_t is
+  begin
+    return (
+      1 => x"0000000000000001",  -- biu_stb_o
+      2 => x"0000000000001100",  -- biu_adri_o
+      3 => x"0000000000000000",  -- biu_we_o
+      4 => x"0000000000000002",  -- biu_size_o
+      5 => x"0000000000000006",  -- biu_type_o
+      6 => x"0000000000000001",  -- flushrdy_o
+      7 => x"0000000000000000",  -- biu_lock_o
+      8 => x"0000000000000004",  -- biu_prot_o
+      9 => x"0000000000000001",  -- biu_stb_o
+      10 => x"0000000000001100",  -- biu_adri_o
+      11 => x"0000000000000000",  -- biu_stb_o
+      12 => x"0000000000000001",  -- mem_ack_o
+      13 => x"00000000BEEF1234",  -- mem_q_o
+      14 => x"0000000000000001",  -- mem_err_o
+      15 => x"00000000BEEF1234",  -- biu_d_o
+      16 => x"0000000000000000",  -- mem_err_o
+      17 => x"0000000000000000"  -- flushrdy_o
+    );
+  end function expected_rv32;
+  -- Ordered reference responses for RV64, independent of the sampled pins.
+  function expected_rv64 return expected_array_t is
+  begin
+    return (
+      1 => x"0000000000000001",  -- biu_stb_o
+      2 => x"0000000000001100",  -- biu_adri_o
+      3 => x"0000000000000000",  -- biu_we_o
+      4 => x"0000000000000003",  -- biu_size_o
+      5 => x"0000000000000004",  -- biu_type_o
+      6 => x"0000000000000001",  -- flushrdy_o
+      7 => x"0000000000000000",  -- biu_lock_o
+      8 => x"0000000000000004",  -- biu_prot_o
+      9 => x"0000000000000001",  -- biu_stb_o
+      10 => x"0000000000001100",  -- biu_adri_o
+      11 => x"0000000000000000",  -- biu_stb_o
+      12 => x"0000000000000001",  -- mem_ack_o
+      13 => x"00000000BEEF1234",  -- mem_q_o
+      14 => x"0000000000000001",  -- mem_err_o
+      15 => x"00000000BEEF1234",  -- biu_d_o
+      16 => x"0000000000000000",  -- mem_err_o
+      17 => x"0000000000000000"  -- flushrdy_o
+    );
+  end function expected_rv64;
+begin
+  assert XLEN = 32 or XLEN = 64 report "Unsupported architectural width" severity failure;
+
+  -- All controls and observed pins connect directly to this component.
+  u_binding : entity work.pu_riscv_dcache_core_unit_dut
+    generic map (
+      RTL_VHDL => RTL_VHDL,
+      XLEN => XLEN,
+      PLEN => PLEN,
+      DCACHE_SIZE => DCACHE_SIZE,
+      DCACHE_BLOCK_SIZE => DCACHE_BLOCK_SIZE,
+      DCACHE_WAYS => DCACHE_WAYS,
+      DCACHE_REPLACE_ALG => DCACHE_REPLACE_ALG,
+      TECHNOLOGY => TECHNOLOGY
+    )
+    port map (
+      rst_ni => rst_ni,
+      clk_i => clk_i,
+      mem_vreq_i => mem_vreq_i,
+      mem_preq_i => mem_preq_i,
+      mem_vadr_i => mem_vadr_i,
+      mem_padr_i => mem_padr_i,
+      mem_size_i => mem_size_i,
+      mem_lock_i => mem_lock_i,
+      mem_prot_i => mem_prot_i,
+      mem_d_i => mem_d_i,
+      mem_we_i => mem_we_i,
+      flush_i => flush_i,
+      biu_stb_ack_i => biu_stb_ack_i,
+      biu_d_ack_i => biu_d_ack_i,
+      biu_adro_i => biu_adro_i,
+      biu_q_i => biu_q_i,
+      biu_ack_i => biu_ack_i,
+      biu_err_i => biu_err_i,
+      mem_q_o => mem_q_o,
+      mem_ack_o => mem_ack_o,
+      mem_err_o => mem_err_o,
+      flushrdy_o => flushrdy_o,
+      biu_stb_o => biu_stb_o,
+      biu_adri_o => biu_adri_o,
+      biu_size_o => biu_size_o,
+      biu_type_o => biu_type_o,
+      biu_lock_o => biu_lock_o,
+      biu_prot_o => biu_prot_o,
+      biu_we_o => biu_we_o,
+      biu_d_o => biu_d_o
+    );
+
+  -- A missing completion cannot leave the simulator running indefinitely.
+  p_timeout : process
+  begin
+    wait for 100 us;
+    assert false report "Component verification timeout" severity failure;
+    wait;
+  end process p_timeout;
+
+  -- Own the stimulus, completed samples and expected sequence selection.
+  p_verify : process
+    -- The monitor must supply exactly one value for every oracle entry.
+    variable observed : expected_array_t(1 to 17);
+    variable count : natural := 0;
+
+    -- Drive edges explicitly. Sample one nanosecond after the falling edge.
+    procedure tick is
+    begin
+      wait for 4 ns;
+      clk_i <= '1';
+      wait for 5 ns;
+      clk_i <= '0';
+      wait for 1 ns;
+    end procedure tick;
+
+    -- Apply directed transactions and capture responses after settling.
+    procedure exercise is
+    begin
+      rst_ni <= '0';
+      clk_i <= '0';
+      mem_vreq_i <= '0';
+      mem_preq_i <= '0';
+      mem_vadr_i <= (others => '0');
+      mem_padr_i <= (others => '0');
+      mem_size_i <= (others => '0');
+      mem_lock_i <= '0';
+      mem_prot_i <= (others => '0');
+      mem_d_i <= (others => '0');
+      mem_we_i <= '0';
+      flush_i <= '0';
+      biu_stb_ack_i <= '0';
+      biu_d_ack_i <= '0';
+      biu_adro_i <= (others => '0');
+      biu_q_i <= (others => '0');
+      biu_ack_i <= '0';
+      biu_err_i <= '0';
+      tick;
+      tick;
+      rst_ni <= '1';
+      wait for 1 ns;
+
+      -- An empty data cache must request a block fill for the first load.
+      mem_vadr_i <= std_logic_vector(to_unsigned(16#1100#, XLEN));
+      mem_padr_i <= std_logic_vector(to_unsigned(16#1100#, PLEN));
+      mem_size_i <= std_logic_vector(to_unsigned(2, 3));
+      mem_vreq_i <= '1';
+      tick;
+      mem_vreq_i <= '0';
+      mem_preq_i <= '1';
+      tick;
+      mem_preq_i <= '0';
+      wait for 1 ns;
+      monitor(biu_stb_o, observed, count);
+      monitor(biu_adri_o, observed, count);
+      monitor(biu_we_o, observed, count);
+      monitor(biu_size_o, observed, count);
+      monitor(biu_type_o, observed, count);
+      monitor(flushrdy_o, observed, count);
+      monitor(biu_lock_o, observed, count);
+      monitor(biu_prot_o, observed, count);
+
+      -- A stalled address remains valid until granted. Forward the critical word.
+      tick;
+      monitor(biu_stb_o, observed, count);
+      monitor(biu_adri_o, observed, count);
+      biu_stb_ack_i <= '1';
+      tick;
+      biu_stb_ack_i <= '0';
+      biu_adro_i <= std_logic_vector(to_unsigned(16#1100#, PLEN));
+      biu_q_i <= std_logic_vector(resize(unsigned'(x"00000000BEEF1234"), XLEN));
+      biu_ack_i <= '1';
+      wait for 1 ns;
+      monitor(biu_stb_o, observed, count);
+      monitor(mem_ack_o, observed, count);
+      monitor(mem_q_o, observed, count);
+      tick;
+
+      -- Abort the remaining burst on a bus error and propagate the fault.
+      biu_ack_i <= '0';
+      biu_err_i <= '1';
+      wait for 1 ns;
+      monitor(mem_err_o, observed, count);
+      -- Sample the critical word retained on the cache data path.
+      monitor(biu_d_o, observed, count);
+      tick;
+      biu_err_i <= '0';
+      flush_i <= '1';
+      wait for 1 ns;
+      monitor(mem_err_o, observed, count);
+      monitor(flushrdy_o, observed, count);
+    end procedure exercise;
+  begin
+    exercise;
+    if XLEN = 32 then
+      check_sequence(expected_rv32, observed, count);
+    else
+      check_sequence(expected_rv64, observed, count);
+    end if;
+    report "PROCEDURES dcache_core checks=" & natural'image(count);
+    report "* PASSED 1";
+    std.env.finish;
+    wait;
+  end process p_verify;
+end architecture test;

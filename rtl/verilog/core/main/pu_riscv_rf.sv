@@ -39,11 +39,13 @@
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 module pu_riscv_rf #(
+  // Processor word size and associated interface widths.
   parameter XLEN    = 64,
   parameter AR_BITS = 5,
   parameter RDPORTS = 2,
   parameter WRPORTS = 1
 ) (
+  // Reset and clock inputs.
   input rstn,
   input clk,
 
@@ -71,7 +73,7 @@ module pu_riscv_rf #(
   //////////////////////////////////////////////////////////////////////////////
 
   // Actual register file
-  logic [   XLEN-1:0]           rf         [32];
+  logic [XLEN-1:0] rf[32];
 
   // read data from register file
   logic [RDPORTS-1:0]           src1_is_x0;
@@ -88,22 +90,25 @@ module pu_riscv_rf #(
 
   // Reads are asynchronous
   generate
-    for (i = 0; i < RDPORTS; i = i + 1) begin : xreg_rd
+    // Replicate the register file read path per read port.
+    for (i = 0; i < RDPORTS; i = i + 1) begin : gen_xreg_rd
       // per Altera's recommendations. Prevents bypass logic
-      always @(posedge clk) begin
+      always @(posedge clk) begin : p_dout1
         dout1[i] <= rf[rf_src1[i]];
       end
 
-      always @(posedge clk) begin
+      // Capture the second register operand.
+      always @(posedge clk) begin : p_dout2
         dout2[i] <= rf[rf_src2[i]];
       end
 
       // got data from RAM, now handle X0
-      always @(posedge clk) begin
+      always @(posedge clk) begin : p_src1_is_x0
         src1_is_x0[i] <= ~|rf_src1[i];
       end
 
-      always @(posedge clk) begin
+      // Track reads of the hardwired zero register.
+      always @(posedge clk) begin : p_src2_is_x0
         src2_is_x0[i] <= ~|rf_src2[i];
       end
 
@@ -117,8 +122,10 @@ module pu_riscv_rf #(
 
   // Writes are synchronous
   generate
-    for (i = 0; i < WRPORTS; i = i + 1) begin : xreg_wr
-      always @(posedge clk) begin
+    // Handle writes from each register file write port.
+    for (i = 0; i < WRPORTS; i = i + 1) begin : gen_xreg_wr
+      // Apply writes to the register file.
+      always @(posedge clk) begin : p_rf
         if (du_we_rf) begin
           rf[du_addr[AR_BITS-1:0]] <= du_dato;
         end else if (rf_we[i]) begin

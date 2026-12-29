@@ -46,20 +46,26 @@ use ieee.numeric_std.all;
 use work.pu_riscv_vhdl_pkg.all;
 use work.vhdl_pkg.all;
 
+-- Debug register access, stepping and breakpoint control.
 entity pu_riscv_du is
   generic (
+    -- Processor word size and interface dimensions.
     XLEN : integer := 64;
     PLEN : integer := 64;
     ILEN : integer := 64;
 
+    -- Exception vector width.
     EXCEPTION_SIZE : integer := 16;
 
+    -- Debug address width.
     DU_ADDR_SIZE    : integer := 12;
     MAX_BREAKPOINTS : integer := 8;
 
+    -- Hardware breakpoint capacity.
     BREAKPOINTS : integer := 3
     );
   port (
+    -- Reset and clock connections.
     rstn : in std_logic;
     clk  : in std_logic;
 
@@ -94,6 +100,7 @@ entity pu_riscv_du is
     bu_flush     : in  std_logic;
     st_flush     : in  std_logic;
 
+    -- Fetched instruction and pipeline metadata.
     if_instr      : in std_logic_vector(ILEN-1 downto 0);
     mem_instr     : in std_logic_vector(ILEN-1 downto 0);
     if_bubble     : in std_logic;
@@ -108,10 +115,12 @@ entity pu_riscv_du is
     );
 end pu_riscv_du;
 
+-- Decode debug accesses and compare enabled breakpoints with instruction or data addresses.
 architecture rtl of pu_riscv_du is
   ------------------------------------------------------------------------------
   -- Constants
   ------------------------------------------------------------------------------
+  -- Internal debug address selection.
   constant DBG_ADDR_INTERNAL : std_logic_vector(63 downto 0) := "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX0000XXXXXXXXXXXX";
   constant DBG_ADDR_GPR      : std_logic_vector(63 downto 0) := "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX00010000000XXXXX";
   constant DBG_ADDR_FPR      : std_logic_vector(63 downto 0) := "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX00010001000XXXXX";
@@ -122,6 +131,7 @@ architecture rtl of pu_riscv_du is
   ------------------------------------------------------------------------------
   -- Variables
   ------------------------------------------------------------------------------
+  -- Registered debug request.
   signal dbg_strb_dly    : std_logic;
   signal du_bank_addr    : std_logic_vector(PLEN-1 downto DU_ADDR_SIZE);
   signal du_sel_internal : std_logic;
@@ -131,9 +141,11 @@ architecture rtl of pu_riscv_du is
   signal du_we           : std_logic;
   signal du_ack          : std_logic_vector(2 downto 0);
 
+  -- Debug write destination controls.
   signal du_we_internal   : std_logic;
   signal du_internal_regs : std_logic_vector(XLEN-1 downto 0);
 
+  -- Breakpoint enables and hit indicators.
   signal dbg_branch_break_ena : std_logic;
   signal dbg_instr_break_ena  : std_logic;
   signal dbg_ies              : std_logic_vector(31 downto 0);
@@ -146,13 +158,16 @@ architecture rtl of pu_riscv_du is
   signal dbg_implemented      : std_logic_vector(MAX_BREAKPOINTS-1 downto 0);
   signal dbg_data             : std_logic_matrix(7 downto 0)(XLEN-1 downto 0);
 
+  -- Instruction breakpoint matching.
   signal bp_instr_hit  : std_logic;
   signal bp_branch_hit : std_logic;
   signal bp_hit        : std_logic_vector(MAX_BREAKPOINTS-1 downto 0);
 
+  -- Data access direction.
   signal mem_read  : std_logic;
   signal mem_write : std_logic;
 
+  -- Delayed debug stall control.
   signal du_stall_dly_sgn : std_logic;
   signal du_flush_sgn     : std_logic;
   signal du_addr_sgn      : std_logic_vector(11 downto 0);
@@ -172,19 +187,19 @@ begin
   du_sel_csrs     <= to_stdlogic(du_bank_addr(15 downto 12) = DBG_CSRS);
 
   -- generate 1 cycle pulse strobe
-  processing_0 : process (clk)
+  p_delay_strobe : process (clk)
   begin
     if (rising_edge(clk)) then
       dbg_strb_dly <= dbg_strb;
     end if;
-  end process;
+  end process p_delay_strobe;
 
   -- generate (write) access signals
   du_access <= (dbg_strb and dbg_stall) or (dbg_strb and du_sel_internal);
   du_we     <= du_access and not dbg_strb_dly and dbg_we;
 
   -- generate ACK
-  processing_1 : process (clk, rstn)
+  p_acknowledge_debug : process (clk, rstn)
   begin
     if (rstn = '0') then
       du_ack <= (others => '0');
@@ -195,58 +210,60 @@ begin
                    (du_access and not du_ack(0))) and ('1' & du_ack(2 downto 1));
       end if;
     end if;
-  end process;
+  end process p_acknowledge_debug;
 
   dbg_ack <= du_ack(0);
 
   -- actual BreakPoint signal
-  processing_2 : process (clk, rstn)
+  p_capture_breakpoint : process (clk, rstn)
   begin
     if (rstn = '0') then
       dbg_bp <= '0';
     elsif (rising_edge(clk)) then
       dbg_bp <= not ex_stall and not dbg_stall and not du_flush_sgn and not bu_flush and not st_flush and (reduce_or(du_exceptions) or reduce_or((dbg_bp_hit & dbg_branch_break_hit & dbg_instr_break_hit)));
     end if;
-  end process;
+  end process p_capture_breakpoint;
 
   -- CPU Interface
 
   -- assign CPU signals
   du_stall <= dbg_stall;
 
-  processing_3 : process (clk, rstn)
+  -- On the rising edge of clk, delay stall.
+  p_delay_stall : process (clk, rstn)
   begin
     if (rstn = '0') then
       du_stall_dly_sgn <= '0';
     elsif (rising_edge(clk)) then
       du_stall_dly_sgn <= dbg_stall;
     end if;
-  end process;
+  end process p_delay_stall;
 
   du_stall_dly <= du_stall_dly_sgn;
 
   du_flush_sgn <= du_stall_dly_sgn and not dbg_stall and reduce_or(du_exceptions);
   du_flush     <= du_flush_sgn;
 
-  processing_4 : process (clk)
+  -- On the rising edge of clk, update decode request.
+  p_decode_request : process (clk)
   begin
     if (rising_edge(clk)) then
       du_addr_sgn <= dbg_addr(DU_ADDR_SIZE-1 downto 0);
       du_dato_sgn <= dbg_dati;
 
-      du_we_rf       <= du_we and du_sel_gprs and to_stdlogic(dbg_addr(DU_ADDR_SIZE-1 downto 0) = DBG_GPR);
-      du_we_frf      <= du_we and du_sel_gprs and to_stdlogic(dbg_addr(DU_ADDR_SIZE-1 downto 0) = DBG_FPR);
+      du_we_rf       <= du_we and du_sel_gprs and to_stdlogic(instruction_matches(dbg_addr(DU_ADDR_SIZE-1 downto 0), DBG_GPR));
+      du_we_frf      <= du_we and du_sel_gprs and to_stdlogic(instruction_matches(dbg_addr(DU_ADDR_SIZE-1 downto 0), DBG_FPR));
       du_we_internal <= du_we and du_sel_internal;
       du_we_csr      <= du_we and du_sel_csrs;
       du_we_pc       <= du_we and du_sel_gprs and to_stdlogic(dbg_addr(DU_ADDR_SIZE-1 downto 0) = DBG_NPC);
     end if;
-  end process;
+  end process p_decode_request;
 
   du_addr <= du_addr_sgn;
   du_dato <= du_dato_sgn;
 
   -- Return signals
-  processing_5 : process (dbg_bp_hit, dbg_branch_break_ena, dbg_branch_break_hit, dbg_causes, dbg_cc, dbg_data, dbg_enabled, dbg_ies, dbg_implemented, dbg_instr_break_ena, dbg_instr_break_hit, du_addr_sgn)
+  p_select_internal_data : process (dbg_bp_hit, dbg_branch_break_ena, dbg_branch_break_hit, dbg_causes, dbg_cc, dbg_data, dbg_enabled, dbg_ies, dbg_implemented, dbg_instr_break_ena, dbg_instr_break_hit, du_addr_sgn)
   begin
     case (du_addr_sgn) is
       when DBG_CTRL =>
@@ -292,38 +309,38 @@ begin
       when others =>
         du_internal_regs <= (others => '0');
     end case;
-  end process;
+  end process p_select_internal_data;
 
-  processing_6 : process (clk)
+  -- On the rising edge of clk, register read data.
+  p_register_read_data : process (clk)
   begin
     if (rising_edge(clk)) then
-      case (dbg_addr) is
-        when (DBG_ADDR_INTERNAL) =>
+      if instruction_matches(dbg_addr, DBG_ADDR_INTERNAL) then
           dbg_dato <= du_internal_regs;
-        when (DBG_ADDR_GPR) =>
+      elsif instruction_matches(dbg_addr, DBG_ADDR_GPR) then
           dbg_dato <= du_dati_rf;
-        when (DBG_ADDR_FPR) =>
+      elsif instruction_matches(dbg_addr, DBG_ADDR_FPR) then
           dbg_dato <= du_dati_frf;
-        when (DBG_ADDR_NPC) =>
+      elsif instruction_matches(dbg_addr, DBG_ADDR_NPC) then
           if (bu_flush = '1') then
             dbg_dato <= bu_nxt_pc;
           else
             dbg_dato <= id_pc;
           end if;
-        when (DBG_ADDR_PPC) =>
+      elsif instruction_matches(dbg_addr, DBG_ADDR_PPC) then
           dbg_dato <= ex_pc;
-        when (DBG_ADDR_CSRS) =>
+      elsif instruction_matches(dbg_addr, DBG_ADDR_CSRS) then
           dbg_dato <= st_csr_rval;
-        when others =>
+      else
           dbg_dato <= (others => '0');
-      end case;
+      end if;
     end if;
-  end process;
+  end process p_register_read_data;
 
   -- Registers
 
   -- DBG CTRL
-  processing_7 : process (clk, rstn)
+  p_enable_breakpoints : process (clk, rstn)
   begin
     if (rstn = '0') then
       dbg_instr_break_ena  <= '0';
@@ -334,10 +351,10 @@ begin
         dbg_branch_break_ena <= du_dato_sgn(1);
       end if;
     end if;
-  end process;
+  end process p_enable_breakpoints;
 
   -- DBG HIT
-  processing_8 : process (clk, rstn)
+  p_capture_breakpoint_hits : process (clk, rstn)
   begin
     if (rstn = '0') then
       dbg_instr_break_hit  <= '0';
@@ -353,11 +370,14 @@ begin
         end if;
       end if;
     end if;
-  end process;
+  end process p_capture_breakpoint_hits;
 
-  generating_0 : for n in 0 to MAX_BREAKPOINTS - 1 generate
-    generating_1 : if (n < BREAKPOINTS) generate
-      processing_9 : process (clk, rstn)
+  -- Track match status for each breakpoint slot.
+  gen_breakpoint_status : for n in 0 to MAX_BREAKPOINTS - 1 generate
+    -- Track hits only for configured breakpoints.
+    gen_implemented_status : if (n < BREAKPOINTS) generate
+      -- On the rising edge of clk, record breakpoint hit.
+      p_record_breakpoint_hit : process (clk, rstn)
       begin
         if (rstn = '0') then
           dbg_bp_hit(n) <= '0';
@@ -368,14 +388,14 @@ begin
             dbg_bp_hit(n) <= '1';
           end if;
         end if;
-      end process;
-    end generate generating_1;
-  end generate generating_0;
+      end process p_record_breakpoint_hit;
+    end generate gen_implemented_status;
+  end generate gen_breakpoint_status;
   -- else //n >= BREAKPOINTS
   -- assign dbg_bp_hit[n] = 1'b0;
 
   -- DBG IE
-  processing_10 : process (clk, rstn)
+  p_interrupt_enable : process (clk, rstn)
   begin
     if (rstn = '0') then
       dbg_ies <= (others => '0');
@@ -384,13 +404,13 @@ begin
         dbg_ies <= du_dato_sgn(31 downto 0);
       end if;
     end if;
-  end process;
+  end process p_interrupt_enable;
 
   -- send to Thread-State
   du_ie <= dbg_ies;
 
   -- DBG CAUSE
-  processing_11 : process (clk, rstn)
+  p_record_causes : process (clk, rstn)
   begin
     if (rstn = '0') then
       dbg_causes <= (others => '0');
@@ -400,87 +420,89 @@ begin
       elsif (reduce_or(du_exceptions(15 downto 0)) = '1') then   -- traps
         case ((du_exceptions(15 downto 0))) is
           when X"0001" =>
-            dbg_causes <= X"0000000000000000";
+            dbg_causes <= std_logic_vector(to_unsigned(0, XLEN));
           when X"0002" =>
-            dbg_causes <= X"0000000000000001";
+            dbg_causes <= std_logic_vector(to_unsigned(1, XLEN));
           when X"0004" =>
-            dbg_causes <= X"0000000000000002";
+            dbg_causes <= std_logic_vector(to_unsigned(2, XLEN));
           when X"0008" =>
-            dbg_causes <= X"0000000000000003";
+            dbg_causes <= std_logic_vector(to_unsigned(3, XLEN));
           when X"0010" =>
-            dbg_causes <= X"0000000000000004";
+            dbg_causes <= std_logic_vector(to_unsigned(4, XLEN));
           when X"0020" =>
-            dbg_causes <= X"0000000000000005";
+            dbg_causes <= std_logic_vector(to_unsigned(5, XLEN));
           when X"0040" =>
-            dbg_causes <= X"0000000000000006";
+            dbg_causes <= std_logic_vector(to_unsigned(6, XLEN));
           when X"0080" =>
-            dbg_causes <= X"0000000000000007";
+            dbg_causes <= std_logic_vector(to_unsigned(7, XLEN));
           when X"0100" =>
-            dbg_causes <= X"0000000000000008";
+            dbg_causes <= std_logic_vector(to_unsigned(8, XLEN));
           when X"0200" =>
-            dbg_causes <= X"0000000000000009";
+            dbg_causes <= std_logic_vector(to_unsigned(9, XLEN));
           when X"0400" =>
-            dbg_causes <= X"0000000000000010";
+            dbg_causes <= std_logic_vector(to_unsigned(10, XLEN));
           when X"0800" =>
-            dbg_causes <= X"0000000000000011";
+            dbg_causes <= std_logic_vector(to_unsigned(11, XLEN));
           when X"1000" =>
-            dbg_causes <= X"0000000000000012";
+            dbg_causes <= std_logic_vector(to_unsigned(12, XLEN));
           when X"2000" =>
-            dbg_causes <= X"0000000000000013";
+            dbg_causes <= std_logic_vector(to_unsigned(13, XLEN));
           when X"4000" =>
-            dbg_causes <= X"0000000000000014";
+            dbg_causes <= std_logic_vector(to_unsigned(14, XLEN));
           when X"8000" =>
-            dbg_causes <= X"0000000000000015";
+            dbg_causes <= std_logic_vector(to_unsigned(15, XLEN));
           when others =>
-            dbg_causes <= X"0000000000000000";
+            dbg_causes <= std_logic_vector(to_unsigned(0, XLEN));
         end case;
       elsif (reduce_or(du_exceptions(31 downto 16)) = '1') then  -- Interrupts
         case ((du_exceptions(31 downto 16))) is
           when X"0001" =>
-            dbg_causes <= std_logic_vector(to_unsigned(1, XLEN) sll (XLEN-1)) or X"0000000000000000";
+            dbg_causes <= std_logic_vector(to_unsigned(1, XLEN) sll (XLEN-1)) or std_logic_vector(to_unsigned(0, XLEN));
           when X"0002" =>
-            dbg_causes <= std_logic_vector(to_unsigned(1, XLEN) sll (XLEN-1)) or X"0000000000000001";
+            dbg_causes <= std_logic_vector(to_unsigned(1, XLEN) sll (XLEN-1)) or std_logic_vector(to_unsigned(1, XLEN));
           when X"0004" =>
-            dbg_causes <= std_logic_vector(to_unsigned(1, XLEN) sll (XLEN-1)) or X"0000000000000002";
+            dbg_causes <= std_logic_vector(to_unsigned(1, XLEN) sll (XLEN-1)) or std_logic_vector(to_unsigned(2, XLEN));
           when X"0008" =>
-            dbg_causes <= std_logic_vector(to_unsigned(1, XLEN) sll (XLEN-1)) or X"0000000000000003";
+            dbg_causes <= std_logic_vector(to_unsigned(1, XLEN) sll (XLEN-1)) or std_logic_vector(to_unsigned(3, XLEN));
           when X"0010" =>
-            dbg_causes <= std_logic_vector(to_unsigned(1, XLEN) sll (XLEN-1)) or X"0000000000000004";
+            dbg_causes <= std_logic_vector(to_unsigned(1, XLEN) sll (XLEN-1)) or std_logic_vector(to_unsigned(4, XLEN));
           when X"0020" =>
-            dbg_causes <= std_logic_vector(to_unsigned(1, XLEN) sll (XLEN-1)) or X"0000000000000005";
+            dbg_causes <= std_logic_vector(to_unsigned(1, XLEN) sll (XLEN-1)) or std_logic_vector(to_unsigned(5, XLEN));
           when X"0040" =>
-            dbg_causes <= std_logic_vector(to_unsigned(1, XLEN) sll (XLEN-1)) or X"0000000000000006";
+            dbg_causes <= std_logic_vector(to_unsigned(1, XLEN) sll (XLEN-1)) or std_logic_vector(to_unsigned(6, XLEN));
           when X"0080" =>
-            dbg_causes <= std_logic_vector(to_unsigned(1, XLEN) sll (XLEN-1)) or X"0000000000000007";
+            dbg_causes <= std_logic_vector(to_unsigned(1, XLEN) sll (XLEN-1)) or std_logic_vector(to_unsigned(7, XLEN));
           when X"0100" =>
-            dbg_causes <= std_logic_vector(to_unsigned(1, XLEN) sll (XLEN-1)) or X"0000000000000008";
+            dbg_causes <= std_logic_vector(to_unsigned(1, XLEN) sll (XLEN-1)) or std_logic_vector(to_unsigned(8, XLEN));
           when X"0200" =>
-            dbg_causes <= std_logic_vector(to_unsigned(1, XLEN) sll (XLEN-1)) or X"0000000000000009";
+            dbg_causes <= std_logic_vector(to_unsigned(1, XLEN) sll (XLEN-1)) or std_logic_vector(to_unsigned(9, XLEN));
           when X"0400" =>
-            dbg_causes <= std_logic_vector(to_unsigned(1, XLEN) sll (XLEN-1)) or X"0000000000000010";
+            dbg_causes <= std_logic_vector(to_unsigned(1, XLEN) sll (XLEN-1)) or std_logic_vector(to_unsigned(10, XLEN));
           when X"0800" =>
-            dbg_causes <= std_logic_vector(to_unsigned(1, XLEN) sll (XLEN-1)) or X"0000000000000011";
+            dbg_causes <= std_logic_vector(to_unsigned(1, XLEN) sll (XLEN-1)) or std_logic_vector(to_unsigned(11, XLEN));
           when X"1000" =>
-            dbg_causes <= std_logic_vector(to_unsigned(1, XLEN) sll (XLEN-1)) or X"0000000000000012";
+            dbg_causes <= std_logic_vector(to_unsigned(1, XLEN) sll (XLEN-1)) or std_logic_vector(to_unsigned(12, XLEN));
           when X"2000" =>
-            dbg_causes <= std_logic_vector(to_unsigned(1, XLEN) sll (XLEN-1)) or X"0000000000000013";
+            dbg_causes <= std_logic_vector(to_unsigned(1, XLEN) sll (XLEN-1)) or std_logic_vector(to_unsigned(13, XLEN));
           when X"4000" =>
-            dbg_causes <= std_logic_vector(to_unsigned(1, XLEN) sll (XLEN-1)) or X"0000000000000014";
+            dbg_causes <= std_logic_vector(to_unsigned(1, XLEN) sll (XLEN-1)) or std_logic_vector(to_unsigned(14, XLEN));
           when X"8000" =>
-            dbg_causes <= std_logic_vector(to_unsigned(1, XLEN) sll (XLEN-1)) or X"0000000000000015";
+            dbg_causes <= std_logic_vector(to_unsigned(1, XLEN) sll (XLEN-1)) or std_logic_vector(to_unsigned(15, XLEN));
           when others =>
-            dbg_causes <= std_logic_vector(to_unsigned(1, XLEN) sll (XLEN-1)) or X"0000000000000000";
+            dbg_causes <= std_logic_vector(to_unsigned(1, XLEN) sll (XLEN-1)) or std_logic_vector(to_unsigned(0, XLEN));
         end case;
       end if;
     end if;
-  end process;
+  end process p_record_causes;
 
   -- DBG BPCTRL / DBG BPDATA
-  generating_2 : for n in 0 to MAX_BREAKPOINTS - 1 generate
-    generating_3 : if (n < BREAKPOINTS) generate
+  gen_breakpoint_config : for n in 0 to MAX_BREAKPOINTS - 1 generate
+    -- Retain settings only for configured breakpoints.
+    gen_implemented_config : if (n < BREAKPOINTS) generate
       dbg_implemented(n) <= '1';
 
-      processing_12 : process (clk, rstn)
+      -- On the rising edge of clk, configure breakpoint.
+      p_configure_breakpoint : process (clk, rstn)
       begin
         if (rstn = '0') then
           dbg_enabled(n) <= '0';
@@ -491,8 +513,9 @@ begin
             dbg_cc(n)      <= du_dato_sgn(6 downto 4);
           end if;
         end if;
-      end process;
-      processing_13 : process (clk, rstn)
+      end process p_configure_breakpoint;
+      -- On the rising edge of clk, write breakpoint data.
+      p_write_breakpoint_data : process (clk, rstn)
       begin
         if (rstn = '0') then
           dbg_data(n) <= (others => '0');
@@ -501,9 +524,9 @@ begin
             dbg_data(n) <= du_dato_sgn;
           end if;
         end if;
-      end process;
-    end generate generating_3;
-  end generate generating_2;
+      end process p_write_breakpoint_data;
+    end generate gen_implemented_config;
+  end generate gen_breakpoint_config;
   -- else begin
   -- assign dbg_cc                [(n+1)*3-1:n*3] = 'h0;
   -- assign dbg_enabled                       [n] = 'h0;
@@ -523,9 +546,12 @@ begin
   mem_read  <= reduce_nor(mem_exception) and not mem_bubble and to_stdlogic(mem_instr(6 downto 2) = OPC_LOAD);
   mem_write <= reduce_nor(mem_exception) and not mem_bubble and to_stdlogic(mem_instr(6 downto 2) = OPC_STORE);
 
-  generating_4 : for n in 0 to MAX_BREAKPOINTS - 1 generate
-    generating_5 : if (n < BREAKPOINTS) generate
-      processing_14 : process (bu_flush, dbg_cc, dbg_data, dbg_enabled, dbg_implemented, dmem_ack, if_pc, mem_memadr, mem_read, mem_write, st_flush)
+  -- Compare each enabled breakpoint independently.
+  gen_breakpoint_compare : for n in 0 to MAX_BREAKPOINTS - 1 generate
+    -- Instantiate the comparator only for an implemented breakpoint.
+    gen_implemented_compare : if (n < BREAKPOINTS) generate
+      -- Compare breakpoint.
+      p_compare_breakpoint : process (bu_flush, dbg_cc, dbg_data, dbg_enabled, dbg_implemented, dmem_ack, if_pc, mem_memadr, mem_read, mem_write, st_flush)
       begin
         if (dbg_enabled(n) = '0' or dbg_implemented(n) = '0') then
           bp_hit(n) <= '0';
@@ -546,7 +572,7 @@ begin
               bp_hit(n) <= '0';
           end case;
         end if;
-      end process;
-    end generate generating_5;
-  end generate generating_4;
+      end process p_compare_breakpoint;
+    end generate gen_implemented_compare;
+  end generate gen_breakpoint_compare;
 end rtl;

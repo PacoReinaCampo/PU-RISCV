@@ -1,0 +1,6 @@
+vhdl2008 work ../../../../../../../../rtl/vhdl/pkg/core/vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../../rtl/vhdl/pkg/core/peripheral_biu_vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../../rtl/vhdl/pkg/core/pu_riscv_vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../../rtl/vhdl/module/bb/pu_riscv_biu2bb.vhd
+sv work ../../../../../../../../verification/tasks/library/bfm/bb/pu_riscv_memory_model_bb.sv
+sv work ../../../../../../../../verification/tasks/application/bfm/bb/peripheral_testbench.sv -i ../../../../../../../../verification/tasks/library/bfm/bb

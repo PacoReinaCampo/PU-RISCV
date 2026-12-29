@@ -1,0 +1,5 @@
+sv work ../../../../../../../../rtl/verilog/pkg/core/peripheral_biu_verilog_pkg.sv
+sv work ../../../../../../../../rtl/verilog/pkg/core/pu_riscv_verilog_pkg.sv
+sv work ../../../../../../../../rtl/verilog/module/bb/pu_riscv_biu2bb.sv
+sv work ../../../../../../../../verification/tasks/library/bfm/bb/pu_riscv_memory_model_bb.sv
+sv work ../../../../../../../../verification/tasks/application/bfm/bb/peripheral_testbench.sv -i ../../../../../../../../verification/tasks/library/bfm/bb

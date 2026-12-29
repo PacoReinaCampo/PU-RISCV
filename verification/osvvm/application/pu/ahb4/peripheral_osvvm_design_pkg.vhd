@@ -36,32 +36,14 @@
 --
 --------------------------------------------------------------------------------
 
-library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-
+-- Component declaration for the AHB4 CPU trace application.
 package peripheral_osvvm_design_pkg is
-
-  ------------------------------------------------------------------------------
-  -- Constants
-  ------------------------------------------------------------------------------
-
-  ------------------------------------------------------------------------------
-  -- Components
-  ------------------------------------------------------------------------------
 
   component peripheral_osvvm_design is
     generic (
-      DATA_SIZE : positive := 4
-      );
-    port (
-      RST : in std_logic;
-      CLK : in std_logic;
-
-      DATA_A_IN : in  unsigned(DATA_SIZE-1 downto 0);
-      DATA_B_IN : in  unsigned(DATA_SIZE-1 downto 0);
-      DATA_OUT  : out unsigned(DATA_SIZE downto 0)
-      );
+      -- Path to the ordered retirement and completion records.
+      TRACE_FILE : string := "retire.log"
+    );
   end component peripheral_osvvm_design;
 
-end peripheral_osvvm_design_pkg;
+end package peripheral_osvvm_design_pkg;

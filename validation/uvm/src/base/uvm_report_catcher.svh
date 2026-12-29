@@ -28,15 +28,15 @@ typedef class uvm_report_handler;
 typedef class uvm_report_server;
 typedef class uvm_report_catcher;
 
-typedef uvm_callbacks    #(uvm_report_object, uvm_report_catcher) uvm_report_cb;
+typedef uvm_callbacks#(uvm_report_object, uvm_report_catcher) uvm_report_cb;
 typedef uvm_callback_iter#(uvm_report_object, uvm_report_catcher) uvm_report_cb_iter;
 
 class sev_id_struct;
-  bit sev_specified ;
-  bit id_specified ;
-  uvm_severity sev ;
-  string  id ;
-  bit is_on ;
+  bit sev_specified;
+  bit id_specified;
+  uvm_severity sev;
+  string id;
+  bit is_on;
 endclass
 
 //------------------------------------------------------------------------------
@@ -51,21 +51,21 @@ endclass
 // state.
 // The uvm_callbacks#(<uvm_report_object>,uvm_report_catcher) class is
 // aliased to ~uvm_report_cb~ to make it easier to use.
-// Multiple report catchers can be 
-// registered with a report object. The catchers can be registered as default 
+// Multiple report catchers can be
+// registered with a report object. The catchers can be registered as default
 // catchers which catch all reports on all <uvm_report_object> reporters,
-// or catchers can be attached to specific report objects (i.e. components). 
+// or catchers can be attached to specific report objects (i.e. components).
 //
-// User extensions of <uvm_report_catcher> must implement the <catch> method in 
-// which the action to be taken on catching the report is specified. The catch 
-// method can return ~CAUGHT~, in which case further processing of the report is 
-// immediately stopped, or return ~THROW~ in which case the (possibly modified) report 
-// is passed on to other registered catchers. The catchers are processed in the order 
+// User extensions of <uvm_report_catcher> must implement the <catch> method in
+// which the action to be taken on catching the report is specified. The catch
+// method can return ~CAUGHT~, in which case further processing of the report is
+// immediately stopped, or return ~THROW~ in which case the (possibly modified) report
+// is passed on to other registered catchers. The catchers are processed in the order
 // in which they are registered.
 //
 // On catching a report, the <catch> method can modify the severity, id, action,
 // verbosity or the report string itself before the report is finally issued by
-// the report server. The report can be immediately issued from within the catcher 
+// the report server. The report can be immediately issued from within the catcher
 // class by calling the <issue> method.
 //
 // The catcher maintains a count of all reports with FATAL,ERROR or WARNING severity
@@ -89,11 +89,11 @@ endclass
 //|
 //| my_error_demoter demoter = new;
 //| initial begin
-//|  // Catchers are callbacks on report objects (components are report 
+//|  // Catchers are callbacks on report objects (components are report
 //|  // objects, so catchers can be attached to components).
 //|
 //|  // To affect all reporters, use ~null~ for the object
-//|  uvm_report_cb::add(null, demoter); 
+//|  uvm_report_cb::add(null, demoter);
 //|
 //|  // To affect some specific object use the specific reporter
 //|  uvm_report_cb::add(mytest.myenv.myagent.mydriver, demoter);
@@ -108,9 +108,13 @@ endclass
 
 virtual class uvm_report_catcher extends uvm_callback;
 
-  `uvm_register_cb(uvm_report_object,uvm_report_catcher)
+  `uvm_register_cb(uvm_report_object, uvm_report_catcher)
 
-  typedef enum { UNKNOWN_ACTION, THROW, CAUGHT} action_e;
+  typedef enum {
+    UNKNOWN_ACTION,
+    THROW,
+    CAUGHT
+  } action_e;
 
   local static uvm_report_message m_modified_report_message;
   local static uvm_report_message m_orig_report_message;
@@ -126,13 +130,13 @@ virtual class uvm_report_catcher extends uvm_callback;
   local static int m_caught_warning;
 
   // Flag counts
-  const static int DO_NOT_CATCH      = 1; 
-  const static int DO_NOT_MODIFY     = 2; 
+  const static int DO_NOT_CATCH   = 1;
+  const static int DO_NOT_MODIFY  = 2;
   local static int m_debug_flags;
 
-  local static  bit do_report;
+  local static bit do_report;
 
-  
+
   // Function: new
   //
   // Create a new report catcher. The name argument is optional, but
@@ -141,7 +145,7 @@ virtual class uvm_report_catcher extends uvm_callback;
   function new(string name = "uvm_report_catcher");
     super.new(name);
     do_report = 1;
-  endfunction    
+  endfunction
 
   // Group: Current Message State
 
@@ -151,20 +155,20 @@ virtual class uvm_report_catcher extends uvm_callback;
   // is currently being processed.
 
   function uvm_report_object get_client();
-    return m_modified_report_message.get_report_object(); 
+    return m_modified_report_message.get_report_object();
   endfunction
 
   // Function: get_severity
   //
   // Returns the <uvm_severity> of the message that is currently being
   // processed. If the severity was modified by a previously executed
-  // catcher object (which re-threw the message), then the returned 
+  // catcher object (which re-threw the message), then the returned
   // severity is the modified value.
 
   function uvm_severity get_severity();
     return this.m_modified_report_message.get_severity();
   endfunction
-  
+
   // Function: get_context
   //
   // Returns the context name of the message that is currently being
@@ -174,7 +178,7 @@ virtual class uvm_report_catcher extends uvm_callback;
 
   function string get_context();
     string context_str;
-    
+
     context_str = this.m_modified_report_message.get_context();
     if (context_str == "") begin
       uvm_report_handler rh = this.m_modified_report_message.get_report_handler();
@@ -183,58 +187,58 @@ virtual class uvm_report_catcher extends uvm_callback;
 
     return context_str;
   endfunction
-  
+
   // Function: get_verbosity
   //
   // Returns the verbosity of the message that is currently being
   // processed. If the verbosity was modified by a previously executed
-  // catcher (which re-threw the message), then the returned 
+  // catcher (which re-threw the message), then the returned
   // verbosity is the modified value.
-  
+
   function int get_verbosity();
     return this.m_modified_report_message.get_verbosity();
   endfunction
-  
+
   // Function: get_id
   //
   // Returns the string id of the message that is currently being
   // processed. If the id was modified by a previously executed
-  // catcher (which re-threw the message), then the returned 
+  // catcher (which re-threw the message), then the returned
   // id is the modified value.
-  
+
   function string get_id();
     return this.m_modified_report_message.get_id();
   endfunction
-  
+
   // Function: get_message
   //
   // Returns the string message of the message that is currently being
   // processed. If the message was modified by a previously executed
-  // catcher (which re-threw the message), then the returned 
+  // catcher (which re-threw the message), then the returned
   // message is the modified value.
-  
+
   function string get_message();
-     return this.m_modified_report_message.get_message();
+    return this.m_modified_report_message.get_message();
   endfunction
-  
+
   // Function: get_action
   //
   // Returns the <uvm_action> of the message that is currently being
   // processed. If the action was modified by a previously executed
-  // catcher (which re-threw the message), then the returned 
+  // catcher (which re-threw the message), then the returned
   // action is the modified value.
-  
+
   function uvm_action get_action();
     return this.m_modified_report_message.get_action();
   endfunction
-  
+
   // Function: get_fname
   //
   // Returns the file name of the message.
-  
+
   function string get_fname();
     return this.m_modified_report_message.get_filename();
-  endfunction             
+  endfunction
 
   // Function: get_line
   //
@@ -252,18 +256,18 @@ virtual class uvm_report_catcher extends uvm_callback;
     return this.m_modified_report_message.get_element_container();
   endfunction
 
-  
+
   // Group: Change Message State
 
   // Function: set_severity
   //
   // Change the severity of the message to ~severity~. Any other
   // report catchers will see the modified value.
-  
+
   protected function void set_severity(uvm_severity severity);
     this.m_modified_report_message.set_severity(severity);
   endfunction
-  
+
   // Function: set_verbosity
   //
   // Change the verbosity of the message to ~verbosity~. Any other
@@ -271,7 +275,7 @@ virtual class uvm_report_catcher extends uvm_callback;
 
   protected function void set_verbosity(int verbosity);
     this.m_modified_report_message.set_verbosity(verbosity);
-  endfunction      
+  endfunction
 
   // Function: set_id
   //
@@ -281,7 +285,7 @@ virtual class uvm_report_catcher extends uvm_callback;
   protected function void set_id(string id);
     this.m_modified_report_message.set_id(id);
   endfunction
-  
+
   // Function: set_message
   //
   // Change the text of the message to ~message~. Any other
@@ -290,12 +294,12 @@ virtual class uvm_report_catcher extends uvm_callback;
   protected function void set_message(string message);
     this.m_modified_report_message.set_message(message);
   endfunction
-  
+
   // Function: set_action
   //
   // Change the action of the message to ~action~. Any other
   // report catchers will see the modified value.
-  
+
   protected function void set_action(uvm_action action);
     this.m_modified_report_message.set_action(action);
     this.m_set_action_called = 1;
@@ -319,11 +323,8 @@ virtual class uvm_report_catcher extends uvm_callback;
   // added element.
   //
 
-  protected function void add_int(string name,
-				  uvm_bitstream_t value,
-				  int size,
-				  uvm_radix_enum radix,
-				  uvm_action action = (UVM_LOG|UVM_RM_RECORD));
+  protected function void add_int(string name, uvm_bitstream_t value, int size, uvm_radix_enum radix,
+                                  uvm_action action = (UVM_LOG | UVM_RM_RECORD));
     this.m_modified_report_message.add_int(name, value, size, radix, action);
   endfunction
 
@@ -335,9 +336,7 @@ virtual class uvm_report_catcher extends uvm_callback;
   // added element.
   //
 
-  protected function void add_string(string name,
-				     string value,
-                                     uvm_action action = (UVM_LOG|UVM_RM_RECORD));
+  protected function void add_string(string name, string value, uvm_action action = (UVM_LOG | UVM_RM_RECORD));
     this.m_modified_report_message.add_string(name, value, action);
   endfunction
 
@@ -349,25 +348,22 @@ virtual class uvm_report_catcher extends uvm_callback;
   // added element.
   //
 
-  protected function void add_object(string name,
-				     uvm_object obj,
-                                     uvm_action action = (UVM_LOG|UVM_RM_RECORD));
+  protected function void add_object(string name, uvm_object obj, uvm_action action = (UVM_LOG | UVM_RM_RECORD));
     this.m_modified_report_message.add_object(name, obj, action);
   endfunction
 
-  
+
   // Group: Debug
-     
+
   // Function: get_report_catcher
   //
-  // Returns the first report catcher that has ~name~. 
-  
+  // Returns the first report catcher that has ~name~.
+
   static function uvm_report_catcher get_report_catcher(string name);
     static uvm_report_cb_iter iter = new(null);
     get_report_catcher = iter.first();
-    while(get_report_catcher != null) begin
-      if(get_report_catcher.get_name() == name)
-        return get_report_catcher;
+    while (get_report_catcher != null) begin
+      if (get_report_catcher.get_name() == name) return get_report_catcher;
       get_report_catcher = iter.next();
     end
     return null;
@@ -376,34 +372,32 @@ virtual class uvm_report_catcher extends uvm_callback;
 
   // Function: print_catcher
   //
-  // Prints information about all of the report catchers that are 
+  // Prints information about all of the report catchers that are
   // registered. For finer grained detail, the <uvm_callbacks #(T,CB)::display>
   // method can be used by calling uvm_report_cb::display(<uvm_report_object>).
 
   static function void print_catcher(UVM_FILE file = 0);
-	  string msg;
-	  string enabled;
-	  uvm_report_catcher catcher;
-	  static uvm_report_cb_iter iter = new(null);
-	  string q[$];
+    string                    msg;
+    string                    enabled;
+    uvm_report_catcher        catcher;
+    static uvm_report_cb_iter iter = new(null);
+    string                    q                [$];
 
-	  q.push_back("-------------UVM REPORT CATCHERS----------------------------\n");
+    q.push_back("-------------UVM REPORT CATCHERS----------------------------\n");
 
-	  catcher = iter.first();
-	  while(catcher != null) begin
-		  if(catcher.callback_mode())
-			  enabled = "ON";        
-		  else
-			  enabled = "OFF";        
+    catcher = iter.first();
+    while (catcher != null) begin
+      if (catcher.callback_mode()) enabled = "ON";
+      else enabled = "OFF";
 
-		  q.push_back($sformatf("%20s : %s\n", catcher.get_name(),enabled));
-		  catcher = iter.next();
-	  end
-	  q.push_back("--------------------------------------------------------------\n");
+      q.push_back($sformatf("%20s : %s\n", catcher.get_name(), enabled));
+      catcher = iter.next();
+    end
+    q.push_back("--------------------------------------------------------------\n");
 
-	  `uvm_info_context("UVM/REPORT/CATCHER",`UVM_STRING_QUEUE_STREAMING_PACK(q),UVM_LOW,uvm_top)
+    `uvm_info_context("UVM/REPORT/CATCHER", `UVM_STRING_QUEUE_STREAMING_PACK(q), UVM_LOW, uvm_top)
   endfunction
-  
+
   // Funciton: debug_report_catcher
   //
   // Turn on report catching debug information. ~what~ is a bitwise AND of
@@ -411,161 +405,127 @@ virtual class uvm_report_catcher extends uvm_callback;
   //   the reports.
   // * DO_NOT_MODIFY -- forces the message to remain unchanged
 
-  static function void debug_report_catcher(int what= 0);
+  static function void debug_report_catcher(int what = 0);
     m_debug_flags = what;
-  endfunction        
-  
+  endfunction
+
   // Group: Callback Interface
- 
+
   // Function: catch
   //
   // This is the method that is called for each registered report catcher.
   // There are no arguments to this function. The <Current Message State>
-  // interface methods can be used to access information about the 
+  // interface methods can be used to access information about the
   // current message being processed.
 
   pure virtual function action_e catch();
-     
+
 
   // Group: Reporting
 
-   // Function: uvm_report_fatal
-   //
-   // Issues a fatal message using the current message's report object.
-   // This message will bypass any message catching callbacks.
-   
-   protected function void uvm_report_fatal(string id,
-					    string message, 
-					    int verbosity,
-					    string fname = "",
-					    int line = 0,
-					    string context_name = "",
-					    bit report_enabled_checked = 0);
+  // Function: uvm_report_fatal
+  //
+  // Issues a fatal message using the current message's report object.
+  // This message will bypass any message catching callbacks.
 
-     this.uvm_report(UVM_FATAL, id, message, UVM_NONE, fname, line,
-                     context_name, report_enabled_checked);
-   endfunction  
+  protected function void uvm_report_fatal(string id, string message, int verbosity, string fname = "", int line = 0,
+                                           string context_name = "", bit report_enabled_checked = 0);
+
+    this.uvm_report(UVM_FATAL, id, message, UVM_NONE, fname, line, context_name, report_enabled_checked);
+  endfunction
 
 
-   // Function: uvm_report_error
-   //
-   // Issues an error message using the current message's report object.
-   // This message will bypass any message catching callbacks.
-   
-   protected function void uvm_report_error(string id,
-					    string message, 
-					    int verbosity,
-					    string fname = "",
-					    int line = 0,
-					    string context_name = "",
-					    bit report_enabled_checked = 0);
+  // Function: uvm_report_error
+  //
+  // Issues an error message using the current message's report object.
+  // This message will bypass any message catching callbacks.
 
-     this.uvm_report(UVM_ERROR, id, message, UVM_NONE, fname, line,
-                     context_name, report_enabled_checked);
-   endfunction  
-     
+  protected function void uvm_report_error(string id, string message, int verbosity, string fname = "", int line = 0,
+                                           string context_name = "", bit report_enabled_checked = 0);
 
-   // Function: uvm_report_warning
-   //
-   // Issues a warning message using the current message's report object.
-   // This message will bypass any message catching callbacks.
-   
-   protected function void uvm_report_warning(string id,
-					      string message,
-					      int verbosity,
-					      string fname = "",
-					      int line = 0, 
-					      string context_name = "",
-					      bit report_enabled_checked = 0);
-
-     this.uvm_report(UVM_WARNING, id, message, UVM_NONE, fname, line,
-                     context_name, report_enabled_checked);
-   endfunction  
+    this.uvm_report(UVM_ERROR, id, message, UVM_NONE, fname, line, context_name, report_enabled_checked);
+  endfunction
 
 
-   // Function: uvm_report_info
-   //
-   // Issues a info message using the current message's report object.
-   // This message will bypass any message catching callbacks.
-   
-   protected function void uvm_report_info(string id,
-					   string message, 
-					   int verbosity,
-					   string fname = "",
-					   int line = 0,
-					   string context_name = "",
-					   bit report_enabled_checked = 0);
+  // Function: uvm_report_warning
+  //
+  // Issues a warning message using the current message's report object.
+  // This message will bypass any message catching callbacks.
 
-     this.uvm_report(UVM_INFO, id, message, verbosity, fname, line,
-                     context_name, report_enabled_checked);
-   endfunction  
+  protected function void uvm_report_warning(string id, string message, int verbosity, string fname = "", int line = 0,
+                                             string context_name = "", bit report_enabled_checked = 0);
 
-   // Function: uvm_report
-   //
-   // Issues a message using the current message's report object.
-   // This message will bypass any message catching callbacks.
+    this.uvm_report(UVM_WARNING, id, message, UVM_NONE, fname, line, context_name, report_enabled_checked);
+  endfunction
 
-   protected function void uvm_report(uvm_severity severity,
-				      string id,
-				      string message,
-				      int verbosity,
-				      string fname = "",
-				      int line = 0,
-				      string context_name = "",
-				      bit report_enabled_checked = 0);
 
-     uvm_report_message l_report_message;
-     if (report_enabled_checked == 0) begin
-       if (!uvm_report_enabled(verbosity, severity, id))
-         return;
-     end
+  // Function: uvm_report_info
+  //
+  // Issues a info message using the current message's report object.
+  // This message will bypass any message catching callbacks.
 
-     l_report_message = uvm_report_message::new_report_message();
-     l_report_message.set_report_message(severity, id, message, 
-					 verbosity, fname, line, context_name);
-     this.uvm_process_report_message(l_report_message);
-   endfunction
+  protected function void uvm_report_info(string id, string message, int verbosity, string fname = "", int line = 0,
+                                          string context_name = "", bit report_enabled_checked = 0);
 
-   protected function void uvm_process_report_message(uvm_report_message msg);
-     uvm_report_object ro = m_modified_report_message.get_report_object();
-     uvm_action a = ro.get_report_action(msg.get_severity(), msg.get_id());
+    this.uvm_report(UVM_INFO, id, message, verbosity, fname, line, context_name, report_enabled_checked);
+  endfunction
 
-     if(a) begin
-       string composed_message;
-       uvm_report_server rs = m_modified_report_message.get_report_server();
+  // Function: uvm_report
+  //
+  // Issues a message using the current message's report object.
+  // This message will bypass any message catching callbacks.
 
-       msg.set_report_object(ro);
-       msg.set_report_handler(m_modified_report_message.get_report_handler());
-       msg.set_report_server(rs);
-       msg.set_file(ro.get_report_file_handle(msg.get_severity(), msg.get_id()));
-       msg.set_action(a);
+  protected function void uvm_report(uvm_severity severity, string id, string message, int verbosity, string fname = "",
+                                     int line = 0, string context_name = "", bit report_enabled_checked = 0);
 
-       // no need to compose when neither UVM_DISPLAY nor UVM_LOG is set
-       if (a & (UVM_LOG|UVM_DISPLAY))
-         composed_message = rs.compose_report_message(msg);
-       rs.execute_report_message(msg, composed_message);
-     end
-   endfunction
+    uvm_report_message l_report_message;
+    if (report_enabled_checked == 0) begin
+      if (!uvm_report_enabled(verbosity, severity, id)) return;
+    end
+
+    l_report_message = uvm_report_message::new_report_message();
+    l_report_message.set_report_message(severity, id, message, verbosity, fname, line, context_name);
+    this.uvm_process_report_message(l_report_message);
+  endfunction
+
+  protected function void uvm_process_report_message(uvm_report_message msg);
+    uvm_report_object ro = m_modified_report_message.get_report_object();
+    uvm_action        a = ro.get_report_action(msg.get_severity(), msg.get_id());
+
+    if (a) begin
+      string            composed_message;
+      uvm_report_server rs = m_modified_report_message.get_report_server();
+
+      msg.set_report_object(ro);
+      msg.set_report_handler(m_modified_report_message.get_report_handler());
+      msg.set_report_server(rs);
+      msg.set_file(ro.get_report_file_handle(msg.get_severity(), msg.get_id()));
+      msg.set_action(a);
+
+      // no need to compose when neither UVM_DISPLAY nor UVM_LOG is set
+      if (a & (UVM_LOG | UVM_DISPLAY)) composed_message = rs.compose_report_message(msg);
+      rs.execute_report_message(msg, composed_message);
+    end
+  endfunction
 
 
   // Function: issue
   // Immediately issues the message which is currently being processed. This
   // is useful if the message is being ~CAUGHT~ but should still be emitted.
   //
-  // Issuing a message will update the report_server stats, possibly multiple 
+  // Issuing a message will update the report_server stats, possibly multiple
   // times if the message is not ~CAUGHT~.
 
   protected function void issue();
-     string composed_message;
-     uvm_report_server rs = m_modified_report_message.get_report_server();
+    string            composed_message;
+    uvm_report_server rs = m_modified_report_message.get_report_server();
 
-     if(uvm_action_type'(m_modified_report_message.get_action()) != UVM_NO_ACTION)
-     begin
-       // no need to compose when neither UVM_DISPLAY nor UVM_LOG is set
-       if (m_modified_report_message.get_action() & (UVM_LOG|UVM_DISPLAY))
-         composed_message = rs.compose_report_message(m_modified_report_message);
-       rs.execute_report_message(m_modified_report_message, composed_message);
-     end
+    if (uvm_action_type'(m_modified_report_message.get_action()) != UVM_NO_ACTION) begin
+      // no need to compose when neither UVM_DISPLAY nor UVM_LOG is set
+      if (m_modified_report_message.get_action() & (UVM_LOG | UVM_DISPLAY))
+        composed_message = rs.compose_report_message(m_modified_report_message);
+      rs.execute_report_message(m_modified_report_message, composed_message);
+    end
   endfunction
 
 
@@ -574,86 +534,78 @@ virtual class uvm_report_catcher extends uvm_callback;
   //
 
   static function int process_all_report_catchers(uvm_report_message rm);
-    int iter;
+    int                iter;
     uvm_report_catcher catcher;
-    int thrown = 1;
-    uvm_severity orig_severity;
-    static bit in_catcher;
-    uvm_report_object l_report_object = rm.get_report_object();
+    int                thrown = 1;
+    uvm_severity       orig_severity;
+    static bit         in_catcher;
+    uvm_report_object  l_report_object = rm.get_report_object();
 
-    if(in_catcher == 1) begin
-        return 1;
+    if (in_catcher == 1) begin
+      return 1;
     end
-    in_catcher = 1;    
+    in_catcher                    = 1;
     uvm_callbacks_base::m_tracing = 0;  //turn off cb tracing so catcher stuff doesn't print
 
-    orig_severity = uvm_severity'(rm.get_severity());
+    orig_severity             = uvm_severity'(rm.get_severity());
     m_modified_report_message = rm;
 
-    catcher = uvm_report_cb::get_first(iter,l_report_object);
+    catcher = uvm_report_cb::get_first(iter, l_report_object);
     if (catcher != null) begin
-      if(m_debug_flags & DO_NOT_MODIFY) begin
-        process p = process::self(); // Keep random stability
-        string randstate;
-        if (p != null)
-          randstate = p.get_randstate();
-        $cast(m_orig_report_message, rm.clone()); //have to clone, rm can be extended type
-        if (p != null)
-          p.set_randstate(randstate);
+      if (m_debug_flags & DO_NOT_MODIFY) begin
+        process p = process::self();  // Keep random stability
+        string  randstate;
+        if (p != null) randstate = p.get_randstate();
+        $cast(m_orig_report_message, rm.clone());  //have to clone, rm can be extended type
+        if (p != null) p.set_randstate(randstate);
       end
     end
-    while(catcher != null) begin
+    while (catcher != null) begin
       uvm_severity prev_sev;
 
       if (!catcher.callback_mode()) begin
-        catcher = uvm_report_cb::get_next(iter,l_report_object);
+        catcher = uvm_report_cb::get_next(iter, l_report_object);
         continue;
       end
 
-      prev_sev = m_modified_report_message.get_severity();
+      prev_sev            = m_modified_report_message.get_severity();
       m_set_action_called = 0;
-      thrown = catcher.process_report_catcher();
+      thrown              = catcher.process_report_catcher();
 
       // Set the action to the default action for the new severity
       // if it is still at the default for the previous severity,
       // unless it was explicitly set.
-      if (!m_set_action_called && 
-          m_modified_report_message.get_severity() != prev_sev && 
-          m_modified_report_message.get_action() == 
-            l_report_object.get_report_action(prev_sev, "*@&*^*^*#")) begin
+      if (!m_set_action_called && m_modified_report_message.get_severity() != prev_sev &&
+          m_modified_report_message.get_action() == l_report_object.get_report_action(
+          prev_sev, "*@&*^*^*#"
+        )) begin
 
-         m_modified_report_message.set_action(
-           l_report_object.get_report_action(m_modified_report_message.get_severity(), "*@&*^*^*#"));
+        m_modified_report_message.set_action(l_report_object.get_report_action(
+                                             m_modified_report_message.get_severity(), "*@&*^*^*#"));
       end
 
-      if(thrown == 0) begin 
-        case(orig_severity)
+      if (thrown == 0) begin
+        case (orig_severity)
           UVM_FATAL:   m_caught_fatal++;
           UVM_ERROR:   m_caught_error++;
           UVM_WARNING: m_caught_warning++;
-         endcase   
-         break;
-      end 
-      catcher = uvm_report_cb::get_next(iter,l_report_object);
-    end //while
+        endcase
+        break;
+      end
+      catcher = uvm_report_cb::get_next(iter, l_report_object);
+    end  //while
 
     //update counters if message was returned with demoted severity
-    case(orig_severity)
-      UVM_FATAL:    
-        if(m_modified_report_message.get_severity() < orig_severity)
-          m_demoted_fatal++;
-      UVM_ERROR:
-        if(m_modified_report_message.get_severity() < orig_severity)
-          m_demoted_error++;
-      UVM_WARNING:
-        if(m_modified_report_message.get_severity() < orig_severity)
-          m_demoted_warning++;
+    case (orig_severity)
+      UVM_FATAL:   if (m_modified_report_message.get_severity() < orig_severity) m_demoted_fatal++;
+      UVM_ERROR:   if (m_modified_report_message.get_severity() < orig_severity) m_demoted_error++;
+      UVM_WARNING: if (m_modified_report_message.get_severity() < orig_severity) m_demoted_warning++;
     endcase
 
-    in_catcher = 0;
+    in_catcher                    = 0;
     uvm_callbacks_base::m_tracing = 1;  //turn tracing stuff back on
 
-    return thrown; 
+    return thrown;
   endfunction
 
 
@@ -667,17 +619,18 @@ virtual class uvm_report_catcher extends uvm_callback;
 
     act = this.catch();
 
-    if(act == UNKNOWN_ACTION)
-      this.uvm_report_error("RPTCTHR", {"uvm_report_this.catch() in catcher instance ",
-        this.get_name(), " must return THROW or CAUGHT"}, UVM_NONE, `uvm_file, `uvm_line);
+    if (act == UNKNOWN_ACTION)
+      this.uvm_report_error(
+        "RPTCTHR", {"uvm_report_this.catch() in catcher instance ", this.get_name(), " must return THROW or CAUGHT"},
+        UVM_NONE, `uvm_file, `uvm_line);
 
-    if(m_debug_flags & DO_NOT_MODIFY) begin
+    if (m_debug_flags & DO_NOT_MODIFY) begin
       m_modified_report_message.copy(m_orig_report_message);
-    end     
+    end
 
-    if(act == CAUGHT  && !(m_debug_flags & DO_NOT_CATCH)) begin
+    if (act == CAUGHT && !(m_debug_flags & DO_NOT_CATCH)) begin
       return 0;
-    end  
+    end
 
     return 1;
 
@@ -692,8 +645,8 @@ virtual class uvm_report_catcher extends uvm_callback;
 
   static function void summarize();
     string s;
-    string q[$];
-    if(do_report) begin
+    string q [$];
+    if (do_report) begin
       q.push_back("\n--- UVM Report catcher Summary ---\n\n\n");
       q.push_back($sformatf("Number of demoted UVM_FATAL reports  :%5d\n", m_demoted_fatal));
       q.push_back($sformatf("Number of demoted UVM_ERROR reports  :%5d\n", m_demoted_error));
@@ -702,10 +655,10 @@ virtual class uvm_report_catcher extends uvm_callback;
       q.push_back($sformatf("Number of caught UVM_ERROR reports   :%5d\n", m_caught_error));
       q.push_back($sformatf("Number of caught UVM_WARNING reports :%5d\n", m_caught_warning));
 
- 	 `uvm_info_context("UVM/REPORT/CATCHER",`UVM_STRING_QUEUE_STREAMING_PACK(q),UVM_LOW,uvm_top)
+      `uvm_info_context("UVM/REPORT/CATCHER", `UVM_STRING_QUEUE_STREAMING_PACK(q), UVM_LOW, uvm_top)
     end
   endfunction
 
 endclass
 
-`endif // UVM_REPORT_CATCHER_SVH
+`endif  // UVM_REPORT_CATCHER_SVH

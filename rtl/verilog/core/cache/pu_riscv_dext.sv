@@ -39,10 +39,12 @@
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 module pu_riscv_dext #(
+  // Processor word size and associated interface widths.
   parameter XLEN  = 64,
   parameter PLEN  = 64,  // Physical address bus size
   parameter DEPTH = 2    // number of instructions in flight
 ) (
+  // Reset and clock inputs.
   input wire rst_ni,
   input wire clk_i,
   input wire clr_i,
@@ -82,6 +84,7 @@ module pu_riscv_dext #(
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
+  // Retain the request while the bus is occupied.
   logic                   hold_mem_req;
   logic [XLEN       -1:0] hold_mem_adr;
   logic [XLEN       -1:0] hold_mem_d;
@@ -91,6 +94,7 @@ module pu_riscv_dext #(
   logic                   hold_mem_lock;
   logic                   hold_mem_we;
 
+  // Track outstanding transfer status.
   logic [$clog2(DEPTH):0] inflight;
   logic [$clog2(DEPTH):0] discard;
 
@@ -99,18 +103,20 @@ module pu_riscv_dext #(
   //////////////////////////////////////////////////////////////////////////////
 
   // State Machine
-  always @(posedge clk_i) begin
+  always @(posedge clk_i) begin : p_hold_mem_adr
     if (mem_req_i) begin
       hold_mem_adr  <= mem_adr_i;
       hold_mem_size <= mem_size_i;
       hold_mem_type <= mem_type_i;
+      hold_mem_prot <= mem_prot_i;
       hold_mem_lock <= mem_lock_i;
       hold_mem_we   <= mem_we_i;
       hold_mem_d    <= mem_d_i;
     end
   end
 
-  always @(posedge clk_i) begin
+  // Preserve a pending request until the bus is available.
+  always @(posedge clk_i) begin : p_hold_mem_req
     if (!rst_ni) begin
       hold_mem_req <= 1'b0;
     end else if (clr_i) begin
@@ -120,11 +126,14 @@ module pu_riscv_dext #(
     end
   end
 
-  always @(posedge clk_i, negedge rst_ni) begin
+  // Track whether a bus response is outstanding.
+  always @(posedge clk_i, negedge rst_ni) begin : p_inflight
     if (!rst_ni) begin
       inflight <= 'h0;
     end else begin
-      case ({ biu_stb_ack_i, biu_ack_i | biu_err_i })
+      case ({
+        biu_stb_ack_i, biu_ack_i | biu_err_i
+      })
         2'b01: begin
           inflight <= inflight - 1;
         end
@@ -138,7 +147,8 @@ module pu_riscv_dext #(
     end
   end
 
-  always @(posedge clk_i, negedge rst_ni) begin
+  // Mark a response that has been invalidated.
+  always @(posedge clk_i, negedge rst_ni) begin : p_discard
     if (!rst_ni) begin
       discard <= 'h0;
     end else if (clr_i) begin
@@ -153,14 +163,14 @@ module pu_riscv_dext #(
   end
 
   // External Interface
-  assign biu_stb_o     = (mem_req_i | hold_mem_req) & ~clr_i;
-  assign biu_adri_o    = hold_mem_req ? hold_mem_adr : mem_adr_i;
-  assign biu_size_o    = hold_mem_req ? hold_mem_size : mem_size_i;
-  assign biu_lock_o    = hold_mem_req ? hold_mem_lock : mem_lock_i;
-  assign biu_prot_o    = hold_mem_req ? hold_mem_prot : mem_prot_i;
-  assign biu_we_o      = hold_mem_req ? hold_mem_we : mem_we_i;
-  assign biu_d_o       = hold_mem_req ? hold_mem_d : mem_d_i;
-  assign biu_type_o    = hold_mem_req ? hold_mem_type : mem_type_i;
+  assign biu_stb_o  = (mem_req_i | hold_mem_req) & ~clr_i;
+  assign biu_adri_o = hold_mem_req ? hold_mem_adr : mem_adr_i;
+  assign biu_size_o = hold_mem_req ? hold_mem_size : mem_size_i;
+  assign biu_lock_o = hold_mem_req ? hold_mem_lock : mem_lock_i;
+  assign biu_prot_o = hold_mem_req ? hold_mem_prot : mem_prot_i;
+  assign biu_we_o   = hold_mem_req ? hold_mem_we : mem_we_i;
+  assign biu_d_o    = hold_mem_req ? hold_mem_d : mem_d_i;
+  assign biu_type_o = hold_mem_req ? hold_mem_type : mem_type_i;
 
   assign mem_adr_ack_o = biu_stb_ack_i;
   assign mem_adr_o     = biu_adro_i;

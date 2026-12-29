@@ -1,7 +1,7 @@
 //
 //-----------------------------------------------------------------------------
 //   Copyright 2007-2011 Mentor Graphics Corporation
-//   Copyright 2007-2010 Cadence Design Systems, Inc. 
+//   Copyright 2007-2010 Cadence Design Systems, Inc.
 //   Copyright 2010 Synopsys, Inc.
 //   All Rights Reserved Worldwide
 //
@@ -23,7 +23,7 @@
 //-----------------------------------------------------------------------------
 // CLASS: uvm_monitor
 //
-// This class should be used as the base class for user-defined monitors. 
+// This class should be used as the base class for user-defined monitors.
 //
 // Deriving from uvm_monitor allows you to distinguish monitors from generic
 // component types inheriting from uvm_component.  Such monitors will
@@ -39,15 +39,14 @@ virtual class uvm_monitor extends uvm_component;
   // constructor arguments for <uvm_component>: ~name~ is the name of the
   // instance, and ~parent~ is the handle to the hierarchical parent, if any.
 
-  function new (string name, uvm_component parent);
+  function new(string name, uvm_component parent);
     super.new(name, parent);
   endfunction
 
   const static string type_name = "uvm_monitor";
 
-  virtual function string get_type_name ();
+  virtual function string get_type_name();
     return type_name;
   endfunction
 
 endclass
-

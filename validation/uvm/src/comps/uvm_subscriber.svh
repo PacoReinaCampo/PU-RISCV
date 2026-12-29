@@ -1,7 +1,7 @@
 //
 //------------------------------------------------------------------------------
 //   Copyright 2007-2011 Mentor Graphics Corporation
-//   Copyright 2007-2010 Cadence Design Systems, Inc. 
+//   Copyright 2007-2010 Cadence Design Systems, Inc.
 //   Copyright 2010 Synopsys, Inc.
 //   All Rights Reserved Worldwide
 //
@@ -30,12 +30,14 @@
 //
 // Subtypes of this class must define the write method to process the incoming
 // transactions. This class is particularly useful when designing a coverage
-// collector that attaches to a monitor. 
+// collector that attaches to a monitor.
 //------------------------------------------------------------------------------
 
-virtual class uvm_subscriber #(type T=int) extends uvm_component;
+virtual class uvm_subscriber #(
+  type T = int
+) extends uvm_component;
 
-  typedef uvm_subscriber #(T) this_type;
+  typedef uvm_subscriber#(T) this_type;
 
   // Port: analysis_export
   //
@@ -43,18 +45,18 @@ virtual class uvm_subscriber #(type T=int) extends uvm_component;
   // must implement.
 
   uvm_analysis_imp #(T, this_type) analysis_export;
-  
+
   // Function: new
   //
   // Creates and initializes an instance of this class using the normal
   // constructor arguments for <uvm_component>: ~name~ is the name of the
   // instance, and ~parent~ is the handle to the hierarchical parent, if any.
 
-  function new (string name, uvm_component parent);
+  function new(string name, uvm_component parent);
     super.new(name, parent);
     analysis_export = new("analysis_imp", this);
   endfunction
-  
+
   // Function: write
   //
   // A pure virtual method that must be defined in each subclass. Access
@@ -62,6 +64,5 @@ virtual class uvm_subscriber #(type T=int) extends uvm_component;
   // analysis_export.
 
   pure virtual function void write(T t);
-    
-endclass
 
+endclass

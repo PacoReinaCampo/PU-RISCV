@@ -1,2 +1,4 @@
-del *.jou *.log *.pb *.vcd *.wdb
-rmdir /s /q xsim.dir .Xil
+@echo off
+cd /d "%~dp0"
+make clean %*
+exit /b %errorlevel%

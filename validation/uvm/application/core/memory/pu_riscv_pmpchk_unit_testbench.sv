@@ -1,0 +1,138 @@
+////////////////////////////////////////////////////////////////////////////////
+//                                            __ _      _     _               //
+//                                           / _(_)    | |   | |              //
+//                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              //
+//               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              //
+//              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              //
+//               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              //
+//                  | |                                                       //
+//                  |_|                                                       //
+//                                                                            //
+//                                                                            //
+//              MPSoC-RISCV CPU                                               //
+//              Core - Core                                                   //
+//              AMBA4 AHB-Lite Bus Interface                                  //
+//                                                                            //
+////////////////////////////////////////////////////////////////////////////////
+// Copyright (c) 2017-2018 by the author(s)
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+// THE SOFTWARE.
+//
+////////////////////////////////////////////////////////////////////////////////
+// Author(s):
+//   Paco Reina Campo <pacoreinacampo@queenfield.tech>
+
+// Exercise the pmpchk component in isolation using the uvm methodology.
+module pu_riscv_pmpchk_unit_testbench #(
+  // Architectural width selected at elaboration.
+  parameter integer XLEN = 32
+);
+  // Match the native port widths and feature configuration.
+  localparam PLEN = XLEN;
+  localparam PMP_CNT = 16;
+
+  // Drive every request and control input from the directed sequence.
+  logic [PMP_CNT-1:0][     7:0] st_pmpcfg_i;
+  logic [PMP_CNT-1:0][XLEN-1:0] st_pmpaddr_i;
+  logic [        1:0]           st_prv_i;
+  logic                         instruction_i;
+  logic                         req_i;
+  logic [   PLEN-1:0]           adr_i;
+  logic [        2:0]           size_i;
+  logic                         we_i;
+
+  // Observe only the DUT response pins.
+  wire exception_o;
+
+  import uvm_pkg::*;
+  import pu_riscv_pmpchk_unit_uvm_pkg::*;
+
+  // UVM drives the request and monitors the committed DUT observations.
+  pu_riscv_pmpchk_unit_if u_unit ();
+
+  // Bind all pins explicitly so interface changes fail during elaboration.
+  pu_riscv_pmpchk #(
+    .XLEN   (XLEN),
+    .PLEN   (PLEN),
+    .PMP_CNT(PMP_CNT)
+  ) u_dut (
+    .st_pmpcfg_i  (st_pmpcfg_i),
+    .st_pmpaddr_i (st_pmpaddr_i),
+    .st_prv_i     (st_prv_i),
+    .instruction_i(instruction_i),
+    .req_i        (req_i),
+    .adr_i        (adr_i),
+    .size_i       (size_i),
+    .we_i         (we_i),
+    .exception_o  (exception_o)
+  );
+
+  // Settle responses away from the rising edge, including combinational units.
+  task automatic tick;
+    #10;
+  endtask
+
+  // Publish one observation using a setup interval without clock transitions.
+  task automatic check_value(
+  // Four-state DUT observation.
+                             input logic [63:0] actual,
+                             // Predicted value from the directed test.
+                             input logic [63:0] expected);
+    u_unit.observed   = actual;
+    u_unit.prediction = expected;
+    u_unit.sample_id++;
+    #1;
+  endtask
+
+  // Install the typed interface before UVM constructs the agent.
+  initial begin : p_configure_test
+    u_unit.unit_name    = "pmpchk";
+    u_unit.target_count = (XLEN == 32) ? 8 : 8;
+    uvm_config_db#(virtual pu_riscv_pmpchk_unit_if)::set(null, "uvm_test_top.environment.agent", "unit_vif", u_unit);
+    run_test("pu_riscv_pmpchk_unit_test");
+  end
+
+  // Catch a stalled sequence, lost request or missing completion.
+  initial begin : p_watchdog
+    #100000;
+    $fatal(1, "UVM component timeout");
+  end
+
+  `include "pu_riscv_pmpchk_scenario.svh"
+
+  // The sequence driver owns the start of this directed component test.
+  initial begin : p_directed_run
+    wait (u_unit.start_run);
+    st_pmpcfg_i   = '0;
+    st_pmpaddr_i  = '0;
+    st_prv_i      = '0;
+    instruction_i = '0;
+    req_i         = '0;
+    adr_i         = '0;
+    size_i        = '0;
+    we_i          = '0;
+    tick();
+    tick();
+
+
+    run_component_scenario();
+    // All committed observations have reached the synchronous analysis port.
+    u_unit.run_complete = 1'b1;
+  end
+endmodule

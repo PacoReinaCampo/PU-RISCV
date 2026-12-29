@@ -42,8 +42,24 @@
 //                                                                               //
 ///////////////////////////////////////////////////////////////////////////////////
 
-sv work ../../../../../../../rtl/verilog/pkg/peripheral/axi4/peripheral_axi4_pkg.sv
-
-sv work ../../../../../../../verification/uvm/library/core/axi4/peripheral_uvm_testbench.sv
-
-sv work ../../../../../../../verification/uvm/application/core/axi4/peripheral_design.sv
+vhdl2008 work ../../../../../../../rtl/vhdl/pkg/core/vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/pkg/core/peripheral_biu_vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/pkg/core/pu_riscv_vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/core/execute/pu_riscv_alu.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/core/execute/pu_riscv_bu.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/core/execute/pu_riscv_divider.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/core/execute/pu_riscv_lsu.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/core/execute/pu_riscv_multiplier.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/core/execute/pu_riscv_execution.vhd
+sv work ../../../../../../../verification/uvm/library/core/execute/pu_riscv_alu_unit_uvm.sv
+sv work ../../../../../../../verification/uvm/application/core/execute/pu_riscv_alu_unit_testbench.sv
+sv work ../../../../../../../verification/uvm/library/core/execute/pu_riscv_bu_unit_uvm.sv
+sv work ../../../../../../../verification/uvm/application/core/execute/pu_riscv_bu_unit_testbench.sv
+sv work ../../../../../../../verification/uvm/library/core/execute/pu_riscv_divider_unit_uvm.sv
+sv work ../../../../../../../verification/uvm/application/core/execute/pu_riscv_divider_unit_testbench.sv
+sv work ../../../../../../../verification/uvm/library/core/execute/pu_riscv_execution_unit_uvm.sv
+sv work ../../../../../../../verification/uvm/application/core/execute/pu_riscv_execution_unit_testbench.sv
+sv work ../../../../../../../verification/uvm/library/core/execute/pu_riscv_lsu_unit_uvm.sv
+sv work ../../../../../../../verification/uvm/application/core/execute/pu_riscv_lsu_unit_testbench.sv
+sv work ../../../../../../../verification/uvm/library/core/execute/pu_riscv_multiplier_unit_uvm.sv
+sv work ../../../../../../../verification/uvm/application/core/execute/pu_riscv_multiplier_unit_testbench.sv

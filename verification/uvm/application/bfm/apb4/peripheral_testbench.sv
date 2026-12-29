@@ -9,8 +9,6 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -37,51 +35,39 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-module peripheral_testbench;
-  reg        clk;
-  reg        rst;
+// All adapters use the same normalized full-word readback event.
+`include "peripheral_uvm_test.sv"
 
-  reg  [7:0] ip1;
-  reg  [7:0] ip2;
+// Translate the harness signals into the virtual interfaces used by UVM.
+module pu_riscv_bfm_observer (
+  // Sample completed reads and the terminal event on the rising edge.
+  input logic        clk_i,
+  input logic        rst_ni,
+  input logic        valid_i,
+  input logic [63:0] address_i,
+  input logic [63:0] expected_i,
+  input logic [63:0] actual_i,
+  input logic        done_i
+);
+  import uvm_pkg::*;
+  import pu_riscv_bfm_pkg::*;
 
-  wire [8:0] out;
-
-  peripheral_design dut (
-    .clk(clk),
-    .rst(rst),
-
-    .in1(ip1),
-    .in2(ip2),
-
-    .out(out)
+  // The local driver owns all stimulus, including the response timeout.
+  pu_riscv_bfm_if u_readbacks (
+    .clk_i     (clk_i),
+    .rst_ni    (rst_ni),
+    .valid_i   (valid_i),
+    .address_i (address_i),
+    .expected_i(expected_i),
+    .actual_i  (actual_i),
+    .done_i    (done_i)
   );
 
-  always #1 clk = ~clk;
-
-  initial begin
-    // Dump waves
-    $dumpfile("system.vcd");
-    $dumpvars(0, peripheral_testbench);
-
-    clk = 0;
-    rst = 0;
-
-    ip1 = 0;
-    ip2 = 0;
-    #2;
-
-    rst = 1;
-    #2;
-
-    rst = 0;
-    #4;
-
-    ip1 = 5;
-    ip2 = 2;
-    #5;
-
-    $display("End");
-    $finish();
+  // Publish the readback interface before UVM constructs the monitor.
+  initial begin : p_run_uvm
+    // Expose the local readback signals to the passive monitor.
+    uvm_config_db#(virtual pu_riscv_bfm_if)::set(null, "uvm_test_top.monitor", "vif", u_readbacks);
+    // Start the configured test through the UVM factory.
+    run_test("pu_riscv_bfm_test");
   end
-
 endmodule

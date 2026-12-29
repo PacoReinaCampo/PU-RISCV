@@ -38,141 +38,51 @@
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+-- Replay the BB host and writeback events produced by the tasks harness.
 
-use std.env.all;
+entity pu_riscv_replay is
+  generic (
+    -- Path to the ordered retirement and completion records.
+    TRACE_FILE : string := "retire.log"
+  );
+end entity pu_riscv_replay;
 
-library osvvm;
-use osvvm.RandomPkg.all;
-use osvvm.CoveragePkg.all;
+-- Run the checker on a captured workload without driving the processor.
 
-entity peripheral_osvvm_testbench is
-end entity peripheral_osvvm_testbench;
-
-use work.peripheral_osvvm_model_pkg.all;
-use work.peripheral_osvvm_design_pkg.all;
-
-architecture peripheral_osvvm_testbench_architecture of peripheral_osvvm_testbench is
-
-  ------------------------------------------------------------------------------
-  -- Constants
-  ------------------------------------------------------------------------------
-
-  -- width of adder inputs
-  constant DATA_SIZE : positive := 8;
-
-  -- clock period
-  constant PERIOD : time := 20 ns;
-
-  -- how many bins should be generated
-  constant C_MAX_BINS : natural := 16;
-
-  ------------------------------------------------------------------------------
-  -- Signals
-  ------------------------------------------------------------------------------
-
-  -- GLOBAL
-  signal clk_int : std_logic := '0';
-  signal rst_int : std_logic := '0';
-
-  -- CONTROL
-  -- coverage object of (protected) type CovPType
-  shared variable sv_coverage : CovPType;
-
-  -- SCALAR ADDER
-  signal data_a_in_int : unsigned(DATA_SIZE-1 downto 0);
-  signal data_b_in_int : unsigned(DATA_SIZE-1 downto 0);
-
-  signal data_out_model_int  : unsigned(DATA_SIZE downto 0) := (others => '0');
-  signal data_out_design_int : unsigned(DATA_SIZE downto 0) := (others => '0');
+architecture test of pu_riscv_replay is
 
 begin
 
-  ------------------------------------------------------------------------------
-  -- Body
-  ------------------------------------------------------------------------------
-
-  -- clk generation
-  clk_int <= not clk_int after PERIOD/2;
-
-  -- rst generation
-  rst_int <= '1' after 100 ns;
-
-  -- MODEL
-  model_adder : peripheral_osvvm_model
-    generic map (
-      DATA_SIZE => DATA_SIZE
-      )
-    port map (
-      CLK => clk_int,
-      RST => rst_int,
-
-      DATA_A_IN => data_a_in_int,
-      DATA_B_IN => data_b_in_int,
-      DATA_OUT  => data_out_model_int
-      );
-
-  -- DUT
-  design_adder : peripheral_osvvm_design
-    generic map (
-      DATA_SIZE => DATA_SIZE
-      )
-    port map (
-      CLK => clk_int,
-      RST => rst_int,
-
-      DATA_A_IN => data_a_in_int,
-      DATA_B_IN => data_b_in_int,
-      DATA_OUT  => data_out_design_int
-      );
-
-  -- stimulus & coverage of adder inputs
-  StimCoverageProcess : process is
-    -- holds the two random values from sv_coverage object
-    variable v_adder_in : integer_vector(0 to 1);
+  -- Only the checker may publish a pass after draining the expected status.
+  p_replay : process
   begin
-    data_a_in_int <= (others => '0');
-    data_b_in_int <= (others => '0');
+    work.peripheral_osvvm_model_pkg.verify_retirement(TRACE_FILE);
+    report "* PASSED 1";
+    std.env.finish;
+    wait;
+  end process p_replay;
 
-    -- cross bins for all possible combinations (very slow on large vector widths):
-    -- sv_coverage.AddCross(GenBin(0, 2**DATA_SIZE-1), GenBin(0, 2**DATA_SIZE-1));
+end architecture test;
 
-    -- cross bins for maximum of C_MAX_BINS slices with same width:
-    sv_coverage.AddCross(GenBin(0, 2**DATA_SIZE-1, C_MAX_BINS), GenBin(0, 2**DATA_SIZE-1, C_MAX_BINS));
+-- Preserve the existing standalone simulation entry point.
 
-    -- cross bins for corner cases (min against max):
-    sv_coverage.AddCross(GenBin(0), GenBin(2**DATA_SIZE-1));
-    sv_coverage.AddCross(GenBin(2**DATA_SIZE-1), GenBin(0));
+entity peripheral_osvvm_testbench is
+  generic (
+    -- Path to the ordered retirement and completion records.
+    TRACE_FILE : string := "retire.log"
+  );
+end entity peripheral_osvvm_testbench;
 
-    -- loop until reaching coverage goal
-    while not sv_coverage.IsCovered loop
-      wait until rising_edge(clk_int);
-      -- generate random values depending on coverage hole
-      v_adder_in := sv_coverage.RandCovPoint;
+-- Run the checker on a captured workload without driving the processor.
 
-      data_a_in_int <= to_unsigned(v_adder_in(0), DATA_SIZE);
-      data_b_in_int <= to_unsigned(v_adder_in(1), DATA_SIZE);
+architecture test of peripheral_osvvm_testbench is
 
-      -- save generated random values in coverage object
-      sv_coverage.ICover(v_adder_in);
-    end loop;
+begin
 
-    wait for 2*PERIOD;
-    -- print coverage report
-    report("CovBin Coverage details");
-    sv_coverage.WriteBin;
-    stop;
-  end process StimCoverageProcess;
+  -- Forward the configured trace to the shared replay entry point.
+  u_replay : entity work.pu_riscv_replay
+    generic map (
+      TRACE_FILE => TRACE_FILE
+    );
 
-  -- check if outputs of both adders are equal
-  CheckerProcess : process is
-  begin
-    wait until rising_edge(clk_int);
-    assert data_out_model_int = data_out_design_int
-      report "FAILURE: data_out_model_int (0x" & to_hstring(data_out_model_int) & ") & data_out_design_int (0x" & to_hstring(data_out_design_int) & ") are not equal!"
-      severity failure;
-  end process CheckerProcess;
-
-end architecture peripheral_osvvm_testbench_architecture;
+end architecture test;

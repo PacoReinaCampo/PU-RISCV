@@ -9,8 +9,6 @@
 --                  |_|                                                       --
 --                                                                            --
 --                                                                            --
---              Peripheral-NTM for MPSoC                                      --
---              Neural Turing Machine for MPSoC                               --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -36,32 +34,14 @@
 --
 --------------------------------------------------------------------------------
 
-library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-
+-- Component declaration for the TL procedure-based replay application.
 package peripheral_types_design_pkg is
-
-  ------------------------------------------------------------------------------
-  -- Constants
-  ------------------------------------------------------------------------------
-
-  ------------------------------------------------------------------------------
-  -- Components
-  ------------------------------------------------------------------------------
 
   component peripheral_types_design is
     generic (
-      DATA_SIZE : positive := 4
-      );
-    port (
-      RST : in std_logic;
-      CLK : in std_logic;
+      -- Path to the ordered retirement and completion records.
+      TRACE_FILE : string := "retire.log"
+    );
+  end component;
 
-      DATA_A_IN : in  unsigned(DATA_SIZE-1 downto 0);
-      DATA_B_IN : in  unsigned(DATA_SIZE-1 downto 0);
-      DATA_OUT  : out unsigned(DATA_SIZE downto 0)
-      );
-  end component peripheral_types_design;
-
-end peripheral_types_design_pkg;
+end package peripheral_types_design_pkg;

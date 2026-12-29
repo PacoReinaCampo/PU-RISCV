@@ -27,7 +27,7 @@
 // to allow for compile-time safety when trying to establish links between
 // records within a <uvm_tr_database>.
 //
-// 
+//
 
 //------------------------------------------------------------------------------
 //
@@ -58,75 +58,75 @@
 //
 virtual class uvm_link_base extends uvm_object;
 
-   // Function: new
-   // Constructor
-   //
-   // Parameters:
-   // name - Instance name
-   function new(string name="unnamed-uvm_link_base");
-      super.new(name);
-   endfunction : new
+  // Function: new
+  // Constructor
+  //
+  // Parameters:
+  // name - Instance name
+  function new(string name = "unnamed-uvm_link_base");
+    super.new(name);
+  endfunction : new
 
-   // Group:  Accessors
+  // Group:  Accessors
 
-   // Function: set_lhs
-   // Sets the left-hand-side of the link
-   //
-   // Triggers the <do_set_lhs> callback.
-   function void set_lhs(uvm_object lhs);
-      do_set_lhs(lhs);
-   endfunction : set_lhs
+  // Function: set_lhs
+  // Sets the left-hand-side of the link
+  //
+  // Triggers the <do_set_lhs> callback.
+  function void set_lhs(uvm_object lhs);
+    do_set_lhs(lhs);
+  endfunction : set_lhs
 
-   // Function: get_lhs
-   // Gets the left-hand-side of the link
-   //
-   // Triggers the <do_get_lhs> callback
-   function uvm_object get_lhs();
-      return do_get_lhs();
-   endfunction : get_lhs
+  // Function: get_lhs
+  // Gets the left-hand-side of the link
+  //
+  // Triggers the <do_get_lhs> callback
+  function uvm_object get_lhs();
+    return do_get_lhs();
+  endfunction : get_lhs
 
-   // Function: set_rhs
-   // Sets the right-hand-side of the link
-   //
-   // Triggers the <do_set_rhs> callback.
-   function void set_rhs(uvm_object rhs);
-      do_set_rhs(rhs);
-   endfunction : set_rhs
+  // Function: set_rhs
+  // Sets the right-hand-side of the link
+  //
+  // Triggers the <do_set_rhs> callback.
+  function void set_rhs(uvm_object rhs);
+    do_set_rhs(rhs);
+  endfunction : set_rhs
 
-   // Function: get_rhs
-   // Gets the right-hand-side of the link
-   //
-   // Triggers the <do_get_rhs> callback
-   function uvm_object get_rhs();
-      return do_get_rhs();
-   endfunction : get_rhs
+  // Function: get_rhs
+  // Gets the right-hand-side of the link
+  //
+  // Triggers the <do_get_rhs> callback
+  function uvm_object get_rhs();
+    return do_get_rhs();
+  endfunction : get_rhs
 
-   // Function: set
-   // Convenience method for setting both sides in one call.
-   //
-   // Triggers both the <do_set_rhs> and <do_set_lhs> callbacks.
-   function void set(uvm_object lhs, rhs);
-      do_set_lhs(lhs);
-      do_set_rhs(rhs);
-   endfunction : set
+  // Function: set
+  // Convenience method for setting both sides in one call.
+  //
+  // Triggers both the <do_set_rhs> and <do_set_lhs> callbacks.
+  function void set(uvm_object lhs, rhs);
+    do_set_lhs(lhs);
+    do_set_rhs(rhs);
+  endfunction : set
 
-   // Group: Implementation Callbacks
+  // Group: Implementation Callbacks
 
-   // Function: do_set_lhs
-   // Callback for setting the left-hand-side
-   pure virtual function void do_set_lhs(uvm_object lhs);
+  // Function: do_set_lhs
+  // Callback for setting the left-hand-side
+  pure virtual function void do_set_lhs(uvm_object lhs);
 
-   // Function: do_get_lhs
-   // Callback for retrieving the left-hand-side
-   pure virtual function uvm_object do_get_lhs();
+  // Function: do_get_lhs
+  // Callback for retrieving the left-hand-side
+  pure virtual function uvm_object do_get_lhs();
 
-   // Function: do_set_rhs
-   // Callback for setting the right-hand-side
-   pure virtual function void do_set_rhs(uvm_object rhs);
+  // Function: do_set_rhs
+  // Callback for setting the right-hand-side
+  pure virtual function void do_set_rhs(uvm_object rhs);
 
-   // Function: do_get_rhs
-   // Callback for retrieving the right-hand-side
-   pure virtual function uvm_object do_get_rhs();
+  // Function: do_get_rhs
+  // Callback for retrieving the right-hand-side
+  pure virtual function uvm_object do_get_rhs();
 
 endclass : uvm_link_base
 
@@ -140,72 +140,70 @@ endclass : uvm_link_base
 
 class uvm_parent_child_link extends uvm_link_base;
 
-   // Variable- m_lhs,m_rhs
-   // Implementation details
-   local uvm_object m_lhs;
-   local uvm_object m_rhs;
+  // Variable- m_lhs,m_rhs
+  // Implementation details
+  local uvm_object m_lhs;
+  local uvm_object m_rhs;
 
-   // Object utils
-   `uvm_object_utils_begin(uvm_parent_child_link)
-   `uvm_object_utils_end
+  // Object utils
+  `uvm_object_utils_begin(uvm_parent_child_link)
+  `uvm_object_utils_end
 
-   // Function: new
-   // Constructor
-   //
-   // Parameters:
-   // name - Instance name
-   function new(string name="unnamed-uvm_parent_child_link");
-      super.new(name);
-   endfunction : new
+  // Function: new
+  // Constructor
+  //
+  // Parameters:
+  // name - Instance name
+  function new(string name = "unnamed-uvm_parent_child_link");
+    super.new(name);
+  endfunction : new
 
-   // Function: get_link
-   // Constructs a pre-filled link
-   //
-   // This allows for simple one-line link creations.
-   // | my_db.establish_link(uvm_parent_child_link::get_link(record1, record2));
-   //
-   // Parameters:
-   // lhs - Left hand side reference
-   // rhs - Right hand side reference
-   // name - Optional name for the link object
-   //
-   static function uvm_parent_child_link get_link(uvm_object lhs,
-                                                  uvm_object rhs,
-                                                  string name="pc_link");
-      uvm_parent_child_link pc_link = new(name);
-      pc_link.set(lhs, rhs);
-      return pc_link;
-   endfunction : get_link
-   
-   // Group: Implementation Callbacks
+  // Function: get_link
+  // Constructs a pre-filled link
+  //
+  // This allows for simple one-line link creations.
+  // | my_db.establish_link(uvm_parent_child_link::get_link(record1, record2));
+  //
+  // Parameters:
+  // lhs - Left hand side reference
+  // rhs - Right hand side reference
+  // name - Optional name for the link object
+  //
+  static function uvm_parent_child_link get_link(uvm_object lhs, uvm_object rhs, string name = "pc_link");
+    uvm_parent_child_link pc_link = new(name);
+    pc_link.set(lhs, rhs);
+    return pc_link;
+  endfunction : get_link
 
-   // Function: do_set_lhs
-   // Sets the left-hand-side (Parent)
-   //
-   virtual function void do_set_lhs(uvm_object lhs);
-      m_lhs = lhs;
-   endfunction : do_set_lhs
+  // Group: Implementation Callbacks
 
-   // Function: do_get_lhs
-   // Retrieves the left-hand-side (Parent)
-   //
-   virtual function uvm_object do_get_lhs();
-      return m_lhs;
-   endfunction : do_get_lhs
+  // Function: do_set_lhs
+  // Sets the left-hand-side (Parent)
+  //
+  virtual function void do_set_lhs(uvm_object lhs);
+    m_lhs = lhs;
+  endfunction : do_set_lhs
 
-   // Function: do_set_rhs
-   // Sets the right-hand-side (Child)
-   //
-   virtual function void do_set_rhs(uvm_object rhs);
-      m_rhs = rhs;
-   endfunction : do_set_rhs
+  // Function: do_get_lhs
+  // Retrieves the left-hand-side (Parent)
+  //
+  virtual function uvm_object do_get_lhs();
+    return m_lhs;
+  endfunction : do_get_lhs
 
-   // Function: do_get_rhs
-   // Retrieves the right-hand-side (Child)
-   //
-   virtual function uvm_object do_get_rhs();
-      return m_rhs;
-   endfunction : do_get_rhs
+  // Function: do_set_rhs
+  // Sets the right-hand-side (Child)
+  //
+  virtual function void do_set_rhs(uvm_object rhs);
+    m_rhs = rhs;
+  endfunction : do_set_rhs
+
+  // Function: do_get_rhs
+  // Retrieves the right-hand-side (Child)
+  //
+  virtual function uvm_object do_get_rhs();
+    return m_rhs;
+  endfunction : do_get_rhs
 
 endclass : uvm_parent_child_link
 
@@ -219,72 +217,70 @@ endclass : uvm_parent_child_link
 
 class uvm_cause_effect_link extends uvm_link_base;
 
-   // Variable- m_lhs,m_rhs
-   // Implementation details
-   local uvm_object m_lhs;
-   local uvm_object m_rhs;
+  // Variable- m_lhs,m_rhs
+  // Implementation details
+  local uvm_object m_lhs;
+  local uvm_object m_rhs;
 
-   // Object utils
-   `uvm_object_utils_begin(uvm_cause_effect_link)
-   `uvm_object_utils_end
+  // Object utils
+  `uvm_object_utils_begin(uvm_cause_effect_link)
+  `uvm_object_utils_end
 
-   // Function: new
-   // Constructor
-   //
-   // Parameters:
-   // name - Instance name
-   function new(string name="unnamed-uvm_cause_effect_link");
-      super.new(name);
-   endfunction : new
+  // Function: new
+  // Constructor
+  //
+  // Parameters:
+  // name - Instance name
+  function new(string name = "unnamed-uvm_cause_effect_link");
+    super.new(name);
+  endfunction : new
 
-   // Function: get_link
-   // Constructs a pre-filled link
-   //
-   // This allows for simple one-line link creations.
-   // | my_db.establish_link(uvm_cause_effect_link::get_link(record1, record2));
-   //
-   // Parameters:
-   // lhs - Left hand side reference
-   // rhs - Right hand side reference
-   // name - Optional name for the link object
-   //
-   static function uvm_cause_effect_link get_link(uvm_object lhs,
-                                                 uvm_object rhs,
-                                                 string name="ce_link");
-      uvm_cause_effect_link ce_link = new(name);
-      ce_link.set(lhs, rhs);
-      return ce_link;
-   endfunction : get_link
-   
-   // Group: Implementation Callbacks
+  // Function: get_link
+  // Constructs a pre-filled link
+  //
+  // This allows for simple one-line link creations.
+  // | my_db.establish_link(uvm_cause_effect_link::get_link(record1, record2));
+  //
+  // Parameters:
+  // lhs - Left hand side reference
+  // rhs - Right hand side reference
+  // name - Optional name for the link object
+  //
+  static function uvm_cause_effect_link get_link(uvm_object lhs, uvm_object rhs, string name = "ce_link");
+    uvm_cause_effect_link ce_link = new(name);
+    ce_link.set(lhs, rhs);
+    return ce_link;
+  endfunction : get_link
 
-   // Function: do_set_lhs
-   // Sets the left-hand-side (Cause)
-   //
-   virtual function void do_set_lhs(uvm_object lhs);
-      m_lhs = lhs;
-   endfunction : do_set_lhs
+  // Group: Implementation Callbacks
 
-   // Function: do_get_lhs
-   // Retrieves the left-hand-side (Cause)
-   //
-   virtual function uvm_object do_get_lhs();
-      return m_lhs;
-   endfunction : do_get_lhs
+  // Function: do_set_lhs
+  // Sets the left-hand-side (Cause)
+  //
+  virtual function void do_set_lhs(uvm_object lhs);
+    m_lhs = lhs;
+  endfunction : do_set_lhs
 
-   // Function: do_set_rhs
-   // Sets the right-hand-side (Effect)
-   //
-   virtual function void do_set_rhs(uvm_object rhs);
-      m_rhs = rhs;
-   endfunction : do_set_rhs
+  // Function: do_get_lhs
+  // Retrieves the left-hand-side (Cause)
+  //
+  virtual function uvm_object do_get_lhs();
+    return m_lhs;
+  endfunction : do_get_lhs
 
-   // Function: do_get_rhs
-   // Retrieves the right-hand-side (Effect)
-   //
-   virtual function uvm_object do_get_rhs();
-      return m_rhs;
-   endfunction : do_get_rhs
+  // Function: do_set_rhs
+  // Sets the right-hand-side (Effect)
+  //
+  virtual function void do_set_rhs(uvm_object rhs);
+    m_rhs = rhs;
+  endfunction : do_set_rhs
+
+  // Function: do_get_rhs
+  // Retrieves the right-hand-side (Effect)
+  //
+  virtual function uvm_object do_get_rhs();
+    return m_rhs;
+  endfunction : do_get_rhs
 
 endclass : uvm_cause_effect_link
 
@@ -298,73 +294,69 @@ endclass : uvm_cause_effect_link
 
 class uvm_related_link extends uvm_link_base;
 
-   // Variable- m_lhs,m_rhs
-   // Implementation details
-   local uvm_object m_lhs;
-   local uvm_object m_rhs;
+  // Variable- m_lhs,m_rhs
+  // Implementation details
+  local uvm_object m_lhs;
+  local uvm_object m_rhs;
 
-   // Object utils
-   `uvm_object_utils_begin(uvm_related_link)
-   `uvm_object_utils_end
+  // Object utils
+  `uvm_object_utils_begin(uvm_related_link)
+  `uvm_object_utils_end
 
-   // Function: new
-   // Constructor
-   //
-   // Parameters:
-   // name - Instance name
-   function new(string name="unnamed-uvm_related_link");
-      super.new(name);
-   endfunction : new
+  // Function: new
+  // Constructor
+  //
+  // Parameters:
+  // name - Instance name
+  function new(string name = "unnamed-uvm_related_link");
+    super.new(name);
+  endfunction : new
 
-   // Function: get_link
-   // Constructs a pre-filled link
-   //
-   // This allows for simple one-line link creations.
-   // | my_db.establish_link(uvm_related_link::get_link(record1, record2));
-   //
-   // Parameters:
-   // lhs - Left hand side reference
-   // rhs - Right hand side reference
-   // name - Optional name for the link object
-   //
-   static function uvm_related_link get_link(uvm_object lhs,
-                                                 uvm_object rhs,
-                                                 string name="ce_link");
-      uvm_related_link ce_link = new(name);
-      ce_link.set(lhs, rhs);
-      return ce_link;
-   endfunction : get_link
-   
-   // Group: Implementation Callbacks
+  // Function: get_link
+  // Constructs a pre-filled link
+  //
+  // This allows for simple one-line link creations.
+  // | my_db.establish_link(uvm_related_link::get_link(record1, record2));
+  //
+  // Parameters:
+  // lhs - Left hand side reference
+  // rhs - Right hand side reference
+  // name - Optional name for the link object
+  //
+  static function uvm_related_link get_link(uvm_object lhs, uvm_object rhs, string name = "ce_link");
+    uvm_related_link ce_link = new(name);
+    ce_link.set(lhs, rhs);
+    return ce_link;
+  endfunction : get_link
 
-   // Function: do_set_lhs
-   // Sets the left-hand-side
-   //
-   virtual function void do_set_lhs(uvm_object lhs);
-      m_lhs = lhs;
-   endfunction : do_set_lhs
+  // Group: Implementation Callbacks
 
-   // Function: do_get_lhs
-   // Retrieves the left-hand-side
-   //
-   virtual function uvm_object do_get_lhs();
-      return m_lhs;
-   endfunction : do_get_lhs
+  // Function: do_set_lhs
+  // Sets the left-hand-side
+  //
+  virtual function void do_set_lhs(uvm_object lhs);
+    m_lhs = lhs;
+  endfunction : do_set_lhs
 
-   // Function: do_set_rhs
-   // Sets the right-hand-side
-   //
-   virtual function void do_set_rhs(uvm_object rhs);
-      m_rhs = rhs;
-   endfunction : do_set_rhs
+  // Function: do_get_lhs
+  // Retrieves the left-hand-side
+  //
+  virtual function uvm_object do_get_lhs();
+    return m_lhs;
+  endfunction : do_get_lhs
 
-   // Function: do_get_rhs
-   // Retrieves the right-hand-side
-   //
-   virtual function uvm_object do_get_rhs();
-      return m_rhs;
-   endfunction : do_get_rhs
+  // Function: do_set_rhs
+  // Sets the right-hand-side
+  //
+  virtual function void do_set_rhs(uvm_object rhs);
+    m_rhs = rhs;
+  endfunction : do_set_rhs
+
+  // Function: do_get_rhs
+  // Retrieves the right-hand-side
+  //
+  virtual function uvm_object do_get_rhs();
+    return m_rhs;
+  endfunction : do_get_rhs
 
 endclass : uvm_related_link
-
-

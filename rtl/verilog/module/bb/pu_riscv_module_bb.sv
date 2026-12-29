@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              Processing Unit                                               //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              BackBone Extended Interface                                   //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2017-2018 by the author(s)
@@ -38,10 +38,14 @@
 // Author(s):
 //   Francisco Javier Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Expose processor parameters and both BackBone Extended links at the integration boundary.
 module pu_riscv_module_bb #(
+  // Processor word width in bits.
   parameter            XLEN      = 32,
   parameter            PLEN      = 32,
+  // Reset program counter.
   parameter [XLEN-1:0] PC_INIT   = 'h8000_0000,
+  // Privilege levels and optional processor features.
   parameter            HAS_USER  = 1,
   parameter            HAS_SUPER = 1,
   parameter            HAS_HYPER = 1,
@@ -53,6 +57,7 @@ module pu_riscv_module_bb #(
   parameter            HAS_RVC   = 1,
   parameter            IS_RV32E  = 0,
 
+  // Multiplier pipeline configuration.
   parameter MULT_LATENCY = 1,
 
   parameter BREAKPOINTS = 8,  // Number of hardware breakpoints
@@ -77,56 +82,60 @@ module pu_riscv_module_bb #(
   parameter DTCM_SIZE          = 0,
   parameter WRITEBUFFER_SIZE   = 8,
 
+  // Memory implementation selected by the platform.
   parameter TECHNOLOGY = "GENERIC",
 
+  // Initial trap vectors for each privilege level.
   parameter [XLEN-1:0] MNMIVEC_DEFAULT = PC_INIT - 'h004,
   parameter [XLEN-1:0] MTVEC_DEFAULT   = PC_INIT - 'h040,
   parameter [XLEN-1:0] HTVEC_DEFAULT   = PC_INIT - 'h080,
   parameter [XLEN-1:0] STVEC_DEFAULT   = PC_INIT - 'h0C0,
   parameter [XLEN-1:0] UTVEC_DEFAULT   = PC_INIT - 'h100,
 
+  // Vendor identification fields.
   parameter JEDEC_BANK            = 10,
   parameter JEDEC_MANUFACTURER_ID = 'h6e,
 
+  // Identifier for this hardware thread.
   parameter HARTID = 0,
 
+  // Instruction fetch parcel width in bits.
   parameter PARCEL_SIZE = 32
 ) (
+  // Active-low reset for the bus interface.
   input HRESETn,
+  // Clock for the processor and memory links.
   input HCLK,
 
+  // Physical memory attributes and region boundaries.
   input wire [PMA_CNT-1:0][    13:0] pma_cfg_i,
   input wire [PMA_CNT-1:0][XLEN-1:0] pma_adr_i,
 
-  // AHB4 instruction
-  output                     ins_HSEL,
-  output [PLEN         -1:0] ins_HADDR,
-  output [XLEN         -1:0] ins_HWDATA,
-  input  [XLEN         -1:0] ins_HRDATA,
-  output                     ins_HWRITE,
-  output [              2:0] ins_HSIZE,
-  output [              2:0] ins_HBURST,
-  output [              3:0] ins_HPROT,
-  output [              1:0] ins_HTRANS,
-  output                     ins_HMASTLOCK,
-  input                      ins_HREADY,
-  input                      ins_HRESP,
+  // BB-Extended instruction
+  output                          ins_req_valid,
+  output      [PLEN         -1:0] ins_req_addr,
+  output      [XLEN         -1:0] ins_req_wdata,
+  input       [XLEN         -1:0] ins_rsp_rdata,
+  output                          ins_req_write,
+  output                          ins_rsp_ready,
+  output      [       XLEN/8-1:0] ins_req_strb,
+  input  wire                     ins_rsp_valid,
+  input                           ins_req_ready,
+  input                           ins_rsp_error,
 
-  // AHB4 data
-  output                     dat_HSEL,
-  output [PLEN         -1:0] dat_HADDR,
-  output [XLEN         -1:0] dat_HWDATA,
-  input  [XLEN         -1:0] dat_HRDATA,
-  output                     dat_HWRITE,
-  output [              2:0] dat_HSIZE,
-  output [              2:0] dat_HBURST,
-  output [              3:0] dat_HPROT,
-  output [              1:0] dat_HTRANS,
-  output                     dat_HMASTLOCK,
-  input                      dat_HREADY,
-  input                      dat_HRESP,
+  // BB-Extended data
+  output                          dat_req_valid,
+  output      [PLEN         -1:0] dat_req_addr,
+  output      [XLEN         -1:0] dat_req_wdata,
+  input       [XLEN         -1:0] dat_rsp_rdata,
+  output                          dat_req_write,
+  output                          dat_rsp_ready,
+  output      [       XLEN/8-1:0] dat_req_strb,
+  input  wire                     dat_rsp_valid,
+  input                           dat_req_ready,
+  input                           dat_rsp_error,
 
-  // Interrupts
+  // External interrupt sources.
   input       ext_nmi,
   input       ext_tint,
   input       ext_sint,
@@ -208,33 +217,29 @@ module pu_riscv_module_bb #(
     .pma_cfg_i(pma_cfg_i),
     .pma_adr_i(pma_adr_i),
 
-    // AHB4 instruction
-    .ins_HSEL     (ins_HSEL),
-    .ins_HADDR    (ins_HADDR),
-    .ins_HWDATA   (ins_HWDATA),
-    .ins_HRDATA   (ins_HRDATA),
-    .ins_HWRITE   (ins_HWRITE),
-    .ins_HSIZE    (ins_HSIZE),
-    .ins_HBURST   (ins_HBURST),
-    .ins_HPROT    (ins_HPROT),
-    .ins_HTRANS   (ins_HTRANS),
-    .ins_HMASTLOCK(ins_HMASTLOCK),
-    .ins_HREADY   (ins_HREADY),
-    .ins_HRESP    (ins_HRESP),
+    // BB-Extended instruction
+    .ins_req_valid(ins_req_valid),
+    .ins_req_addr (ins_req_addr),
+    .ins_req_wdata(ins_req_wdata),
+    .ins_rsp_rdata(ins_rsp_rdata),
+    .ins_req_write(ins_req_write),
+    .ins_rsp_ready(ins_rsp_ready),
+    .ins_req_strb (ins_req_strb),
+    .ins_rsp_valid(ins_rsp_valid),
+    .ins_req_ready(ins_req_ready),
+    .ins_rsp_error(ins_rsp_error),
 
-    // AHB4 data
-    .dat_HSEL     (dat_HSEL),
-    .dat_HADDR    (dat_HADDR),
-    .dat_HWDATA   (dat_HWDATA),
-    .dat_HRDATA   (dat_HRDATA),
-    .dat_HWRITE   (dat_HWRITE),
-    .dat_HSIZE    (dat_HSIZE),
-    .dat_HBURST   (dat_HBURST),
-    .dat_HPROT    (dat_HPROT),
-    .dat_HTRANS   (dat_HTRANS),
-    .dat_HMASTLOCK(dat_HMASTLOCK),
-    .dat_HREADY   (dat_HREADY),
-    .dat_HRESP    (dat_HRESP),
+    // BB-Extended data
+    .dat_req_valid(dat_req_valid),
+    .dat_req_addr (dat_req_addr),
+    .dat_req_wdata(dat_req_wdata),
+    .dat_rsp_rdata(dat_rsp_rdata),
+    .dat_req_write(dat_req_write),
+    .dat_rsp_ready(dat_rsp_ready),
+    .dat_req_strb (dat_req_strb),
+    .dat_rsp_valid(dat_rsp_valid),
+    .dat_req_ready(dat_req_ready),
+    .dat_rsp_error(dat_rsp_error),
 
     // Interrupts
     .ext_nmi (ext_nmi),

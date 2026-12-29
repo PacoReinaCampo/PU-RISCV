@@ -9,8 +9,8 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              PU-RISCV                                                      //
+//              Processor verification                                        //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -37,41 +37,23 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Number rising edges after reset. Sampling before the first reset ignores uninitialized flops.
 class peripheral_agent;
-  // Driver method instantiation
-  peripheral_driver    driver;
+  // Reset starts a fresh execution epoch.
+  bit active;
+  int unsigned cycle;
 
-  // Monitor method instantiation
-  peripheral_monitor   monitor;
-
-  // Generator method instantiation
-  peripheral_generator generator;
-
-  mailbox generator_to_driver;
-
-  // Virtual Interface
-  virtual peripheral_design_if vif;
-
-  // Constructor
-  function new(virtual peripheral_design_if vif, mailbox monitor_to_scoreboard);
-    generator_to_driver = new();
-
-    // Create driver method
-    driver = new(generator_to_driver, vif);
-
-    // Create monitor method
-    monitor = new(monitor_to_scoreboard, vif);
-
-    // Create generator method
-    generator = new(generator_to_driver);
+  // Restart cycle accounting at reset.
+  function void start_epoch();
+    active = 1'b1;
+    cycle  = 0;
   endfunction
 
-  task run();
-    fork
-      driver.run();
-      monitor.run();
-      generator.run();
-    join_any
-  endtask
-
+  // Enforce the execution timeout.
+  function void advance();
+    cycle = cycle + 1;
+    if (cycle > 1000000) begin
+      $fatal(1, "* FAILED: retirement monitor timeout");
+    end
+  endfunction
 endclass

@@ -43,16 +43,20 @@ library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
+-- Shared read and write port memory wrapper.
 entity pu_riscv_ram_1rw is
   generic (
+    -- Address and data widths.
     ABITS      : integer := 10;
     DBITS      : integer := 32;
     TECHNOLOGY : string  := "GENERIC"
     );
   port (
+    -- Reset and clock connections.
     rst_ni : in std_logic;
     clk_i  : in std_logic;
 
+    -- Request address and attributes.
     addr_i : in  std_logic_vector(ABITS-1 downto 0);
     we_i   : in  std_logic;
     be_i   : in  std_logic_vector((DBITS+7)/8-1 downto 0);
@@ -61,16 +65,20 @@ entity pu_riscv_ram_1rw is
     );
 end pu_riscv_ram_1rw;
 
+-- Select the implementation for the shared address port.
 architecture rtl of pu_riscv_ram_1rw is
   component pu_riscv_ram_1rw_generic
     generic (
+      -- Address and data widths.
       ABITS : integer := 10;
       DBITS : integer := 32
       );
     port (
+      -- Reset and clock connections.
       rst_ni : in std_logic;
       clk_i  : in std_logic;
 
+      -- Request address and attributes.
       addr_i : in  std_logic_vector(ABITS-1 downto 0);
       we_i   : in  std_logic;
       be_i   : in  std_logic_vector((DBITS+7)/8-1 downto 0);
@@ -83,9 +91,10 @@ begin
   ------------------------------------------------------------------------------
   -- Module Body
   ------------------------------------------------------------------------------
-  generating_0 : if (TECHNOLOGY = "GENERIC") generate
+  -- Select inferred storage for the generic technology.
+  gen_generic_memory : if (TECHNOLOGY = "GENERIC") generate
     -- GENERIC -- inferrable memory
-    ram_inst : pu_riscv_ram_1rw_generic
+    u_ram : pu_riscv_ram_1rw_generic
       generic map (
         ABITS => ABITS,
         DBITS => DBITS
@@ -100,5 +109,5 @@ begin
         din_i  => din_i,
         dout_o => dout_o
         );
-  end generate;
+  end generate gen_generic_memory;
 end rtl;

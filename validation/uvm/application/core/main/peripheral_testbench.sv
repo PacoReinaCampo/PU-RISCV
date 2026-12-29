@@ -9,8 +9,6 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -37,51 +35,42 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-module peripheral_testbench;
-  reg        clk;
-  reg        rst;
+// Extend the PU monitor and its bounded sequence at the core boundary.
+`include "peripheral_uvm_interface.sv"
+`include "peripheral_uvm_package.sv"
+`include "peripheral_uvm_test.sv"
 
-  reg  [7:0] ip1;
-  reg  [7:0] ip2;
+// Translate the harness signals into the virtual interfaces used by UVM.
+module pu_riscv_observer (
+  // Observe processor writeback and completion on the rising edge.
+  input logic        clk_i,
+  input logic        rst_ni,
+  input logic        valid_i,
+  input logic [63:0] pc_i,
+  input logic [31:0] instr_i,
+  input logic        done_i,
+  input logic [31:0] status_i
+);
+  import uvm_pkg::*;
+  import pu_riscv_uvm_pkg::*;
+  import pu_riscv_core_pkg::*;
 
-  wire [8:0] out;
-
-  peripheral_design dut (
-    .clk(clk),
-    .rst(rst),
-
-    .in1(ip1),
-    .in2(ip2),
-
-    .out(out)
+  // Forward the same retirement stream to the UVM agent at every level.
+  pu_riscv_retire_if u_observations (
+    .clk_i   (clk_i),
+    .rst_ni  (rst_ni),
+    .valid_i (valid_i),
+    .pc_i    (pc_i),
+    .instr_i (instr_i),
+    .done_i  (done_i),
+    .status_i(status_i)
   );
 
-  always #1 clk = ~clk;
-
-  initial begin
-    // Dump waves
-    $dumpfile("system.vcd");
-    $dumpvars(0, peripheral_testbench);
-
-    clk = 0;
-    rst = 0;
-
-    ip1 = 0;
-    ip2 = 0;
-    #2;
-
-    rst = 1;
-    #2;
-
-    rst = 0;
-    #4;
-
-    ip1 = 5;
-    ip2 = 2;
-    #5;
-
-    $display("End");
-    $finish();
+  // Publish all interfaces before the factory constructs the test.
+  initial begin : p_run_uvm
+    // Bind the writeback stream to the agent before construction.
+    uvm_config_db#(virtual pu_riscv_retire_if)::set(null, "uvm_test_top.environment.agent.*", "vif", u_observations);
+    // Start the configured test through the UVM factory.
+    run_test("pu_riscv_core_test");
   end
-
 endmodule

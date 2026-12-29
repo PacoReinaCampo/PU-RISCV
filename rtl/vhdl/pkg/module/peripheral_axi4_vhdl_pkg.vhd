@@ -44,8 +44,10 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 use ieee.math_real.all;
 
+-- Shared definitions for AXI4.
 package peripheral_axi4_vhdl_pkg is
 
+  -- AXI signal widths.
   constant AXI_ADDR_WIDTH : integer := 64;
   constant AXI_DATA_WIDTH : integer := 64;
 

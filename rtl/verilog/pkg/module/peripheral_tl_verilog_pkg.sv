@@ -48,6 +48,7 @@ package peripheral_tl_verilog_pkg;
   localparam QWORD = 3'b100;
   localparam UNDEF_SIZE = 3'bxxx;
 
+  // Single and multibeat transfer encodings.
   localparam SINGLE = 3'b000;
   localparam INCR = 3'b001;
   localparam WRAP4 = 3'b010;

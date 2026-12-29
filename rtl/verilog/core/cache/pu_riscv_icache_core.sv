@@ -40,19 +40,25 @@
 
 import peripheral_biu_verilog_pkg::*;
 
+// Track instruction tags, refill cache lines and select the requested instruction data.
 module pu_riscv_icache_core #(
+  // Processor word size and associated interface widths.
   parameter XLEN = 64,
   parameter PLEN = 64,
 
+  // Instruction fetch granularity and buffering.
   parameter PARCEL_SIZE = 64,
 
+  // Instruction cache capacity and line geometry.
   parameter ICACHE_SIZE        = 64,
   parameter ICACHE_BLOCK_SIZE  = 64,
   parameter ICACHE_WAYS        = 2,
   parameter ICACHE_REPLACE_ALG = 0,
 
+  // Memory implementation and target technology.
   parameter TECHNOLOGY = "GENERIC"
 ) (
+  // Reset and clock inputs.
   input wire rst_ni,
   input wire clk_i,
   input wire clr_i,   // clear any pending request
@@ -105,6 +111,7 @@ module pu_riscv_icache_core #(
   localparam BLK_BITS = 8 * ICACHE_BLOCK_SIZE;  // Total number of bits in a Block
   localparam BURST_SIZE = BLK_BITS / XLEN;  // Number of transfers to load 1 Block
   localparam BURST_BITS = $clog2(BURST_SIZE);
+  // Burst counter and addressing parameters.
   localparam BURST_OFF = XLEN / 8;
   localparam BURST_LSB = $clog2(BURST_OFF);
 
@@ -116,10 +123,13 @@ module pu_riscv_icache_core #(
   // Functions
   //////////////////////////////////////////////////////////////////////////////
 
+  // Select the byte lanes covered by a transfer.
   function automatic [XLEN/8-1:0] size2be;
+    // Transfer size and associated address.
     input [2:0] size;
     input [XLEN-1:0] adr;
 
+    // Low address bits for byte selection.
     logic [$clog2(XLEN/8)-1:0] adr_lsbs;
 
     adr_lsbs = adr[$clog2(XLEN/8)-1:0];
@@ -146,15 +156,18 @@ module pu_riscv_icache_core #(
   // Constants
   //////////////////////////////////////////////////////////////////////////////
 
+  // Transfer state encodings.
   localparam ARMED = 0;
   localparam FLUSH = 1;
   localparam WAIT4BIUCMD0 = 2;
   localparam RECOVER = 4;
 
+  // Control state encodings.
   localparam [1:0] IDLE = 2'b00;
   localparam [1:0] WAIT4BIU = 2'b01;
   localparam [1:0] BURST = 2'b10;
 
+  // Cache access command encodings.
   localparam NOP = 0;
   localparam WRITE_WAY = 1;
   localparam READ_WAY = 2;
@@ -163,86 +176,101 @@ module pu_riscv_icache_core #(
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
+  // Cache way selection and indexing.
   genvar way;
-  integer                                            n;
+  integer n;
 
   // Memory Interface State Machine Section
-  logic                                              mem_vreq_dly;
-  logic                                              mem_preq_dly;
-  logic   [XLEN                  -1:0]               mem_vadr_dly;
-  logic   [PLEN                  -1:0]               mem_padr_dly;
-  logic   [XLEN/8                -1:0]               mem_be;
-  logic   [XLEN/8                -1:0]               mem_be_dly;
+  logic                              mem_vreq_dly;
+  logic                              mem_preq_dly;
+  logic [XLEN                  -1:0] mem_vadr_dly;
+  logic [PLEN                  -1:0] mem_padr_dly;
+  logic [XLEN/8                -1:0] mem_be;
+  logic [XLEN/8                -1:0] mem_be_dly;
 
-  logic   [TAG_BITS              -1:0]               core_tag;
-  logic   [TAG_BITS              -1:0]               core_tag_hold;
+  // Address tag for the current core request.
+  logic [TAG_BITS              -1:0] core_tag;
+  logic [TAG_BITS              -1:0] core_tag_hold;
 
-  logic                                              hold_flush;  // stretch flush_i until FSM is ready to serve
+  logic hold_flush;  // stretch flush_i until FSM is ready to serve
 
-  logic   [                       2:0]               memfsm_state;
+  logic [2:0] memfsm_state;
 
   // Cache Section
-  logic   [IDX_BITS              -1:0]               tag_idx;
-  logic   [IDX_BITS              -1:0]               tag_idx_dly;  // delayed version for writing valid/dirty
-  logic   [IDX_BITS              -1:0]               tag_idx_hold;  // stretched version for writing TAG during fill
-  logic   [IDX_BITS              -1:0]               vadr_idx;  // index bits extracted from vadr_i
-  logic   [IDX_BITS              -1:0]               vadr_dly_idx;  // index bits extracted from vadr_dly
-  logic   [IDX_BITS              -1:0]               padr_idx;
-  logic   [IDX_BITS              -1:0]               padr_dly_idx;
+  logic [IDX_BITS              -1:0] tag_idx;
+  logic [IDX_BITS              -1:0] tag_idx_dly;  // delayed version for writing valid/dirty
+  logic [IDX_BITS              -1:0] tag_idx_hold;  // stretched version for writing TAG during fill
+  logic [IDX_BITS              -1:0] vadr_idx;  // index bits extracted from vadr_i
+  logic [IDX_BITS              -1:0] vadr_dly_idx;  // index bits extracted from vadr_dly
+  logic [IDX_BITS              -1:0] padr_idx;
+  logic [IDX_BITS              -1:0] padr_dly_idx;
 
-  logic   [ICACHE_WAYS           -1:0]               tag_we;
+  // Write enables for the tag array.
+  logic [ICACHE_WAYS           -1:0] tag_we;
 
-  logic   [ICACHE_WAYS           -1:0]               tag_in_valid;
-  logic   [ICACHE_WAYS           -1:0][TAG_BITS-1:0] tag_in_tag;
+  // Valid bits written with each tag.
+  logic [ICACHE_WAYS           -1:0]               tag_in_valid;
+  logic [ICACHE_WAYS           -1:0][TAG_BITS-1:0] tag_in_tag;
 
-  logic   [ICACHE_WAYS           -1:0]               tag_out_valid;
-  logic   [ICACHE_WAYS           -1:0][TAG_BITS-1:0] tag_out_tag;
+  // Validity and tag values read from the array.
+  logic [ICACHE_WAYS           -1:0]               tag_out_valid;
+  logic [ICACHE_WAYS           -1:0][TAG_BITS-1:0] tag_out_tag;
 
-  logic   [ICACHE_WAYS           -1:0][IDX_BITS-1:0] tag_byp_idx;
-  logic   [ICACHE_WAYS           -1:0][TAG_BITS-1:0] tag_byp_tag;
-  logic   [ICACHE_WAYS           -1:0][SETS    -1:0] tag_valid;
+  // Index used by the tag bypass path.
+  logic [ICACHE_WAYS           -1:0][IDX_BITS-1:0] tag_byp_idx;
+  logic [ICACHE_WAYS           -1:0][TAG_BITS-1:0] tag_byp_tag;
+  logic [ICACHE_WAYS           -1:0][SETS    -1:0] tag_valid;
 
-  logic   [IDX_BITS              -1:0]               dat_idx;
-  logic   [IDX_BITS              -1:0]               dat_idx_dly;
-  logic   [ICACHE_WAYS           -1:0]               dat_we;
-  logic   [BLK_BITS/8            -1:0]               dat_be;
-  logic   [BLK_BITS              -1:0]               dat_in;
-  logic   [ICACHE_WAYS           -1:0][BLK_BITS-1:0] dat_out;
+  // Index into the data array.
+  logic [IDX_BITS              -1:0]               dat_idx;
+  logic [IDX_BITS              -1:0]               dat_idx_dly;
+  logic [ICACHE_WAYS           -1:0]               dat_we;
+  logic [BLK_BITS/8            -1:0]               dat_be;
+  logic [BLK_BITS              -1:0]               dat_in;
+  logic [ICACHE_WAYS           -1:0][BLK_BITS-1:0] dat_out;
 
-  logic   [ICACHE_WAYS           -1:0][BLK_BITS-1:0] way_q_mux;
-  logic   [ICACHE_WAYS           -1:0]               way_hit;
+  // Data selection across the cache ways.
+  logic [ICACHE_WAYS           -1:0][BLK_BITS-1:0] way_q_mux;
+  logic [ICACHE_WAYS           -1:0]               way_hit;
 
-  logic   [DAT_OFF_BITS          -1:0]               dat_offset;
-  logic   [       PARCEL_OFF_BITS : 0]               parcel_offset;
+  // Word offset within a cache line.
+  logic [DAT_OFF_BITS          -1:0] dat_offset;
+  logic [       PARCEL_OFF_BITS : 0] parcel_offset;
 
-  logic                                              cache_hit;
-  logic   [XLEN                  -1:0]               cache_q;
+  // Cache tag match and access status.
+  logic                              cache_hit;
+  logic [XLEN                  -1:0] cache_q;
 
-  logic   [                      19:0]               way_random;
-  logic   [ICACHE_WAYS           -1:0]               fill_way_select;
-  logic   [ICACHE_WAYS           -1:0]               fill_way_select_hold;
+  // Replacement way selection.
+  logic [                      19:0] way_random;
+  logic [ICACHE_WAYS           -1:0] fill_way_select;
+  logic [ICACHE_WAYS           -1:0] fill_way_select_hold;
 
-  logic                                              biu_adro_eq_cache_adr_dly;
-  logic                                              flushing;
-  logic                                              filling;
-  logic   [IDX_BITS              -1:0]               flush_idx;
+  // Compare returning transfer addresses against the pending cache access.
+  logic biu_adro_eq_cache_adr_dly;
+  logic flushing;
+  logic filling;
 
   // Bus Interface State Machine Section
-  logic   [                       1:0]               biufsm_state;
+  logic [1:0] biufsm_state;
 
-  logic   [                       1:0]               biucmd;
+  // Bus interface command and status.
+  logic [1:0] biucmd;
 
-  logic                                              biufsm_ack;
-  logic                                              biufsm_err;
-  logic                                              biufsm_ack_write_way;  // BIU FSM should generate biufsm_ack on WRITE_WAY
-  logic   [BLK_BITS              -1:0]               biu_buffer;
-  logic   [BURST_SIZE            -1:0]               biu_buffer_valid;
-  logic                                              in_biubuffer;
+  // Acknowledge progress through the bus state machine.
+  logic                              biufsm_ack;
+  logic                              biufsm_err;
+  logic                              biufsm_ack_write_way;  // BIU FSM should generate biufsm_ack on WRITE_WAY
+  logic [BLK_BITS              -1:0] biu_buffer;
+  logic [BURST_SIZE            -1:0] biu_buffer_valid;
+  logic                              in_biubuffer;
 
-  logic   [PLEN                  -1:0]               biu_adri_hold;
-  logic   [XLEN                  -1:0]               biu_d_hold;
+  // Retain the address while a request is pending.
+  logic [PLEN                  -1:0] biu_adri_hold;
+  logic [XLEN                  -1:0] biu_d_hold;
 
-  logic   [BURST_BITS            -1:0]               burst_cnt;
+  // Track progress through a multibeat transfer.
+  logic [BURST_BITS            -1:0] burst_cnt;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
@@ -256,7 +284,7 @@ module pu_riscv_icache_core #(
   assign mem_be = size2be(mem_size_i, mem_vadr_i);
 
   // generate delayed mem_* signals
-  always @(posedge clk_i, negedge rst_ni) begin
+  always @(posedge clk_i, negedge rst_ni) begin : p_mem_vreq_dly
     if (!rst_ni) begin
       mem_vreq_dly <= 1'b0;
     end else if (clr_i) begin
@@ -266,7 +294,8 @@ module pu_riscv_icache_core #(
     end
   end
 
-  always @(posedge clk_i, negedge rst_ni) begin
+  // Delay the physical request for tag comparison.
+  always @(posedge clk_i, negedge rst_ni) begin : p_mem_preq_dly
     if (!rst_ni) begin
       mem_preq_dly <= 1'b0;
     end else if (clr_i) begin
@@ -277,37 +306,38 @@ module pu_riscv_icache_core #(
   end
 
   // register memory signals
-  always @(posedge clk_i) begin
+  always @(posedge clk_i) begin : p_mem_vadr_dly
     if (mem_vreq_i) begin
       mem_vadr_dly <= mem_vadr_i;
       mem_be_dly   <= mem_be;
     end
   end
 
-  always @(posedge clk_i) begin
+  // Align the physical address with the cache lookup.
+  always @(posedge clk_i) begin : p_mem_padr_dly
     if (mem_preq_i) begin
       mem_padr_dly <= mem_padr_i;
     end
   end
 
   // extract index bits from virtual address(es)
-  assign vadr_idx     = mem_vadr_i[BLK_OFF_BITS +: IDX_BITS];
-  assign vadr_dly_idx = mem_vadr_dly[BLK_OFF_BITS +: IDX_BITS];
-  assign padr_idx     = mem_padr_i[BLK_OFF_BITS +: IDX_BITS];
-  assign padr_dly_idx = mem_padr_dly[BLK_OFF_BITS +: IDX_BITS];
+  assign vadr_idx     = mem_vadr_i[BLK_OFF_BITS+:IDX_BITS];
+  assign vadr_dly_idx = mem_vadr_dly[BLK_OFF_BITS+:IDX_BITS];
+  assign padr_idx     = mem_padr_i[BLK_OFF_BITS+:IDX_BITS];
+  assign padr_dly_idx = mem_padr_dly[BLK_OFF_BITS+:IDX_BITS];
 
   // extract core_tag from physical address
-  assign core_tag     = mem_padr_i[XLEN-1 -: TAG_BITS];
+  assign core_tag = mem_padr_i[XLEN-1-:TAG_BITS];
 
   // hold core_tag during filling. Prevents new mem_req (during fill) to mess up the 'tag' value
-  always @(posedge clk_i) begin
+  always @(posedge clk_i) begin : p_core_tag_hold
     if (!filling) begin
       core_tag_hold <= core_tag;
     end
   end
 
   // hold flush until ready to service it
-  always @(posedge clk_i, negedge rst_ni) begin
+  always @(posedge clk_i, negedge rst_ni) begin : p_hold_flush
     if (!rst_ni) begin
       hold_flush <= 1'b0;
     end else begin
@@ -316,7 +346,7 @@ module pu_riscv_icache_core #(
   end
 
   // State Machine
-  always @(posedge clk_i, negedge rst_ni) begin
+  always @(posedge clk_i, negedge rst_ni) begin : p_memfsm_state
     if (!rst_ni) begin
       memfsm_state <= ARMED;
       flushing     <= 1'b0;
@@ -328,7 +358,8 @@ module pu_riscv_icache_core #(
           if (flush_i || hold_flush) begin
             memfsm_state <= FLUSH;
             flushing     <= 1'b1;
-          end else if (mem_vreq_dly && !cache_hit && (mem_preq_i || mem_preq_dly)) begin  // it takes 1 cycle to read TAG
+          end else
+            if (mem_vreq_dly && !cache_hit && (mem_preq_i || mem_preq_dly)) begin  // it takes 1 cycle to read TAG
             // Load way
             memfsm_state <= WAIT4BIUCMD0;
             biucmd       <= READ_WAY;
@@ -344,12 +375,10 @@ module pu_riscv_icache_core #(
           end
         end
         WAIT4BIUCMD0: begin
-          if (biufsm_err) begin
-            memfsm_state <= vadr_idx != tag_idx_hold ? RECOVER : ARMED;
-            biucmd       <= NOP;
-            filling      <= 1'b0;
-          end else if (biufsm_ack) begin
-            memfsm_state <= vadr_idx != tag_idx_hold ? RECOVER : ARMED;
+          // A redirect during a fill may leave the pending address on another
+          // set. Read its tags and data before acknowledging a hit.
+          if (biufsm_err || biufsm_ack) begin
+            memfsm_state <= RECOVER;
             biucmd       <= NOP;
             filling      <= 1'b0;
           end
@@ -368,25 +397,36 @@ module pu_riscv_icache_core #(
   assign biu_adro_eq_cache_adr_dly = (biu_adro_i[PLEN-1:BURST_LSB] == mem_padr_i[PLEN-1:BURST_LSB]);
 
   // signal downstream that data is ready
-  always @(*) begin
+  always @(*) begin : p_mem_ack_o
     case (memfsm_state)
-      ARMED:        mem_ack_o = mem_vreq_dly & (mem_preq_i | mem_preq_dly) & cache_hit;
-      WAIT4BIUCMD0: mem_ack_o = mem_vreq_dly & (mem_preq_i | mem_preq_dly) & biu_ack_i & biu_adro_eq_cache_adr_dly;
-      default:      mem_ack_o = 1'b0;
+      ARMED: begin
+        mem_ack_o = !flush_i & !hold_flush & mem_vreq_dly & (mem_preq_i | mem_preq_dly) & cache_hit;
+      end
+      WAIT4BIUCMD0: begin
+        mem_ack_o = !flush_i & !hold_flush & mem_vreq_dly & (mem_preq_i | mem_preq_dly) & biu_ack_i &
+          biu_adro_eq_cache_adr_dly;
+      end
+      default: begin
+        mem_ack_o = 1'b0;
+      end
     endcase
   end
 
   // signal downstream the BIU reported an error
-  assign mem_err_o     = biu_err_i;
+  assign mem_err_o = biu_err_i;
 
   // Assign mem_q
   // biu_q_i and cache_q are XLEN size. If PARCEL_SIZE is smaller, adjust
-  assign parcel_offset = mem_vadr_dly[1 + PARCEL_OFF_BITS : 1];  // [1 +: PARCEL_OFF_BITS] errors out
+  assign parcel_offset = mem_vadr_dly[1+PARCEL_OFF_BITS : 1];  // [1 +: PARCEL_OFF_BITS] errors out
 
-  always @(*) begin
+  always @(*) begin : p_mem_q_o
     case (memfsm_state)
-      WAIT4BIUCMD0: mem_q_o = biu_q_i >> (parcel_offset * 16);
-      default:      mem_q_o = cache_q >> (parcel_offset * 16);
+      WAIT4BIUCMD0: begin
+        mem_q_o = biu_q_i >> (parcel_offset * 16);
+      end
+      default: begin
+        mem_q_o = cache_q >> (parcel_offset * 16);
+      end
     endcase
   end
 
@@ -400,13 +440,14 @@ module pu_riscv_icache_core #(
 
   // TAG
   generate
+    // Replicate tag storage for each cache way.
     for (way = 0; way < ICACHE_WAYS; way = way + 1) begin : gen_ways_tag
       // TAG is stored in RAM
       pu_riscv_ram_1rw #(
         .ABITS     (IDX_BITS),
         .DBITS     (TAG_BITS),
         .TECHNOLOGY(TECHNOLOGY)
-      ) tag_ram (
+      ) u_tag_ram (
         .rst_ni(rst_ni),
         .clk_i (clk_i),
         .addr_i(tag_idx),
@@ -417,7 +458,7 @@ module pu_riscv_icache_core #(
       );
 
       // tag-register for bypass (RAW hazard)
-      always @(posedge clk_i) begin
+      always @(posedge clk_i) begin : p_tag_byp_tag
         if (tag_we[way]) begin
           tag_byp_tag[way] <= tag_in_tag[way];
           tag_byp_idx[way] <= tag_idx;
@@ -425,20 +466,22 @@ module pu_riscv_icache_core #(
       end
 
       // Valid is stored in DFF
-      always @(posedge clk_i, negedge rst_ni) begin
+      always @(posedge clk_i, negedge rst_ni) begin : p_tag_valid
         if (!rst_ni) begin
           tag_valid[way] <= 'h0;
-        end else if (flush_i) begin
+        end else if (flush_i || hold_flush || flushing) begin
+          // Do not revalidate a stale burst completing after FENCE.I.
           tag_valid[way] <= 'h0;
         end else if (tag_we[way]) begin
-          tag_valid[way] <= tag_in_valid[way];
+          tag_valid[way][tag_idx] <= tag_in_valid[way];
         end
       end
 
       assign tag_out_valid[way] = tag_valid[way][tag_idx_dly];
 
       // compare way-tag to TAG;
-      assign way_hit[way]       = tag_out_valid[way] & (core_tag == (tag_idx_dly == tag_byp_idx[way] ? tag_byp_tag[way] : tag_out_tag[way]));
+      assign way_hit[way] = tag_out_valid[way] &
+        (core_tag == (tag_idx_dly == tag_byp_idx[way] ? tag_byp_tag[way] : tag_out_tag[way]));
     end
   endgenerate
 
@@ -447,12 +490,14 @@ module pu_riscv_icache_core #(
 
   // DATA
   generate
+    // Replicate data storage for each cache way.
     for (way = 0; way < ICACHE_WAYS; way = way + 1) begin : gen_ways_dat
+      // Store the data array for this cache way.
       pu_riscv_ram_1rw #(
         .ABITS     (IDX_BITS),
         .DBITS     (BLK_BITS),
         .TECHNOLOGY(TECHNOLOGY)
-      ) data_ram (
+      ) u_data_ram (
         .rst_ni(rst_ni),
         .clk_i (clk_i),
         .addr_i(dat_idx),
@@ -463,17 +508,18 @@ module pu_riscv_icache_core #(
       );
 
       // assign way_q; Build MUX (AND/OR) structure
-      if (way == 0) begin
+      if (way == 0) begin : gen_first_way
         assign way_q_mux[way] = dat_out[way] & {BLK_BITS{way_hit[way]}};
-      end else begin
-        assign way_q_mux[way] = (dat_out[way] & {BLK_BITS{way_hit[way]}}) | way_q_mux[way - 1];
+      end else begin : gen_remaining_ways  // Combine this way with the preceding selection.
+        assign way_q_mux[way] = (dat_out[way] & {BLK_BITS{way_hit[way]}}) | way_q_mux[way-1];
       end
     end
   endgenerate
 
   // get requested data (XLEN-size) from way_q_mux(BLK_BITS-size)
-  assign in_biubuffer = mem_preq_dly ? (biu_adri_hold[PLEN-1:BLK_OFF_BITS] == mem_padr_dly[PLEN-1:BLK_OFF_BITS]) & (biu_buffer_valid >> dat_offset)
-                                     : (biu_adri_hold[PLEN-1:BLK_OFF_BITS] == mem_padr_i  [PLEN-1:BLK_OFF_BITS]) & (biu_buffer_valid >> dat_offset);
+  assign in_biubuffer = mem_preq_dly ?
+    (biu_adri_hold[PLEN-1:BLK_OFF_BITS] == mem_padr_dly[PLEN-1:BLK_OFF_BITS]) & (biu_buffer_valid >> dat_offset) :
+    (biu_adri_hold[PLEN-1:BLK_OFF_BITS] == mem_padr_i[PLEN-1:BLK_OFF_BITS]) & (biu_buffer_valid >> dat_offset);
 
   assign cache_q = (in_biubuffer ? biu_buffer : way_q_mux[ICACHE_WAYS-1]) >> (dat_offset * XLEN);
 
@@ -486,7 +532,7 @@ module pu_riscv_icache_core #(
   //////////////////////////////////////////////////////////////////////////////
 
   // Random generator for RANDOM replacement algorithm
-  always @(posedge clk_i, negedge rst_ni) begin
+  always @(posedge clk_i, negedge rst_ni) begin : p_way_random
     if (!rst_ni) begin
       way_random <= 'h0;
     end else if (!filling) begin
@@ -495,10 +541,10 @@ module pu_riscv_icache_core #(
   end
 
   // select which way to fill
-  assign fill_way_select = (ICACHE_WAYS <= 1) ? 1 : 1 << way_random[ICACHE_WAYS-1:0];
+  assign fill_way_select = (ICACHE_WAYS <= 1) ? 1 : 1 << (way_random % ICACHE_WAYS);
 
   // FILL / WRITE_WAYS use fill_way_select 1 cycle later
-  always @(posedge clk_i) begin
+  always @(posedge clk_i) begin : p_fill_way_select_hold
     case (memfsm_state)
       ARMED: begin
         fill_way_select_hold <= fill_way_select;
@@ -509,25 +555,33 @@ module pu_riscv_icache_core #(
   end
 
   // TAG Index
-  always @(*) begin
+  always @(*) begin : p_tag_idx
     case (memfsm_state)
       // TAG write
-      WAIT4BIUCMD0: tag_idx = tag_idx_hold;
+      WAIT4BIUCMD0: begin
+        tag_idx = tag_idx_hold;
+      end
       // TAG read
-      FLUSH:        tag_idx = flush_idx;
+      FLUSH: begin
+        tag_idx = '0;
+      end
       // pending access or new access
-      RECOVER:      tag_idx = mem_vreq_dly ? vadr_dly_idx : vadr_idx;
-      default:      tag_idx = vadr_idx;  // current access
+      RECOVER: begin
+        tag_idx = mem_vreq_dly ? vadr_dly_idx : vadr_idx;
+      end
+      default: begin
+        tag_idx = vadr_idx;
+      end  // current access
     endcase
   end
 
   // registered version, for tag_valid
-  always @(posedge clk_i) begin
+  always @(posedge clk_i) begin : p_tag_idx_dly
     tag_idx_dly <= tag_idx;
   end
 
   // hold tag-idx; prevent new mem_vreq_i from messing up tag during filling
-  always @(posedge clk_i) begin
+  always @(posedge clk_i) begin : p_tag_idx_hold
     case (memfsm_state)
       ARMED: begin
         if (mem_vreq_dly && !cache_hit) begin
@@ -535,7 +589,9 @@ module pu_riscv_icache_core #(
         end
       end
       // pending access or current access
-      RECOVER: tag_idx_hold <= mem_vreq_dly ? vadr_dly_idx : vadr_idx;
+      RECOVER: begin
+        tag_idx_hold <= mem_vreq_dly ? vadr_dly_idx : vadr_idx;
+      end
       default: begin
       end
     endcase
@@ -545,7 +601,8 @@ module pu_riscv_icache_core #(
     // TAG Write Enable
     // Update tag during flushing    (clear valid bits)
     for (way = 0; way < ICACHE_WAYS; way = way + 1) begin : gen_way_we
-      always @(*) begin
+      // Enable the tag array during a cache update.
+      always @(*) begin : p_tag_we
         case (memfsm_state)
           default: begin
             tag_we[way] = filling & fill_way_select_hold[way] & biufsm_ack;
@@ -557,37 +614,44 @@ module pu_riscv_icache_core #(
     // TAG Write Data
     for (way = 0; way < ICACHE_WAYS; way = way + 1) begin : gen_tag
       // clear valid tag during flushing and cache-coherency checks
-      assign tag_in_valid[way] = ~flushing;
+      assign tag_in_valid[way] = ~flushing & ~biufsm_err;
 
-      assign tag_in_tag[way]   = core_tag_hold;
+      assign tag_in_tag[way] = core_tag_hold;
     end
   endgenerate
 
   // Shift amount for data
-  assign dat_offset = mem_vadr_dly[BLK_OFF_BITS-1 -: DAT_OFF_BITS];
+  assign dat_offset = mem_vadr_dly[BLK_OFF_BITS-1-:DAT_OFF_BITS];
 
   // DAT Byte Enable
-  assign dat_be     = {BLK_BITS / 8{1'b1}};
+  assign dat_be = {BLK_BITS / 8{1'b1}};
 
   // DAT Index
-  always @(*) begin
+  always @(*) begin : p_dat_idx
     case (memfsm_state)
-      ARMED:   dat_idx = vadr_idx;  // read access
-      // read pending cycle or read new access
-      RECOVER: dat_idx = mem_vreq_dly ? vadr_dly_idx : vadr_idx;
-      default: dat_idx = tag_idx_hold;
+      ARMED: begin
+        dat_idx = vadr_idx;
+      end  // read access
+           // read pending cycle or read new access
+      RECOVER: begin
+        dat_idx = mem_vreq_dly ? vadr_dly_idx : vadr_idx;
+      end
+      default: begin
+        dat_idx = tag_idx_hold;
+      end
     endcase
   end
 
   // delayed dat_idx
-  always @(posedge clk_i) begin
+  always @(posedge clk_i) begin : p_dat_idx_dly
     dat_idx_dly <= dat_idx;
   end
 
   generate
     // DAT Write Enable
     for (way = 0; way < ICACHE_WAYS; way = way + 1) begin : gen_dat_we
-      always @(*) begin
+      // Control writes to the data array.
+      always @(*) begin : p_dat_we
         case (memfsm_state)
           WAIT4BIUCMD0: begin
             dat_we[way] = fill_way_select_hold[way] & biufsm_ack;  // write BIU data
@@ -601,9 +665,9 @@ module pu_riscv_icache_core #(
   endgenerate
 
   // DAT Write Data
-  always @(*) begin
-    dat_in                                                            = biu_buffer;  // dat_in = biu_buffer
-    dat_in[biu_adro_i[BLK_OFF_BITS-1 -: DAT_OFF_BITS] * XLEN +: XLEN] = biu_q_i;  // except for last transaction
+  always @(*) begin : p_dat_in
+    dat_in                                                      = biu_buffer;  // dat_in = biu_buffer
+    dat_in[biu_adro_i[BLK_OFF_BITS-1-:DAT_OFF_BITS]*XLEN+:XLEN] = biu_q_i;  // except for last transaction
   end
 
   //////////////////////////////////////////////////////////////////////////////
@@ -616,7 +680,8 @@ module pu_riscv_icache_core #(
   assign biu_lock_o = 1'b0;
   assign biu_prot_o = (mem_prot_i | PROT_CACHEABLE);
 
-  always @(posedge clk_i, negedge rst_ni) begin
+  // Sequence requests to the bus interface.
+  always @(posedge clk_i, negedge rst_ni) begin : p_biufsm_state
     if (!rst_ni) begin
       biufsm_state <= IDLE;
     end else begin
@@ -667,7 +732,7 @@ module pu_riscv_icache_core #(
   end
 
   // write data
-  always @(posedge clk_i) begin
+  always @(posedge clk_i) begin : p_biu_buffer
     case (biufsm_state)
       IDLE: begin
         biu_buffer       <= 'h0;
@@ -675,8 +740,8 @@ module pu_riscv_icache_core #(
       end
       BURST: begin
         if (biu_ack_i) begin  // latch incoming data when transfer-acknowledged
-          biu_buffer[biu_adro_i[BLK_OFF_BITS-1 -: DAT_OFF_BITS] * XLEN +: XLEN] <= biu_q_i;
-          biu_buffer_valid[biu_adro_i[BLK_OFF_BITS-1 -: DAT_OFF_BITS]]          <= 1'b1;
+          biu_buffer[biu_adro_i[BLK_OFF_BITS-1-:DAT_OFF_BITS]*XLEN+:XLEN] <= biu_q_i;
+          biu_buffer_valid[biu_adro_i[BLK_OFF_BITS-1-:DAT_OFF_BITS]]      <= 1'b1;
         end
       end
       default: begin
@@ -685,19 +750,28 @@ module pu_riscv_icache_core #(
   end
 
   // acknowledge burst to memfsm
-  always @(*) begin
+  always @(*) begin : p_biufsm_ack
     case (biufsm_state)
-      BURST:   biufsm_ack = (~|burst_cnt & biu_ack_i) | biu_err_i;
-      default: biufsm_ack = 1'b0;
+      BURST: begin
+        biufsm_ack = (~|burst_cnt & biu_ack_i) | biu_err_i;
+      end
+      default: begin
+        biufsm_ack = 1'b0;
+      end
     endcase
   end
 
-  always @(posedge clk_i) begin
+  // Count accepted transfers in a burst.
+  always @(posedge clk_i) begin : p_burst_cnt
     case (biufsm_state)
       IDLE: begin
         case (biucmd)
-          READ_WAY:  burst_cnt <= {BURST_BITS{1'b1}};
-          WRITE_WAY: burst_cnt <= {BURST_BITS{1'b1}};
+          READ_WAY: begin
+            burst_cnt <= {BURST_BITS{1'b1}};
+          end
+          WRITE_WAY: begin
+            burst_cnt <= {BURST_BITS{1'b1}};
+          end
         endcase
       end
       BURST: begin
@@ -711,10 +785,11 @@ module pu_riscv_icache_core #(
   assign biufsm_err = biu_err_i;
 
   // output BIU signals asynchronously for speed reasons. BIU will synchronize ...
-  assign biu_d_o    = 'h0;
-  assign biu_we_o   = 1'b0;
+  assign biu_d_o  = 'h0;
+  assign biu_we_o = 1'b0;
 
-  always @(*) begin
+  // Drive the bus request strobe.
+  always @(*) begin : p_biu_stb_o
     case (biufsm_state)
       IDLE: begin
         case (biucmd)
@@ -745,7 +820,7 @@ module pu_riscv_icache_core #(
   end
 
   // store biu_we/adri/d used when stretching biu_stb
-  always @(posedge clk_i) begin
+  always @(posedge clk_i) begin : p_biu_adri_hold
     if (biufsm_state == IDLE) begin
       biu_adri_hold <= biu_adri_o;
       biu_d_hold    <= biu_d_o;

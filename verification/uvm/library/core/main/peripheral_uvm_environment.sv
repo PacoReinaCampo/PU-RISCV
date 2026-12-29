@@ -9,8 +9,6 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -37,35 +35,30 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Every accepted sample reaches the checker through the analysis port.
 class peripheral_uvm_environment extends uvm_env;
-  // Utility declaration
   `uvm_component_utils(peripheral_uvm_environment)
-
-  // Agent method instantiation
-  peripheral_uvm_agent      agent;
-
-  // ScoreBoard method instantiation
+  // Forward monitored samples to the scoreboard.
+  peripheral_uvm_agent agent;
   peripheral_uvm_scoreboard scoreboard;
 
-  // Constructor
-  function new(string name = "environment", uvm_component parent = null);
+  function new(
+  // Instance name for the UVM hierarchy.
+               input string name,
+               // Owning component in the UVM hierarchy.
+               input uvm_component parent);
     super.new(name, parent);
   endfunction
 
-  // Build phase
-  function void build_phase(uvm_phase phase);
+  // Set up component dependencies before execution.
+  function void build_phase(uvm_phase phase);  // Current UVM phase.
     super.build_phase(phase);
-
-    // Create agent method
     agent      = peripheral_uvm_agent::type_id::create("agent", this);
-
-    // Create scoreboard method
     scoreboard = peripheral_uvm_scoreboard::type_id::create("scoreboard", this);
   endfunction
 
-  // Connect phase
-  function void connect_phase(uvm_phase phase);
-    // Connecting the driver and sequencer port
-    agent.monitor.item_collect_port.connect(scoreboard.item_collect_export);
+  // Connect the analysis or sequence path after construction.
+  function void connect_phase(uvm_phase phase);  // Current UVM phase.
+    agent.monitor.observed.connect(scoreboard.actual);
   endfunction
 endclass

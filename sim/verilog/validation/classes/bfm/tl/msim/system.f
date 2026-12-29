@@ -42,8 +42,13 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../rtl/verilog/pkg/peripheral/axi4/peripheral_axi4_pkg.sv
-
-../../../../../../../verification/classes/application/bfm/tl/peripheral_design.sv
-
-../../../../../../../verification/classes/library/bfm/tl/peripheral_testbench.sv
++define+PU_RISCV_BFM
++define+PU_RISCV_OBSERVER
++incdir+../../../../../../../validation/classes/library/bfm/tl
+../../../../../../../rtl/verilog/pkg/module/peripheral_tl_verilog_pkg.sv
+../../../../../../../rtl/verilog/pkg/core/peripheral_biu_verilog_pkg.sv
+../../../../../../../rtl/verilog/pkg/core/pu_riscv_verilog_pkg.sv
+../../../../../../../rtl/verilog/module/tl/pu_riscv_biu2tl.sv
+../../../../../../../validation/classes/library/bfm/tl/pu_riscv_memory_model_tl.sv
+../../../../../../../validation/classes/library/bfm/tl/peripheral_bfm_testbench_tl.sv
+../../../../../../../validation/classes/application/bfm/tl/peripheral_testbench.sv

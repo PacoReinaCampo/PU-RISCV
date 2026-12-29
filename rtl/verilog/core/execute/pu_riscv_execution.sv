@@ -39,6 +39,7 @@
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 module pu_riscv_execution #(
+  // Processor word size and associated interface widths.
   parameter XLEN           = 64,
   parameter ILEN           = 64,
   parameter EXCEPTION_SIZE = 16,
@@ -48,11 +49,14 @@ module pu_riscv_execution #(
   parameter HAS_RVM        = 1,
   parameter MULT_LATENCY   = 1,
 
+  // Initial program counter and trap vector addresses.
   parameter [XLEN-1:0] PC_INIT = 'h8000_0000
 ) (
+  // Reset and clock inputs.
   input rstn,
   input clk,
 
+  // Backpressure from the writeback stage.
   input  wb_stall,
   output ex_stall,
 
@@ -68,12 +72,13 @@ module pu_riscv_execution #(
   output                          bu_bp_btaken,
   output                          bu_bp_update,
 
-  // Instruction
+  // Instruction validity and decode information.
   input                           id_bubble,
   input      [ILEN          -1:0] id_instr,
   output                          ex_bubble,
   output reg [ILEN          -1:0] ex_instr,
 
+  // Exceptions propagated from decode.
   input      [EXCEPTION_SIZE-1:0] id_exception,
   input      [EXCEPTION_SIZE-1:0] mem_exception,
   input      [EXCEPTION_SIZE-1:0] wb_exception,
@@ -98,7 +103,7 @@ module pu_riscv_execution #(
   // to MEM
   output reg [XLEN-1:0] ex_r,
 
-  // Bypasses
+  // Results forwarded from memory.
   input [XLEN-1:0] mem_r,
   input [XLEN-1:0] wb_r,
 
@@ -130,7 +135,8 @@ module pu_riscv_execution #(
   input            du_flush,
   input            du_we_pc,
   input [XLEN-1:0] du_dato,
-  input [    31:0] du_ie
+  input [    31:0] du_ie,
+  input            dmem_err
 );
 
   //////////////////////////////////////////////////////////////////////////////
@@ -138,35 +144,37 @@ module pu_riscv_execution #(
   //////////////////////////////////////////////////////////////////////////////
 
   // Operand generation
-  logic [          XLEN-1:0] opA;
-  logic [          XLEN-1:0] opB;
+  logic [XLEN-1:0] op_a;
+  logic [XLEN-1:0] op_b;
 
-  logic [          XLEN-1:0] alu_r;
-  logic [          XLEN-1:0] lsu_r;
-  logic [          XLEN-1:0] mul_r;
-  logic [          XLEN-1:0] div_r;
+  // Arithmetic result and completion signals.
+  logic [XLEN-1:0] alu_r;
+  logic [XLEN-1:0] lsu_r;
+  logic [XLEN-1:0] mul_r;
+  logic [XLEN-1:0] div_r;
 
   // Pipeline Bubbles
-  logic                      alu_bubble;
-  logic                      lsu_bubble;
-  logic                      mul_bubble;
-  logic                      div_bubble;
+  logic alu_bubble;
+  logic lsu_bubble;
+  logic mul_bubble;
+  logic div_bubble;
 
   // Pipeline stalls
-  logic                      lsu_stall;
-  logic                      mul_stall;
-  logic                      div_stall;
+  logic lsu_stall;
+  logic mul_stall;
+  logic div_stall;
 
-  // Exceptions
+  // Branch unit exception status.
   logic [EXCEPTION_SIZE-1:0] bu_exception;
   logic [EXCEPTION_SIZE-1:0] lsu_exception;
+  logic [EXCEPTION_SIZE-1:0] branch_exception;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
   // Program Counter
-  always @(posedge clk, negedge rstn) begin
+  always @(posedge clk, negedge rstn) begin : p_ex_pc
     if (!rstn) begin
       ex_pc <= PC_INIT;
     end else if (!ex_stall && !du_stall) begin
@@ -174,8 +182,8 @@ module pu_riscv_execution #(
     end
   end
 
-  // Instruction
-  always @(posedge clk) begin
+  // Retain the instruction in the execution stage.
+  always @(posedge clk) begin : p_ex_instr
     if (!ex_stall) begin
       ex_instr <= id_instr;
     end
@@ -186,23 +194,48 @@ module pu_riscv_execution #(
   // Ignore the bypasses during dbg_stall, use register-file instead
   // use du_stall_dly, because this is combinatorial
   // When the pipeline is longer than the time for the debugger to access the system, this fails
-  always @(*) begin
-    casex ({ id_userf_opA, id_bypwb_opA, id_bypmem_opA, id_bypex_opA })
-      4'b???1: opA = du_stall_dly ? rf_srcv1 : ex_r;
-      4'b??10: opA = du_stall_dly ? rf_srcv1 : mem_r;
-      4'b?100: opA = du_stall_dly ? rf_srcv1 : wb_r;
-      4'b1000: opA = rf_srcv1;
-      default: opA = id_opA;
+  always @(*) begin : p_op_a
+    casex ({
+      id_userf_opA, id_bypwb_opA, id_bypmem_opA, id_bypex_opA
+    })
+      4'b???1: begin
+        op_a = du_stall_dly ? rf_srcv1 : ex_r;
+      end
+      4'b??10: begin
+        op_a = du_stall_dly ? rf_srcv1 : mem_r;
+      end
+      4'b?100: begin
+        op_a = du_stall_dly ? rf_srcv1 : wb_r;
+      end
+      4'b1000: begin
+        op_a = rf_srcv1;
+      end
+      default: begin
+        op_a = id_opA;
+      end
     endcase
   end
 
-  always @(*) begin
-    casex ({ id_userf_opB, id_bypwb_opB, id_bypmem_opB, id_bypex_opB })
-      4'b???1: opB = du_stall_dly ? rf_srcv2 : ex_r;
-      4'b??10: opB = du_stall_dly ? rf_srcv2 : mem_r;
-      4'b?100: opB = du_stall_dly ? rf_srcv2 : wb_r;
-      4'b1000: opB = rf_srcv2;
-      default: opB = id_opB;
+  // Select the second operand from forwarded or decoded data.
+  always @(*) begin : p_op_b
+    casex ({
+      id_userf_opB, id_bypwb_opB, id_bypmem_opB, id_bypex_opB
+    })
+      4'b???1: begin
+        op_b = du_stall_dly ? rf_srcv2 : ex_r;
+      end
+      4'b??10: begin
+        op_b = du_stall_dly ? rf_srcv2 : mem_r;
+      end
+      4'b?100: begin
+        op_b = du_stall_dly ? rf_srcv2 : wb_r;
+      end
+      4'b1000: begin
+        op_b = rf_srcv2;
+      end
+      default: begin
+        op_b = id_opB;
+      end
     endcase
   end
 
@@ -213,15 +246,15 @@ module pu_riscv_execution #(
     .XLEN   (XLEN),
     .ILEN   (ILEN),
     .HAS_RVC(HAS_RVC)
-  ) alu (
+  ) u_alu (
     .rstn       (rstn),
     .clk        (clk),
     .ex_stall   (ex_stall),
     .id_pc      (id_pc),
     .id_bubble  (id_bubble),
     .id_instr   (id_instr),
-    .opA        (opA),
-    .opB        (opB),
+    .opA        (op_a),
+    .opB        (op_b),
     .alu_bubble (alu_bubble),
     .alu_r      (alu_r),
     .ex_csr_reg (ex_csr_reg),
@@ -236,7 +269,7 @@ module pu_riscv_execution #(
     .XLEN          (XLEN),
     .ILEN          (ILEN),
     .EXCEPTION_SIZE(EXCEPTION_SIZE)
-  ) lsu (
+  ) u_lsu (
     .rstn           (rstn),
     .clk            (clk),
     .ex_stall       (ex_stall),
@@ -250,8 +283,8 @@ module pu_riscv_execution #(
     .mem_exception  (mem_exception),
     .wb_exception   (wb_exception),
     .lsu_exception  (lsu_exception),
-    .opA            (opA),
-    .opB            (opB),
+    .opA            (op_a),
+    .opB            (op_b),
     .st_xlen        (st_xlen),
     .dmem_adr       (dmem_adr),
     .dmem_d         (dmem_d),
@@ -261,7 +294,8 @@ module pu_riscv_execution #(
     .dmem_ack       (dmem_ack),
     .dmem_q         (dmem_q),
     .dmem_misaligned(dmem_misaligned),
-    .dmem_page_fault(dmem_page_fault)
+    .dmem_page_fault(dmem_page_fault),
+    .dmem_err       (dmem_err)
   );
 
   // Branch Unit
@@ -272,7 +306,7 @@ module pu_riscv_execution #(
     .PC_INIT       (PC_INIT),
     .BP_GLOBAL_BITS(BP_GLOBAL_BITS),
     .HAS_RVC       (HAS_RVC)
-  ) bu (
+  ) u_bu (
     .rstn         (rstn),
     .clk          (clk),
     .ex_stall     (ex_stall),
@@ -292,9 +326,9 @@ module pu_riscv_execution #(
     .ex_exception (ex_exception),
     .mem_exception(mem_exception),
     .wb_exception (wb_exception),
-    .bu_exception (ex_exception),
-    .opA          (opA),
-    .opB          (opB),
+    .bu_exception (branch_exception),
+    .opA          (op_a),
+    .opB          (op_b),
     .du_stall     (du_stall),
     .du_flush     (du_flush),
     .du_we_pc     (du_we_pc),
@@ -303,41 +337,44 @@ module pu_riscv_execution #(
   );
 
   generate
-    if (HAS_RVM) begin
+    // Instantiate the optional integer multiply and divide units.
+    if (HAS_RVM) begin : gen_multiply_divide
+      // Compute the multiply result when the M extension is enabled.
       pu_riscv_multiplier #(
         .XLEN(XLEN),
         .ILEN(ILEN)
-      ) multiplier (
+      ) u_multiplier (
         .rstn      (rstn),
         .clk       (clk),
         .ex_stall  (ex_stall),
         .mul_stall (mul_stall),
         .id_bubble (id_bubble),
         .id_instr  (id_instr),
-        .opA       (opA),
-        .opB       (opB),
+        .opA       (op_a),
+        .opB       (op_b),
         .st_xlen   (st_xlen),
         .mul_bubble(mul_bubble),
         .mul_r     (mul_r)
       );
 
+      // Compute the quotient or remainder when the M extension is enabled.
       pu_riscv_divider #(
         .XLEN(XLEN),
         .ILEN(ILEN)
-      ) divider (
+      ) u_divider (
         .rstn      (rstn),
         .clk       (clk),
         .ex_stall  (ex_stall),
         .div_stall (div_stall),
         .id_bubble (id_bubble),
         .id_instr  (id_instr),
-        .opA       (opA),
-        .opB       (opB),
+        .opA       (op_a),
+        .opB       (op_b),
         .st_xlen   (st_xlen),
         .div_bubble(div_bubble),
         .div_r     (div_r)
       );
-    end else begin
+    end else begin : gen_without_m_extension  // Disable multiply and divide responses.
       assign mul_bubble = 1'b1;
       assign mul_r      = 'h0;
       assign mul_stall  = 1'b0;
@@ -349,16 +386,27 @@ module pu_riscv_execution #(
   endgenerate
 
   // Combine outputs into 1 single EX output
-  assign ex_bubble = alu_bubble & lsu_bubble & mul_bubble & div_bubble;
-  assign ex_stall  = wb_stall | lsu_stall | mul_stall | div_stall;
+  assign ex_exception = branch_exception | lsu_exception;
+  assign ex_bubble    = alu_bubble & lsu_bubble & mul_bubble & div_bubble;
+  assign ex_stall     = wb_stall | lsu_stall | mul_stall | div_stall;
 
-  // result
-  always @(*) begin
-    casex ({ mul_bubble, div_bubble, lsu_bubble })
-      3'b110:  ex_r = lsu_r;
-      3'b101:  ex_r = div_r;
-      3'b011:  ex_r = mul_r;
-      default: ex_r = alu_r;
+  // Select the execution result for the memory stage.
+  always @(*) begin : p_ex_r
+    casex ({
+      mul_bubble, div_bubble, lsu_bubble
+    })
+      3'b110: begin
+        ex_r = lsu_r;
+      end
+      3'b101: begin
+        ex_r = div_r;
+      end
+      3'b011: begin
+        ex_r = mul_r;
+      end
+      default: begin
+        ex_r = alu_r;
+      end
     endcase
   end
 endmodule

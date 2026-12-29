@@ -43,37 +43,38 @@
 // completely combinatorial module
 
 module pfpu64_fcmp (
-  input                                      fpu_op_is_comp_i,
-  input  [`OR1K_FPUOP_GENERIC_CMP_WIDTH-1:0] generic_cmp_opc_i,    // ordered/unordered
-  input                                      unordered_cmp_bit_i,  // is unorderd
+  // Floating-point comparison controls.
+  input                                     fpu_op_is_comp_i,
+  input [`OR1K_FPUOP_GENERIC_CMP_WIDTH-1:0] generic_cmp_opc_i,   // ordered/unordered
+  input                                     unordered_cmp_bit_i, // is unorderd
 
   // operand 'a' related inputs
-  input                                      signa_i,
-  input  [                              9:0] exp10a_i,
-  input  [                             23:0] fract24a_i,
-  input                                      snana_i,
-  input                                      qnana_i,
-  input                                      infa_i,
-  input                                      zeroa_i,
+  input        signa_i,
+  input [ 9:0] exp10a_i,
+  input [23:0] fract24a_i,
+  input        snana_i,
+  input        qnana_i,
+  input        infa_i,
+  input        zeroa_i,
 
   // operand 'b' related inputs
-  input                                      signb_i,
-  input  [                              9:0] exp10b_i,
-  input  [                             23:0] fract24b_i,
-  input                                      snanb_i,
-  input                                      qnanb_i,
-  input                                      infb_i,
-  input                                      zerob_i,
+  input        signb_i,
+  input [ 9:0] exp10b_i,
+  input [23:0] fract24b_i,
+  input        snanb_i,
+  input        qnanb_i,
+  input        infb_i,
+  input        zerob_i,
 
   // support addsub
-  output                                     addsub_agtb_o,
-  output                                     addsub_aeqb_o,
+  output addsub_agtb_o,
+  output addsub_aeqb_o,
 
-  // outputs
-  output                                     cmp_flag_o,
-  output                                     inv_o,
-  output                                     inf_o,
-  output                                     ready_o
+  // Comparison result and exception indicators.
+  output cmp_flag_o,
+  output inv_o,
+  output inf_o,
+  output ready_o
 );
 
   // Full length ordered comparison opcodes
@@ -118,47 +119,110 @@ module pfpu64_fcmp (
 
   wire all_zero = zeroa_i & zerob_i;
 
-  reg altb, blta, aeqb;
+  // Comparison flags for the two operands.
+  reg altb;
+  reg blta;
+  reg aeqb;
 
-  always @(qnan or snan or infa_i or infb_i or signa_i or signb_i or exp_eq or exp_gt or exp_lt or fract_eq or fract_gt or fract_lt or all_zero) begin
-    casez ({ qnan, snan, infa_i, infb_i, signa_i, signb_i, exp_eq, exp_gt, exp_lt, fract_eq, fract_gt, fract_lt, all_zero })
-      13'b1?_??_??_???_???_?: {blta, altb, aeqb} = 3'b000;  // qnan
-      13'b?1_??_??_???_???_?: {blta, altb, aeqb} = 3'b000;  // snan
+  // Resolve operand ordering and equality for special values.
+  always @(qnan or snan or infa_i or infb_i or signa_i or signb_i or exp_eq or exp_gt or exp_lt or fract_eq or fract_gt
+           or fract_lt or all_zero) begin : p_compare_operands
+    casez ({
+      qnan, snan, infa_i, infb_i, signa_i, signb_i, exp_eq, exp_gt, exp_lt, fract_eq, fract_gt, fract_lt, all_zero
+    })
+      13'b1?_??_??_???_???_?: begin
+        {blta, altb, aeqb} = 3'b000;
+      end  // qnan
+      13'b?1_??_??_???_???_?: begin
+        {blta, altb, aeqb} = 3'b000;
+      end  // snan
 
-      13'b00_11_00_???_???_?: {blta, altb, aeqb} = 3'b001;  // both op INF comparisson
-      13'b00_11_01_???_???_?: {blta, altb, aeqb} = 3'b100;
-      13'b00_11_10_???_???_?: {blta, altb, aeqb} = 3'b010;
-      13'b00_11_11_???_???_?: {blta, altb, aeqb} = 3'b001;
+      13'b00_11_00_???_???_?: begin
+        {blta, altb, aeqb} = 3'b001;
+      end  // both op INF comparisson
+      13'b00_11_01_???_???_?: begin
+        {blta, altb, aeqb} = 3'b100;
+      end
+      13'b00_11_10_???_???_?: begin
+        {blta, altb, aeqb} = 3'b010;
+      end
+      13'b00_11_11_???_???_?: begin
+        {blta, altb, aeqb} = 3'b001;
+      end
 
-      13'b00_10_00_???_???_?: {blta, altb, aeqb} = 3'b100;  // opa_i INF comparisson
-      13'b00_10_01_???_???_?: {blta, altb, aeqb} = 3'b100;
-      13'b00_10_10_???_???_?: {blta, altb, aeqb} = 3'b010;
-      13'b00_10_11_???_???_?: {blta, altb, aeqb} = 3'b010;
+      13'b00_10_00_???_???_?: begin
+        {blta, altb, aeqb} = 3'b100;
+      end  // opa_i INF comparisson
+      13'b00_10_01_???_???_?: begin
+        {blta, altb, aeqb} = 3'b100;
+      end
+      13'b00_10_10_???_???_?: begin
+        {blta, altb, aeqb} = 3'b010;
+      end
+      13'b00_10_11_???_???_?: begin
+        {blta, altb, aeqb} = 3'b010;
+      end
 
-      13'b00_01_00_???_???_?: {blta, altb, aeqb} = 3'b010;  // opb_i INF comparisson
-      13'b00_01_01_???_???_?: {blta, altb, aeqb} = 3'b100;
-      13'b00_01_10_???_???_?: {blta, altb, aeqb} = 3'b010;
-      13'b00_01_11_???_???_?: {blta, altb, aeqb} = 3'b100;
+      13'b00_01_00_???_???_?: begin
+        {blta, altb, aeqb} = 3'b010;
+      end  // opb_i INF comparisson
+      13'b00_01_01_???_???_?: begin
+        {blta, altb, aeqb} = 3'b100;
+      end
+      13'b00_01_10_???_???_?: begin
+        {blta, altb, aeqb} = 3'b010;
+      end
+      13'b00_01_11_???_???_?: begin
+        {blta, altb, aeqb} = 3'b100;
+      end
 
-      13'b00_00_10_???_???_0: {blta, altb, aeqb} = 3'b010;  // compare base on sign
-      13'b00_00_01_???_???_0: {blta, altb, aeqb} = 3'b100;  // compare base on sign
+      13'b00_00_10_???_???_0: begin
+        {blta, altb, aeqb} = 3'b010;
+      end  // compare base on sign
+      13'b00_00_01_???_???_0: begin
+        {blta, altb, aeqb} = 3'b100;
+      end  // compare base on sign
 
-      13'b00_00_??_???_???_1: {blta, altb, aeqb} = 3'b001;  // compare base on sign both are zero
+      13'b00_00_??_???_???_1: begin
+        {blta, altb, aeqb} = 3'b001;
+      end  // compare base on sign both are zero
 
-      13'b00_00_00_010_???_?: {blta, altb, aeqb} = 3'b100;  // cmp exp, equal sign
-      13'b00_00_00_001_???_?: {blta, altb, aeqb} = 3'b010;
-      13'b00_00_11_010_???_?: {blta, altb, aeqb} = 3'b010;
-      13'b00_00_11_001_???_?: {blta, altb, aeqb} = 3'b100;
+      13'b00_00_00_010_???_?: begin
+        {blta, altb, aeqb} = 3'b100;
+      end  // cmp exp, equal sign
+      13'b00_00_00_001_???_?: begin
+        {blta, altb, aeqb} = 3'b010;
+      end
+      13'b00_00_11_010_???_?: begin
+        {blta, altb, aeqb} = 3'b010;
+      end
+      13'b00_00_11_001_???_?: begin
+        {blta, altb, aeqb} = 3'b100;
+      end
 
-      13'b00_00_00_100_010_?: {blta, altb, aeqb} = 3'b100;  // compare fractions, equal sign, equal exp
-      13'b00_00_00_100_001_?: {blta, altb, aeqb} = 3'b010;
-      13'b00_00_11_100_010_?: {blta, altb, aeqb} = 3'b010;
-      13'b00_00_11_100_001_?: {blta, altb, aeqb} = 3'b100;
+      13'b00_00_00_100_010_?: begin
+        {blta, altb, aeqb} = 3'b100;
+      end  // compare fractions, equal sign, equal exp
+      13'b00_00_00_100_001_?: begin
+        {blta, altb, aeqb} = 3'b010;
+      end
+      13'b00_00_11_100_010_?: begin
+        {blta, altb, aeqb} = 3'b010;
+      end
+      13'b00_00_11_100_001_?: begin
+        {blta, altb, aeqb} = 3'b100;
+      end
 
-      13'b00_00_00_100_100_?: {blta, altb, aeqb} = 3'b001;
-      13'b00_00_11_100_100_?: {blta, altb, aeqb} = 3'b001;
+      13'b00_00_00_100_100_?: begin
+        {blta, altb, aeqb} = 3'b001;
+      end
+      13'b00_00_11_100_100_?: begin
+        {blta, altb, aeqb} = 3'b001;
+      end
 
-      default: {blta, altb, aeqb} = 3'b000;
+      default: begin
+        {blta, altb, aeqb} = 3'b000;
+      end
     endcase
   end
 
@@ -166,15 +230,30 @@ module pfpu64_fcmp (
   reg  generic_cmp_flag;  // ordered / unordered
   wire cmp_flag = (unordered_cmp_bit_i & anan) | generic_cmp_flag;
 
-  always @(altb or blta or aeqb or generic_cmp_opc_i) begin
+  // Select the requested comparison result.
+  always @(altb or blta or aeqb or generic_cmp_opc_i) begin : p_generic_cmp_flag
     case (generic_cmp_opc_i)  // synthesis parallel_case
-      GENERIC_SFEQ: generic_cmp_flag = aeqb;
-      GENERIC_SFNE: generic_cmp_flag = ~aeqb;
-      GENERIC_SFGT: generic_cmp_flag = blta & ~aeqb;
-      GENERIC_SFGE: generic_cmp_flag = blta | aeqb;
-      GENERIC_SFLT: generic_cmp_flag = altb & ~aeqb;
-      GENERIC_SFLE: generic_cmp_flag = altb | aeqb;
-      default:      generic_cmp_flag = 1'b0;
+      GENERIC_SFEQ: begin
+        generic_cmp_flag = aeqb;
+      end
+      GENERIC_SFNE: begin
+        generic_cmp_flag = ~aeqb;
+      end
+      GENERIC_SFGT: begin
+        generic_cmp_flag = blta & ~aeqb;
+      end
+      GENERIC_SFGE: begin
+        generic_cmp_flag = blta | aeqb;
+      end
+      GENERIC_SFLT: begin
+        generic_cmp_flag = altb & ~aeqb;
+      end
+      GENERIC_SFLE: begin
+        generic_cmp_flag = altb | aeqb;
+      end
+      default: begin
+        generic_cmp_flag = 1'b0;
+      end
     endcase
   end
 
@@ -182,8 +261,8 @@ module pfpu64_fcmp (
   assign addsub_agtb_o = exp_gt | (exp_eq & fract_gt);
   assign addsub_aeqb_o = exp_eq & fract_eq;
 
-  assign cmp_flag_o    = cmp_flag;
-  assign inv_o         = inv_cmp;
-  assign inf_o         = infa_i | infb_i;
-  assign ready_o       = fpu_op_is_comp_i;
+  assign cmp_flag_o = cmp_flag;
+  assign inv_o      = inv_cmp;
+  assign inf_o      = infa_i | infb_i;
+  assign ready_o    = fpu_op_is_comp_i;
 endmodule

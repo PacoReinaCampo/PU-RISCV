@@ -42,14 +42,5 @@
 ##                                                                               ##
 ###################################################################################
 
-all: build simulate
-
-build:
-	xvlog -prj system.prj
-
-simulate:
-	xelab peripheral_testbench
-	xsim -R peripheral_testbench
-
-clean:
-	rm -rf *.dir *.jou *.log *.pb *.vcd .Xil
+ROOT_DIR := $(abspath ../../../../../../..)
+include ../multi/bin/Makefile.include

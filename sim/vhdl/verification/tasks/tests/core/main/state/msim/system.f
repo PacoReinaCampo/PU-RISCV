@@ -42,50 +42,6 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../../../rtl/vhdl/pkg/peripheral_ahb4_vhdl_pkg.vhd
-../../../../../../../../../rtl/vhdl/pkg/peripheral_biu_vhdl_pkg.vhd
-../../../../../../../../../rtl/vhdl/pkg/pu_riscv_vhdl_pkg.vhd
-../../../../../../../../../rtl/vhdl/pkg/vhdl_pkg.vhd
-
-../../../../../../../../../rtl/vhdl/core/cache/pu_riscv_dcache_core.vhd
-../../../../../../../../../rtl/vhdl/core/cache/pu_riscv_dext.vhd
-../../../../../../../../../rtl/vhdl/core/cache/pu_riscv_icache_core.vhd
-../../../../../../../../../rtl/vhdl/core/cache/pu_riscv_noicache_core.vhd
-../../../../../../../../../rtl/vhdl/core/decode/pu_riscv_id.vhd
-../../../../../../../../../rtl/vhdl/core/execute/pu_riscv_alu.vhd
-../../../../../../../../../rtl/vhdl/core/execute/pu_riscv_bu.vhd
-../../../../../../../../../rtl/vhdl/core/execute/pu_riscv_divider.vhd
-../../../../../../../../../rtl/vhdl/core/execute/pu_riscv_execution.vhd
-../../../../../../../../../rtl/vhdl/core/execute/pu_riscv_lsu.vhd
-../../../../../../../../../rtl/vhdl/core/execute/pu_riscv_multiplier.vhd
-../../../../../../../../../rtl/vhdl/core/fetch/pu_riscv_if.vhd
-../../../../../../../../../rtl/vhdl/core/memory/pu_riscv_dmem_ctrl.vhd
-../../../../../../../../../rtl/vhdl/core/memory/pu_riscv_imem_ctrl.vhd
-../../../../../../../../../rtl/vhdl/core/memory/pu_riscv_membuf.vhd
-../../../../../../../../../rtl/vhdl/core/memory/pu_riscv_memmisaligned.vhd
-../../../../../../../../../rtl/vhdl/core/memory/pu_riscv_mmu.vhd
-../../../../../../../../../rtl/vhdl/core/memory/pu_riscv_mux.vhd
-../../../../../../../../../rtl/vhdl/core/memory/pu_riscv_pmachk.vhd
-../../../../../../../../../rtl/vhdl/core/memory/pu_riscv_pmpchk.vhd
-../../../../../../../../../rtl/vhdl/core/main/pu_riscv_bp.vhd
-../../../../../../../../../rtl/vhdl/core/main/pu_riscv_core.vhd
-../../../../../../../../../rtl/vhdl/core/main/pu_riscv_du.vhd
-../../../../../../../../../rtl/vhdl/core/main/pu_riscv_memory.vhd
-../../../../../../../../../rtl/vhdl/core/main/pu_riscv_rf.vhd
-../../../../../../../../../rtl/vhdl/core/main/pu_riscv_state.vhd
-../../../../../../../../../rtl/vhdl/core/main/pu_riscv_writeback.vhd
-
-../../../../../../../../../rtl/vhdl/memory/pu_riscv_ram_1r1w.vhd
-../../../../../../../../../rtl/vhdl/memory/pu_riscv_ram_1r1w_generic.vhd
-../../../../../../../../../rtl/vhdl/memory/pu_riscv_ram_1rw.vhd
-../../../../../../../../../rtl/vhdl/memory/pu_riscv_ram_1rw_generic.vhd
-../../../../../../../../../rtl/vhdl/memory/pu_riscv_ram_queue.vhd
-
-../../../../../../../../../rtl/vhdl/module/ahb4/pu_riscv_biu2ahb4.vhd
-../../../../../../../../../rtl/vhdl/module/ahb4/pu_riscv_ahb4.vhd
-
-../../../../../../../../../verification/tasks/vhdl/library/pu/ahb4/pu_riscv_memory_model_ahb4.vhd
-../../../../../../../../../verification/tasks/vhdl/library/pu/ahb4/pu_riscv_mmio_if_ahb4.vhd
-../../../../../../../../../verification/tasks/vhdl/library/pu/ahb4/pu_riscv_testbench_ahb4.vhd
-../../../../../../../../../verification/tasks/vhdl/library/bfm/pu_riscv_dbg_bfm.vhd
-../../../../../../../../../verification/tasks/vhdl/library/bfm/pu_riscv_htif.vhd
+# Mixed HDL source order for ModelSim. Use make for libraries, generics and elaboration.
+vcom -2008 ../../../../../../../../../rtl/vhdl/pkg/core/vhdl_pkg.vhd ../../../../../../../../../rtl/vhdl/pkg/core/peripheral_biu_vhdl_pkg.vhd ../../../../../../../../../rtl/vhdl/pkg/core/pu_riscv_vhdl_pkg.vhd ../../../../../../../../../rtl/vhdl/core/main/pu_riscv_state.vhd
+vlog -sv +incdir+../../../../../../../../../verification/tasks/library/core/main +define+PU_RISCV_VHDL +define+PU_RISCV_MSIM_VHDL ../../../../../../../../../verification/tasks/application/core/main/pu_riscv_state_unit_testbench.sv

@@ -42,47 +42,31 @@
 ##                                                                               ##
 ###################################################################################
 
-all: sim
+# Support make -f sims/Makefile.<engine> from the local bin directory.
+ifeq ($(words $(MAKEFILE_LIST)),1)
+SIM ?= iverilog
+include Makefile
+else
+ifneq ($(LINT_FIRST),)
+# Lint the same cache and multiplier configuration as the timed run.
+# Verilator 4 needs an explicit unroll bound for cache replacement reset.
+ifneq ($(filter module pu,$(MODE)),)
+LINT_PARAMS := -GXLEN=$(XLEN) -GPLEN=$(PLEN) -GICACHE_SIZE=$(ICACHE_SIZE) \
+  -GDCACHE_SIZE=$(DCACHE_SIZE) -GMULT_LATENCY=$(MULT_LATENCY)
+endif
+define LINT_RTL
+verilator --lint-only -Wno-fatal --unroll-count 1024 --top-module $(RTL_TOP) \
+  $(LINT_PARAMS) $(PACKAGE_VLOG) $(RTL_VLOG)
+endef
+endif
+define RUN_ICARUS
+iverilog -g2012 -s $(TB_TOP) $(foreach p,$(PARAMETERS),-P$(TB_TOP).$(p)) \
+  $(addprefix -D,$(DEFINES)) $(addprefix -I,$(INC_DIR)) -o run.vvp $(VLOG)
+timeout 180 vvp -N run.vvp | tee result.log
+endef
 
-#################################################################
-# Make Targets
-#################################################################
-SIM_OPTS=-c +notimingchecks
-
-.PHONY: sim clean
-
-LOG = log/$(TOP).log
-
-sim: vlog
-	echo "--- Running sim"
-	vvp $(SIM_OPTS) \
-	-l $(LOG) $(TOP) \
-	-do "run -all; quit" \
-	$(foreach p, $(PARAMETERS),-g`echo $p | sed -r 's/(\w+)=([^0-9].*)/\1="\2"/'`)
-	
-clean:
-	@rm -rf work log
-
-
-#################################################################
-## VHDL
-#################################################################
-
-
-#################################################################
-## Verilog
-#################################################################
-.PHONY: vlog
-
-vlog: work $(VLOG)
-	echo "--- Running vlog"
-	vlog -work work $(VLOG) \
-	-sv
-
-
-#################################################################
-## libraries
-#################################################################
-work:
-	vlib $@
-	mkdir -p log
+define RUN_ENGINE
+$(LINT_RTL)
+$(RUN_ICARUS)
+endef
+endif

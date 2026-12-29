@@ -47,8 +47,10 @@ use work.pu_riscv_vhdl_pkg.all;
 use work.peripheral_biu_vhdl_pkg.all;
 use work.vhdl_pkg.all;
 
+-- Physical memory attribute decoding and address matching.
 entity pu_riscv_pmachk is
   generic (
+    -- Processor word size and interface dimensions.
     XLEN    : integer := 64;
     PLEN    : integer := 64;
     PMA_CNT : integer := 4
@@ -69,6 +71,7 @@ entity pu_riscv_pmachk is
     misaligned_i : in std_logic;        -- Misaligned access
 
     -- Output
+    -- Decoded memory attributes.
     pma_o             : out std_logic_vector(13 downto 0);
     exception_o       : out std_logic;
     misaligned_o      : out std_logic;
@@ -78,6 +81,7 @@ entity pu_riscv_pmachk is
     );
 end pu_riscv_pmachk;
 
+-- Compare the requested address range with configured memory regions.
 architecture rtl of pu_riscv_pmachk is
   ------------------------------------------------------------------------------
   -- Functions
@@ -85,8 +89,10 @@ architecture rtl of pu_riscv_pmachk is
 
   -- convert transfer size in number of bytes in transfer
   function size2bytes (
+    -- Transfer size and byte address.
     size : std_logic_vector(2 downto 0)
     ) return integer is
+    -- Accumulate the result of size2bytes.
     variable size2bytes_return : integer;
   begin
     case (size) is
@@ -111,6 +117,7 @@ architecture rtl of pu_riscv_pmachk is
     na4    : std_logic;                 -- special case na4
     pmaddr : std_logic_vector(PLEN-1 downto 2)
     ) return std_logic_vector is
+    -- Local iteration and comparison state.
     variable n               : integer;
     variable truth           : std_logic;
     variable mask            : std_logic_vector(PLEN-1 downto 2);
@@ -133,17 +140,19 @@ architecture rtl of pu_riscv_pmachk is
     end if;
 
     -- create mask
-    mask := std_logic_vector(to_unsigned(1, PLEN-2) sll n);
+    mask := std_logic_vector(shift_left(not to_unsigned(0, PLEN-2), n));
 
     -- lower bound address
     napot_lb_return := pmaddr and mask;
     return napot_lb_return;
   end napot_lb;
 
+  -- Calculate the upper bound of a naturally aligned region.
   function napot_ub (
     na4    : std_logic;                 -- special case na4
     pmaddr : std_logic_vector(PLEN-1 downto 2)
     ) return std_logic_vector is
+    -- Local iteration and comparison state.
     variable n               : integer;
     variable truth           : std_logic;
     variable mask            : std_logic_vector(PLEN-1 downto 2);
@@ -167,7 +176,7 @@ architecture rtl of pu_riscv_pmachk is
     end if;
 
     -- create mask and increment
-    mask := std_logic_vector(to_unsigned(1, PLEN-2) sll n);
+    mask := std_logic_vector(shift_left(not to_unsigned(0, PLEN-2), n));
     incr := std_logic_vector(to_unsigned(1, PLEN-2) sll n);
 
     -- upper bound address
@@ -177,17 +186,19 @@ architecture rtl of pu_riscv_pmachk is
 
   -- Is ANY byte of 'access' in pma range?
   function match_any (
+    -- Lower and upper address bounds.
     access_lb : std_logic_vector(PLEN-1 downto 2);
     access_ub : std_logic_vector(PLEN-1 downto 2);
     pma_lb    : std_logic_vector(PLEN-1 downto 2);
     pma_ub    : std_logic_vector(PLEN-1 downto 2)
 
     ) return std_logic is
+    -- Accumulate the result of match_any.
     variable match_any_return : std_logic;
   begin
     --    Check if ANY byte of the access lies within the PMA range
     --  *   pma_lb <= range < pma_ub
-    --  * 
+    --  *
     --  *   match_none = (access_lb >= pma_ub) OR (access_ub < pma_lb)  (1)
     --  *   match_any  = !match_none                                    (2)
 
@@ -202,18 +213,20 @@ architecture rtl of pu_riscv_pmachk is
 
   -- Are ALL bytes of 'access' in PMA range?
   function match_all (
+    -- Lower and upper address bounds.
     access_lb : std_logic_vector(PLEN-1 downto 2);
     access_ub : std_logic_vector(PLEN-1 downto 2);
     pma_lb    : std_logic_vector(PLEN-1 downto 2);
     pma_ub    : std_logic_vector(PLEN-1 downto 2)
 
     ) return std_logic is
+    -- Accumulate the result of match_all.
     variable match_all_return : std_logic;
   begin
-    if (access_lb >= pma_lb) or (access_ub < pma_ub) then
-      match_all_return := '0';
-    else
+    if (access_lb >= pma_lb) and (access_ub < pma_ub) then
       match_all_return := '1';
+    else
+      match_all_return := '0';
     end if;
 
     return match_all_return;
@@ -221,9 +234,10 @@ architecture rtl of pu_riscv_pmachk is
 
   -- get highest priority (==lowest number) PMA that matches
   function highest_priority_match (
+    -- Memory region comparison inputs.
     m : std_logic_vector(PMA_CNT-1 downto 0)
     ) return integer is
-    variable n                             : integer;
+    -- Local iteration and comparison state.
     variable highest_priority_match_return : integer;
   begin
     highest_priority_match_return := 0;  -- default value
@@ -239,17 +253,19 @@ architecture rtl of pu_riscv_pmachk is
   ------------------------------------------------------------------------------
   -- Variables
   ------------------------------------------------------------------------------
+  -- Bounds of the requested memory range.
   signal access_ub       : std_logic_vector(PLEN-1 downto 0);
   signal access_lb       : std_logic_vector(PLEN-1 downto 0);
   signal pma_ub          : std_logic_matrix(PMA_CNT-1 downto 0)(PLEN-1 downto 2);
   signal pma_lb          : std_logic_matrix(PMA_CNT-1 downto 0)(PLEN-1 downto 2);
   signal pma_match       : std_logic_vector(PMA_CNT-1 downto 0);
   signal pma_match_all   : std_logic_vector(PMA_CNT-1 downto 0);
-  signal matched_pma_idx : std_logic_vector(PLEN-1 downto 0);
+  signal matched_pma_idx : natural range 0 to PMA_CNT-1;
   signal pmacfg          : std_logic_matrix(PMA_CNT-1 downto 0)(13 downto 0);
   signal matched_pma     : std_logic_vector(13 downto 0);
 
   -- Outputto 0);
+  -- Selected exception state.
   signal exception  : std_logic;
   signal misaligned : std_logic;
 
@@ -259,7 +275,7 @@ begin
   ------------------------------------------------------------------------------
 
   -- PMA configurations
-  generating_0 : for i in 0 to PMA_CNT - 1 generate
+  gen_attributes : for i in 0 to PMA_CNT - 1 generate
     pmacfg(i)(13 downto 12) <= MEM_TYPE_IO(1 downto 0)
                                when pma_cfg_i(i)(13 downto 12) = MEM_TYPE_EMPTY(1 downto 0) else pma_cfg_i(i)(13 downto 12);
     pmacfg(i)(3 downto 2) <= AMO_TYPE_NONE(1 downto 0)
@@ -279,15 +295,18 @@ begin
                     when pma_cfg_i(i)(13 downto 12) = MEM_TYPE_IO(1 downto 0) else '1';
     pmacfg(i)(4)          <= pma_cfg_i(i)(4);
     pmacfg(i)(1 downto 0) <= pma_cfg_i(i)(1 downto 0);
-  end generate;
+  end generate gen_attributes;
 
   -- Address Range Matching
   access_lb <= adr_i;
-  access_ub <= std_logic_vector(unsigned(adr_i)+("0000000000000" & unsigned(size_i))-"0000000000000001");
+  -- The access ends at the final byte, while each PMA upper bound is exclusive.
+  access_ub <= std_logic_vector(unsigned(adr_i) + (size2bytes(size_i) - 1))
+               when size2bytes(size_i) > 0 else (others => 'X');
 
-  generating_1 : for i in 0 to PMA_CNT - 1 generate
+  -- Replicate regions across the selected range.
+  gen_regions : for i in 0 to PMA_CNT - 1 generate
     -- lower bounds
-    processing_0 : process (pma_adr_i, pma_ub, pmacfg)
+    p_lower_bound : process (pma_adr_i, pma_ub, pmacfg)
     begin
       case ((pmacfg(i)(1 downto 0))) is
         -- TOR after NAPOT ...
@@ -308,10 +327,10 @@ begin
         when others =>
           pma_lb(i) <= (others => 'X');
       end case;
-    end process;
+    end process p_lower_bound;
 
     -- upper bounds
-    processing_1 : process (pma_adr_i, pmacfg)
+    p_upper_bound : process (pma_adr_i, pmacfg)
     begin
       case ((pmacfg(i)(1 downto 0))) is
         when TOR =>
@@ -323,15 +342,15 @@ begin
         when others =>
           pma_ub(i) <= (others => 'X');
       end case;
-    end process;
+    end process p_upper_bound;
 
     -- match
     pma_match(i)     <= match_any(access_lb(PLEN-1 downto 2), access_ub(PLEN-1 downto 2), pma_lb(i), pma_ub(i)) and to_stdlogic(pmacfg(i)(1 downto 0) /= OFF);
-    pma_match_all(i) <= match_any(access_lb(PLEN-1 downto 2), access_ub(PLEN-1 downto 2), pma_lb(i), pma_ub(i)) and to_stdlogic(pmacfg(i)(1 downto 0) /= OFF);
-  end generate;
+    pma_match_all(i) <= match_all(access_lb(PLEN-1 downto 2), access_ub(PLEN-1 downto 2), pma_lb(i), pma_ub(i)) and to_stdlogic(pmacfg(i)(1 downto 0) /= OFF);
+  end generate gen_regions;
 
-  matched_pma_idx <= std_logic_vector(to_unsigned(highest_priority_match(pma_match_all), PLEN));
-  matched_pma     <= pmacfg(to_integer(unsigned(matched_pma_idx)));
+  matched_pma_idx <= highest_priority_match(pma_match_all);
+  matched_pma     <= pmacfg(matched_pma_idx);
   pma_o           <= matched_pma;
 
   -- Access/Misaligned Exception

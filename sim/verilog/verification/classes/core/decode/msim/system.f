@@ -42,8 +42,9 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../rtl/verilog/pkg/peripheral/axi4/peripheral_axi4_pkg.sv
-
-../../../../../../../verification/classes/application/core/apb4/peripheral_design.sv
-
-../../../../../../../verification/classes/library/core/apb4/peripheral_testbench.sv
++incdir+../../../../../../../verification/classes/library/core/decode
+../../../../../../../rtl/verilog/pkg/core/peripheral_biu_verilog_pkg.sv
+../../../../../../../rtl/verilog/pkg/core/pu_riscv_verilog_pkg.sv
+../../../../../../../rtl/verilog/core/decode/pu_riscv_id.sv
+../../../../../../../verification/classes/library/core/decode/pu_riscv_id_unit_classes.sv
+../../../../../../../verification/classes/application/core/decode/pu_riscv_id_unit_testbench.sv

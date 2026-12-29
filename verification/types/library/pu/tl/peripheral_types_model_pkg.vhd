@@ -37,52 +37,174 @@
 --------------------------------------------------------------------------------
 
 library ieee;
-use ieee.std_logic_1164.all;
-use std.textio.all;
-use ieee.std_logic_textio.all;
+  use ieee.std_logic_1164.all;
+  use std.textio.all;
 
+-- Shared by the six PU bus fixtures. The column widths are independent of XLEN.
 package peripheral_types_model_pkg is
-  type integer_array is array (integer range <>) of integer;
 
-  procedure TestInit (TestName        : string; variable Results : inout integer_array);
-  procedure TestInit (TestName        : string; variable Results : inout integer_array; variable Count : inout natural);
-  procedure AccumulateResults (IntVal : integer; Num : integer; variable Results : inout integer_array);
-  procedure PrintResults (Results     : integer_array);
+  -- One line represents either a retired instruction or a completed tohost write.
 
-end peripheral_types_model_pkg;
+  type retire_t is record
+    -- Sample cycle, program counter, instruction and terminal status.
+    cycle  : positive;
+    pc     : std_logic_vector(63 downto 0);
+    instr  : std_logic_vector(31 downto 0);
+    status : std_logic_vector(31 downto 0);
+  end record;
+
+  -- Both event kinds must occur before a test can pass.
+
+  type event_t is (RETIREMENT, COMPLETION);
+
+  -- Count each kind of record separately.
+
+  type coverage_t is array (event_t) of natural;
+
+  -- A single replay process owns the ordering and coverage state.
+
+  type scoreboard_t is record
+    -- Remember the last accepted timestamp and event counts.
+    last_cycle : natural;
+    hits       : coverage_t;
+  end record;
+
+  -- Start at cycle zero with no observed events.
+  constant EMPTY_SCOREBOARD : scoreboard_t := (0, (others => 0));
+
+  -- The terminal record carries a successful status and no instruction.
+  constant SUCCESS : retire_t := (1, (others => '0'), (others => '0'), x"00000001");
+
+  -- Decode exactly four fields, rejecting any unknown or truncated digit.
+
+  procedure read_retire (
+    -- Source stream.
+    file stream : text;
+    -- Record decoded from this line.
+    variable item : out retire_t
+  );
+  -- Compare observations against ordering, alignment and termination requirements.
+
+  procedure observe (
+    -- Accumulate ordering and coverage state.
+    variable sb : inout scoreboard_t;
+    -- Current processor event.
+    constant ITEM : in retire_t
+  );
+  -- Check that all expected event classes have been covered at end of file.
+
+  procedure check_complete (
+    -- Final ordering and coverage state.
+    constant SB : in scoreboard_t
+  );
+
+end package peripheral_types_model_pkg;
 
 package body peripheral_types_model_pkg is
-  procedure TestInit (TestName : string; variable Results : inout integer_array) is
-  begin
-    write(OUTPUT, LF&LF & TestName & LF);
-    Results := (Results'range => 0);
-    write(OUTPUT, "1st 20 values = ");
-  end;
 
-  procedure TestInit (TestName : string; variable Results : inout integer_array; variable Count : inout natural) is
-  begin
-    Count   := Count + 1;
-    write(OUTPUT, LF&LF & "Test " & integer'image(Count) & ": " & TestName & LF);
-    Results := (Results'range => 0);
-    write(OUTPUT, "1st 20 values = ");
-  end;
+  -- Whitespace is permitted between columns, never inside a number.
 
-  procedure AccumulateResults (IntVal : integer; Num : integer; variable Results : inout integer_array) is
+  function is_space (
+    -- Current character in the trace line.
+    c : character
+  ) return boolean is
   begin
-    Results(IntVal) := Results(IntVal) + 1;
-    if Num < 20 then
-      write(OUTPUT, integer'image(IntVal) & " ");
-    end if;
-  end;
+    return c = ' ' or c = ht or c = cr;
+  end function is_space;
 
-  procedure PrintResults (Results : integer_array) is
+  -- Check tokens before HREAD so nonbinary logic values cannot be accepted.
+
+  procedure read_retire (
+    -- Source stream.
+    file stream : text;
+    -- Record decoded from this line.
+    variable item : out retire_t
+  ) is
+
+    -- TextIO owns the input line until it has been consumed.
+    variable row   : line;
+    variable ok    : boolean;
+    variable stamp : integer;
+    -- The decimal timestamp is followed by fixed-width hexadecimal fields.
+    variable field  : natural := 0;
+    variable digits : natural := 0;
+
   begin
-    write(OUTPUT, LF & "Accumulated Results.  Expecting approximately 1000 of each per weight." & LF);
-    for i in Results'range loop
-      if Results(i) > 0 then
-        write(OUTPUT, "**  ");
-        write(OUTPUT, integer'image(i) & " : " & integer'image(Results(i)) & LF);
+    readline(stream, row);
+
+    for pos in row.all'range loop
+      if is_space(row(pos)) then
+        digits := 0;
+      else
+        if digits = 0 then
+          field := field + 1;
+        end if;
+        digits := digits + 1;
+        assert field <= 4 and
+          ((row(pos) >= '0' and row(pos) <= '9') or
+           (field > 1 and ((row(pos) >= 'a' and row(pos) <= 'f') or
+                           (row(pos) >= 'A' and row(pos) <= 'F'))))
+          report "Invalid retirement trace character or trailing field" severity failure;
+        if pos = row.all'high or is_space(row(pos + 1)) then
+          assert field = 1 or (field = 2 and digits = 16) or (field >= 3 and digits = 8)
+            report "Incorrect retirement trace field width" severity failure;
+        end if;
       end if;
     end loop;
-  end;
-end peripheral_types_model_pkg;
+
+    assert field = 4 report "Incomplete retirement trace record" severity failure;
+    read(row, stamp, ok);
+    assert ok and stamp > 0 report "Cycle must be positive" severity failure;
+    item.cycle := stamp;
+    hread(row, item.pc, ok);
+    assert ok report "Malformed program counter" severity failure;
+    hread(row, item.instr, ok);
+    assert ok report "Malformed instruction" severity failure;
+    hread(row, item.status, ok);
+    assert ok report "Malformed tohost status" severity failure;
+    deallocate(row);
+  end procedure read_retire;
+
+  -- Match the terminal event independently of the trace producer.
+
+  procedure observe (
+    -- Accumulate ordering and coverage state.
+    variable sb : inout scoreboard_t;
+    -- Current processor event.
+    constant ITEM : in retire_t
+  ) is
+
+    -- The observed status selects a mutually exclusive coverage bin.
+    variable kind : event_t;
+
+  begin
+    assert sb.hits(COMPLETION) = 0 report "Record after tohost" severity failure;
+    assert ITEM.cycle > sb.last_cycle report "Nonmonotonic retirement cycle" severity failure;
+
+    if ITEM.status = x"00000000" then
+      kind := RETIREMENT;
+      assert ITEM.pc(0) = '0' report "Misaligned retirement PC" severity failure;
+    else
+      kind := COMPLETION;
+      assert ITEM.pc = SUCCESS.pc and ITEM.instr = SUCCESS.instr and ITEM.status = SUCCESS.status
+        report "Invalid tohost completion" severity failure;
+    end if;
+
+    sb.hits(kind) := sb.hits(kind) + 1;
+    sb.last_cycle := ITEM.cycle;
+  end procedure observe;
+
+  -- Reject empty traces, premature completion and truncation.
+
+  procedure check_complete (
+    -- Final ordering and coverage state.
+    constant SB : in scoreboard_t
+  ) is
+  begin
+    assert SB.hits(RETIREMENT) > 0 report "No retired instruction" severity failure;
+    assert SB.hits(COMPLETION) = 1 report "Missing tohost completion" severity failure;
+    report "Retired instructions " & natural'image(SB.hits(RETIREMENT)) &
+           ", completion cycle " & natural'image(SB.last_cycle);
+  end procedure check_complete;
+
+end package body peripheral_types_model_pkg;

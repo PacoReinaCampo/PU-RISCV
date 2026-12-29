@@ -35,10 +35,10 @@ typedef class uvm_status_container;
 //
 // CLASS: uvm_object
 //
-// The uvm_object class is the base class for all UVM data and hierarchical 
+// The uvm_object class is the base class for all UVM data and hierarchical
 // classes. Its primary role is to define a set of methods for such common
 // operations as <create>, <copy>, <compare>, <print>, and <record>. Classes
-// deriving from uvm_object must implement the pure virtual methods such as 
+// deriving from uvm_object must implement the pure virtual methods such as
 // <create> and <get_type_name>.
 //
 //------------------------------------------------------------------------------
@@ -51,7 +51,7 @@ virtual class uvm_object extends uvm_void;
   // Creates a new uvm_object with the given instance ~name~. If ~name~ is not
   // supplied, the object is unnamed.
 
-  extern function new (string name="");
+  extern function new(string name = "");
 
 
   // Group: Seeding
@@ -74,12 +74,12 @@ virtual class uvm_object extends uvm_void;
   //
   // Calls ~srandom~ on the object to reseed the object using the UVM seeding
   // mechanism, which sets the seed based on type name and instance name instead
-  // of based on instance position in a thread. 
+  // of based on instance position in a thread.
   //
   // If the <use_uvm_seeding> static variable is set to 0, then reseed() does
-  // not perform any function. 
+  // not perform any function.
 
-  extern function void reseed ();
+  extern function void reseed();
 
 
   // Group: Identification
@@ -89,7 +89,7 @@ virtual class uvm_object extends uvm_void;
   // Sets the instance name of this object, overwriting any previously
   // given name.
 
-  extern virtual function void set_name (string name);
+  extern virtual function void set_name(string name);
 
 
   // Function: get_name
@@ -97,14 +97,14 @@ virtual class uvm_object extends uvm_void;
   // Returns the name of the object, as provided by the ~name~ argument in the
   // <new> constructor or <set_name> method.
 
-  extern virtual function string get_name ();
+  extern virtual function string get_name();
 
 
   // Function: get_full_name
   //
   // Returns the full hierarchical name of this object. The default
   // implementation is the same as <get_name>, as uvm_objects do not inherently
-  // possess hierarchy. 
+  // possess hierarchy.
   //
   // Objects possessing hierarchy, such as <uvm_components>, override the default
   // implementation. Other objects might be associated with component hierarchy
@@ -114,14 +114,14 @@ virtual class uvm_object extends uvm_void;
   // full name concatenated with the sequence's name. This provides the sequence
   // a full context, which is useful when debugging.
 
-  extern virtual function string get_full_name ();
+  extern virtual function string get_full_name();
 
 
   // Function: get_inst_id
   //
   // Returns the object's unique, numeric instance identifier.
 
-  extern virtual function int get_inst_id ();
+  extern virtual function int get_inst_id();
 
 
   // Function: get_inst_count
@@ -131,7 +131,7 @@ virtual class uvm_object extends uvm_void;
   // simulation. The instance counter is used to form a unique numeric instance
   // identifier.
 
-  extern static  function int get_inst_count();
+  extern static function int get_inst_count();
 
 
   // Function: get_type
@@ -160,7 +160,7 @@ virtual class uvm_object extends uvm_void;
   //
   // This function is implemented by the `uvm_*_utils macros, if employed.
 
-  extern static function uvm_object_wrapper get_type ();
+  extern static function uvm_object_wrapper get_type();
 
 
   // Function: get_object_type
@@ -191,7 +191,7 @@ virtual class uvm_object extends uvm_void;
   //
   // This function is implemented by the `uvm_*_utils macros, if employed.
 
-  extern virtual function uvm_object_wrapper get_object_type ();
+  extern virtual function uvm_object_wrapper get_object_type();
 
 
   // Function: get_type_name
@@ -201,7 +201,7 @@ virtual class uvm_object extends uvm_void;
   // functions in the library, and it is used by the factory for creating
   // objects.
   //
-  // This function must be defined in every derived class. 
+  // This function must be defined in every derived class.
   //
   // A typical implementation is as follows:
   //
@@ -217,7 +217,9 @@ virtual class uvm_object extends uvm_void;
   // without need of an object of the class, i.e., to enable access via the
   // scope operator, ~mytype::type_name~.
 
-  virtual function string get_type_name (); return "<unknown>"; endfunction
+  virtual function string get_type_name();
+    return "<unknown>";
+  endfunction
 
 
   // Group: Creation
@@ -235,28 +237,30 @@ virtual class uvm_object extends uvm_void;
   //|    virtual function uvm_object create(string name="");
   //|      mytype t = new(name);
   //|      return t;
-  //|    endfunction 
+  //|    endfunction
 
-  virtual function uvm_object create (string name=""); return null; endfunction
+  virtual function uvm_object create(string name = "");
+    return null;
+  endfunction
 
-  
+
   // Function: clone
   //
   // The ~clone~ method creates and returns an exact copy of this object.
-  // 
+  //
   // The default implementation calls <create> followed by <copy>. As clone is
-  // virtual, derived classes may override this implementation if desired. 
+  // virtual, derived classes may override this implementation if desired.
 
-  extern virtual function uvm_object clone ();
+  extern virtual function uvm_object clone();
 
 
   // Group: Printing
 
   // Function: print
-  // 
+  //
   // The ~print~ method deep-prints this object's properties in a format and
   // manner governed by the given ~printer~ argument; if the ~printer~ argument
-  // is not provided, the global <uvm_default_printer> is used. See 
+  // is not provided, the global <uvm_default_printer> is used. See
   // <uvm_printer> for more information on printer output formatting. See also
   // <uvm_line_printer>, <uvm_tree_printer>, and <uvm_table_printer> for details
   // on the pre-defined printer "policies," or formatters, provided by the UVM.
@@ -266,13 +270,13 @@ virtual class uvm_object extends uvm_void;
   // must override the <do_print> method and use the provided printer policy
   // class to format the output.
 
-  extern function void print (uvm_printer printer=null);
+  extern function void print(uvm_printer printer = null);
 
 
   // Function: sprint
   //
   // The ~sprint~ method works just like the <print> method, except the output
-  // is returned in a string rather than displayed. 
+  // is returned in a string rather than displayed.
   //
   // The ~sprint~ method is not virtual and must not be overloaded. To include
   // additional fields in the <print> and ~sprint~ operation, derived classes
@@ -280,13 +284,13 @@ virtual class uvm_object extends uvm_void;
   // class to format the output. The printer policy will manage all string
   // concatenations and provide the string to ~sprint~ to return to the caller.
 
-  extern function string sprint (uvm_printer printer=null); 
+  extern function string sprint(uvm_printer printer = null);
 
 
   // Function: do_print
   //
   // The ~do_print~ method is the user-definable hook called by <print> and
-  // <sprint> that allows users to customize what gets printed or sprinted 
+  // <sprint> that allows users to customize what gets printed or sprinted
   // beyond the field information provided by the `uvm_field_* macros,
   // <Utility and Field Macros for Components and Objects>.
   //
@@ -316,7 +320,7 @@ virtual class uvm_object extends uvm_void;
   //
   // See <uvm_printer> for information about the printer API.
 
-  extern virtual function void do_print (uvm_printer printer);
+  extern virtual function void do_print(uvm_printer printer);
 
 
   // Function: convert2string
@@ -333,21 +337,21 @@ virtual class uvm_object extends uvm_void;
   // not automatically appear in calls to convert2string.
   //
   // An example implementation of convert2string follows.
-  // 
+  //
   //| class base extends uvm_object;
   //|   string field = "foo";
   //|   virtual function string convert2string();
   //|     convert2string = {"base_field=",field};
   //|   endfunction
   //| endclass
-  //| 
+  //|
   //| class obj2 extends uvm_object;
   //|   string field = "bar";
   //|   virtual function string convert2string();
   //|     convert2string = {"child_field=",field};
   //|   endfunction
   //| endclass
-  //| 
+  //|
   //| class obj extends base;
   //|   int addr = 'h123;
   //|   int data = 'h456;
@@ -391,7 +395,7 @@ virtual class uvm_object extends uvm_void;
   // via a common interface, the uvm_recorder policy provides vendor-independent
   // access to a simulator's recording capabilities.
 
-  extern function void record (uvm_recorder recorder=null);
+  extern function void record(uvm_recorder recorder = null);
 
 
   // Function: do_record
@@ -416,7 +420,7 @@ virtual class uvm_object extends uvm_void;
   //|     recorder.record_object("data", data);
   //|   endfunction
 
-  extern virtual function void do_record (uvm_recorder recorder);
+  extern virtual function void do_record(uvm_recorder recorder);
 
 
   // Group: Copying
@@ -429,7 +433,7 @@ virtual class uvm_object extends uvm_void;
   // classes. To copy the fields of a derived class, that class should override
   // the <do_copy> method.
 
-  extern function void copy (uvm_object rhs);
+  extern function void copy(uvm_object rhs);
 
 
   // Function: do_copy
@@ -451,9 +455,9 @@ virtual class uvm_object extends uvm_void;
   //|    endfunction
   //
   // The implementation must call ~super.do_copy~, and it must $cast the rhs
-  // argument to the derived type before copying. 
+  // argument to the derived type before copying.
 
-  extern virtual function void do_copy (uvm_object rhs);
+  extern virtual function void do_copy(uvm_object rhs);
 
 
   // Group: Comparing
@@ -471,10 +475,10 @@ virtual class uvm_object extends uvm_void;
   // you to control some aspects of the comparison operation. It also stores the
   // results of the comparison, such as field-by-field miscompare information
   // and the total number of miscompares. If a compare policy is not provided,
-  // then the global ~uvm_default_comparer~ policy is used. See <uvm_comparer> 
+  // then the global ~uvm_default_comparer~ policy is used. See <uvm_comparer>
   // for more information.
 
-  extern function bit compare (uvm_object rhs, uvm_comparer comparer=null);
+  extern function bit compare(uvm_object rhs, uvm_comparer comparer = null);
 
 
   // Function: do_compare
@@ -499,27 +503,24 @@ virtual class uvm_object extends uvm_void;
   // A derived class implementation must call ~super.do_compare()~ to ensure its
   // base class' properties, if any, are included in the comparison. Also, the
   // rhs argument is provided as a generic uvm_object. Thus, you must ~$cast~ it
-  // to the type of this object before comparing. 
+  // to the type of this object before comparing.
   //
   // The actual comparison should be implemented using the uvm_comparer object
   // rather than direct field-by-field comparison. This enables users of your
   // class to customize how comparisons are performed and how much miscompare
   // information is collected. See uvm_comparer for more details.
 
-  extern virtual function bit do_compare (uvm_object  rhs,
-                                          uvm_comparer comparer);
+  extern virtual function bit do_compare(uvm_object rhs, uvm_comparer comparer);
 
   // Group: Packing
 
   // Function: pack
 
-  extern function int pack (ref bit bitstream[],
-                            input uvm_packer packer=null);
+  extern function int pack(ref bit bitstream[], input uvm_packer packer = null);
 
   // Function: pack_bytes
 
-  extern function int pack_bytes (ref byte unsigned bytestream[],
-                                  input uvm_packer packer=null);
+  extern function int pack_bytes(ref byte unsigned bytestream[], input uvm_packer packer = null);
 
   // Function: pack_ints
   //
@@ -536,10 +537,9 @@ virtual class uvm_object extends uvm_void;
   // Use the array's built-in ~size~ method to get the number of bytes or ints
   // consumed during the packing process.
 
-  extern function int pack_ints (ref int unsigned intstream[],
-                                 input uvm_packer packer=null);
-  
-  
+  extern function int pack_ints(ref int unsigned intstream[], input uvm_packer packer = null);
+
+
   // Function: do_pack
   //
   // The ~do_pack~ method is the user-definable hook called by the <pack> methods.
@@ -547,7 +547,7 @@ virtual class uvm_object extends uvm_void;
   // operation.
   //
   // The ~packer~ argument is the policy object for packing. The policy object
-  // should be used to pack objects. 
+  // should be used to pack objects.
   //
   // A typical example of an object packing itself is as follows
   //
@@ -584,29 +584,27 @@ virtual class uvm_object extends uvm_void;
   //  - For objects, pack 4 bits immediately before packing the object. For ~null~
   //    objects, pack 4'b0000. For non-~null~ objects, pack 4'b0001.
   //
-  // When the `uvm_field_* macros are used, 
+  // When the `uvm_field_* macros are used,
   // <Utility and Field Macros for Components and Objects>,
-  // the above meta information is included provided the <uvm_packer::use_metadata> 
+  // the above meta information is included provided the <uvm_packer::use_metadata>
   // variable is set for the packer.
   //
   // Packing order does not need to match declaration order. However, unpacking
   // order must match packing order.
 
-  extern virtual function void do_pack (uvm_packer packer);
+  extern virtual function void do_pack(uvm_packer packer);
 
 
   // Group: Unpacking
 
   // Function: unpack
 
-  extern function int unpack (ref   bit        bitstream[],
-                              input uvm_packer packer=null);
+  extern function int unpack(ref bit bitstream[], input uvm_packer packer = null);
 
   // Function: unpack_bytes
 
-  extern function int unpack_bytes (ref byte unsigned bytestream[],
-                                    input uvm_packer packer=null);
-  
+  extern function int unpack_bytes(ref byte unsigned bytestream[], input uvm_packer packer = null);
+
   // Function: unpack_ints
   //
   // The unpack methods extract property values from an array of bits, bytes, or
@@ -625,9 +623,8 @@ virtual class uvm_object extends uvm_void;
   // more information.
   //
   // The return value is the actual number of bits unpacked from the given array.
-  
-  extern function int unpack_ints (ref   int unsigned intstream[],
-                                   input uvm_packer packer=null);
+
+  extern function int unpack_ints(ref int unsigned intstream[], input uvm_packer packer = null);
 
 
   // Function: do_unpack
@@ -657,7 +654,7 @@ virtual class uvm_object extends uvm_void;
   // If your object contains dynamic data (object, string, queue, dynamic array,
   // or associative array), and you intend to <unpack> into an equivalent data
   // structure, you must have included meta-information about the dynamic data
-  // when it was packed. 
+  // when it was packed.
   //
   // - For queues, dynamic arrays, or associative arrays, unpack the number of
   //   elements in the array from the 32 bits immediately before unpacking
@@ -671,26 +668,22 @@ virtual class uvm_object extends uvm_void;
   //   the next property, if any. If the least significant bit is 1, then the
   //   target object should be allocated and its properties unpacked.
 
-  extern virtual function void do_unpack (uvm_packer packer);
+  extern virtual function void do_unpack(uvm_packer packer);
 
 
   // Group: Configuration
 
   // Function: set_int_local
 
-  extern virtual function void  set_int_local    (string      field_name,
-                                                  uvm_bitstream_t value,
-                                                  bit         recurse=1);
+  extern virtual function void set_int_local(string field_name, uvm_bitstream_t value, bit recurse = 1);
 
   // Function: set_string_local
 
-  extern virtual function void  set_string_local (string field_name,
-                                                  string value,
-                                                  bit    recurse=1);
+  extern virtual function void set_string_local(string field_name, string value, bit recurse = 1);
 
   // Function: set_object_local
   //
-  // These methods provide write access to integral, string, and 
+  // These methods provide write access to integral, string, and
   // uvm_object-based properties indexed by a ~field_name~ string. The object
   // designer choose which, if any, properties will be accessible, and overrides
   // the appropriate methods depending on the properties' types. For objects,
@@ -709,7 +702,7 @@ virtual class uvm_object extends uvm_void;
   //|   local shortint myshort; // no access
   //|   local string mystring;
   //|   local obj_type myobj;
-  //| 
+  //|
   //|   // provide access to integral properties
   //|   function void set_int_local(string field_name, uvm_bitstream_t value);
   //|     if (uvm_is_match (field_name, "myint"))
@@ -717,13 +710,13 @@ virtual class uvm_object extends uvm_void;
   //|     else if (uvm_is_match (field_name, "mybyte"))
   //|       mybyte = value;
   //|   endfunction
-  //| 
+  //|
   //|   // provide access to string properties
   //|   function void set_string_local(string field_name, string value);
   //|     if (uvm_is_match (field_name, "mystring"))
   //|       mystring = value;
   //|   endfunction
-  //| 
+  //|
   //|   // provide access to sub-objects
   //|   function void set_object_local(string field_name, uvm_object value,
   //|                                  bit clone=1);
@@ -734,7 +727,7 @@ virtual class uvm_object extends uvm_void;
   //|         if (!$cast(tmp, value) )
   //|           /* error */
   //|         else begin
-  //|           if(clone) 
+  //|           if(clone)
   //|             $cast(myobj, tmp.clone());
   //|           else
   //|             myobj = tmp;
@@ -751,10 +744,7 @@ virtual class uvm_object extends uvm_void;
   // for command-line debugging and auto-configuration) and should not be called
   // directly by the user.
 
-  extern virtual function void  set_object_local (string      field_name,
-                                                  uvm_object  value,
-                                                  bit         clone=1,
-                                                  bit         recurse=1);
+  extern virtual function void set_object_local(string field_name, uvm_object value, bit clone = 1, bit recurse = 1);
 
 
 
@@ -763,9 +753,9 @@ virtual class uvm_object extends uvm_void;
   //                           Do not use directly
   //---------------------------------------------------------------------------
 
-  extern local function void m_pack        (inout uvm_packer packer);
-  extern local function void m_unpack_pre  (inout uvm_packer packer);
-  extern local function void m_unpack_post (uvm_packer packer);
+  extern local function void m_pack(inout uvm_packer packer);
+  extern local function void m_unpack_pre(inout uvm_packer packer);
+  extern local function void m_unpack_post(uvm_packer packer);
 
   // The print_matches bit causes an informative message to be printed
   // when a field is set using one of the set methods.
@@ -775,11 +765,9 @@ virtual class uvm_object extends uvm_void;
   local int m_inst_id;
   static protected int m_inst_count;
 
-  static /*protected*/ uvm_status_container __m_uvm_status_container = new;
+  static  /*protected*/ uvm_status_container __m_uvm_status_container = new;
 
-  extern virtual function void __m_uvm_field_automation (uvm_object tmp_data__,  
-                                                   int        what__, 
-                                                   string     str__);
+  extern virtual function void __m_uvm_field_automation(uvm_object tmp_data__, int what__, string str__);
 
   extern protected virtual function uvm_report_object m_get_report_object();
 
@@ -794,9 +782,9 @@ endclass
 // new
 // ---
 
-function uvm_object::new (string name="");
+function uvm_object::new(string name = "");
 
-  m_inst_id = m_inst_count++;
+  m_inst_id   = m_inst_count++;
   m_leaf_name = name;
 endfunction
 
@@ -804,9 +792,8 @@ endfunction
 // reseed
 // ------
 
-function void uvm_object::reseed ();
-  if(use_uvm_seeding)
-    this.srandom(uvm_create_random_seed(get_type_name(), get_full_name()));
+function void uvm_object::reseed();
+  if (use_uvm_seeding) this.srandom(uvm_create_random_seed(get_type_name(), get_full_name()));
 endfunction
 
 
@@ -831,9 +818,9 @@ endfunction
 // ---------------
 
 function uvm_object_wrapper uvm_object::get_object_type();
-  uvm_coreservice_t cs = uvm_coreservice_t::get();                                                     
-  uvm_factory factory=cs.get_factory();
-  if(get_type_name() == "<unknown>") return null;
+  uvm_coreservice_t cs = uvm_coreservice_t::get();
+  uvm_factory       factory = cs.get_factory();
+  if (get_type_name() == "<unknown>") return null;
   return factory.find_wrapper_by_name(get_type_name());
 endfunction
 
@@ -849,7 +836,7 @@ endfunction
 // get_name
 // --------
 
-function string uvm_object::get_name ();
+function string uvm_object::get_name();
   return m_leaf_name;
 endfunction
 
@@ -857,7 +844,7 @@ endfunction
 // get_full_name
 // -------------
 
-function string uvm_object::get_full_name ();
+function string uvm_object::get_full_name();
   return get_name();
 endfunction
 
@@ -865,45 +852,41 @@ endfunction
 // set_name
 // --------
 
-function void uvm_object::set_name (string name);
+function void uvm_object::set_name(string name);
   m_leaf_name = name;
 endfunction
 
 
-// print 
+// print
 // -----
- 
-function void uvm_object::print(uvm_printer printer=null);
-  if (printer==null)
-    printer = uvm_default_printer;
-  if (printer == null)
-    `uvm_error("NULLPRINTER","uvm_default_printer is null")
-  $fwrite(printer.knobs.mcd,sprint(printer)); 
+
+function void uvm_object::print(uvm_printer printer = null);
+  if (printer == null) printer = uvm_default_printer;
+  if (printer == null) `uvm_error("NULLPRINTER", "uvm_default_printer is null")
+  $fwrite(printer.knobs.mcd, sprint(printer));
 endfunction
 
 
 // sprint
 // ------
 
-function string uvm_object::sprint(uvm_printer printer=null);
+function string uvm_object::sprint(uvm_printer printer = null);
   bit p;
 
-  if(printer==null)
-    printer = uvm_default_printer;
+  if (printer == null) printer = uvm_default_printer;
 
   // not at top-level, must be recursing into sub-object
-  if(!printer.istop()) begin
+  if (!printer.istop()) begin
     __m_uvm_status_container.printer = printer;
     __m_uvm_field_automation(null, UVM_PRINT, "");
     do_print(printer);
     return "";
   end
-  
+
   printer.print_object(get_name(), this);
-  // backward compat with sprint knob: if used, 
+  // backward compat with sprint knob: if used,
   //    print that, do not call emit()
-  if (printer.m_string != "")
-    return printer.m_string;
+  if (printer.m_string != "") return printer.m_string;
 
   return printer.emit();
 
@@ -921,19 +904,17 @@ endfunction
 // set_int_local
 // -------------
 
-function void  uvm_object::set_int_local (string      field_name,
-                                          uvm_bitstream_t value,
-                                          bit         recurse=1);
+function void uvm_object::set_int_local(string field_name, uvm_bitstream_t value, bit recurse = 1);
   __m_uvm_status_container.cycle_check.delete();
   __m_uvm_status_container.m_uvm_cycle_scopes.delete();
 
-  this.__m_uvm_status_container.status = 0;
+  this.__m_uvm_status_container.status    = 0;
   this.__m_uvm_status_container.bitstream = value;
 
   __m_uvm_field_automation(null, UVM_SETINT, field_name);
 
-  if(__m_uvm_status_container.warning && !this.__m_uvm_status_container.status) begin
-    uvm_report_error("NOMTC", $sformatf("did not find a match for field %s", field_name),UVM_NONE);
+  if (__m_uvm_status_container.warning && !this.__m_uvm_status_container.status) begin
+    uvm_report_error("NOMTC", $sformatf("did not find a match for field %s", field_name), UVM_NONE);
   end
   __m_uvm_status_container.cycle_check.delete();
 endfunction
@@ -942,50 +923,46 @@ endfunction
 // set_object_local
 // ----------------
 
-function void  uvm_object::set_object_local (string     field_name,
-                                             uvm_object value,
-                                             bit        clone=1,
-                                             bit        recurse=1);
+function void uvm_object::set_object_local(string field_name, uvm_object value, bit clone = 1, bit recurse = 1);
   uvm_object cc;
   __m_uvm_status_container.cycle_check.delete();
   __m_uvm_status_container.m_uvm_cycle_scopes.delete();
 
-  if(clone && (value!=null)) begin 
+  if (clone && (value != null)) begin
     cc = value.clone();
-    if(cc != null) cc.set_name(field_name); 
-    value = cc; 
-  end 
+    if (cc != null) cc.set_name(field_name);
+    value = cc;
+  end
 
   this.__m_uvm_status_container.status = 0;
   this.__m_uvm_status_container.object = value;
-  __m_uvm_status_container.clone = clone;
+  __m_uvm_status_container.clone       = clone;
 
   __m_uvm_field_automation(null, UVM_SETOBJ, field_name);
 
-  if(__m_uvm_status_container.warning && !this.__m_uvm_status_container.status) begin
+  if (__m_uvm_status_container.warning && !this.__m_uvm_status_container.status) begin
     uvm_report_error("NOMTC", $sformatf("did not find a match for field %s", field_name), UVM_NONE);
   end
-  __m_uvm_status_container.cycle_check.delete();  
+  __m_uvm_status_container.cycle_check.delete();
 
 endfunction
 
 
 // set_string_local
 // ----------------
-function void  uvm_object::set_string_local (string field_name,
-                                             string value,
-                                             bit    recurse=1);
-                                             
+function void uvm_object::set_string_local(string field_name, string value, bit recurse = 1);
+
   __m_uvm_status_container.cycle_check.delete();
   __m_uvm_status_container.m_uvm_cycle_scopes.delete();
 
-  this.__m_uvm_status_container.status = 0;
+  this.__m_uvm_status_container.status  = 0;
   this.__m_uvm_status_container.stringv = value;
 
   __m_uvm_field_automation(null, UVM_SETSTR, field_name);
 
-  if(__m_uvm_status_container.warning && !this.__m_uvm_status_container.status) begin
-    uvm_report_error("NOMTC", $sformatf("did not find a match for field %s (@%0d)", field_name, this.get_inst_id()), UVM_NONE);
+  if (__m_uvm_status_container.warning && !this.__m_uvm_status_container.status) begin
+    uvm_report_error("NOMTC", $sformatf("did not find a match for field %s (@%0d)", field_name, this.get_inst_id()),
+                     UVM_NONE);
   end
   __m_uvm_status_container.cycle_check.delete();
 endfunction
@@ -997,37 +974,37 @@ endfunction
 function uvm_object uvm_object::clone();
   uvm_object tmp;
   tmp = this.create(get_name());
-  if(tmp == null)
-    uvm_report_warning("CRFLD", $sformatf("The create method failed for %s,  object cannot be cloned", get_name()), UVM_NONE);
-  else
-    tmp.copy(this);
-  return(tmp);
+  if (tmp == null)
+    uvm_report_warning("CRFLD", $sformatf("The create method failed for %s,  object cannot be cloned", get_name()),
+                       UVM_NONE);
+  else tmp.copy(this);
+  return (tmp);
 endfunction
 
 
 // copy
 // ----
 
-function void uvm_object::copy (uvm_object rhs);
+function void uvm_object::copy(uvm_object rhs);
   //For cycle checking
   static int depth;
-  if((rhs !=null)  && uvm_global_copy_map.exists(rhs)) begin
+  if ((rhs != null) && uvm_global_copy_map.exists(rhs)) begin
     return;
   end
 
-  if(rhs==null) begin
+  if (rhs == null) begin
     uvm_report_warning("NULLCP", "A null object was supplied to copy; copy is ignored", UVM_NONE);
     return;
   end
 
-  uvm_global_copy_map[rhs]= this; 
+  uvm_global_copy_map[rhs] = this;
   ++depth;
 
   __m_uvm_field_automation(rhs, UVM_COPY, "");
   do_copy(rhs);
 
   --depth;
-  if(depth==0) begin
+  if (depth == 0) begin
     uvm_global_copy_map.delete();
   end
 endfunction
@@ -1036,7 +1013,7 @@ endfunction
 // do_copy
 // -------
 
-function void uvm_object::do_copy (uvm_object rhs);
+function void uvm_object::do_copy(uvm_object rhs);
   return;
 endfunction
 
@@ -1044,69 +1021,63 @@ endfunction
 // compare
 // -------
 
-function bit  uvm_object::compare (uvm_object rhs,
-                                   uvm_comparer comparer=null);
+function bit uvm_object::compare(uvm_object rhs, uvm_comparer comparer = null);
   bit t, dc;
   static int style;
-  bit done;
+  bit        done;
   done = 0;
-  if(comparer != null) 
-    __m_uvm_status_container.comparer = comparer;
-  else 
-    __m_uvm_status_container.comparer = uvm_default_comparer;
+  if (comparer != null) __m_uvm_status_container.comparer = comparer;
+  else __m_uvm_status_container.comparer = uvm_default_comparer;
   comparer = __m_uvm_status_container.comparer;
 
-  if(!__m_uvm_status_container.scope.depth()) begin
+  if (!__m_uvm_status_container.scope.depth()) begin
     comparer.compare_map.delete();
-    comparer.result = 0;
+    comparer.result      = 0;
     comparer.miscompares = "";
-    comparer.scope = __m_uvm_status_container.scope;
-    if(get_name() == "")
-      __m_uvm_status_container.scope.down("<object>");
-    else
-      __m_uvm_status_container.scope.down(this.get_name());
+    comparer.scope       = __m_uvm_status_container.scope;
+    if (get_name() == "") __m_uvm_status_container.scope.down("<object>");
+    else __m_uvm_status_container.scope.down(this.get_name());
   end
-  if(!done && (rhs == null)) begin
-    if(__m_uvm_status_container.scope.depth()) begin
+  if (!done && (rhs == null)) begin
+    if (__m_uvm_status_container.scope.depth()) begin
       comparer.print_msg_object(this, rhs);
-    end
-    else begin
+    end else begin
       comparer.print_msg_object(this, rhs);
-      uvm_report_info("MISCMP",
-           $sformatf("%0d Miscompare(s) for object %s@%0d vs. null", 
-           comparer.result, 
-           __m_uvm_status_container.scope.get(),
-            this.get_inst_id()),
-            __m_uvm_status_container.comparer.verbosity);
+      uvm_report_info("MISCMP", $sformatf(
+                      "%0d Miscompare(s) for object %s@%0d vs. null",
+                      comparer.result,
+                      __m_uvm_status_container.scope.get(),
+                      this.get_inst_id()
+                      ), __m_uvm_status_container.comparer.verbosity);
       done = 1;
     end
   end
 
-  if(!done && comparer.compare_map.exists(rhs)) begin
-    if(comparer.compare_map[rhs] != this) begin
+  if (!done && comparer.compare_map.exists(rhs)) begin
+    if (comparer.compare_map[rhs] != this) begin
       comparer.print_msg_object(this, comparer.compare_map[rhs]);
-    end 
+    end
     done = 1;  //don't do any more work after this case, but do cleanup
   end
 
-  if(!done && comparer.check_type && (rhs != null) && (get_type_name() != rhs.get_type_name())) begin
-    __m_uvm_status_container.stringv = { "lhs type = \"", get_type_name(), 
-                     "\" : rhs type = \"", rhs.get_type_name(), "\""};
+  if (!done && comparer.check_type && (rhs != null) && (get_type_name() != rhs.get_type_name())) begin
+    __m_uvm_status_container.stringv = {
+      "lhs type = \"", get_type_name(), "\" : rhs type = \"", rhs.get_type_name(), "\""
+    };
     comparer.print_msg(__m_uvm_status_container.stringv);
   end
 
-  if(!done) begin
-    comparer.compare_map[rhs]= this;
+  if (!done) begin
+    comparer.compare_map[rhs] = this;
     __m_uvm_field_automation(rhs, UVM_COMPARE, "");
     dc = do_compare(rhs, comparer);
   end
 
-  if(__m_uvm_status_container.scope.depth()==1)  begin
+  if (__m_uvm_status_container.scope.depth() == 1) begin
     __m_uvm_status_container.scope.up();
   end
 
-  if(rhs != null)
-    comparer.print_rollup(this, rhs);
+  if (rhs != null) comparer.print_rollup(this, rhs);
   return (comparer.result == 0 && dc == 1);
 endfunction
 
@@ -1114,8 +1085,7 @@ endfunction
 // do_compare
 // ----------
 
-function bit  uvm_object::do_compare (uvm_object rhs,
-                                      uvm_comparer comparer);
+function bit uvm_object::do_compare(uvm_object rhs, uvm_comparer comparer);
   return 1;
 endfunction
 
@@ -1123,9 +1093,7 @@ endfunction
 // __m_uvm_field_automation
 // ------------------
 
-function void uvm_object::__m_uvm_field_automation (uvm_object tmp_data__,
-                                              int        what__,
-                                              string     str__ );
+function void uvm_object::__m_uvm_field_automation(uvm_object tmp_data__, int what__, string str__);
   return;
 endfunction
 
@@ -1142,12 +1110,10 @@ endfunction
 // m_pack
 // ------
 
-function void uvm_object::m_pack (inout uvm_packer packer);
+function void uvm_object::m_pack(inout uvm_packer packer);
 
-  if(packer!=null) 
-    __m_uvm_status_container.packer = packer;
-  else  
-    __m_uvm_status_container.packer = uvm_default_packer;
+  if (packer != null) __m_uvm_status_container.packer = packer;
+  else __m_uvm_status_container.packer = uvm_default_packer;
   packer = __m_uvm_status_container.packer;
 
   packer.reset();
@@ -1158,16 +1124,15 @@ function void uvm_object::m_pack (inout uvm_packer packer);
 
   packer.set_packed_size();
 
-  packer.scope.up(); 
+  packer.scope.up();
 
 endfunction
-  
+
 
 // pack
-// ---- 
-  
-function int uvm_object::pack (ref bit bitstream [],
-                               input uvm_packer packer =null );
+// ----
+
+function int uvm_object::pack(ref bit bitstream[], input uvm_packer packer = null);
   m_pack(packer);
   packer.get_bits(bitstream);
   return packer.get_packed_size();
@@ -1176,8 +1141,7 @@ endfunction
 // pack_bytes
 // ----------
 
-function int uvm_object::pack_bytes (ref byte unsigned bytestream [],
-                                     input uvm_packer packer=null );
+function int uvm_object::pack_bytes(ref byte unsigned bytestream[], input uvm_packer packer = null);
   m_pack(packer);
   packer.get_bytes(bytestream);
   return packer.get_packed_size();
@@ -1187,8 +1151,7 @@ endfunction
 // pack_ints
 // ---------
 
-function int uvm_object::pack_ints (ref int unsigned intstream [],
-                                    input uvm_packer packer=null );
+function int uvm_object::pack_ints(ref int unsigned intstream[], input uvm_packer packer = null);
   m_pack(packer);
   packer.get_ints(intstream);
   return packer.get_packed_size();
@@ -1198,30 +1161,28 @@ endfunction
 // do_pack
 // -------
 
-function void uvm_object::do_pack (uvm_packer packer );
+function void uvm_object::do_pack(uvm_packer packer);
   return;
 endfunction
 
 
 // m_unpack_pre
 // ------------
-  
-function void uvm_object::m_unpack_pre (inout uvm_packer packer);
-  if(packer!=null)
-    __m_uvm_status_container.packer = packer;
-  else
-    __m_uvm_status_container.packer = uvm_default_packer;
+
+function void uvm_object::m_unpack_pre(inout uvm_packer packer);
+  if (packer != null) __m_uvm_status_container.packer = packer;
+  else __m_uvm_status_container.packer = uvm_default_packer;
   packer = __m_uvm_status_container.packer;
   packer.reset();
 endfunction
-  
+
 
 // m_unpack_post
 // -------------
 
-function void uvm_object::m_unpack_post (uvm_packer packer);
+function void uvm_object::m_unpack_post(uvm_packer packer);
 
-  int provided_size; 
+  int provided_size;
 
   provided_size = packer.get_packed_size();
 
@@ -1235,8 +1196,12 @@ function void uvm_object::m_unpack_post (uvm_packer packer);
   //Scope back up before leaving
   packer.scope.up();
 
-  if(packer.get_packed_size() != provided_size) begin
-    uvm_report_warning("BDUNPK", $sformatf("Unpack operation unsuccessful: unpacked %0d bits from a total of %0d bits", packer.get_packed_size(), provided_size), UVM_NONE);
+  if (packer.get_packed_size() != provided_size) begin
+    uvm_report_warning("BDUNPK", $sformatf(
+                       "Unpack operation unsuccessful: unpacked %0d bits from a total of %0d bits",
+                       packer.get_packed_size(),
+                       provided_size
+                       ), UVM_NONE);
   end
 
 endfunction
@@ -1245,8 +1210,7 @@ endfunction
 // unpack
 // ------
 
-function int uvm_object::unpack (ref    bit        bitstream [],
-                                 input  uvm_packer packer=null);
+function int uvm_object::unpack(ref bit bitstream[], input uvm_packer packer = null);
   m_unpack_pre(packer);
   packer.put_bits(bitstream);
   m_unpack_post(packer);
@@ -1258,8 +1222,7 @@ endfunction
 // unpack_bytes
 // ------------
 
-function int uvm_object::unpack_bytes (ref    byte unsigned bytestream [],
-                                       input  uvm_packer packer=null);
+function int uvm_object::unpack_bytes(ref byte unsigned bytestream[], input uvm_packer packer = null);
   m_unpack_pre(packer);
   packer.put_bytes(bytestream);
   m_unpack_post(packer);
@@ -1270,9 +1233,8 @@ endfunction
 
 // unpack_ints
 // -----------
-  
-function int uvm_object::unpack_ints (ref    int unsigned intstream [],
-                                      input  uvm_packer packer=null);
+
+function int uvm_object::unpack_ints(ref int unsigned intstream[], input uvm_packer packer = null);
   m_unpack_pre(packer);
   packer.put_ints(intstream);
   m_unpack_post(packer);
@@ -1284,7 +1246,7 @@ endfunction
 // do_unpack
 // ---------
 
-function void uvm_object::do_unpack (uvm_packer packer);
+function void uvm_object::do_unpack(uvm_packer packer);
   return;
 endfunction
 
@@ -1292,11 +1254,10 @@ endfunction
 // record
 // ------
 
-function void uvm_object::record (uvm_recorder recorder=null);
+function void uvm_object::record(uvm_recorder recorder = null);
 
-  if(recorder == null)
-    return;
-//    recorder = uvm_default_recorder;
+  if (recorder == null) return;
+  //    recorder = uvm_default_recorder;
 
   //if(!recorder.tr_handle) return;
 
@@ -1316,7 +1277,7 @@ endfunction
 // do_record (virtual)
 // ---------
 
-function void uvm_object::do_record (uvm_recorder recorder);
+function void uvm_object::do_record(uvm_recorder recorder);
   return;
 endfunction
 
@@ -1327,4 +1288,3 @@ endfunction
 function uvm_report_object uvm_object::m_get_report_object();
   return null;
 endfunction
-

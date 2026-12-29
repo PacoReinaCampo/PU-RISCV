@@ -1,0 +1,3 @@
+# Mixed HDL source order for ModelSim. Use make for libraries, generics and elaboration.
+vcom -2008 ../../../../../../../../rtl/vhdl/pkg/core/vhdl_pkg.vhd ../../../../../../../../rtl/vhdl/pkg/core/peripheral_biu_vhdl_pkg.vhd ../../../../../../../../rtl/vhdl/pkg/core/pu_riscv_vhdl_pkg.vhd ../../../../../../../../rtl/vhdl/pkg/module/peripheral_apb4_vhdl_pkg.vhd ../../../../../../../../rtl/vhdl/module/apb4/pu_riscv_biu2apb4.vhd
+vlog -sv +define+PU_RISCV_BFM +define+PU_RISCV_VHDL +incdir+../../../../../../../../validation/tasks/library/bfm/apb4 ../../../../../../../../validation/tasks/library/bfm/apb4/pu_riscv_memory_model_apb4.sv ../../../../../../../../validation/tasks/application/bfm/apb4/peripheral_testbench.sv

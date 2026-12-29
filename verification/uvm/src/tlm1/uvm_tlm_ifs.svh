@@ -42,21 +42,24 @@
 // interfaces so bound pass data as whole transactions (e.g. objects).
 // The set of primitive and combination TLM interfaces afford many choices for
 // designing components that communicate at the transaction level.
-// 
+//
 //-----------------------------------------------------------------------------
 
-virtual class uvm_tlm_if_base #(type T1=int, type T2=int);
+virtual class uvm_tlm_if_base #(
+  type T1 = int,
+  type T2 = int
+);
 
   // Group: Blocking put
 
   // Task: put
   //
-  // Sends a user-defined transaction of type T. 
+  // Sends a user-defined transaction of type T.
   //
   // Components implementing the put method will block the calling thread if
   // it cannot immediately accept delivery of the transaction.
 
-  virtual task put( input T1 t );
+  virtual task put(input T1 t);
     uvm_report_error("put", `UVM_TASK_ERROR, UVM_NONE);
   endtask
 
@@ -64,16 +67,16 @@ virtual class uvm_tlm_if_base #(type T1=int, type T2=int);
 
   // Task: get
   //
-  // Provides a new transaction of type T. 
+  // Provides a new transaction of type T.
   //
   // The calling thread is blocked if the requested transaction cannot be
   // provided immediately. The new transaction is returned in the provided
-  // output argument. 
+  // output argument.
   //
   // The implementation of get must regard the transaction as consumed.
   // Subsequent calls to get must return a different transaction instance.
 
-  virtual task get( output T2 t );
+  virtual task get(output T2 t);
     uvm_report_error("get", `UVM_TASK_ERROR, UVM_NONE);
   endtask
 
@@ -82,16 +85,16 @@ virtual class uvm_tlm_if_base #(type T1=int, type T2=int);
 
   // Task: peek
   //
-  // Obtain a new transaction without consuming it. 
+  // Obtain a new transaction without consuming it.
   //
   // If a transaction is available, then it is written to the provided output
   // argument. If a transaction is not available, then the calling thread is
-  // blocked until one is available. 
+  // blocked until one is available.
   //
   // The returned transaction is not consumed. A subsequent peek or get will
   // return the same transaction.
 
-  virtual task peek( output T2 t );
+  virtual task peek(output T2 t);
     uvm_report_error("peek", `UVM_TASK_ERROR, UVM_NONE);
   endtask
 
@@ -100,12 +103,12 @@ virtual class uvm_tlm_if_base #(type T1=int, type T2=int);
 
   // Function: try_put
   //
-  // Sends a transaction of type T, if possible. 
+  // Sends a transaction of type T, if possible.
   //
   // If the component is ready to accept the transaction argument, then it does
   // so and returns 1, otherwise it returns 0.
 
-  virtual function bit try_put( input T1 t );
+  virtual function bit try_put(input T1 t);
     uvm_report_error("try_put", `UVM_FUNCTION_ERROR, UVM_NONE);
     return 0;
   endfunction
@@ -131,7 +134,7 @@ virtual class uvm_tlm_if_base #(type T1=int, type T2=int);
   // argument and 1 is returned. Otherwise, the output argument is not modified
   // and 0 is returned.
 
-  virtual function bit try_get( output T2 t );
+  virtual function bit try_get(output T2 t);
     uvm_report_error("try_get", `UVM_FUNCTION_ERROR, UVM_NONE);
     return 0;
   endfunction
@@ -152,14 +155,14 @@ virtual class uvm_tlm_if_base #(type T1=int, type T2=int);
 
   // Function: try_peek
   //
-  // Provides a new transaction without consuming it. 
+  // Provides a new transaction without consuming it.
   //
   // If available, a transaction is written to the output argument and 1 is
   // returned. A subsequent peek or get will return the same transaction. If a
   // transaction is not available, then the argument is unmodified and 0 is
   // returned.
 
-  virtual function bit try_peek( output T2 t );
+  virtual function bit try_peek(output T2 t);
     uvm_report_error("try_peek", `UVM_FUNCTION_ERROR, UVM_NONE);
     return 0;
   endfunction
@@ -182,7 +185,7 @@ virtual class uvm_tlm_if_base #(type T1=int, type T2=int);
   // Executes the given request and returns the response in the given output
   // argument. The calling thread may block until the operation is complete.
 
-  virtual task transport( input T1 req , output T2 rsp );
+  virtual task transport(input T1 req, output T2 rsp);
     uvm_report_error("transport", `UVM_TASK_ERROR, UVM_NONE);
   endtask
 
@@ -208,11 +211,10 @@ virtual class uvm_tlm_if_base #(type T1=int, type T2=int);
   // Function: write
   //
   // Broadcasts a user-defined transaction of type T to any number of listeners.
-  // The operation must complete without blocking. 
+  // The operation must complete without blocking.
 
-  virtual function void write( input T1 t );
+  virtual function void write(input T1 t);
     uvm_report_error("write", `UVM_FUNCTION_ERROR, UVM_NONE);
   endfunction
 
 endclass
-

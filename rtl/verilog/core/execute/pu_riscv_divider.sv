@@ -40,21 +40,25 @@
 
 import pu_riscv_verilog_pkg::*;
 
+// Iterate the integer divide operation and select the quotient or remainder.
 module pu_riscv_divider #(
+  // Processor word size and associated interface widths.
   parameter XLEN = 64,
   parameter ILEN = 64
 ) (
+  // Reset and clock inputs.
   input rstn,
   input clk,
 
+  // Execution stage backpressure.
   input      ex_stall,
   output reg div_stall,
 
-  // Instruction
+  // Instruction validity and decode information.
   input            id_bubble,
   input [ILEN-1:0] id_instr,
 
-  // Operands
+  // Arithmetic source operands.
   input [XLEN-1:0] opA,
   input [XLEN-1:0] opB,
 
@@ -70,21 +74,28 @@ module pu_riscv_divider #(
   // Functions
   //////////////////////////////////////////////////////////////////////////////
 
+  // Sign-extend a word to the configured register width.
   function [XLEN-1:0] sext32;
+    // Input value before conversion.
     input [31:0] operand;
+    // Sign bit used to extend the operand.
     logic sign;
 
     sign   = operand[31];
     sext32 = {{XLEN - 32{sign}}, operand};
   endfunction
 
+  // Compute the two's complement of an operand.
   function [XLEN-1:0] twos;
+    // Operand supplied to the arithmetic helper.
     input [XLEN-1:0] a;
 
     twos = ~a + 'h1;
   endfunction
 
+  // Return the unsigned magnitude of a signed operand.
   function [XLEN-1:0] abs;
+    // Operand supplied to the arithmetic helper.
     input [XLEN-1:0] a;
 
     abs = a[XLEN-1] ? twos(a) : a;
@@ -94,6 +105,7 @@ module pu_riscv_divider #(
   // Constants
   //////////////////////////////////////////////////////////////////////////////
 
+  // Request processing states.
   localparam ST_CHK = 2'b00;
   localparam ST_DIV = 2'b01;
   localparam ST_RES = 2'b10;
@@ -102,20 +114,23 @@ module pu_riscv_divider #(
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
+  // Select word-width arithmetic.
   logic                    xlen32;
   logic [ILEN        -1:0] div_instr;
 
-  logic [             6:2] opcode;
-  logic [             6:2] div_opcode;
-  logic [             2:0] func3;
-  logic [             2:0] div_func3;
-  logic [             6:0] func7;
-  logic [             6:0] div_func7;
+  // Encoded operation and function fields.
+  logic [6:2] opcode;
+  logic [6:2] div_opcode;
+  logic [2:0] func3;
+  logic [2:0] div_func3;
+  logic [6:0] func7;
+  logic [6:0] div_func7;
 
   // Operand generation
-  logic [            31:0] opA32;
-  logic [            31:0] opB32;
+  logic [31:0] op_a32;
+  logic [31:0] op_b32;
 
+  // Track execution latency.
   logic [$clog2(XLEN)-1:0] cnt;
   logic                    neg_q;  // negate quotient
   logic                    neg_s;  // negate remainder
@@ -126,37 +141,38 @@ module pu_riscv_divider #(
   logic [XLEN        -1:0] pa_shifted_p;
   logic [XLEN        -1:0] pa_shifted_a;
 
+  // Intermediate values for the division step.
   logic [        XLEN : 0] p_minus_b;
   logic [XLEN        -1:0] b;
 
-  // FSM
-  logic [             1:0] state;
+  // Current execution state and control flags.
+  logic [1:0] state;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
   // Instruction
-  assign func7      = id_instr[31:25];
-  assign func3      = id_instr[14:12];
-  assign opcode     = id_instr[6:2];
+  assign func7  = id_instr[31:25];
+  assign func3  = id_instr[14:12];
+  assign opcode = id_instr[6:2];
 
   assign div_func7  = div_instr[31:25];
   assign div_func3  = div_instr[14:12];
   assign div_opcode = div_instr[6:2];
 
-  assign xlen32     = st_xlen == RV32I;
+  assign xlen32 = st_xlen == RV32I;
 
   // retain instruction
-  always @(posedge clk) begin
+  always @(posedge clk) begin : p_div_instr
     if (!ex_stall) begin
       div_instr <= id_instr;
     end
   end
 
   // 32bit operands
-  assign opA32                        = opA[31:0];
-  assign opB32                        = opB[31:0];
+  assign op_a32 = opA[31:0];
+  assign op_b32 = opB[31:0];
 
   // Divide operations
   assign {pa_shifted_p, pa_shifted_a} = {pa_p, pa_a} << 1;
@@ -168,19 +184,20 @@ module pu_riscv_divider #(
   // d: Divisor
   // q: Quotient
   // s: Remainder
-  always @(posedge clk, negedge rstn) begin
+  // Advance the arithmetic operation and track completion.
+  always @(posedge clk, negedge rstn) begin : p_state
     if (!rstn) begin
       state      <= ST_CHK;
       div_bubble <= 1'b1;
       div_stall  <= 1'b0;
 
-      div_r      <= 'hx;
+      div_r <= 'hx;
 
-      pa_p       <= 'hx;
-      pa_a       <= 'hx;
-      b          <= 'hx;
-      neg_q      <= 1'bx;
-      neg_s      <= 1'bx;
+      pa_p  <= 'hx;
+      pa_a  <= 'hx;
+      b     <= 'hx;
+      neg_q <= 1'bx;
+      neg_s <= 1'bx;
     end else begin
       div_bubble <= 1'b1;
 
@@ -189,8 +206,12 @@ module pu_riscv_divider #(
         // Setup dividor registers
         ST_CHK: begin
           if (!ex_stall && !id_bubble) begin
-            casex ({ xlen32, func7, func3, opcode })
-              { 1'b?, DIV } : begin
+            casex ({
+              xlen32, func7, func3, opcode
+            })
+              {
+                1'b?, DIV
+              } : begin
                 if (~|opB) begin
                   // signed divide by zero
                   div_r      <= {XLEN{1'b1}};  // =-1
@@ -204,20 +225,22 @@ module pu_riscv_divider #(
                   state     <= ST_DIV;
                   div_stall <= 1'b1;
 
-                  neg_q     <= opA[XLEN-1] ^ opB[XLEN-1];
-                  neg_s     <= opA[XLEN-1];
+                  neg_q <= opA[XLEN-1] ^ opB[XLEN-1];
+                  neg_s <= opA[XLEN-1];
 
-                  pa_p      <= 'h0;
-                  pa_a      <= abs(opA);
-                  b         <= abs(opB);
+                  pa_p <= 'h0;
+                  pa_a <= abs(opA);
+                  b    <= abs(opB);
                 end
               end
-              { 1'b0, DIVW } : begin
-                if (~|opB32) begin
+              {
+                1'b0, DIVW
+              } : begin
+                if (~|op_b32) begin
                   // signed divide by zero
                   div_r      <= {XLEN{1'b1}};  // =-1
                   div_bubble <= 1'b0;
-                end else if (opA32 == {1'b1, {31{1'b0}}} && &opB32) begin
+                end else if (op_a32 == {1'b1, {31{1'b0}}} && &op_b32) begin
                   // signed overflow (Dividend=-2^(XLEN-1), Divisor=-1)
                   div_r      <= sext32({1'b1, {31{1'b0}}});
                   div_bubble <= 1'b0;
@@ -226,15 +249,17 @@ module pu_riscv_divider #(
                   state     <= ST_DIV;
                   div_stall <= 1'b1;
 
-                  neg_q     <= opA32[31] ^ opB32[31];
-                  neg_s     <= opA32[31];
+                  neg_q <= op_a32[31] ^ op_b32[31];
+                  neg_s <= op_a32[31];
 
-                  pa_p      <= 'h0;
-                  pa_a      <= {abs(sext32(opA32)), {XLEN - 32{1'b0}}};
-                  b         <= abs(sext32(opB32));
+                  pa_p <= 'h0;
+                  pa_a <= {abs(sext32(op_a32)), {XLEN - 32{1'b0}}};
+                  b    <= abs(sext32(op_b32));
                 end
               end
-              { 1'b?, DIVU } : begin
+              {
+                1'b?, DIVU
+              } : begin
                 if (~|opB) begin
                   // unsigned divide by zero
                   div_r      <= {XLEN{1'b1}};  // = 2^XLEN -1
@@ -244,16 +269,18 @@ module pu_riscv_divider #(
                   state     <= ST_DIV;
                   div_stall <= 1'b1;
 
-                  neg_q     <= 1'b0;
-                  neg_s     <= 1'b0;
+                  neg_q <= 1'b0;
+                  neg_s <= 1'b0;
 
-                  pa_p      <= 'h0;
-                  pa_a      <= opA;
-                  b         <= opB;
+                  pa_p <= 'h0;
+                  pa_a <= opA;
+                  b    <= opB;
                 end
               end
-              { 1'b0, DIVUW } : begin
-                if (~|opB32) begin
+              {
+                1'b0, DIVUW
+              } : begin
+                if (~|op_b32) begin
                   // unsigned divide by zero
                   div_r      <= {XLEN{1'b1}};  // = 2^XLEN -1
                   div_bubble <= 1'b0;
@@ -262,15 +289,17 @@ module pu_riscv_divider #(
                   state     <= ST_DIV;
                   div_stall <= 1'b1;
 
-                  neg_q     <= 1'b0;
-                  neg_s     <= 1'b0;
+                  neg_q <= 1'b0;
+                  neg_s <= 1'b0;
 
-                  pa_p      <= 'h0;
-                  pa_a      <= {opA32, {XLEN - 32{1'b0}}};
-                  b         <= {{XLEN - 32{1'b0}}, opB32};
+                  pa_p <= 'h0;
+                  pa_a <= {op_a32, {XLEN - 32{1'b0}}};
+                  b    <= {{XLEN - 32{1'b0}}, op_b32};
                 end
               end
-              { 1'b?, REM } : begin
+              {
+                1'b?, REM
+              } : begin
                 if (~|opB) begin
                   // signed divide by zero
                   div_r      <= opA;
@@ -284,20 +313,22 @@ module pu_riscv_divider #(
                   state     <= ST_DIV;
                   div_stall <= 1'b1;
 
-                  neg_q     <= opA[XLEN-1] ^ opB[XLEN-1];
-                  neg_s     <= opA[XLEN-1];
+                  neg_q <= opA[XLEN-1] ^ opB[XLEN-1];
+                  neg_s <= opA[XLEN-1];
 
-                  pa_p      <= 'h0;
-                  pa_a      <= abs(opA);
-                  b         <= abs(opB);
+                  pa_p <= 'h0;
+                  pa_a <= abs(opA);
+                  b    <= abs(opB);
                 end
               end
-              { 1'b0, REMW } : begin
-                if (~|opB32) begin
+              {
+                1'b0, REMW
+              } : begin
+                if (~|op_b32) begin
                   // signed divide by zero
-                  div_r      <= sext32(opA32);
+                  div_r      <= sext32(op_a32);
                   div_bubble <= 1'b0;
-                end else if (opA32 == {1'b1, {31{1'b0}}} && &opB32) begin
+                end else if (op_a32 == {1'b1, {31{1'b0}}} && &op_b32) begin
                   // signed overflow (Dividend=-2^(XLEN-1), Divisor=-1)
                   div_r      <= 'h0;
                   div_bubble <= 1'b0;
@@ -306,15 +337,17 @@ module pu_riscv_divider #(
                   state     <= ST_DIV;
                   div_stall <= 1'b1;
 
-                  neg_q     <= opA32[31] ^ opB32[31];
-                  neg_s     <= opA32[31];
+                  neg_q <= op_a32[31] ^ op_b32[31];
+                  neg_s <= op_a32[31];
 
-                  pa_p      <= 'h0;
-                  pa_a      <= {abs(sext32(opA32)), {XLEN - 32{1'b0}}};
-                  b         <= abs(sext32(opB32));
+                  pa_p <= 'h0;
+                  pa_a <= {abs(sext32(op_a32)), {XLEN - 32{1'b0}}};
+                  b    <= abs(sext32(op_b32));
                 end
               end
-              { 1'b?, REMU } : begin
+              {
+                1'b?, REMU
+              } : begin
                 if (~|opB) begin
                   // unsigned divide by zero
                   div_r      <= opA;
@@ -324,29 +357,31 @@ module pu_riscv_divider #(
                   state     <= ST_DIV;
                   div_stall <= 1'b1;
 
-                  neg_q     <= 1'b0;
-                  neg_s     <= 1'b0;
+                  neg_q <= 1'b0;
+                  neg_s <= 1'b0;
 
-                  pa_p      <= 'h0;
-                  pa_a      <= opA;
-                  b         <= opB;
+                  pa_p <= 'h0;
+                  pa_a <= opA;
+                  b    <= opB;
                 end
               end
-              { 1'b0, REMUW } : begin
-                if (~|opB32) begin
-                  div_r      <= sext32(opA32);
+              {
+                1'b0, REMUW
+              } : begin
+                if (~|op_b32) begin
+                  div_r      <= sext32(op_a32);
                   div_bubble <= 1'b0;
                 end else begin
                   cnt       <= {1'b0, {$bits(cnt) - 1{1'b1}}};
                   state     <= ST_DIV;
                   div_stall <= 1'b1;
 
-                  neg_q     <= 1'b0;
-                  neg_s     <= 1'b0;
+                  neg_q <= 1'b0;
+                  neg_s <= 1'b0;
 
-                  pa_p      <= 'h0;
-                  pa_a      <= {opA32, {XLEN - 32{1'b0}}};
-                  b         <= {{XLEN - 32{1'b0}}, opB32};
+                  pa_p <= 'h0;
+                  pa_a <= {op_a32, {XLEN - 32{1'b0}}};
+                  b    <= {{XLEN - 32{1'b0}}, op_b32};
                 end
               end
               default: begin
@@ -376,16 +411,36 @@ module pu_riscv_divider #(
           state      <= ST_CHK;
           div_bubble <= 1'b0;
           div_stall  <= 1'b0;
-          casex ({ div_func7, div_func3, div_opcode })
-            DIV:     div_r <= neg_q ? twos(pa_a) : pa_a;
-            DIVW:    div_r <= sext32(neg_q ? twos(pa_a) : pa_a);
-            DIVU:    div_r <= pa_a;
-            DIVUW:   div_r <= sext32(pa_a);
-            REM:     div_r <= neg_s ? twos(pa_p) : pa_p;
-            REMW:    div_r <= sext32(neg_s ? twos(pa_p) : pa_p);
-            REMU:    div_r <= pa_p;
-            REMUW:   div_r <= sext32(pa_p);
-            default: div_r <= 'hx;
+          casex ({
+            div_func7, div_func3, div_opcode
+          })
+            DIV: begin
+              div_r <= neg_q ? twos(pa_a) : pa_a;
+            end
+            DIVW: begin
+              div_r <= sext32(neg_q ? twos(pa_a) : pa_a);
+            end
+            DIVU: begin
+              div_r <= pa_a;
+            end
+            DIVUW: begin
+              div_r <= sext32(pa_a);
+            end
+            REM: begin
+              div_r <= neg_s ? twos(pa_p) : pa_p;
+            end
+            REMW: begin
+              div_r <= sext32(neg_s ? twos(pa_p) : pa_p);
+            end
+            REMU: begin
+              div_r <= pa_p;
+            end
+            REMUW: begin
+              div_r <= sext32(pa_p);
+            end
+            default: begin
+              div_r <= 'hx;
+            end
           endcase
         end
       endcase

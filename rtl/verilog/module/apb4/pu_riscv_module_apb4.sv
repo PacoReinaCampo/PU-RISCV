@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              Processing Unit                                               //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              AMBA4 APB4     Bus Interface                                  //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2017-2018 by the author(s)
@@ -38,10 +38,14 @@
 // Author(s):
 //   Francisco Javier Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Expose processor parameters and both APB4 links at the integration boundary.
 module pu_riscv_module_apb4 #(
+  // Processor word width in bits.
   parameter            XLEN      = 32,
   parameter            PLEN      = 32,
+  // Reset program counter.
   parameter [XLEN-1:0] PC_INIT   = 'h8000_0000,
+  // Privilege levels and optional processor features.
   parameter            HAS_USER  = 1,
   parameter            HAS_SUPER = 1,
   parameter            HAS_HYPER = 1,
@@ -53,6 +57,7 @@ module pu_riscv_module_apb4 #(
   parameter            HAS_RVC   = 1,
   parameter            IS_RV32E  = 0,
 
+  // Multiplier pipeline configuration.
   parameter MULT_LATENCY = 1,
 
   parameter BREAKPOINTS = 8,  // Number of hardware breakpoints
@@ -77,56 +82,60 @@ module pu_riscv_module_apb4 #(
   parameter DTCM_SIZE          = 0,
   parameter WRITEBUFFER_SIZE   = 8,
 
+  // Memory implementation selected by the platform.
   parameter TECHNOLOGY = "GENERIC",
 
+  // Initial trap vectors for each privilege level.
   parameter [XLEN-1:0] MNMIVEC_DEFAULT = PC_INIT - 'h004,
   parameter [XLEN-1:0] MTVEC_DEFAULT   = PC_INIT - 'h040,
   parameter [XLEN-1:0] HTVEC_DEFAULT   = PC_INIT - 'h080,
   parameter [XLEN-1:0] STVEC_DEFAULT   = PC_INIT - 'h0C0,
   parameter [XLEN-1:0] UTVEC_DEFAULT   = PC_INIT - 'h100,
 
+  // Vendor identification fields.
   parameter JEDEC_BANK            = 10,
   parameter JEDEC_MANUFACTURER_ID = 'h6e,
 
+  // Identifier for this hardware thread.
   parameter HARTID = 0,
 
+  // Instruction fetch parcel width in bits.
   parameter PARCEL_SIZE = 32
 ) (
+  // Active-low reset for the bus interface.
   input HRESETn,
+  // Clock for the processor and memory links.
   input HCLK,
 
+  // Physical memory attributes and region boundaries.
   input wire [PMA_CNT-1:0][    13:0] pma_cfg_i,
   input wire [PMA_CNT-1:0][XLEN-1:0] pma_adr_i,
 
-  // AHB4 instruction
-  output                     ins_HSEL,
-  output [PLEN         -1:0] ins_HADDR,
-  output [XLEN         -1:0] ins_HWDATA,
-  input  [XLEN         -1:0] ins_HRDATA,
-  output                     ins_HWRITE,
-  output [              2:0] ins_HSIZE,
-  output [              2:0] ins_HBURST,
-  output [              3:0] ins_HPROT,
-  output [              1:0] ins_HTRANS,
-  output                     ins_HMASTLOCK,
-  input                      ins_HREADY,
-  input                      ins_HRESP,
+  // APB4 instruction
+  output                     ins_PSEL,
+  output [PLEN         -1:0] ins_PADDR,
+  output [XLEN         -1:0] ins_PWDATA,
+  input  [XLEN         -1:0] ins_PRDATA,
+  output                     ins_PWRITE,
+  output                     ins_PENABLE,
+  output [       XLEN/8-1:0] ins_PSTRB,
+  output [              2:0] ins_PPROT,
+  input                      ins_PREADY,
+  input                      ins_PSLVERR,
 
-  // AHB4 data
-  output                     dat_HSEL,
-  output [PLEN         -1:0] dat_HADDR,
-  output [XLEN         -1:0] dat_HWDATA,
-  input  [XLEN         -1:0] dat_HRDATA,
-  output                     dat_HWRITE,
-  output [              2:0] dat_HSIZE,
-  output [              2:0] dat_HBURST,
-  output [              3:0] dat_HPROT,
-  output [              1:0] dat_HTRANS,
-  output                     dat_HMASTLOCK,
-  input                      dat_HREADY,
-  input                      dat_HRESP,
+  // APB4 data
+  output                     dat_PSEL,
+  output [PLEN         -1:0] dat_PADDR,
+  output [XLEN         -1:0] dat_PWDATA,
+  input  [XLEN         -1:0] dat_PRDATA,
+  output                     dat_PWRITE,
+  output                     dat_PENABLE,
+  output [       XLEN/8-1:0] dat_PSTRB,
+  output [              2:0] dat_PPROT,
+  input                      dat_PREADY,
+  input                      dat_PSLVERR,
 
-  // Interrupts
+  // External interrupt sources.
   input       ext_nmi,
   input       ext_tint,
   input       ext_sint,
@@ -208,33 +217,29 @@ module pu_riscv_module_apb4 #(
     .pma_cfg_i(pma_cfg_i),
     .pma_adr_i(pma_adr_i),
 
-    // AHB4 instruction
-    .ins_HSEL     (ins_HSEL),
-    .ins_HADDR    (ins_HADDR),
-    .ins_HWDATA   (ins_HWDATA),
-    .ins_HRDATA   (ins_HRDATA),
-    .ins_HWRITE   (ins_HWRITE),
-    .ins_HSIZE    (ins_HSIZE),
-    .ins_HBURST   (ins_HBURST),
-    .ins_HPROT    (ins_HPROT),
-    .ins_HTRANS   (ins_HTRANS),
-    .ins_HMASTLOCK(ins_HMASTLOCK),
-    .ins_HREADY   (ins_HREADY),
-    .ins_HRESP    (ins_HRESP),
+    // APB4 instruction
+    .ins_PSEL   (ins_PSEL),
+    .ins_PADDR  (ins_PADDR),
+    .ins_PWDATA (ins_PWDATA),
+    .ins_PRDATA (ins_PRDATA),
+    .ins_PWRITE (ins_PWRITE),
+    .ins_PENABLE(ins_PENABLE),
+    .ins_PSTRB  (ins_PSTRB),
+    .ins_PPROT  (ins_PPROT),
+    .ins_PREADY (ins_PREADY),
+    .ins_PSLVERR(ins_PSLVERR),
 
-    // AHB4 data
-    .dat_HSEL     (dat_HSEL),
-    .dat_HADDR    (dat_HADDR),
-    .dat_HWDATA   (dat_HWDATA),
-    .dat_HRDATA   (dat_HRDATA),
-    .dat_HWRITE   (dat_HWRITE),
-    .dat_HSIZE    (dat_HSIZE),
-    .dat_HBURST   (dat_HBURST),
-    .dat_HPROT    (dat_HPROT),
-    .dat_HTRANS   (dat_HTRANS),
-    .dat_HMASTLOCK(dat_HMASTLOCK),
-    .dat_HREADY   (dat_HREADY),
-    .dat_HRESP    (dat_HRESP),
+    // APB4 data
+    .dat_PSEL   (dat_PSEL),
+    .dat_PADDR  (dat_PADDR),
+    .dat_PWDATA (dat_PWDATA),
+    .dat_PRDATA (dat_PRDATA),
+    .dat_PWRITE (dat_PWRITE),
+    .dat_PENABLE(dat_PENABLE),
+    .dat_PSTRB  (dat_PSTRB),
+    .dat_PPROT  (dat_PPROT),
+    .dat_PREADY (dat_PREADY),
+    .dat_PSLVERR(dat_PSLVERR),
 
     // Interrupts
     .ext_nmi (ext_nmi),

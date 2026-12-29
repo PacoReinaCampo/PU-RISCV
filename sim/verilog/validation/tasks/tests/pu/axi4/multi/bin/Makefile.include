@@ -42,69 +42,580 @@
 ##                                                                               ##
 ###################################################################################
 
-#####################################################################
-# Package Sources
-#####################################################################
-PACKAGE_SRC_VLOG=$(ROOT_DIR)/rtl/verilog
-PACKAGE_VLOG = $(PACKAGE_SRC_VLOG)/pkg/module/peripheral_axi4_verilog_pkg.sv \
-               $(PACKAGE_SRC_VLOG)/pkg/core/peripheral_biu_verilog_pkg.sv \
-               $(PACKAGE_SRC_VLOG)/pkg/core/pu_riscv_verilog_pkg.sv
+# Resolve the selected private verification tree before choosing any HDL sources.
+SHELL := /bin/bash
+.SHELLFLAGS := -eu -o pipefail -c
+.ONESHELL:
+FLOW := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
+ROOT_DIR ?= $(abspath $(FLOW)/../../../../../../../../..)
+ENTRY := $(subst /, ,$(patsubst $(ROOT_DIR)/sim/%,%,$(CURDIR)))
+RTL_LANG ?= $(word 1,$(ENTRY))
+TREE ?= $(word 2,$(ENTRY))
+METHOD ?= $(word 3,$(ENTRY))
+SIM ?= $(if $(filter bin,$(lastword $(ENTRY))),msim,$(lastword $(ENTRY)))
+XLEN ?= 32
+PLEN ?= $(XLEN)
+MEM_LATENCY ?= 1
+ICACHE_SIZE ?= 4
+DCACHE_SIZE ?= 4
+WRITEBUFFER_SIZE ?= 4
+MULT_LATENCY ?= 1
+TEST ?= rv$(XLEN)ui-p-simple
+HEX_FILE ?= $(ROOT_DIR)/software/tests/hex/$(TEST).hex
+ifeq ($(filter $(SIM),msim vivado iverilog ghdl verilator),)
+$(error Unknown SIM=$(SIM))
+endif
+ifeq ($(filter $(METHOD),tasks classes uvm types procedures osvvm),)
+$(error Unknown METHOD=$(METHOD))
+endif
+ifeq ($(filter $(XLEN),32 64),)
+$(error XLEN must be 32 or 64)
+endif
+ifeq ($(filter $(TREE),validation verification),)
+$(error Select TREE=validation or TREE=verification)
+endif
 
-PACKAGE_VHDL = 
+# Resolve a named unit before applying defaults from the launch directory.
+CORE_GOAL := $(filter core/%,$(MAKECMDGOALS))
+MEMORY_PATH := $(if $(filter memory,$(firstword $(filter core memory module bfm pu,$(ENTRY)))),1)
+ifneq ($(CORE_GOAL),)
+ifneq ($(words $(CORE_GOAL)),1)
+$(error Select one core area or component per invocation)
+endif
+ifneq ($(strip $(AREA) $(COMPONENT) $(filter-out core,$(LEVEL))),)
+$(error Use either a core path or AREA and COMPONENT)
+endif
+LEVEL := core
+AREA := $(word 2,$(subst /, ,$(CORE_GOAL)))
+COMPONENT := $(word 3,$(subst /, ,$(CORE_GOAL)))
+else ifneq ($(filter bfm-pair bfm-native,$(MAKECMDGOALS)),)
+LEVEL ?= bfm
+else
+LEVEL ?= $(if $(MEMORY_PATH),memory,$(or $(firstword $(filter bfm core module pu,$(ENTRY))),pu))
+endif
+ifneq ($(LEVEL),memory)
+MEMORY_PATH :=
+endif
+ifeq ($(filter $(LEVEL),bfm core memory module pu),)
+$(error Unknown LEVEL=$(LEVEL))
+endif
+SUITE := $(ROOT_DIR)/$(TREE)
+LOCAL_METHOD := $(SUITE)/$(METHOD)
+LIB := $(LOCAL_METHOD)/library
+CORE_PATH := $(subst /, ,$(lastword $(subst /core/, ,$(CURDIR))))
+ifeq ($(CORE_GOAL),)
+ifneq ($(findstring /tests/core/,$(CURDIR)),)
+LEAF := $(word 2,$(subst /, ,$(lastword $(subst /tests/core/, ,$(CURDIR)))))
+ifeq ($(origin LEVEL)-$(LEVEL),file-core)
+COMPONENT ?= $(if $(filter mul,$(LEAF)),multiplier,$(if $(filter div,$(LEAF)),divider,$(LEAF)))
+endif
+else ifneq ($(findstring /core/,$(CURDIR)),)
+ifeq ($(origin LEVEL)-$(LEVEL),file-core)
+AREA ?= $(if $(filter control,$(firstword $(CORE_PATH))),cache,$(filter cache decode execute fetch main memory,$(firstword $(CORE_PATH))))
+endif
+endif
+endif
 
-#####################################################################
-# Design Sources
-#####################################################################
-RTL_TOP  = pu_riscv_axi4
-DUT_SRC_DIR=$(ROOT_DIR)/rtl/verilog
-RTL_VLOG = $(DUT_SRC_DIR)/core/cache/pu_riscv_dcache_core.sv \
-           $(DUT_SRC_DIR)/core/cache/pu_riscv_dext.sv \
-           $(DUT_SRC_DIR)/core/cache/pu_riscv_icache_core.sv \
-           $(DUT_SRC_DIR)/core/cache/pu_riscv_noicache_core.sv \
-           $(DUT_SRC_DIR)/core/decode/pu_riscv_id.sv \
-           $(DUT_SRC_DIR)/core/execute/pu_riscv_alu.sv \
-           $(DUT_SRC_DIR)/core/execute/pu_riscv_bu.sv \
-           $(DUT_SRC_DIR)/core/execute/pu_riscv_divider.sv \
-           $(DUT_SRC_DIR)/core/execute/pu_riscv_execution.sv \
-           $(DUT_SRC_DIR)/core/execute/pu_riscv_lsu.sv \
-           $(DUT_SRC_DIR)/core/execute/pu_riscv_multiplier.sv \
-           $(DUT_SRC_DIR)/core/fetch/pu_riscv_if.sv \
-           $(DUT_SRC_DIR)/core/memory/pu_riscv_dmem_ctrl.sv \
-           $(DUT_SRC_DIR)/core/memory/pu_riscv_imem_ctrl.sv \
-           $(DUT_SRC_DIR)/core/memory/pu_riscv_membuf.sv \
-           $(DUT_SRC_DIR)/core/memory/pu_riscv_memmisaligned.sv \
-           $(DUT_SRC_DIR)/core/memory/pu_riscv_mmu.sv \
-           $(DUT_SRC_DIR)/core/memory/pu_riscv_mux.sv \
-           $(DUT_SRC_DIR)/core/memory/pu_riscv_pmachk.sv \
-           $(DUT_SRC_DIR)/core/memory/pu_riscv_pmpchk.sv \
-           $(DUT_SRC_DIR)/core/main/pu_riscv_bp.sv \
-           $(DUT_SRC_DIR)/core/main/pu_riscv_core.sv \
-           $(DUT_SRC_DIR)/core/main/pu_riscv_du.sv \
-           $(DUT_SRC_DIR)/core/main/pu_riscv_memory.sv \
-           $(DUT_SRC_DIR)/core/main/pu_riscv_rf.sv \
-           $(DUT_SRC_DIR)/core/main/pu_riscv_state.sv \
-           $(DUT_SRC_DIR)/core/main/pu_riscv_writeback.sv \
-           $(DUT_SRC_DIR)/memory/pu_riscv_ram_1r1w_generic.sv \
-           $(DUT_SRC_DIR)/memory/pu_riscv_ram_1r1w.sv \
-           $(DUT_SRC_DIR)/memory/pu_riscv_ram_1rw_generic.sv \
-           $(DUT_SRC_DIR)/memory/pu_riscv_ram_1rw.sv \
-           $(DUT_SRC_DIR)/memory/pu_riscv_ram_queue.sv \
-           $(DUT_SRC_DIR)/pu/axi4/pu_riscv_biu2axi4.sv \
-           $(DUT_SRC_DIR)/pu/axi4/pu_riscv_axi4.sv \
-           $(DUT_SRC_DIR)/pu/bridge/riscv_ahb2axi.sv \
-           $(DUT_SRC_DIR)/pu/bridge/riscv_axi2ahb.sv
-RTL_VHDL =
+# Select the RTL and the methodology independently.
+ifeq ($(filter $(RTL_LANG),verilog vhdl),)
+$(error Unknown RTL_LANG=$(RTL_LANG))
+endif
+# Only a bus-level test may require a bus selection.
+ifneq ($(filter bfm module pu,$(LEVEL)),)
+BUS ?= $(filter ahb4 apb4 axi4 bb tl wb,$(ENTRY))
+ifeq ($(filter $(BUS),ahb4 apb4 axi4 bb tl wb),)
+$(error Unknown BUS=$(BUS))
+endif
+endif
+SV_METHOD := $(filter tasks classes uvm,$(METHOD))
+VHDL_METHOD := $(filter procedures types osvvm,$(METHOD))
+APP := $(LOCAL_METHOD)/application
+RTL_DIR := $(ROOT_DIR)/rtl/$(RTL_LANG)
+VERILOG_RTL := $(filter verilog,$(RTL_LANG))
+VHDL_RTL := $(filter vhdl,$(RTL_LANG))
+EXT := $(if $(VERILOG_RTL),sv,vhd)
+SV_PKG := $(RTL_DIR)/pkg/core/peripheral_biu_verilog_pkg.sv $(RTL_DIR)/pkg/core/pu_riscv_verilog_pkg.sv
+VH_TYPES := $(RTL_DIR)/pkg/core/vhdl_pkg.vhd
+VH_PKG := $(VH_TYPES) $(RTL_DIR)/pkg/core/peripheral_biu_vhdl_pkg.vhd $(RTL_DIR)/pkg/core/pu_riscv_vhdl_pkg.vhd
+SV_BUS := $(wildcard $(RTL_DIR)/pkg/module/peripheral_$(BUS)_verilog_pkg.sv)
+VH_BUS := $(wildcard $(RTL_DIR)/pkg/module/peripheral_$(BUS)_vhdl_pkg.vhd)
+.DEFAULT_GOAL := all
+.PHONY: all build simulate sim run units clean bfm-native bfm-pair sources tree book
+.PHONY: test
+ifneq ($(filter module pu,$(LEVEL)),)
+ifeq ($(filter multi,$(ENTRY)),)
+.PHONY: multi regression list-regression list-tests
+multi regression list-regression list-tests:
+	@$(MAKE) --no-print-directory -C ../multi/bin SIM=$(SIM) $@
+endif
+endif
+all build simulate sim units bfm-native bfm-pair test: run
+clean:
+	@bash "$(FLOW)/../run/clean.sh" --local
 
+# Documentation and inventory outputs belong outside the source trees.
+REPORT_DIR ?= $(or $(TMPDIR),/tmp)/pu-riscv/$(TREE)/$(METHOD)
+tree:
+	@mkdir -p "$(REPORT_DIR)"
+	cd "$(LOCAL_METHOD)"
+	for sub in library application; do
+	  tree -P '*.sv|*.svh|*.vhd' "$$sub" > "$(REPORT_DIR)/$$(basename "$$sub").txt"
+	done
+book:
+	@test -d "$(LOCAL_METHOD)/book"
+	mkdir -p "$(REPORT_DIR)"
+	cd "$(LOCAL_METHOD)/book"
+	for index in $(filter-out metadata.md,$(notdir $(wildcard $(LOCAL_METHOD)/book/*.md))); do
+	  for fmt in pdf docx odt epub; do
+	    pandoc -s $$(cat "$$index") -f markdown --table-of-contents --number-sections \
+	      --pdf-engine=xelatex -V lof=yes -V lot=yes -V fontsize=10pt -V documentclass=report \
+	      -V papersize=A4 -V linestretch=1 -V geometry:margin=2cm -V links-as-notes=true \
+	      --highlight-style=tango --metadata-file=metadata.md -o "$(REPORT_DIR)/$$(basename "$$index" .md).$$fmt"
+	  done
+	done
 
-#####################################################################
-# Testbench Sources
-#####################################################################
-TB_TOP=pu_riscv_testbench_axi4
-TB_SRC_DIR=$(ROOT_DIR)/validation/tasks/verilog/library
-TB_VLOG = $(TB_SRC_DIR)/pu/interface/axi4/pu_riscv_memory_model_axi4.sv \
-          $(TB_SRC_DIR)/pu/interface/axi4/pu_riscv_mmio_if_axi4.sv \
-          $(TB_SRC_DIR)/pu/interface/axi4/pu_riscv_testbench_axi4.sv \
-          $(TB_SRC_DIR)/main/pu_riscv_dbg_bfm.sv \
-          $(TB_SRC_DIR)/main/pu_riscv_htif.sv
+MEMORIES := ram_1r1w ram_1r1w_generic ram_1rw ram_1rw_generic ram_queue
+UNITS_cache := dcache_core dext icache_core noicache_core
+UNITS_decode := id
+UNITS_execute := alu bu divider execution lsu multiplier
+UNITS_fetch := if
+UNITS_main := biu bp core du memory rf state writeback
+UNITS_memory := dmem_ctrl imem_ctrl membuf memmisaligned mmu mux pmachk pmpchk
+AREAS := cache decode execute fetch main memory
+# Expose all six areas and their units through every existing simulator entry.
+CORE_TARGETS := $(foreach a,$(AREAS),core/$(a) $(addprefix core/$(a)/,$(UNITS_$(a))))
+ifneq ($(filter-out $(CORE_TARGETS),$(CORE_GOAL)),)
+$(error Unknown core target $(CORE_GOAL). Run make list-core)
+endif
+.PHONY: list-core $(CORE_TARGETS)
+$(CORE_TARGETS): run
+list-core:
+	@printf '%s\n' $(CORE_TARGETS)
+ifneq ($(filter-out $(AREAS),$(AREA)),)
+$(error Unknown AREA=$(AREA))
+endif
+SELECTED := $(foreach group,$(or $(AREA),$(AREAS)),$(UNITS_$(group)))
+ifneq ($(strip $(filter-out $(MEMORIES),$(COMPONENT))),)
+ifneq ($(words $(COMPONENT)),1)
+$(error Select a single COMPONENT)
+endif
+ifeq ($(filter $(SELECTED),$(COMPONENT)),)
+$(error Unknown COMPONENT=$(COMPONENT) in the selected area)
+endif
+endif
 
-TB_VHDL = 
+DEPS_dcache_core := ram_1rw
+DEPS_icache_core := ram_1rw
+DEPS_execution := alu bu divider lsu multiplier
+DEPS_biu := core dmem_ctrl imem_ctrl
+DEPS_bp := ram_1r1w
+DEPS_core := bp du execution id if memory rf state writeback
+DEPS_dmem_ctrl := dcache_core dext membuf memmisaligned mmu mux pmachk pmpchk
+DEPS_imem_ctrl := dext icache_core membuf memmisaligned mmu mux pmachk pmpchk ram_queue
+DEPS_membuf := ram_queue
+DEPS_ram_1r1w := ram_1r1w_generic
+DEPS_ram_1rw := ram_1rw_generic
+
+# Keep dependency order during VHDL analysis.
+deps = $(foreach u,$(1),$(call deps,$(DEPS_$(u))) $(wildcard $(RTL_DIR)/core/*/pu_riscv_$(u).$(EXT) $(RTL_DIR)/memory/pu_riscv_$(u).$(EXT)))
+unique = $(if $(strip $(1)),$(firstword $(1)) $(call unique,$(filter-out $(firstword $(1)),$(1))))
+RAM := $(or $(filter $(MEMORIES),$(COMPONENT)),$(if $(MEMORY_PATH),$(word 1,$(subst /, ,$(lastword $(subst /memory/, ,$(CURDIR)))))))
+IS_UNIT := $(strip $(filter-out $(MEMORIES),$(COMPONENT)) $(AREA) $(filter units,$(MAKECMDGOALS)))
+ifneq ($(filter memory,$(LEVEL))$(RAM),)
+ifneq ($(filter-out $(MEMORIES),$(COMPONENT)),)
+$(error Unknown memory component $(COMPONENT))
+endif
+MODE := memory
+ifeq ($(RAM),)
+BATCH := $(MEMORIES)
+endif
+else ifneq ($(IS_UNIT),)
+MODE := unit
+ifeq ($(strip $(COMPONENT)),)
+BATCH := $(SELECTED)
+endif
+else
+MODE := $(LEVEL)
+endif
+
+ifneq ($(strip $(BATCH)),)
+run sources:
+	@for unit in $(BATCH); do
+	  $(MAKE) --no-print-directory $(if $(filter sources,$@),sources,run) \
+	    LEVEL=$(if $(filter memory,$(MODE)),memory,core) COMPONENT="$$unit"
+	done
+else
+PARAMETERS := XLEN=$(XLEN)
+MARKER := * PASSED 1
+IMAGE :=
+RTL_SCOPE := $(if $(filter pu,$(MODE)),pu,module)
+BUS_DIR := $(LIB)/$(MODE)/$(BUS)
+ifeq ($(MODE),memory)
+RTL_TOP := pu_riscv_$(RAM)
+TB_TOP := $(RTL_TOP)_testbench
+DUT_FILES := $(call deps,$(RAM))
+ifeq ($(METHOD),tasks)
+INC_DIR := $(LIB)/memory
+SCENARIO := $(INC_DIR)/$(RTL_TOP)_tasks.svh
+TB_VLOG := $(APP)/memory/$(TB_TOP).sv
+else ifneq ($(SV_METHOD),)
+TB_VLOG := $(LIB)/memory/pu_riscv_memory_$(METHOD).sv $(APP)/memory/$(TB_TOP).sv
+else
+CHECKERS := $(LIB)/memory/pu_riscv_memory_$(METHOD)_pkg.vhd $(APP)/memory/$(TB_TOP).vhd
+PARAMETERS += RTL_VERILOG=$(if $(VERILOG_RTL),1,0)
+endif
+else ifeq ($(MODE),unit)
+UNIT_GROUP := $(strip $(foreach group,$(AREAS),$(if $(filter $(COMPONENT),$(UNITS_$(group))),$(group))))
+RTL_TOP := pu_riscv_$(COMPONENT)
+TB_TOP := $(RTL_TOP)_unit_testbench
+UNIT_LIB := $(LIB)/core/$(UNIT_GROUP)
+DUT_FILES := $(call deps,$(COMPONENT))
+# The VHDL BIU instantiates two physical adapters. These dependencies
+# belong only to that unit, never to the standalone processor program.
+ifeq ($(COMPONENT)$(RTL_LANG),biuvhdl)
+DUT_FILES := $(RTL_DIR)/pkg/module/peripheral_ahb4_vhdl_pkg.vhd $(RTL_DIR)/module/ahb4/pu_riscv_biu2ahb4.vhd $(DUT_FILES)
+endif
+ifeq ($(METHOD),tasks)
+INC_DIR := $(UNIT_LIB)
+SCENARIO := $(UNIT_LIB)/$(RTL_TOP)_unit_tasks.svh
+TB_VLOG := $(APP)/core/$(UNIT_GROUP)/$(TB_TOP).sv
+else ifneq ($(SV_METHOD),)
+INC_DIR := $(UNIT_LIB)
+SCENARIO := $(UNIT_LIB)/$(RTL_TOP)_scenario.svh
+TB_VLOG := $(UNIT_LIB)/$(RTL_TOP)_unit_$(METHOD).sv $(APP)/core/$(UNIT_GROUP)/$(TB_TOP).sv
+else
+CHECKERS := $(UNIT_LIB)/$(RTL_TOP)_unit_$(METHOD)_pkg.vhd \
+            $(UNIT_LIB)/$(RTL_TOP)_unit_$(RTL_LANG).vhd \
+            $(APP)/core/$(UNIT_GROUP)/$(TB_TOP).vhd
+PARAMETERS += RTL_VHDL=$(if $(VHDL_RTL),true,false)
+endif
+else ifeq ($(MODE),bfm)
+# BFM_MODEL selects either the independent master/slave chain, the RTL
+# responder or the processor adapter with a programmable simulation model.
+BFM_MODEL ?= $(if $(filter bfm-pair,$(MAKECMDGOALS)),pair,$(if $(filter bfm-native,$(MAKECMDGOALS)),native,programmable))
+BFM_ROOT := $(RTL_DIR)/bfm/$(BUS)
+BFM_SLAVE := $(BFM_ROOT)/peripheral_bfm_slave_generic_$(BUS).$(EXT) \
+             $(BFM_ROOT)/peripheral_bfm_slave_$(BUS).$(EXT)
+ifneq ($(words $(BFM_MODEL)),1)
+$(error Select one BFM_MODEL from programmable, native or pair)
+endif
+ifneq ($(filter-out programmable native pair,$(BFM_MODEL)),)
+$(error Unknown BFM_MODEL=$(BFM_MODEL))
+endif
+ifneq ($(filter native pair,$(BFM_MODEL)),)
+ifneq ($(MEM_LATENCY)-$(PLEN),1-$(XLEN))
+$(error The RTL BFM tests require MEM_LATENCY=1 and PLEN=XLEN)
+endif
+endif
+ifeq ($(BFM_MODEL),pair)
+STANDALONE_BFM := 1
+RTL_TOP := peripheral_bfm_master_$(BUS)
+TB_TOP := pu_riscv_bfm_pair_$(BUS)
+DUT_FILES := $(BFM_SLAVE) $(BFM_ROOT)/$(RTL_TOP).$(EXT)
+ifneq ($(SV_METHOD),)
+TB_VLOG := $(APP)/bfm/$(BUS)/$(TB_TOP).sv
+else
+CHECKERS := $(BUS_DIR)/$(TB_TOP).vhd
+endif
+else ifneq ($(and $(VHDL_METHOD),$(filter native,$(BFM_MODEL))),)
+RTL_TOP := peripheral_bfm_slave_$(BUS)
+STANDALONE_BFM := 1
+TB_TOP := pu_riscv_bfm_native_$(BUS)
+DUT_FILES := $(BFM_SLAVE)
+CHECKERS := $(BUS_DIR)/$(TB_TOP).vhd
+MARKER := BFM NATIVE PASSED
+else
+RTL_TOP := pu_riscv_biu2$(BUS)
+TB_TOP := pu_riscv_bfm_$(BUS)
+DUT_FILES := $(RTL_DIR)/module/$(BUS)/$(RTL_TOP).$(EXT)
+PARAMETERS += PLEN=$(PLEN) MEM_LATENCY=$(MEM_LATENCY)
+ifneq ($(SV_METHOD),)
+TB_VLOG := $(APP)/bfm/$(BUS)/peripheral_testbench.sv
+SCENARIO := $(BUS_DIR)/pu_riscv_bfm_driver.svh
+INC_DIR := $(BUS_DIR)
+DEFINES := PU_RISCV_BFM
+ifeq ($(BFM_MODEL),native)
+DEFINES += PU_RISCV_NATIVE_BFM
+DUT_FILES += $(BFM_SLAVE)
+else
+TB_VLOG := $(BUS_DIR)/pu_riscv_memory_model_$(BUS).sv $(TB_VLOG)
+endif
+ifneq ($(filter classes uvm,$(METHOD)),)
+DEFINES += PU_RISCV_OBSERVER
+TB_VLOG += $(APP)/bfm/$(BUS)/peripheral_testbench.sv
+endif
+else
+DUT_FILES += $(BFM_SLAVE)
+CHECKERS := $(BUS_DIR)/pu_riscv_bfm_pkg.vhd $(BUS_DIR)/peripheral_model_pkg.vhd $(APP)/bfm/$(BUS)/peripheral_testbench.vhd
+endif
+endif
+else
+# Both program drivers consume the selected Intel HEX image and its linked host address.
+IMAGE := $(abspath $(HEX_FILE))
+# The SV loader's VM flag clears RAM before loading Intel HEX records.
+# Match the VHDL loader for all VHDL DUTs, including speculative cache
+# fills beyond the final text record, and initialize virtual page tables.
+ifneq ($(and $(VHDL_RTL),$(SV_METHOD))$(findstring -v-,$(notdir $(IMAGE))),)
+DEFINES += PU_RISCV_VM_IMAGE
+endif
+IMAGE_DUMP ?= $(patsubst %/hex/,%/dump/,$(dir $(IMAGE)))$(basename $(notdir $(IMAGE))).dump
+HOST_ADDR := $(if $(wildcard $(IMAGE_DUMP)),$(shell awk '$$NF == "<tohost>" && $$(NF-1) ~ /^[[:xdigit:]]+$$/ {print $$(NF-1);exit}' "$(IMAGE_DUMP)"))
+HOST_ADDR := $(or $(HOST_ADDR),80001000)
+PROG_PATH := $(if $(filter core,$(MODE)),core/main,$(MODE)/$(BUS))
+PROG_LIB := $(LIB)/$(PROG_PATH)
+PARAMETERS += MEM_LATENCY=$(MEM_LATENCY) MULT_LATENCY=$(MULT_LATENCY)
+ifeq ($(MODE),core)
+RTL_TOP := pu_riscv_core
+DUT_FILES := $(call deps,core)
+else
+RTL_TOP := pu_riscv_$(if $(and $(VERILOG_RTL),$(filter module,$(MODE))),module_)$(BUS)
+DUT_FILES := $(call deps,core imem_ctrl dmem_ctrl) \
+             $(RTL_DIR)/$(RTL_SCOPE)/$(BUS)/pu_riscv_biu2$(BUS).$(EXT) \
+             $(RTL_DIR)/$(RTL_SCOPE)/$(BUS)/pu_riscv_$(BUS).$(EXT)
+ifeq ($(MODE)$(RTL_LANG),moduleverilog)
+DUT_FILES += $(RTL_DIR)/module/$(BUS)/$(RTL_TOP).sv
+endif
+PARAMETERS += ICACHE_SIZE=$(ICACHE_SIZE) DCACHE_SIZE=$(DCACHE_SIZE) WRITEBUFFER_SIZE=$(WRITEBUFFER_SIZE)
+endif
+ifneq ($(SV_METHOD),)
+PARAMETERS += PLEN=$(PLEN)
+INC_DIR := $(PROG_LIB)
+ifneq ($(HOST_ADDR),80001000)
+PARAMETERS += TOHOST="32'h$(HOST_ADDR)"
+ifneq ($(MODE),core)
+PARAMETERS += UART_TX="32'h$(shell printf '%08x' "$$((0x$(HOST_ADDR) + 128))")"
+endif
+endif
+ifeq ($(MODE),core)
+TB_TOP := pu_riscv_core_testbench
+TB_VLOG := $(APP)/$(PROG_PATH)/$(TB_TOP).sv
+else
+TB_TOP := pu_riscv_$(if $(filter module,$(MODE)),module_)testbench_$(BUS)
+TB_VLOG := $(addprefix $(BUS_DIR)/,pu_riscv_memory_model_$(BUS).sv pu_riscv_mmio_if_$(BUS).sv) \
+           $(APP)/$(PROG_PATH)/pu_riscv_testbench_$(BUS).sv $(BUS_DIR)/pu_riscv_dbg_bfm.sv $(BUS_DIR)/pu_riscv_htif.sv
+ifeq ($(MODE),module)
+DEFINES += PU_RISCV_MODULE
+ifeq ($(METHOD),tasks)
+TB_VLOG += $(BUS_DIR)/pu_riscv_module_observer.sv
+endif
+endif
+endif
+ifneq ($(filter classes uvm,$(METHOD))$(filter module,$(MODE)),)
+DEFINES += PU_RISCV_OBSERVER
+endif
+ifneq ($(filter classes uvm,$(METHOD)),)
+ifeq ($(MODE),pu)
+TB_VLOG += $(BUS_DIR)/peripheral_$(if $(filter uvm,$(METHOD)),uvm_)testbench.sv
+else
+TB_VLOG += $(APP)/$(PROG_PATH)/$(if $(filter module,$(MODE)),pu_riscv_wrapper_observer,peripheral_testbench).sv
+endif
+endif
+else
+TB_TOP := pu_riscv_program_testbench
+CHECKERS := $(PROG_LIB)/pu_riscv_program_pkg.vhd $(PROG_LIB)/pu_riscv_program_$(RTL_LANG).vhd \
+            $(APP)/$(PROG_PATH)/$(TB_TOP).vhd
+ifeq ($(MODE),core)
+PARAMETERS += ICACHE_SIZE=$(ICACHE_SIZE) DCACHE_SIZE=$(DCACHE_SIZE) WRITEBUFFER_SIZE=$(WRITEBUFFER_SIZE)
+endif
+PARAMETERS += $(if $(MAX_CYCLES),MAX_CYCLES=$(MAX_CYCLES)) WRAPPER=$(if $(filter module,$(MODE)),true,false) TOHOST_OFFSET=$(shell echo $$((0x$(HOST_ADDR) - 0x80000000)))
+endif
+endif
+
+# Tool-specific mixed-language elaboration joins the two independent lists.
+# A SystemVerilog checker never consumes the output of a VHDL testbench.
+DUT_FILES := $(strip $(call unique,$(DUT_FILES)))
+BUS_LEVEL := $(filter bfm pu module,$(MODE))
+ifneq ($(VERILOG_RTL),)
+RTL_VLOG := $(DUT_FILES)
+else
+RTL_VHDL := $(DUT_FILES)
+DEFINES += PU_RISCV_VHDL
+endif
+# Only the selected RTL contributes implementation files. A mixed bench can
+# additionally import interface declarations in its own language.
+ifndef STANDALONE_BFM
+ifneq ($(VERILOG_RTL),)
+ifneq ($(MODE),memory)
+PACKAGE_VLOG := $(if $(BUS_LEVEL),$(SV_BUS)) $(SV_PKG)
+endif
+# Nine flat Verilog bindings need a private matrix declaration in VHDL.
+ifeq ($(MODE),unit)
+ifneq ($(VHDL_METHOD),)
+PACKAGE_VHDL := $(wildcard $(UNIT_LIB)/$(RTL_TOP)_unit_matrix.vhd)
+endif
+endif
+else
+PACKAGE_VHDL := $(if $(filter memory,$(MODE)),$(VH_TYPES),$(VH_PKG) $(if $(BUS_LEVEL),$(VH_BUS)))
+# A SystemVerilog monitor of a VHDL bus imports only local protocol encodings.
+ifneq ($(and $(SV_METHOD),$(BUS_LEVEL)),)
+ifeq ($(and $(filter bfm,$(MODE)),$(filter native pair,$(BFM_MODEL))),)
+PACKAGE_VLOG := $(wildcard $(BUS_DIR)/pu_riscv_$(BUS)_constants.sv)
+endif
+endif
+endif
+endif
+VHDL := $(strip $(PACKAGE_VHDL) $(RTL_VHDL) $(CHECKERS))
+VLOG := $(strip $(PACKAGE_VLOG) $(RTL_VLOG) $(TB_VLOG))
+MIXED_SIM ?= msim
+ENGINE := $(SIM)
+ifeq ($(filter msim vivado,$(ENGINE)),)
+ifneq ($(and $(VHDL),$(VLOG)),)
+ENGINE := $(MIXED_SIM)
+else ifneq ($(VHDL),)
+ENGINE := ghdl
+else ifeq ($(SIM),ghdl)
+ENGINE := iverilog
+endif
+endif
+ifeq ($(METHOD),uvm)
+ifeq ($(filter msim vivado,$(ENGINE)),)
+ENGINE := $(MIXED_SIM)
+endif
+override UVM_SRC := $(LOCAL_METHOD)/src
+ifeq ($(ENGINE),msim)
+INC_DIR += $(UVM_SRC)
+DEFINES += UVM_NO_DPI
+endif
+endif
+ifeq ($(METHOD),osvvm)
+# The installed GHDL 1.0 mcode and XSim 2022.2 crash during OSVVM elaboration.
+# Keep the requested engine visible and support strict simulator selection.
+ENGINE := msim
+override OSVVM_SRC := $(LOCAL_METHOD)/src
+# Digest of the unmodified Apache-2.0 distribution units in analysis order.
+OSVVM_SHA256 := ee63d36422f77191c228e9efb6e4616240f56abb7d8d1b88c4a84cb620b13f9b
+OSVVM_UNITS := OsvvmScriptSettingsPkg TextUtilPkg ResolutionPkg NamePkg OsvvmGlobalPkg \
+ VendorCovApiPkg TranscriptPkg AlertLogPkg NameStorePkg MessageListPkg SortListPkg_int \
+ RandomBasePkg RandomPkg RandomProcedurePkg CoveragePkg ScoreboardPkg_int_c OsvvmScriptSettingsPkg_default
+OSVVM := $(addprefix $(OSVVM_SRC)/,$(addsuffix .vhd,$(OSVVM_UNITS)))
+endif
+ifneq ($(and $(VHDL),$(VLOG)),)
+ifeq ($(filter msim vivado,$(ENGINE)),)
+$(error Choose MIXED_SIM=msim or MIXED_SIM=vivado for a mixed-language design)
+endif
+endif
+# ModelSim and XSim need a flat SV boundary for packed response arrays.
+ifneq ($(and $(VHDL_METHOD),$(VERILOG_RTL),$(filter unit core pu module,$(MODE))),)
+define SV_FLAT
+# Keep the original DUT hierarchy below a temporary one-dimensional port adapter.
+from pathlib import Path
+import re
+import sys
+top, *files = sys.argv[1:]
+index, = [i for i, f in enumerate(files) if Path(f).stem == top]
+source = Path(files[index]).read_text()
+start = re.search(r"(?m)^module\s+" + re.escape(top) + r"\b", source)
+header = re.sub(r"//[^\n]*", "", source[start.start():source.index(");", start.end()) + 2])
+# Packed dimensions are descending and end at zero in the processor sources.
+flat, count = re.subn(r"\[([^][\n:]+):0\]\s*\[([^][\n:]+):0\]", r"[((\1)+1)*((\2)+1)-1:0]", header)
+if count:
+    names = re.findall(r"(?m)^\s*parameter\s+[^=\n]*?\b(\w+)\s*=", header)
+    if len(names) != header.count("parameter"):
+        raise ValueError("Unrecognized DUT parameter declaration")
+    params = ", ".join("." + n + "(" + n + ")" for n in names)
+    renamed = source[:start.end()] + "_packed" + source[start.end():]
+    wrapper = flat + "\n  " + top + "_packed #(" + params + ") u_dut (.*);\nendmodule\n"
+    files[index] = "sim_flat.sv"
+    Path(files[index]).write_text(renamed + "\n" + wrapper)
+print(*files)
+endef
+export SV_FLAT
+endif
+ifneq ($(ENGINE),ghdl)
+# The legacy verilator entry lints the RTL before running the timed bench.
+ifeq ($(ENGINE),verilator)
+LINT_FIRST := 1
+ENGINE := iverilog
+endif
+BACKEND := $(ENGINE)
+include $(FLOW)/sims/Makefile.$(BACKEND)
+endif
+
+# Attach a passive probe to a temporary copy. Neither the installed RTL nor its
+# public ports change. Each VHDL program package owns its probe and scoreboard.
+ifneq ($(and $(VHDL_METHOD),$(IMAGE)),)
+CORE_SOURCE := $(RTL_DIR)/core/main/pu_riscv_core.$(EXT)
+define ATTACH_PROBE
+from pathlib import Path
+import sys
+src = Path(sys.argv[1])
+text = src.read_text()
+if src.suffix == ".vhd":
+    mark = "\nbegin\n"
+    tap = """  u_retirement : entity work.pu_riscv_writeback_probe
+    port map (
+      clk_i => clk, ex_stall_i => ex_stall, prv_i => st_prv_sgn,
+      satp_i => std_logic_vector(resize(unsigned(vm_context_o(XLEN+4 downto 5)), 64)),
+      pc_i => std_logic_vector(resize(unsigned(wb_pc), 64)),
+      instr_i => wb_instr(31 downto 0),
+      bubble_i => wb_bubble, stall_i => wb_stall, exception_i => or wb_exception,
+      redirect_i => st_flush, target_i => std_logic_vector(resize(unsigned(st_nxt_pc), 64)),
+      we_i => wb_we, rd_i => wb_dst, data_i => std_logic_vector(resize(unsigned(wb_r), 64))
+    );
+"""
+    assert text.count(mark) == 1
+    text = text.replace(mark, mark + tap)
+else:
+    mark = "\nendmodule"
+    tap = """
+  pu_riscv_writeback_probe u_retirement (
+    .clk_i(clk), .ex_stall_i(ex_stall), .prv_i(st_prv),
+    .satp_i({{(64-XLEN){1'b0}}, vm_context_o[XLEN+4:5]}),
+    .pc_i({{(64-XLEN){1'b0}}, wb_pc}), .instr_i(wb_instr[31:0]),
+    .bubble_i(wb_bubble), .stall_i(wb_stall), .exception_i(|wb_exception), .redirect_i(st_flush),
+    .target_i({{(64-XLEN){1'b0}}, st_nxt_pc}), .we_i(wb_we[0]), .rd_i(wb_dst), .data_i({{(64-XLEN){1'b0}}, wb_r})
+  );"""
+    assert text.count(mark) == 1
+    text = text.replace(mark, tap + mark)
+Path(src.name).write_text(text)
+endef
+export ATTACH_PROBE
+PREPARE_PROBE := python3 -c "$$ATTACH_PROBE" "$(CORE_SOURCE)"
+# The package must precede the instrumented core at analysis time.
+PROBE_PKG := $(PROG_LIB)/pu_riscv_program_pkg.vhd
+PROBE_VHDL := $(PROBE_PKG) $(filter-out $(PROBE_PKG),$(VHDL))
+# Override paths only for simulation. Source manifests retain original paths.
+run: private VHDL := $(subst $(CORE_SOURCE),$(notdir $(CORE_SOURCE)),$(PROBE_VHDL))
+run: private VLOG := $(subst $(CORE_SOURCE),$(notdir $(CORE_SOURCE)),$(VLOG))
+endif
+
+# Machine-readable source list for the corresponding simulator project file.
+sources:
+	@$(foreach p,$(DEFINES),echo "define $(p)";)
+	$(foreach p,$(INC_DIR),echo "incdir $(p)";)
+	$(foreach p,$(VHDL),echo "vhdl2008 $(p)";)
+	$(foreach p,$(VLOG),echo "sv $(p)";)
+	echo "top $(TB_TOP)"
+
+run: $(VHDL) $(VLOG) $(IMAGE) $(SCENARIO) $(OSVVM)
+	@echo "$(TREE)/$(METHOD) LEVEL=$(MODE) DUT=$(RTL_TOP) RV$(XLEN) RTL=$(RTL_LANG) simulator=$(ENGINE) requested=$(SIM) $(if $(LINT_FIRST),lint=verilator )top=$(TB_TOP) $(if $(IMAGE),$(TEST))"
+ifneq ($(ENGINE),$(SIM))
+	echo "Requested $(SIM), running $(ENGINE) for $(RTL_LANG) RTL with $(METHOD)$(if $(LINT_FIRST), after Verilator lint)" >&2
+	$(if $(filter 1 yes true,$(REQUIRE_ENGINE)),exit 2)
+endif
+	$(if $(filter msim vivado,$(ENGINE)),source "$(ROOT_DIR)/settings64_$(ENGINE).sh")
+	dir=$$(mktemp -d "$${TMPDIR:-/tmp}/pu-riscv.XXXXXXXX")
+	trap 'rm -rf -- "$$dir"' EXIT
+	cd "$$dir"
+	$(if $(IMAGE),cp "$(IMAGE)" test.hex)
+	$(PREPARE_PROBE)
+ifneq ($(OSVVM),)
+	cat $(OSVVM) | sha256sum | grep -q "^$(OSVVM_SHA256) " || { echo "OSVVM source digest mismatch in $(OSVVM_SRC)" >&2; exit 1; }
+endif
+ifeq ($(ENGINE),ghdl)
+	ghdl -a --std=08 $(VHDL)
+	timeout 180 ghdl -r --std=08 $(TB_TOP) $(addprefix -g,$(PARAMETERS)) --assert-level=error | tee result.log
+else
+	$(RUN_ENGINE)
+endif
+	grep -Fq '$(MARKER)' result.log || { echo "Missing success marker for $(TB_TOP)" >&2; exit 1; }
+ifeq ($(BFM_MODEL)-$(MODE),pair-bfm)
+	grep -Fq 'BFM PAIR PASSED' result.log
+endif
+	if grep -Eiq '^(# )?(\*\* )?(error|fatal|failure):|\* FAILED' result.log; then exit 1; fi
+ifeq ($(METHOD),uvm)
+	grep -Eq 'UVM_ERROR *: *0([[:space:]]|$$)' result.log
+	grep -Eq 'UVM_FATAL *: *0([[:space:]]|$$)' result.log
+endif
+	$(if $(LOG),mkdir -p "$(abspath $(dir $(LOG)))"; cp result.log "$(abspath $(LOG))")
+endif

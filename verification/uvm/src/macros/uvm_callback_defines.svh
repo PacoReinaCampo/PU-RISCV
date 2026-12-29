@@ -1,6 +1,6 @@
 //-----------------------------------------------------------------------------
 //   Copyright 2007-2011 Mentor Graphics Corporation
-//   Copyright 2007-2011 Cadence Design Systems, Inc. 
+//   Copyright 2007-2011 Cadence Design Systems, Inc.
 //   Copyright 2010 Synopsys, Inc.
 //   All Rights Reserved Worldwide
 //
@@ -56,7 +56,7 @@
 //| endclass
 //-----------------------------------------------------------------------------
 
-`define uvm_register_cb(T,CB) \
+`define uvm_register_cb(T, CB) \
   static local bit m_register_cb_``CB = uvm_callbacks#(T,CB)::m_register_pair(`"T`",`"CB`");
 
 
@@ -95,8 +95,8 @@
 //| endclass
 //-----------------------------------------------------------------------------
 
-`define uvm_set_super_type(T,ST) \
-  static local bit m_register_``T``ST = uvm_derived_callbacks#(T,ST)::register_super_type(`"T`",`"ST`"); 
+`define uvm_set_super_type(T, ST) \
+  static local bit m_register_``T``ST = uvm_derived_callbacks#(T,ST)::register_super_type(`"T`",`"ST`");
 
 
 //-----------------------------------------------------------------------------
@@ -127,7 +127,7 @@
 //
 // A component would invoke the macro as
 //
-//| task mycomp::run_phase(uvm_phase phase); 
+//| task mycomp::run_phase(uvm_phase phase);
 //|    int curr_addr, curr_data;
 //|    ...
 //|    `uvm_do_callbacks(mycb, mycomp, my_function(this, curr_addr, curr_data))
@@ -136,7 +136,7 @@
 //-----------------------------------------------------------------------------
 
 
-`define uvm_do_callbacks(T,CB,METHOD) \
+`define uvm_do_callbacks(T, CB, METHOD) \
   `uvm_do_obj_callbacks(T,CB,this,METHOD)
 
 
@@ -159,7 +159,7 @@
 //|    ...
 //-----------------------------------------------------------------------------
 
-`define uvm_do_obj_callbacks(T,CB,OBJ,METHOD) \
+`define uvm_do_obj_callbacks(T, CB, OBJ, METHOD) \
    begin \
      uvm_callback_iter#(T,CB) iter = new(OBJ); \
      CB cb = iter.first(); \
@@ -206,7 +206,7 @@
 //
 // A component would invoke the macro as
 //
-//| task mycomp::run_phase(uvm_phase phase); 
+//| task mycomp::run_phase(uvm_phase phase);
 //|    my_trans trans;
 //|    forever begin
 //|      get_port.get(trans);
@@ -227,7 +227,7 @@
 //-----------------------------------------------------------------------------
 
 
-`define uvm_do_callbacks_exit_on(T,CB,METHOD,VAL) \
+`define uvm_do_callbacks_exit_on(T, CB, METHOD, VAL) \
   `uvm_do_obj_callbacks_exit_on(T,CB,this,METHOD,VAL) \
 
 
@@ -252,7 +252,7 @@
 // of functions that return a ~bit~ value, as in the above example.
 //-----------------------------------------------------------------------------
 
-`define uvm_do_obj_callbacks_exit_on(T,CB,OBJ,METHOD,VAL) \
+`define uvm_do_obj_callbacks_exit_on(T, CB, OBJ, METHOD, VAL) \
    begin \
      uvm_callback_iter#(T,CB) iter = new(OBJ); \
      CB cb = iter.first(); \
@@ -268,13 +268,13 @@
    end
 
 
-// The +define+UVM_CB_TRACE_ON setting will instrument the uvm library to emit 
-// messages with message id UVMCB_TRC and UVM_NONE verbosity 
+// The +define+UVM_CB_TRACE_ON setting will instrument the uvm library to emit
+// messages with message id UVMCB_TRC and UVM_NONE verbosity
 // notifing add,delete and execution of uvm callbacks. The instrumentation is off by default.
 
 `ifdef UVM_CB_TRACE_ON
 
-`define uvm_cb_trace(OBJ,CB,OPER) \
+`define uvm_cb_trace(OBJ, CB, OPER) \
   begin \
     string msg; \
     msg = (OBJ == null) ? "null" : $sformatf("%s (%s@%0d)", \
@@ -283,7 +283,7 @@
        OPER, CB.get_name(), CB.get_type_name(), CB.get_inst_id(), msg), UVM_NONE) \
   end
 
-`define uvm_cb_trace_noobj(CB,OPER) \
+`define uvm_cb_trace_noobj(CB, OPER) \
   begin \
     if(uvm_callbacks_base::m_tracing) \
       `uvm_info("UVMCB_TRC", $sformatf("%s : callback %s (%s@%0d)" ,  \
@@ -291,8 +291,8 @@
   end
 `else
 
-`define uvm_cb_trace_noobj(CB,OPER) /* null */
-`define uvm_cb_trace(OBJ,CB,OPER) /* null */
+`define uvm_cb_trace_noobj(CB, OPER) /* null */
+`define uvm_cb_trace(OBJ, CB, OPER) /* null */
 
 `endif
 

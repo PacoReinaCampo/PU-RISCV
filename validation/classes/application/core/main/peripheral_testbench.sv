@@ -9,8 +9,8 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              PU-RISCV                                                      //
+//              Processor verification                                        //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -37,51 +37,47 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-module peripheral_testbench;
-  reg        clk;
-  reg        rst;
+// Combine the shared processor checks with the core contract.
+`include "peripheral_package.sv"
+`include "peripheral_scoreboard.sv"
 
-  reg  [7:0] ip1;
-  reg  [7:0] ip2;
+// Sample level-specific activity before the common checker consumes completion.
+module pu_riscv_observer (
+  // Sample retirement and host completion on the rising edge.
+  input wire        clk_i,
+  input wire        rst_ni,
+  input wire        valid_i,
+  input wire [63:0] pc_i,
+  input wire [31:0] instr_i,
+  input wire        done_i,
+  input wire [31:0] status_i
+);
+  // Own one scoreboard for all reset epochs of the current simulation.
+  core_scoreboard level_board;
 
-  wire [8:0] out;
-
-  peripheral_design dut (
-    .clk(clk),
-    .rst(rst),
-
-    .in1(ip1),
-    .in2(ip2),
-
-    .out(out)
-  );
-
-  always #1 clk = ~clk;
-
-  initial begin
-    // Dump waves
-    $dumpfile("system.vcd");
-    $dumpvars(0, peripheral_testbench);
-
-    clk = 0;
-    rst = 0;
-
-    ip1 = 0;
-    ip2 = 0;
-    #2;
-
-    rst = 1;
-    #2;
-
-    rst = 0;
-    #4;
-
-    ip1 = 5;
-    ip2 = 2;
-    #5;
-
-    $display("End");
-    $finish();
+  // Allocate the level-specific checker before the first active cycle.
+  initial begin : p_create_level_board
+    level_board = new();
+    if (level_board == null) begin
+      $fatal(1, "* FAILED: missing core scoreboard");
+    end
   end
 
+  // Synchronous dispatch avoids races with the common final status check.
+  function automatic void sample_level();
+    if (rst_ni === 1'b0) begin
+      level_board.clear();
+    end else begin
+      if (valid_i) begin
+        level_board.compare(pc_i, instr_i);
+      end
+      if (done_i) begin
+        level_board.drain();
+      end
+    end
+  endfunction
+
+  `define PU_RISCV_CLASSES_EXTENDED
+  `include "peripheral_test.sv"
+  `undef PU_RISCV_CLASSES_EXTENDED
 endmodule

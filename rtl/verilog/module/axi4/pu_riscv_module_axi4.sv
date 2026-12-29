@@ -38,19 +38,25 @@
 // Author(s):
 //   Francisco Javier Reina Campo <pacoreinacampo@queenfield.tech>
 
-module pu_riscv_module_ahb4 #(
+// Expose processor parameters and both AXI4 links at the integration boundary.
+module pu_riscv_module_axi4 #(
+  // Transaction identifier width in bits.
   parameter AXI_ID_WIDTH   = 10,
   parameter AXI_ADDR_WIDTH = 64,
   parameter AXI_DATA_WIDTH = 64,
-  parameter AXI_STRB_WIDTH = 10,
+  parameter AXI_STRB_WIDTH = AXI_DATA_WIDTH / 8,
   parameter AXI_USER_WIDTH = 10,
 
+  // Address and data geometry for the bridge ports.
   parameter AHB_ADDR_WIDTH = 64,
   parameter AHB_DATA_WIDTH = 64,
 
+  // Processor word width in bits.
   parameter            XLEN      = 32,
   parameter            PLEN      = 32,
+  // Reset program counter.
   parameter [XLEN-1:0] PC_INIT   = 'h8000_0000,
+  // Privilege levels and optional processor features.
   parameter            HAS_USER  = 1,
   parameter            HAS_SUPER = 1,
   parameter            HAS_HYPER = 1,
@@ -62,6 +68,7 @@ module pu_riscv_module_ahb4 #(
   parameter            HAS_RVC   = 1,
   parameter            IS_RV32E  = 0,
 
+  // Multiplier pipeline configuration.
   parameter MULT_LATENCY = 1,
 
   parameter BREAKPOINTS = 8,  // Number of hardware breakpoints
@@ -86,24 +93,32 @@ module pu_riscv_module_ahb4 #(
   parameter DTCM_SIZE          = 0,
   parameter WRITEBUFFER_SIZE   = 8,
 
+  // Memory implementation selected by the platform.
   parameter TECHNOLOGY = "GENERIC",
 
+  // Initial trap vectors for each privilege level.
   parameter [XLEN-1:0] MNMIVEC_DEFAULT = PC_INIT - 'h004,
   parameter [XLEN-1:0] MTVEC_DEFAULT   = PC_INIT - 'h040,
   parameter [XLEN-1:0] HTVEC_DEFAULT   = PC_INIT - 'h080,
   parameter [XLEN-1:0] STVEC_DEFAULT   = PC_INIT - 'h0C0,
   parameter [XLEN-1:0] UTVEC_DEFAULT   = PC_INIT - 'h100,
 
+  // Vendor identification fields.
   parameter JEDEC_BANK            = 10,
   parameter JEDEC_MANUFACTURER_ID = 'h6e,
 
+  // Identifier for this hardware thread.
   parameter HARTID = 0,
 
+  // Instruction fetch parcel width in bits.
   parameter PARCEL_SIZE = 32
 ) (
+  // Active-low reset for the bus interface.
   input HRESETn,
+  // Clock for the processor and memory links.
   input HCLK,
 
+  // Physical memory attributes and region boundaries.
   input wire [PMA_CNT-1:0][    13:0] pma_cfg_i,
   input wire [PMA_CNT-1:0][XLEN-1:0] pma_adr_i,
 
@@ -122,6 +137,7 @@ module pu_riscv_module_ahb4 #(
   output reg                         axi4_ins_aw_valid,
   input  wire                        axi4_ins_aw_ready,
 
+  // AXI read address channel.
   output reg  [AXI_ID_WIDTH    -1:0] axi4_ins_ar_id,
   output reg  [AXI_ADDR_WIDTH  -1:0] axi4_ins_ar_addr,
   output reg  [                 7:0] axi4_ins_ar_len,
@@ -136,6 +152,7 @@ module pu_riscv_module_ahb4 #(
   output reg                         axi4_ins_ar_valid,
   input  wire                        axi4_ins_ar_ready,
 
+  // AXI write data channel.
   output reg  [AXI_DATA_WIDTH  -1:0] axi4_ins_w_data,
   output reg  [AXI_STRB_WIDTH  -1:0] axi4_ins_w_strb,
   output reg                         axi4_ins_w_last,
@@ -143,6 +160,7 @@ module pu_riscv_module_ahb4 #(
   output reg                         axi4_ins_w_valid,
   input  wire                        axi4_ins_w_ready,
 
+  // AXI read response channel.
   input  wire [AXI_ID_WIDTH    -1:0] axi4_ins_r_id,
   input  wire [AXI_DATA_WIDTH  -1:0] axi4_ins_r_data,
   input  wire [                 1:0] axi4_ins_r_resp,
@@ -151,6 +169,7 @@ module pu_riscv_module_ahb4 #(
   input  wire                        axi4_ins_r_valid,
   output reg                         axi4_ins_r_ready,
 
+  // AXI write response channel.
   input  wire [AXI_ID_WIDTH    -1:0] axi4_ins_b_id,
   input  wire [                 1:0] axi4_ins_b_resp,
   input  wire [AXI_USER_WIDTH  -1:0] axi4_ins_b_user,
@@ -172,6 +191,7 @@ module pu_riscv_module_ahb4 #(
   output reg                         axi4_dat_aw_valid,
   input  wire                        axi4_dat_aw_ready,
 
+  // AXI read address channel.
   output reg  [AXI_ID_WIDTH    -1:0] axi4_dat_ar_id,
   output reg  [AXI_ADDR_WIDTH  -1:0] axi4_dat_ar_addr,
   output reg  [                 7:0] axi4_dat_ar_len,
@@ -186,6 +206,7 @@ module pu_riscv_module_ahb4 #(
   output reg                         axi4_dat_ar_valid,
   input  wire                        axi4_dat_ar_ready,
 
+  // AXI write data channel.
   output reg  [AXI_DATA_WIDTH  -1:0] axi4_dat_w_data,
   output reg  [AXI_STRB_WIDTH  -1:0] axi4_dat_w_strb,
   output reg                         axi4_dat_w_last,
@@ -193,6 +214,7 @@ module pu_riscv_module_ahb4 #(
   output reg                         axi4_dat_w_valid,
   input  wire                        axi4_dat_w_ready,
 
+  // AXI read response channel.
   input  wire [AXI_ID_WIDTH    -1:0] axi4_dat_r_id,
   input  wire [AXI_DATA_WIDTH  -1:0] axi4_dat_r_data,
   input  wire [                 1:0] axi4_dat_r_resp,
@@ -201,13 +223,14 @@ module pu_riscv_module_ahb4 #(
   input  wire                        axi4_dat_r_valid,
   output reg                         axi4_dat_r_ready,
 
+  // AXI write response channel.
   input  wire [AXI_ID_WIDTH    -1:0] axi4_dat_b_id,
   input  wire [                 1:0] axi4_dat_b_resp,
   input  wire [AXI_USER_WIDTH  -1:0] axi4_dat_b_user,
   input  wire                        axi4_dat_b_valid,
   output reg                         axi4_dat_b_ready,
 
-  // Interrupts
+  // External interrupt sources.
   input       ext_nmi,
   input       ext_tint,
   input       ext_sint,
@@ -229,20 +252,27 @@ module pu_riscv_module_ahb4 #(
   //////////////////////////////////////////////////////////////////////////////
 
   // Instantiate RISC-V PU
-  pu_riscv_ahb4 #(
-    .XLEN     (XLEN),
-    .PLEN     (PLEN),
-    .PC_INIT  (PC_INIT),
-    .HAS_USER (HAS_USER),
-    .HAS_SUPER(HAS_SUPER),
-    .HAS_HYPER(HAS_HYPER),
-    .HAS_BPU  (HAS_BPU),
-    .HAS_FPU  (HAS_FPU),
-    .HAS_MMU  (HAS_MMU),
-    .HAS_RVM  (HAS_RVM),
-    .HAS_RVA  (HAS_RVA),
-    .HAS_RVC  (HAS_RVC),
-    .IS_RV32E (IS_RV32E),
+  pu_riscv_axi4 #(
+    .AXI_ID_WIDTH  (AXI_ID_WIDTH),
+    .AXI_ADDR_WIDTH(AXI_ADDR_WIDTH),
+    .AXI_DATA_WIDTH(AXI_DATA_WIDTH),
+    .AXI_STRB_WIDTH(AXI_STRB_WIDTH),
+    .AXI_USER_WIDTH(AXI_USER_WIDTH),
+    .AHB_ADDR_WIDTH(AHB_ADDR_WIDTH),
+    .AHB_DATA_WIDTH(AHB_DATA_WIDTH),
+    .XLEN          (XLEN),
+    .PLEN          (PLEN),
+    .PC_INIT       (PC_INIT),
+    .HAS_USER      (HAS_USER),
+    .HAS_SUPER     (HAS_SUPER),
+    .HAS_HYPER     (HAS_HYPER),
+    .HAS_BPU       (HAS_BPU),
+    .HAS_FPU       (HAS_FPU),
+    .HAS_MMU       (HAS_MMU),
+    .HAS_RVM       (HAS_RVM),
+    .HAS_RVA       (HAS_RVA),
+    .HAS_RVC       (HAS_RVC),
+    .IS_RV32E      (IS_RV32E),
 
     .MULT_LATENCY(MULT_LATENCY),
 

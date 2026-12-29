@@ -39,9 +39,11 @@
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 module pu_riscv_membuf #(
+  // Queue capacity and occupancy thresholds.
   parameter DEPTH = 2,
   parameter DBITS = 64
 ) (
+  // Reset and clock inputs.
   input wire rst_ni,
   input wire clk_i,
 
@@ -57,6 +59,7 @@ module pu_riscv_membuf #(
   input  wire             ack_i,
   output reg  [DBITS-1:0] q_o,
 
+  // Queue occupancy indicators.
   output reg empty_o,
   output reg full_o
 );
@@ -65,21 +68,23 @@ module pu_riscv_membuf #(
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
+  // Payload at the head of the queue.
   logic [DBITS      -1:0] queue_q;
   logic                   queue_we;
   logic                   queue_re;
 
+  // Track outstanding memory operations.
   logic [$clog2(DEPTH):0] access_pending;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
-  // Instantiate Queue 
+  // Instantiate Queue
   pu_riscv_ram_queue #(
     .DEPTH(DEPTH),
     .DBITS(DBITS)
-  ) ram_queue (
+  ) u_ram_queue (
     .rst_ni        (rst_ni),
     .clk_i         (clk_i),
     .clr_i         (clr_i),
@@ -95,13 +100,15 @@ module pu_riscv_membuf #(
   );
 
   // control signals
-  always @(posedge clk_i, negedge rst_ni) begin
+  always @(posedge clk_i, negedge rst_ni) begin : p_access_pending
     if (!rst_ni) begin
       access_pending <= 'h0;
     end else if (clr_i) begin
       access_pending <= 'h0;
     end else if (ena_i) begin
-      case ({ req_i, ack_i })
+      case ({
+        req_i, ack_i
+      })
         2'b01: begin
           access_pending <= access_pending - 1;
         end
@@ -119,7 +126,7 @@ module pu_riscv_membuf #(
   assign queue_re = ack_i & ~empty_o;
 
   // queue outputs
-  assign req_o    = ~|access_pending ? req_i & ~clr_i : (req_i | ~empty_o) & ack_i & ena_i & ~clr_i;
+  assign req_o = ~|access_pending ? req_i & ~clr_i : (req_i | ~empty_o) & ack_i & ena_i & ~clr_i;
 
-  assign q_o      = empty_o ? d_i : queue_q;
+  assign q_o = empty_o ? d_i : queue_q;
 endmodule

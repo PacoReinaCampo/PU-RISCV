@@ -42,47 +42,129 @@
 ##                                                                               ##
 ###################################################################################
 
-all: sim
+# Support make -f sims/Makefile.<engine> from the local bin directory.
+ifeq ($(words $(MAKEFILE_LIST)),1)
+SIM ?= vivado
+include Makefile
+else
+# XSim requires a flat mixed-language boundary for packed matrix ports.
+# Generate the adapter only inside the disposable run directory.
+define XSIM_VH
+# XSim uses one-dimensional vectors for mixed-language matrix ports and
+# integer generics for std_logic. Keep the original DUT below the wrapper.
+from pathlib import Path
+import re
+import sys
+mode, top, *files = sys.argv[1:]
+index, = [i for i, f in enumerate(files) if Path(f).stem == top]
+src = Path(files[index]).read_text()
+extras, signals, body = [], [], []
+if mode != "unit":
+    # The simulator does not support hierarchical SV reads through VHDL.
+    # Add read-only taps to local analysis copies of the single CPU and IF.
+    taps = {
+        "pu_riscv_if": [("fetch_word", 32, "active_parcel(31 downto 0)"),
+                        ("fetch_valid", 2, "parcel_sr_valid(1 downto 0)"),
+                        ("fetch_is_word", 1, "is_32bit_instruction")],
+        "pu_riscv_core": [("wb_valid", 1, "not (wb_bubble or wb_stall or (or wb_exception))"),
+                          ("vm_satp", 64, "std_logic_vector(resize(unsigned(vm_context_o(XLEN+4 downto 5)), 64))"),
+                          ("vm_prv", 2, "st_prv_sgn"),
+                          ("vm_ex_stall", 1, "ex_stall"),
+                          ("vm_wb_stall", 1, "wb_stall"),
+                          ("wb_pc", 64, "std_logic_vector(resize(unsigned(wb_pc), 64))"),
+                          ("wb_instr", 32, "wb_instr(31 downto 0)")]
+    }
+    package = "library ieee; use ieee.std_logic_1164.all;\npackage sim_monitor is\n"
+    for unit, probes in taps.items():
+        i, = [j for j, f in enumerate(files) if Path(f).stem == unit]
+        assign = ""
+        for name, width, expr in probes:
+            typ = "std_logic" if width == 1 else f"std_logic_vector({width-1} downto 0)"
+            package += f"  signal mon_{name} : {typ};\n"
+            extras.append(f"mon_{name} : out {typ}")
+            body.append(f"mon_{name} <= work.sim_monitor.mon_{name};")
+            assign += f"  work.sim_monitor.mon_{name} <= {expr};\n"
+        text = Path(files[i]).read_text()
+        assert text.count("\nbegin\n") == 1
+        text = text.replace("\nbegin\n", "\nbegin\n" + assign)
+        if i == index:
+            src = text
+        else:
+            files[i] = unit + "_monitor.vhd"
+            Path(files[i]).write_text(text)
+    Path("sim_monitor.vhd").write_text(package + "end package;\n")
+preamble, entity = src.split("entity " + top + " is", 1)
+header = re.sub(r"--[^\n]*", "", entity.split("\nend ", 1)[0])
+generics, ports = re.split(r"\bport\s*\(", header, maxsplit=1, flags=re.I)
+def names(text):
+    return re.findall(r"(?m)^[ \t]*(\w+)\s*:(?!=)", text)
+logic = re.compile(r"(\w+)\s*:\s*std_logic\s*:=\s*'([01])'", re.I)
+bits = {m[1] for m in logic.finditer(generics)}
+generics = logic.sub(r"\1 : integer := \2", generics)
+params = [n + " => " + (f"std_logic'val(2 + {n})" if n in bits else n) for n in names(generics)]
+matrix = re.compile(r"(\w+)\s*:\s*(in|out)?\s*(std_logic_matrix\(([^()]+) downto 0\)\(([^()]+) downto 0\))", re.I)
+refs = {}
+def flatten(match):
+    name, direction, typ, rows, cols = match.groups()
+    signals.append(f"signal m_{name} : {typ};")
+    width = f"(({cols}) + 1)"
+    lane = f"{name}((i+1)*{width}-1 downto i*{width})"
+    item = f"m_{name}(i)"
+    refs[name] = f"m_{name}"
+    lhs, rhs = (lane, item) if direction == "out" else (item, lane)
+    body.append(f"g_{name} : for i in 0 to {rows} generate {lhs} <= {rhs}; end generate;")
+    return f"{name} : {direction or 'in'} std_logic_vector((({rows})+1)*{width}-1 downto 0)"
+ports = matrix.sub(flatten, ports)
+if "std_logic_matrix" in ports:
+    raise ValueError("Unsupported matrix declaration")
+if bits or signals or extras:
+    pins = [n + " => " + refs.get(n,n) for n in names(ports)]
+    if extras:
+        ports = ports.rsplit(");",1)[0].rstrip() + ";\n  " + ";\n  ".join(extras) + ");"
+    native = re.sub(r"\b" + top + r"\b", top + "_native", src)
+    wrapper = preamble + "entity " + top + " is" + generics + "port (" + ports + "\nend entity;\n"
+    wrapper += "architecture mixed of " + top + " is\n" + "\n".join(signals) + "\nbegin\n"
+    wrapper += "\n".join(body) + "\n  u_dut : entity work." + top + "_native\n"
+    wrapper += "    generic map (" + ", ".join(params) + ")\n    port map (" + ", ".join(pins) + ");\nend;\n"
+    files[index] = "xsim_vhdl.vhd"
+    Path(files[index]).write_text(native + "\n" + wrapper)
+print(*(["sim_monitor.vhd"] if extras else []), *files)
+endef
+export XSIM_VH
+ifneq ($(and $(SV_METHOD),$(VHDL_RTL),$(filter core pu module,$(MODE))),)
+DEFINES += PU_RISCV_XSIM_TAPS
+endif
 
-#################################################################
-# Make Targets
-#################################################################
-SIM_OPTS=-c +notimingchecks
+ifneq ($(and $(SV_METHOD),$(VHDL_RTL),$(filter unit core pu module,$(MODE))),)
+define BUILD_VHDL_ADAPTER
+vh=$$(python3 -c "$$XSIM_VH" $(MODE) $(RTL_TOP) $(VHDL))
+xvhdl --2008 $$vh
+endef
+else
+define BUILD_VHDL
+$(if $(VHDL),xvhdl --2008 $(VHDL))
+endef
+endif
+ifneq ($(and $(VHDL_METHOD),$(VERILOG_RTL),$(filter unit core pu module,$(MODE))),)
+define BUILD_SV_ADAPTER
+sv=$$(python3 -c "$$SV_FLAT" $(RTL_TOP) $(VLOG))
+xvlog -sv $$sv
+endef
+else
+define BUILD_SV
+$(if $(VLOG),xvlog -sv $(if $(filter uvm,$(METHOD)),-L uvm) $(foreach d,$(DEFINES),-d $(d)) $(foreach i,$(INC_DIR),-i $(i)) $(VLOG))
+endef
+endif
+define RUN_XSIM
+xelab $(if $(filter uvm,$(METHOD)),-L uvm) $(TB_TOP) -s pu_test $(foreach p,$(PARAMETERS),-generic_top $(p))
+timeout 180 xsim pu_test -runall -log result.log
+endef
 
-.PHONY: sim clean
-
-LOG = log/$(TOP).log
-
-sim: vlog
-	echo "--- Running sim"
-	vsim $(SIM_OPTS) \
-	-l $(LOG) $(TOP) \
-	-do "run -all; quit" \
-	$(foreach p, $(PARAMETERS),-g`echo $p | sed -r 's/(\w+)=([^0-9].*)/\1="\2"/'`)
-	
-clean:
-	@rm -rf work log
-
-
-#################################################################
-## VHDL
-#################################################################
-
-
-#################################################################
-## Verilog
-#################################################################
-.PHONY: vlog
-
-vlog: work $(VLOG)
-	echo "--- Running vlog"
-	vlog -work work $(VLOG) \
-	-sv
-
-
-#################################################################
-## libraries
-#################################################################
-work:
-	vlib $@
-	mkdir -p log
+define RUN_ENGINE
+$(BUILD_VHDL_ADAPTER)
+$(BUILD_VHDL)
+$(BUILD_SV_ADAPTER)
+$(BUILD_SV)
+$(RUN_XSIM)
+endef
+endif

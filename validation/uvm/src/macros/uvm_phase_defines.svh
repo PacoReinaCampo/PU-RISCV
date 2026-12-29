@@ -3,7 +3,7 @@
 //
 //----------------------------------------------------------------------
 //   Copyright 2007-2011 Mentor Graphics Corporation
-//   Copyright 2007-2011 Cadence Design Systems, Inc. 
+//   Copyright 2007-2011 Cadence Design Systems, Inc.
 //   Copyright 2011 Synopsys, Inc.
 //   All Rights Reserved Worldwide
 //
@@ -35,7 +35,7 @@
 // The uvm_user_xxx_phase() macros are provided for your convenience.
 
 
-`define m_uvm_task_phase(PHASE,COMP,PREFIX) \
+`define m_uvm_task_phase(PHASE, COMP, PREFIX) \
         class PREFIX``PHASE``_phase extends uvm_task_phase; \
           virtual task exec_task(uvm_component comp, uvm_phase phase); \
             COMP comp_; \
@@ -59,7 +59,7 @@
         endclass \
         //PREFIX``PHASE``_phase PREFIX``PHASE``_ph = PREFIX``PHASE``_phase::get();
 
-`define m_uvm_topdown_phase(PHASE,COMP,PREFIX) \
+`define m_uvm_topdown_phase(PHASE, COMP, PREFIX) \
         class PREFIX``PHASE``_phase extends uvm_topdown_phase; \
           virtual function void exec_func(uvm_component comp, uvm_phase phase); \
             COMP comp_; \
@@ -83,7 +83,7 @@
         endclass \
         //PREFIX``PHASE``_phase PREFIX``PHASE``_ph = PREFIX``PHASE``_phase::get();
 
-`define m_uvm_bottomup_phase(PHASE,COMP,PREFIX) \
+`define m_uvm_bottomup_phase(PHASE, COMP, PREFIX) \
         class PREFIX``PHASE``_phase extends uvm_bottomup_phase; \
           virtual function void exec_func(uvm_component comp, uvm_phase phase); \
             COMP comp_; \
@@ -117,13 +117,13 @@
         `m_uvm_bottomup_phase(PHASE,uvm_component,uvm_)
 
 
-`define uvm_user_task_phase(PHASE,COMP,PREFIX) \
+`define uvm_user_task_phase(PHASE, COMP, PREFIX) \
         `m_uvm_task_phase(PHASE,COMP,PREFIX)
 
-`define uvm_user_topdown_phase(PHASE,COMP,PREFIX) \
+`define uvm_user_topdown_phase(PHASE, COMP, PREFIX) \
         `m_uvm_topdown_phase(PHASE,COMP,PREFIX)
 
-`define uvm_user_bottomup_phase(PHASE,COMP,PREFIX) \
+`define uvm_user_bottomup_phase(PHASE, COMP, PREFIX) \
         `m_uvm_bottomup_phase(PHASE,COMP,PREFIX)
 
 `endif

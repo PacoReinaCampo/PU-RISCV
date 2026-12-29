@@ -44,6 +44,7 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 use ieee.math_real.all;
 
+-- Shared definitions for PU RISCV.
 package pu_riscv_vhdl_pkg is
 
   ------------------------------------------------------------------------------
@@ -60,6 +61,7 @@ package pu_riscv_vhdl_pkg is
 
   constant INIT_FILE : string := "test.hex";
 
+  -- Simulated memory response delay.
   constant MEM_LATENCY : std_logic := '1';
   constant HAS_USER    : std_logic := '1';
   constant HAS_SUPER   : std_logic := '1';
@@ -76,8 +78,10 @@ package pu_riscv_vhdl_pkg is
   constant HAS_RVP     : std_logic := '1';
   constant HAS_EXT     : std_logic := '1';
 
+  -- Register file and ISA configuration.
   constant IS_RV32E : std_logic := '1';
 
+  -- Execution latency parameters.
   constant MULT_LATENCY : integer := 1;
 
   constant HTIF : std_logic := '0';     -- Host-interface
@@ -106,34 +110,45 @@ package pu_riscv_vhdl_pkg is
   constant DCACHE_WAYS       : integer := 2;   -- 'n'-way set associative
   constant WRITEBUFFER_SIZE  : integer := 8;
 
+  -- Data cache replacement policy.
   constant DCACHE_REPLACE_ALG : std_logic := '0';
   constant DTCM_SIZE          : integer   := 0;
 
+  -- Implementation technology selection.
   constant TECHNOLOGY : string := "GENERIC";
 
+  -- Simulation handling for unknown values.
   constant AVOID_X : std_logic := '0';
 
+  -- Initial exception and interrupt vectors.
   constant MNMIVEC_DEFAULT : std_logic_vector(XLEN-1 downto 0) := X"0000000000000004";
   constant MTVEC_DEFAULT   : std_logic_vector(XLEN-1 downto 0) := X"0000000000000040";
   constant HTVEC_DEFAULT   : std_logic_vector(XLEN-1 downto 0) := X"0000000000000080";
   constant STVEC_DEFAULT   : std_logic_vector(XLEN-1 downto 0) := X"00000000000000C0";
   constant UTVEC_DEFAULT   : std_logic_vector(XLEN-1 downto 0) := X"0000000000000100";
 
+  -- Manufacturer identification fields.
   constant JEDEC_BANK : integer := 10;
 
+  -- Manufacturer identification.
   constant JEDEC_MANUFACTURER_ID : std_logic_vector(7 downto 0) := X"6E";
 
+  -- Hardware thread identifier.
   constant HARTID : integer := 0;
 
+  -- Fetch parcel width and instruction buffering.
   constant PARCEL_SIZE : integer := 64;
 
+  -- AHB address and data widths.
   constant HADDR_SIZE : integer := XLEN;
   constant HDATA_SIZE : integer := PLEN;
   constant PADDR_SIZE : integer := PLEN;
   constant PDATA_SIZE : integer := XLEN;
 
+  -- Synchronization depth.
   constant SYNC_DEPTH : integer := 3;
 
+  -- Request buffer depth.
   constant BUFFER_DEPTH : integer := 4;
 
   -- RF Access
@@ -157,6 +172,7 @@ package pu_riscv_vhdl_pkg is
   constant INSTR_NOP : std_logic_vector(ILEN-1 downto 0) := X"0000000000000013";
 
   -- Opcodes
+  -- Instruction opcode encodings.
   constant OPC_LOAD     : std_logic_vector(6 downto 2) := "00000";
   constant OPC_LOAD_FP  : std_logic_vector(6 downto 2) := "00001";
   constant OPC_MISC_MEM : std_logic_vector(6 downto 2) := "00011";
@@ -179,11 +195,13 @@ package pu_riscv_vhdl_pkg is
   constant OPC_JAL      : std_logic_vector(6 downto 2) := "11011";
   constant OPC_SYSTEM   : std_logic_vector(6 downto 2) := "11100";
 
+  -- Compressed instruction encodings.
   constant OPC00_LOAD  : std_logic_vector(6 downto 0) := "0000000";
   constant OPC00_STORE : std_logic_vector(6 downto 0) := "0001000";
 
+  -- Branch and instruction field encodings.
   constant OPC0_BRANCH : std_logic_vector(7 downto 2) := "011000";
-  constant OPC0_JAL    : std_logic_vector(7 downto 2) := "001011";
+  constant OPC0_JAL    : std_logic_vector(7 downto 2) := "011011";
   constant OPC0_JALR   : std_logic_vector(7 downto 2) := "011001";
 
   -- RV32/RV64 Base instructions
@@ -255,8 +273,10 @@ package pu_riscv_vhdl_pkg is
   constant MRTH      : std_logic_vector(63 downto 0) := "0000000000000000000000000000000000110000011000000000000001110011";
   constant HRTS      : std_logic_vector(63 downto 0) := "0000000000000000000000000000000000100000010100000000000001110011";
 
+  -- System instruction encodings.
   constant WFI : std_logic_vector(63 downto 0) := "0000000000000000000000000000000000010000010100000000000001110011";
 
+  -- Control register operation encodings.
   constant CSRRW  : std_logic_vector(15 downto 0) := "0XXXXXXX00111100";
   constant CSRRS  : std_logic_vector(15 downto 0) := "0XXXXXXX01011100";
   constant CSRRC  : std_logic_vector(15 downto 0) := "0XXXXXXX01111100";
@@ -277,6 +297,7 @@ package pu_riscv_vhdl_pkg is
   constant AMOMINUW : std_logic_vector(14 downto 0) := "11000XX01001011";
   constant AMOMAXUW : std_logic_vector(14 downto 0) := "11100XX01001011";
 
+  -- Atomic memory operation encodings.
   constant LRD      : std_logic_vector(14 downto 0) := "00010XX01101011";
   constant SCD      : std_logic_vector(14 downto 0) := "00011XX01101011";
   constant AMOSWAPD : std_logic_vector(14 downto 0) := "00001XX01101011";
@@ -308,11 +329,13 @@ package pu_riscv_vhdl_pkg is
   -- Memory Unit
   ------------------------------------------------------------------------------
 
+  -- Memory region attribute encodings.
   constant MEM_TYPE_EMPTY : std_logic_vector(1 downto 0) := "00";
   constant MEM_TYPE_MAIN  : std_logic_vector(1 downto 0) := "01";
   constant MEM_TYPE_IO    : std_logic_vector(1 downto 0) := "10";
   constant MEM_TYPE_TCM   : std_logic_vector(1 downto 0) := "11";
 
+  -- Atomic operation support levels.
   constant AMO_TYPE_NONE       : std_logic_vector(1 downto 0) := "00";
   constant AMO_TYPE_SWAP       : std_logic_vector(1 downto 0) := "01";
   constant AMO_TYPE_LOGICAL    : std_logic_vector(1 downto 0) := "10";
@@ -330,6 +353,7 @@ package pu_riscv_vhdl_pkg is
   constant NA4   : std_logic_vector(1 downto 0) := "10";
   constant NAPOT : std_logic_vector(1 downto 0) := "11";
 
+  -- Writable memory protection bits.
   constant PMPCFG_MASK : std_logic_vector(7 downto 0) := X"9F";
 
   -- CSR mapping
@@ -445,6 +469,7 @@ package pu_riscv_vhdl_pkg is
   constant MHPEVENT3 : std_logic_vector(11 downto 0) := X"323";  -- until MHPEVENT31 = 'h33f
 
   -- Debug
+  -- Trigger register addresses.
   constant TSELECT  : std_logic_vector(11 downto 0) := X"7A0";
   constant TDATA1   : std_logic_vector(11 downto 0) := X"7A1";
   constant TDATA2   : std_logic_vector(11 downto 0) := X"7A2";
@@ -466,6 +491,7 @@ package pu_riscv_vhdl_pkg is
   constant PRV_U : std_logic_vector(1 downto 0) := "00";
 
   -- Virtualisation
+  -- Address translation modes.
   constant VM_MBARE : std_logic_vector(3 downto 0) := "0000";
   constant VM_SV32  : std_logic_vector(3 downto 0) := "0001";
   constant VM_SV39  : std_logic_vector(3 downto 0) := "1000";
@@ -495,6 +521,7 @@ package pu_riscv_vhdl_pkg is
   -- Exception Causes
   constant EXCEPTION_SIZE : integer := 16;
 
+  -- Exception cause codes.
   constant CAUSE_MISALIGNED_INSTRUCTION   : integer := 0;
   constant CAUSE_INSTRUCTION_ACCESS_FAULT : integer := 1;
   constant CAUSE_ILLEGAL_INSTRUCTION      : integer := 2;
@@ -511,6 +538,7 @@ package pu_riscv_vhdl_pkg is
   constant CAUSE_LOAD_PAGE_FAULT          : integer := 13;
   constant CAUSE_STORE_PAGE_FAULT         : integer := 15;
 
+  -- Interrupt cause codes.
   constant CAUSE_USINT : integer := 0;
   constant CAUSE_SSINT : integer := 1;
   constant CAUSE_HSINT : integer := 2;
@@ -591,6 +619,7 @@ package pu_riscv_vhdl_pkg is
   constant BP_CTRL_IMP             : integer := 0;
   constant BP_CTRL_ENA             : integer := 1;
 
+  -- Breakpoint match controls.
   constant BP_CTRL_CC_FETCH    : std_logic_vector(2 downto 0) := "000";
   constant BP_CTRL_CC_LD_ADR   : std_logic_vector(2 downto 0) := "001";
   constant BP_CTRL_CC_ST_ADR   : std_logic_vector(2 downto 0) := "010";
@@ -612,4 +641,158 @@ package pu_riscv_vhdl_pkg is
   ------------------------------------------------------------------------------
   -- Direct mapping to the 12bit CSR address space
 
+
+  -- Zba, Zbb, Zbs and Zbc share a single decode in ID and EX.
+  -- Register and immediate forms use the same operation after operand selection.
+  type bit_operation_t is (
+    BM_NONE,
+    BM_SH1ADD,
+    BM_SH2ADD,
+    BM_SH3ADD,
+    BM_ADD_UW,
+    BM_SH1ADD_UW,
+    BM_SH2ADD_UW,
+    BM_SH3ADD_UW,
+    BM_SLLI_UW,
+    BM_ANDN,
+    BM_ORN,
+    BM_XNOR,
+    BM_CLZ,
+    BM_CTZ,
+    BM_CPOP,
+    BM_CLZW,
+    BM_CTZW,
+    BM_CPOPW,
+    BM_MAX,
+    BM_MAXU,
+    BM_MIN,
+    BM_MINU,
+    BM_SEXT_B,
+    BM_SEXT_H,
+    BM_ZEXT_H,
+    BM_ROL,
+    BM_ROR,
+    BM_ROLW,
+    BM_RORW,
+    BM_ORC_B,
+    BM_REV8,
+    BM_BCLR,
+    BM_BEXT,
+    BM_BINV,
+    BM_BSET,
+    BM_CLMUL,
+    BM_CLMULH,
+    BM_CLMULR
+  );
+
+  function decode_bit_operation (
+    insn : std_logic_vector(31 downto 0);
+    rv32 : std_logic
+  ) return bit_operation_t;
 end pu_riscv_vhdl_pkg;
+
+package body pu_riscv_vhdl_pkg is
+  -- Match all fixed fields, including rs2 for unary operations.
+  -- RV32 rejects a sixth immediate shift bit. Word forms require RV64.
+  function decode_bit_operation (
+    insn : std_logic_vector(31 downto 0);
+    rv32 : std_logic
+  ) return bit_operation_t is
+  begin
+    if HAS_RVB = '0' then
+      return BM_NONE;
+    elsif (insn and x"FE00707F") = x"20002033" then
+      return BM_SH1ADD;
+    elsif (insn and x"FE00707F") = x"20004033" then
+      return BM_SH2ADD;
+    elsif (insn and x"FE00707F") = x"20006033" then
+      return BM_SH3ADD;
+    elsif rv32 = '0' and (insn and x"FE00707F") = x"0800003B" then
+      return BM_ADD_UW;
+    elsif rv32 = '0' and (insn and x"FE00707F") = x"2000203B" then
+      return BM_SH1ADD_UW;
+    elsif rv32 = '0' and (insn and x"FE00707F") = x"2000403B" then
+      return BM_SH2ADD_UW;
+    elsif rv32 = '0' and (insn and x"FE00707F") = x"2000603B" then
+      return BM_SH3ADD_UW;
+    elsif rv32 = '0' and (insn and x"FC00707F") = x"0800101B" then
+      return BM_SLLI_UW;
+    elsif (insn and x"FE00707F") = x"40007033" then
+      return BM_ANDN;
+    elsif (insn and x"FE00707F") = x"40006033" then
+      return BM_ORN;
+    elsif (insn and x"FE00707F") = x"40004033" then
+      return BM_XNOR;
+    elsif (insn and x"FFF0707F") = x"60001013" then
+      return BM_CLZ;
+    elsif (insn and x"FFF0707F") = x"60101013" then
+      return BM_CTZ;
+    elsif (insn and x"FFF0707F") = x"60201013" then
+      return BM_CPOP;
+    elsif rv32 = '0' and (insn and x"FFF0707F") = x"6000101B" then
+      return BM_CLZW;
+    elsif rv32 = '0' and (insn and x"FFF0707F") = x"6010101B" then
+      return BM_CTZW;
+    elsif rv32 = '0' and (insn and x"FFF0707F") = x"6020101B" then
+      return BM_CPOPW;
+    elsif (insn and x"FE00707F") = x"0A006033" then
+      return BM_MAX;
+    elsif (insn and x"FE00707F") = x"0A007033" then
+      return BM_MAXU;
+    elsif (insn and x"FE00707F") = x"0A004033" then
+      return BM_MIN;
+    elsif (insn and x"FE00707F") = x"0A005033" then
+      return BM_MINU;
+    elsif (insn and x"FFF0707F") = x"60401013" then
+      return BM_SEXT_B;
+    elsif (insn and x"FFF0707F") = x"60501013" then
+      return BM_SEXT_H;
+    elsif rv32 = '1' and (insn and x"FFF0707F") = x"08004033" then
+      return BM_ZEXT_H;
+    elsif rv32 = '0' and (insn and x"FFF0707F") = x"0800403B" then
+      return BM_ZEXT_H;
+    elsif (insn and x"FE00707F") = x"60001033" then
+      return BM_ROL;
+    elsif (insn and x"FE00707F") = x"60005033" then
+      return BM_ROR;
+    elsif (rv32 = '0' or insn(25) = '0') and (insn and x"FC00707F") = x"60005013" then
+      return BM_ROR;
+    elsif rv32 = '0' and (insn and x"FE00707F") = x"6000103B" then
+      return BM_ROLW;
+    elsif rv32 = '0' and (insn and x"FE00707F") = x"6000503B" then
+      return BM_RORW;
+    elsif rv32 = '0' and (insn and x"FE00707F") = x"6000501B" then
+      return BM_RORW;
+    elsif (insn and x"FFF0707F") = x"28705013" then
+      return BM_ORC_B;
+    elsif rv32 = '1' and (insn and x"FFF0707F") = x"69805013" then
+      return BM_REV8;
+    elsif rv32 = '0' and (insn and x"FFF0707F") = x"6B805013" then
+      return BM_REV8;
+    elsif (insn and x"FE00707F") = x"48001033" then
+      return BM_BCLR;
+    elsif (rv32 = '0' or insn(25) = '0') and (insn and x"FC00707F") = x"48001013" then
+      return BM_BCLR;
+    elsif (insn and x"FE00707F") = x"48005033" then
+      return BM_BEXT;
+    elsif (rv32 = '0' or insn(25) = '0') and (insn and x"FC00707F") = x"48005013" then
+      return BM_BEXT;
+    elsif (insn and x"FE00707F") = x"68001033" then
+      return BM_BINV;
+    elsif (rv32 = '0' or insn(25) = '0') and (insn and x"FC00707F") = x"68001013" then
+      return BM_BINV;
+    elsif (insn and x"FE00707F") = x"28001033" then
+      return BM_BSET;
+    elsif (rv32 = '0' or insn(25) = '0') and (insn and x"FC00707F") = x"28001013" then
+      return BM_BSET;
+    elsif (insn and x"FE00707F") = x"0A001033" then
+      return BM_CLMUL;
+    elsif (insn and x"FE00707F") = x"0A003033" then
+      return BM_CLMULH;
+    elsif (insn and x"FE00707F") = x"0A002033" then
+      return BM_CLMULR;
+    else
+      return BM_NONE;
+    end if;
+  end function decode_bit_operation;
+end package body pu_riscv_vhdl_pkg;

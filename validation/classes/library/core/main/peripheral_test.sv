@@ -9,8 +9,8 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              PU-RISCV                                                      //
+//              Processor verification                                        //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -37,73 +37,60 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-`include "peripheral_transaction.sv"
-`include "peripheral_generator.sv"
-`include "peripheral_driver.sv"
-`include "peripheral_monitor.sv"
-`include "peripheral_scoreboard.sv"
-`include "peripheral_agent.sv"
-`include "peripheral_environment.sv"
+// Keep the handles in module scope for simulators without nested class dispatch.
+// Each observer owns its class handles for the entire execution.
+peripheral_agent       agent;
+peripheral_transaction transaction;
+peripheral_generator   generator;
+peripheral_driver      driver;
+peripheral_monitor     monitor;
+peripheral_scoreboard  scoreboard;
+peripheral_environment environment;
 
-program peripheral_test (
-  // Interface instantiation
-  peripheral_design_if vif
-);
-
-  // Environment method instantiation
-  peripheral_environment environment;
-
-  initial begin
-    // Create environment method
-    environment = new(vif);
-
-    apply_reset();
-
-    environment.agent.generator.count = 5;
-
-    environment.run();
+// Allocate all checker components before sampling reset.
+initial begin : p_create_components
+  agent       = new();
+  transaction = new();
+  generator   = new();
+  driver      = new();
+  monitor     = new();
+  scoreboard  = new();
+  environment = new();
+  if (environment == null) begin
+    $fatal(1, "* FAILED: missing class environment");
   end
+  environment.configure(
+    agent != null && transaction != null && generator != null && driver != null && monitor != null &&
+      scoreboard != null);
+end
 
-  task apply_reset();
-    // Global Signals
-    vif.aresetn <= 0;  // Active LOW
-
-    // Write Address Channel
-    vif.awid <= 0;     // Address Write ID
-    vif.awadr <= 0;    // Write Address
-    vif.awlen <= 0;    // Burst Length
-    vif.awsize <= 0;   // Burst Size
-    vif.awburst <= 0;  // Burst Type
-    vif.awlock <= 0;   // Lock Type
-    vif.awcache <= 0;  // Cache Type
-    vif.awprot <= 0;   // Protection Type
-    vif.awvalid <= 0;  // Write Address Valid
-
-    // Write Data Channel
-    vif.wid <= 0;     // Write ID
-    vif.wrdata <= 0;  // Write Data
-    vif.wstrb <= 0;   // Write Strobes
-    vif.wlast <= 0;   // Write Last
-    vif.wvalid <= 0;  // Write Valid
-
-    // Write Response CHannel
-    vif.bready <= 0;  // Response Ready
-
-    // Read Address Channel
-    vif.arid <= 0;     // Read Address ID
-    vif.araddr <= 0;   // Read Address
-    vif.arlen <= 0;    // Burst Length
-    vif.arsize <= 0;   // Burst Size
-    vif.arlock <= 0;   // Lock Type
-    vif.arcache <= 0;  // Cache Type
-    vif.arprot <= 0;   // Protection Type
-    vif.arvalid <= 0;  // Read Address Valid
-
-    // Read Data Channel
-    vif.rready <= 0;  // Read Ready
-
-    repeat (5) @(posedge vif.aclk);
-
-    vif.aresetn <= 1;  // Inactive HIGH
-  endtask
-endprogram
+// The producer and checker run in one clock event. A simultaneous final commit drains first.
+always @(posedge clk_i) begin : p_check_retirement
+`ifdef PU_RISCV_CLASSES_EXTENDED
+  // Check the selected level before the processor environment can finish.
+  if (rst_ni === 1'b0 || agent.active) begin
+    sample_level();
+  end
+`endif
+  if (rst_ni === 1'b0) begin
+    agent.start_epoch();
+    driver.arm(generator.expected_status());
+    monitor.clear();
+    scoreboard.clear();
+  end else if (agent.active) begin
+    if (rst_ni !== 1'b1) begin
+      $fatal(1, "* FAILED: unknown reset after initialization");
+    end
+    agent.advance();
+    monitor.sample(valid_i, done_i);
+    if (valid_i) begin
+      transaction.capture(monitor.accepted, agent.cycle, pc_i, instr_i);
+      scoreboard.compare(transaction.ordinal, transaction.cycle, transaction.pc, transaction.instruction);
+    end
+    if (done_i) begin
+      driver.complete(status_i);
+      scoreboard.drain(monitor.accepted);
+      environment.finish_run(driver.pending);
+    end
+  end
+end

@@ -42,10 +42,15 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../rtl/verilog/pkg/peripheral/axi4/peripheral_axi4_pkg.sv
-
++define+PU_RISCV_BFM
++define+PU_RISCV_OBSERVER
++define+UVM_NO_DPI
++incdir+../../../../../../../verification/uvm/library/bfm/axi4
 +incdir+../../../../../../../verification/uvm/src
-
-../../../../../../../verification/uvm/library/bfm/axi4/peripheral_uvm_testbench.sv
-
-../../../../../../../verification/uvm/application/bfm/axi4/peripheral_design.sv
+../../../../../../../rtl/verilog/pkg/module/peripheral_axi4_verilog_pkg.sv
+../../../../../../../rtl/verilog/pkg/core/peripheral_biu_verilog_pkg.sv
+../../../../../../../rtl/verilog/pkg/core/pu_riscv_verilog_pkg.sv
+../../../../../../../rtl/verilog/module/axi4/pu_riscv_biu2axi4.sv
+../../../../../../../verification/uvm/library/bfm/axi4/pu_riscv_memory_model_axi4.sv
+../../../../../../../verification/uvm/library/bfm/axi4/peripheral_bfm_testbench_axi4.sv
+../../../../../../../verification/uvm/application/bfm/axi4/peripheral_testbench.sv

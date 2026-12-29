@@ -1,0 +1,176 @@
+////////////////////////////////////////////////////////////////////////////////
+//                                            __ _      _     _               //
+//                                           / _(_)    | |   | |              //
+//                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              //
+//               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              //
+//              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              //
+//               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              //
+//                  | |                                                       //
+//                  |_|                                                       //
+//                                                                            //
+//                                                                            //
+//              MPSoC-RISCV CPU                                               //
+//              Core - Core                                                   //
+//              AMBA4 AHB-Lite Bus Interface                                  //
+//                                                                            //
+////////////////////////////////////////////////////////////////////////////////
+// Copyright (c) 2017-2018 by the author(s)
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+// THE SOFTWARE.
+//
+////////////////////////////////////////////////////////////////////////////////
+// Author(s):
+//   Paco Reina Campo <pacoreinacampo@queenfield.tech>
+
+
+
+
+// Exercise the rf component in isolation using the classes methodology.
+module pu_riscv_rf_unit_testbench #(
+  // Architectural width selected at elaboration.
+  parameter integer XLEN = 32
+);
+  // Match the native port widths and feature configuration.
+  localparam AR_BITS = 5;
+  localparam RDPORTS = 2;
+  localparam WRPORTS = 1;
+
+  // Drive every request and control input from the directed sequence.
+  logic                            rstn;
+  logic                            clk;
+  logic [RDPORTS-1:0][AR_BITS-1:0] rf_src1;
+  logic [RDPORTS-1:0][AR_BITS-1:0] rf_src2;
+  logic [WRPORTS-1:0][AR_BITS-1:0] rf_dst;
+  logic [WRPORTS-1:0][   XLEN-1:0] rf_dstv;
+  logic [WRPORTS-1:0]              rf_we;
+  logic                            du_stall;
+  logic                            du_we_rf;
+  logic [   XLEN-1:0]              du_dato;
+  logic [       11:0]              du_addr;
+
+  // Observe only the DUT response pins.
+  wire [RDPORTS-1:0][XLEN-1:0] rf_srcv1;
+  wire [RDPORTS-1:0][XLEN-1:0] rf_srcv2;
+  wire [   XLEN-1:0]           du_dati_rf;
+
+  import pu_riscv_rf_unit_classes_pkg::*;
+
+  // Compose class handles at the pin adapter for Icarus compatibility.
+  unit_environment environment;
+  unit_generator   generator;
+  unit_driver      driver;
+  unit_monitor     monitor;
+  unit_scoreboard  scoreboard;
+  unit_transaction prediction;
+  unit_transaction observation;
+
+  // Bind all pins explicitly so interface changes fail during elaboration.
+  pu_riscv_rf #(
+    .XLEN   (XLEN),
+    .AR_BITS(AR_BITS),
+    .RDPORTS(RDPORTS),
+    .WRPORTS(WRPORTS)
+  ) u_dut (
+    .rstn      (rstn),
+    .clk       (clk),
+    .rf_src1   (rf_src1),
+    .rf_src2   (rf_src2),
+    .rf_srcv1  (rf_srcv1),
+    .rf_srcv2  (rf_srcv2),
+    .rf_dst    (rf_dst),
+    .rf_dstv   (rf_dstv),
+    .rf_we     (rf_we),
+    .du_stall  (du_stall),
+    .du_we_rf  (du_we_rf),
+    .du_dato   (du_dato),
+    .du_dati_rf(du_dati_rf),
+    .du_addr   (du_addr)
+  );
+
+  // Settle responses away from the rising edge, including combinational units.
+  task automatic tick;
+    #4;
+    clk = 1;
+    #5;
+    clk = 0;
+    #1;
+  endtask
+
+  // Detect a stalled sequence independently of the scoreboard.
+  initial begin : p_timeout
+    #100000;
+    $fatal(1, "rf unit timeout");
+  end
+
+  // Separate expected values from the sampled four-state DUT outputs.
+  task automatic check_value(
+  // Four-state DUT observation.
+                             input logic [63:0] actual,
+                             // Predicted value for this response.
+                             input logic [63:0] expected);
+    driver.advance(scoreboard.checked);
+    prediction.capture(generator.next_step(), expected);
+    monitor.sample(actual);
+    observation.capture(monitor.observed, monitor.sampled);
+    scoreboard.compare(prediction.ordinal, prediction.value, observation.ordinal, observation.value);
+  endtask
+
+  `include "pu_riscv_rf_scenario.svh"
+
+  // Start one bounded scenario for the selected component.
+  initial begin : p_run_scenario
+    environment = new(XLEN, 7, 7);
+    if (environment == null) begin
+      $fatal(1, "* FAILED: rf environment unavailable");
+    end
+    generator   = new(environment.goal);
+    driver      = new();
+    monitor     = new();
+    scoreboard  = new();
+    prediction  = new();
+    observation = new();
+    if (driver == null || monitor == null || generator == null || scoreboard == null || prediction == null ||
+        observation == null) begin
+      $fatal(1, "* FAILED: rf construction");
+    end
+    driver.start(XLEN);
+    rstn     = '0;
+    clk      = '0;
+    rf_src1  = '0;
+    rf_src2  = '0;
+    rf_dst   = '0;
+    rf_dstv  = '0;
+    rf_we    = '0;
+    du_stall = '0;
+    du_we_rf = '0;
+    du_dato  = '0;
+    du_addr  = '0;
+    tick();
+    tick();
+    rstn = 1;
+    #1;
+
+    run_component_scenario();
+    driver.stop(environment.goal);
+    environment.drain(generator.issued, monitor.observed, scoreboard.checked, scoreboard.zeros, scoreboard.nonzeros);
+    $display("CLASSES rf RV%0d", XLEN);
+    $display("* PASSED 1");
+    $finish;
+  end
+endmodule

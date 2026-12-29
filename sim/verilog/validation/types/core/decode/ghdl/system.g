@@ -1,5 +1,3 @@
-ghdl -a --std=08 ../../../../../../../validation/types/application/core/apb4/peripheral_types_design.vhd
-ghdl -a --std=08 ../../../../../../../validation/types/application/core/apb4/peripheral_types_design_pkg.vhd
-ghdl -a --std=08 ../../../../../../../validation/types/library/core/apb4/peripheral_types_model.vhd
-ghdl -a --std=08 ../../../../../../../validation/types/library/core/apb4/peripheral_types_model_pkg.vhd
-ghdl -a --std=08 ../../../../../../../validation/types/library/core/apb4/peripheral_types_testbench.vhd
+# Mixed HDL source order for ModelSim. Use make for libraries, generics and elaboration.
+vcom -2008 ../../../../../../../validation/types/library/core/decode/pu_riscv_id_unit_types_pkg.vhd ../../../../../../../validation/types/library/core/decode/pu_riscv_id_unit_verilog.vhd ../../../../../../../validation/types/application/core/decode/pu_riscv_id_unit_testbench.vhd
+vlog -sv ../../../../../../../rtl/verilog/pkg/core/peripheral_biu_verilog_pkg.sv ../../../../../../../rtl/verilog/pkg/core/pu_riscv_verilog_pkg.sv ../../../../../../../rtl/verilog/core/decode/pu_riscv_id.sv

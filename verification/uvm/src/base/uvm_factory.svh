@@ -58,7 +58,7 @@ endclass
 // type-based - The type-based interface is far less prone to errors in usage.
 //   When errors do occur, they are caught at compile-time.
 //
-// name-based - The name-based interface is dominated 
+// name-based - The name-based interface is dominated
 //   by string arguments that can be misspelled and provided in the wrong order.
 //   Errors in name-based requests might only be caught at the time of the call,
 //   if at all. Further, the name-based interface is not portable across
@@ -68,15 +68,15 @@ endclass
 // The ~uvm_factory~ is an abstract class which declares many of its methods
 // as ~pure virtual~.  The UVM uses the <uvm_default_factory> class
 // as its default factory implementation.
-//   
+//
 // See <uvm_default_factory::Usage> section for details on configuring and using the factory.
 //
-  
+
 virtual class uvm_factory;
 
   // Group: Retrieving the factory
 
- 
+
   // Function: get
   // Static accessor for <uvm_factory>
   //
@@ -93,13 +93,13 @@ virtual class uvm_factory;
   // | // Not using the uvm_coreservice_t:
   // | uvm_factory f;
   // | f = uvm_factory::get();
-  //         
+  //
   static function uvm_factory get();
-	  	uvm_coreservice_t s;
-	  	s = uvm_coreservice_t::get();
-	  	return s.get_factory();
-  endfunction	
-  
+    uvm_coreservice_t s;
+    s = uvm_coreservice_t::get();
+    return s.get_factory();
+  endfunction
+
   // Group: Registering Types
 
   // Function: register
@@ -115,17 +115,15 @@ virtual class uvm_factory;
   // If the proxy object's ~get_type_name~ method returns the empty string,
   // name-based lookup is effectively disabled.
 
-  pure virtual function void register (uvm_object_wrapper obj);
+  pure virtual function void register(uvm_object_wrapper obj);
 
 
   // Group: Type & Instance Overrides
 
   // Function: set_inst_override_by_type
 
-  pure virtual function
-      void set_inst_override_by_type (uvm_object_wrapper original_type,
-                                      uvm_object_wrapper override_type,
-                                      string full_inst_path);
+  pure virtual function void set_inst_override_by_type(uvm_object_wrapper original_type,
+                                                       uvm_object_wrapper override_type, string full_inst_path);
 
   // Function: set_inst_override_by_name
   //
@@ -154,18 +152,14 @@ virtual class uvm_factory;
   // match prevails. Thus, more specific overrides should be registered
   // first, followed by more general overrides.
 
-  pure virtual function
-      void set_inst_override_by_name (string original_type_name,
-                                      string override_type_name,
-                                      string full_inst_path);
+  pure virtual function void set_inst_override_by_name(string original_type_name, string override_type_name,
+                                                       string full_inst_path);
 
 
   // Function: set_type_override_by_type
 
-  pure virtual function
-      void set_type_override_by_type (uvm_object_wrapper original_type,
-                                      uvm_object_wrapper override_type,
-                                      bit replace=1);
+  pure virtual function void set_type_override_by_type(uvm_object_wrapper original_type,
+                                                       uvm_object_wrapper override_type, bit replace = 1);
 
   // Function: set_type_override_by_name
   //
@@ -186,35 +180,26 @@ virtual class uvm_factory;
   // When ~replace~ is 1, a previous override on ~original_type_name~ is
   // replaced, otherwise a previous override, if any, remains intact.
 
-  pure virtual function
-      void set_type_override_by_name (string original_type_name,
-                                      string override_type_name,
-                                      bit replace=1);
+  pure virtual function void set_type_override_by_name(string original_type_name, string override_type_name,
+                                                       bit replace = 1);
 
 
   // Group: Creation
 
   // Function: create_object_by_type
 
-  pure virtual function
-      uvm_object    create_object_by_type    (uvm_object_wrapper requested_type,  
-                                              string parent_inst_path="",
-                                              string name=""); 
+  pure virtual function uvm_object create_object_by_type(uvm_object_wrapper requested_type,
+                                                         string parent_inst_path = "", string name = "");
 
   // Function: create_component_by_type
 
-  pure virtual function
-      uvm_component create_component_by_type (uvm_object_wrapper requested_type,  
-                                              string parent_inst_path="",
-                                              string name, 
-                                              uvm_component parent);
+  pure virtual function uvm_component create_component_by_type(
+    uvm_object_wrapper requested_type, string parent_inst_path = "", string name, uvm_component parent);
 
   // Function: create_object_by_name
 
-  pure virtual function
-      uvm_object    create_object_by_name    (string requested_type_name,  
-                                              string parent_inst_path="",
-                                              string name=""); 
+  pure virtual function uvm_object create_object_by_name(string requested_type_name, string parent_inst_path = "",
+                                                         string name = "");
 
   // Function: create_component_by_name
   //
@@ -252,20 +237,15 @@ virtual class uvm_factory;
   // that which formed the loop. Using the previous example, if ~bar~
   // overrides ~xyz~, then ~bar~ is returned after the error is issued.
 
-  pure virtual function
-      uvm_component create_component_by_name (string requested_type_name,  
-                                              string parent_inst_path="",
-                                              string name, 
-                                              uvm_component parent);
+  pure virtual function uvm_component create_component_by_name(string requested_type_name, string parent_inst_path = "",
+                                                               string name, uvm_component parent);
 
   // Group: Debug
 
   // Function: debug_create_by_type
 
-  pure virtual function
-      void debug_create_by_type (uvm_object_wrapper requested_type,
-                                 string parent_inst_path="",
-                                 string name="");
+  pure virtual function void debug_create_by_type(uvm_object_wrapper requested_type, string parent_inst_path = "",
+                                                  string name = "");
 
   // Function: debug_create_by_name
   //
@@ -275,17 +255,14 @@ virtual class uvm_factory;
   // override that was applied to arrive at the result. Interpretation of the
   // arguments are exactly as with the ~create_*~ methods.
 
-  pure virtual function
-      void debug_create_by_name (string requested_type_name,
-                                 string parent_inst_path="",
-                                 string name="");
+  pure virtual function void debug_create_by_name(string requested_type_name, string parent_inst_path = "",
+                                                  string name = "");
 
-                   
+
   // Function: find_override_by_type
 
-  pure virtual function
-      uvm_object_wrapper find_override_by_type (uvm_object_wrapper requested_type,
-                                                string full_inst_path);
+  pure virtual function uvm_object_wrapper find_override_by_type(uvm_object_wrapper requested_type,
+                                                                 string full_inst_path);
 
   // Function: find_override_by_name
   //
@@ -294,16 +271,13 @@ virtual class uvm_factory;
   // instance path and the leaf name of the object to be created, i.e.
   // { parent.get_full_name(), ".", name }.
 
-  pure virtual function
-      uvm_object_wrapper find_override_by_name (string requested_type_name,
-                                                string full_inst_path);
+  pure virtual function uvm_object_wrapper find_override_by_name(string requested_type_name, string full_inst_path);
 
   // Function: find_wrapper_by_name
   //
   // This method returns the <uvm_object_wrapper> associated with a given
-  // ~type_name~.  
-  pure virtual 
-    function uvm_object_wrapper find_wrapper_by_name            (string type_name);
+  // ~type_name~.
+  pure virtual function uvm_object_wrapper find_wrapper_by_name(string type_name);
 
   // Function: print
   //
@@ -316,9 +290,9 @@ virtual class uvm_factory;
   // the UVM types (prefixed with uvm_) are included in the list of registered
   // types.
 
-  pure  virtual function void print (int all_types=1);
-endclass 
-    
+  pure virtual function void print(int all_types = 1);
+endclass
+
 //------------------------------------------------------------------------------
 //
 // CLASS: uvm_default_factory
@@ -326,7 +300,7 @@ endclass
 //------------------------------------------------------------------------------
 //
 // Default implementation of the UVM factory.
-   
+
 class uvm_default_factory extends uvm_factory;
 
   // Group: Registering Types
@@ -334,146 +308,115 @@ class uvm_default_factory extends uvm_factory;
   // Function: register
   //
   // Registers the given proxy object, ~obj~, with the factory.
-   
-  extern virtual function void register (uvm_object_wrapper obj);
+
+  extern virtual function void register(uvm_object_wrapper obj);
 
 
   // Group: Type & Instance Overrides
 
   // Function: set_inst_override_by_type
 
-  extern virtual function
-      void set_inst_override_by_type (uvm_object_wrapper original_type,
-                                      uvm_object_wrapper override_type,
-                                      string full_inst_path);
+  extern virtual function void set_inst_override_by_type(uvm_object_wrapper original_type,
+                                                         uvm_object_wrapper override_type, string full_inst_path);
 
   // Function: set_inst_override_by_name
   //
   // Configures the factory to create an object of the override's type whenever
   // a request is made to create an object of the original type using a context
-  // that matches ~full_inst_path~. 
-  extern virtual function
-      void set_inst_override_by_name (string original_type_name,
-                                      string override_type_name,
-                                      string full_inst_path);
+  // that matches ~full_inst_path~.
+  extern virtual function void set_inst_override_by_name(string original_type_name, string override_type_name,
+                                                         string full_inst_path);
 
 
   // Function: set_type_override_by_type
 
-  extern virtual function
-      void set_type_override_by_type (uvm_object_wrapper original_type,
-                                      uvm_object_wrapper override_type,
-                                      bit replace=1);
+  extern virtual function void set_type_override_by_type(uvm_object_wrapper original_type,
+                                                         uvm_object_wrapper override_type, bit replace = 1);
 
   // Function: set_type_override_by_name
   //
   // Configures the factory to create an object of the override's type whenever
   // a request is made to create an object of the original type, provided no
   // instance override applies.
-   
-  extern virtual function
-      void set_type_override_by_name (string original_type_name,
-                                      string override_type_name,
-                                      bit replace=1);
+
+  extern virtual function void set_type_override_by_name(string original_type_name, string override_type_name,
+                                                         bit replace = 1);
 
 
   // Group: Creation
 
   // Function: create_object_by_type
 
-  extern virtual function
-      uvm_object    create_object_by_type    (uvm_object_wrapper requested_type,  
-                                              string parent_inst_path="",
-                                              string name=""); 
+  extern virtual function uvm_object create_object_by_type(uvm_object_wrapper requested_type,
+                                                           string parent_inst_path = "", string name = "");
 
   // Function: create_component_by_type
 
-  extern virtual function
-      uvm_component create_component_by_type (uvm_object_wrapper requested_type,  
-                                              string parent_inst_path="",
-                                              string name, 
-                                              uvm_component parent);
+  extern virtual function uvm_component create_component_by_type(
+    uvm_object_wrapper requested_type, string parent_inst_path = "", string name, uvm_component parent);
 
   // Function: create_object_by_name
 
-  extern virtual function
-      uvm_object    create_object_by_name    (string requested_type_name,  
-                                              string parent_inst_path="",
-                                              string name=""); 
+  extern virtual function uvm_object create_object_by_name(string requested_type_name, string parent_inst_path = "",
+                                                           string name = "");
 
   // Function: create_component_by_name
   //
   // Creates and returns a component or object of the requested type, which may
   // be specified by type or by name.
-   
-  extern virtual function
-      uvm_component create_component_by_name (string requested_type_name,  
-                                              string parent_inst_path="",
-                                              string name, 
-                                              uvm_component parent);
+
+  extern virtual function uvm_component create_component_by_name(
+    string requested_type_name, string parent_inst_path = "", string name, uvm_component parent);
 
   // Group: Debug
 
   // Function: debug_create_by_type
 
-  extern virtual function
-      void debug_create_by_type (uvm_object_wrapper requested_type,
-                                 string parent_inst_path="",
-                                 string name="");
+  extern virtual function void debug_create_by_type(uvm_object_wrapper requested_type, string parent_inst_path = "",
+                                                    string name = "");
 
   // Function: debug_create_by_name
   //
   // These methods perform the same search algorithm as the ~create_*~ methods,
-  // but they do not create new objects. 
-  extern virtual function
-      void debug_create_by_name (string requested_type_name,
-                                 string parent_inst_path="",
-                                 string name="");
+  // but they do not create new objects.
+  extern virtual function void debug_create_by_name(string requested_type_name, string parent_inst_path = "",
+                                                    string name = "");
 
-                   
+
   // Function: find_override_by_type
 
-  extern virtual function
-      uvm_object_wrapper find_override_by_type (uvm_object_wrapper requested_type,
-                                                string full_inst_path);
+  extern virtual function uvm_object_wrapper find_override_by_type(uvm_object_wrapper requested_type,
+                                                                   string full_inst_path);
 
   // Function: find_override_by_name
   //
   // These methods return the proxy to the object that would be created given
   // the arguments.
-   
-  extern virtual function
-      uvm_object_wrapper find_override_by_name (string requested_type_name,
-                                                string full_inst_path);
 
-  extern virtual 
-    function uvm_object_wrapper find_wrapper_by_name            (string type_name);
+  extern virtual function uvm_object_wrapper find_override_by_name(string requested_type_name, string full_inst_path);
+
+  extern virtual function uvm_object_wrapper find_wrapper_by_name(string type_name);
 
   // Function: print
   //
   // Prints the state of the uvm_factory, including registered types, instance
   // overrides, and type overrides.
   //
-  extern  virtual function void print (int all_types=1);
+  extern virtual function void print(int all_types = 1);
 
 
   //----------------------------------------------------------------------------
   // PRIVATE MEMBERS
-  
-  extern protected
-      function void  m_debug_create (string requested_type_name,
-                                     uvm_object_wrapper requested_type,
-                                     string parent_inst_path,
-                                     string name);
-  
-  extern protected
-      function void  m_debug_display(string requested_type_name,
-                                     uvm_object_wrapper result,
-                                     string full_inst_path);
-                                     
-  protected bit                  m_types[uvm_object_wrapper];
-  protected bit                  m_lookup_strs[string];
-  protected uvm_object_wrapper   m_type_names[string];
+
+  extern protected function void m_debug_create(string requested_type_name, uvm_object_wrapper requested_type,
+                                                string parent_inst_path, string name);
+
+  extern protected function void m_debug_display(string requested_type_name, uvm_object_wrapper result,
+                                                 string full_inst_path);
+
+  protected bit                m_types               [uvm_object_wrapper];
+  protected bit                m_lookup_strs[string];
+  protected uvm_object_wrapper m_type_names[string];
 
   protected uvm_factory_override m_type_overrides[$];
 
@@ -481,15 +424,13 @@ class uvm_default_factory extends uvm_factory;
   protected uvm_factory_queue_class m_inst_override_name_queues[string];
   protected uvm_factory_override    m_wildcard_inst_overrides[$];
 
-  local uvm_factory_override     m_override_info[$];
-  local static bit m_debug_pass;
+  local uvm_factory_override m_override_info[$];
+  local static bit           m_debug_pass;
 
   extern function bit m_has_wildcard(string nm);
 
-  extern function bit check_inst_override_exists
-                                      (uvm_object_wrapper original_type,
-                                       uvm_object_wrapper override_type,
-                                       string full_inst_path);
+  extern function bit check_inst_override_exists(uvm_object_wrapper original_type, uvm_object_wrapper override_type,
+                                                 string full_inst_path);
 
 endclass
 
@@ -547,7 +488,7 @@ endclass
 // the type with the factory and define the get_type, get_type_name, and create
 // virtual methods inherited from <uvm_object>. It will also define a static
 // type_name variable in the class, which will allow you to determine the type
-// without having to allocate an instance. 
+// without having to allocate an instance.
 //
 // The `uvm_*_param_utils macros for parameterized classes differ from
 // `uvm_*_utils classes in the following ways:
@@ -725,7 +666,7 @@ endclass
 //|    endfunction
 //|
 //|  endclass
-//   
+//
 //
 // 3 -- Configuring the factory with type and instance overrides:
 //
@@ -790,7 +731,7 @@ endclass
 //| #     driver1              driverD2 #(packet)  -              driver1@30
 //| #       pkt                packet              -                  pkt@39
 //| # ----------------------------------------------------------------------
-// 
+//
 //------------------------------------------------------------------------------
 
 
@@ -815,7 +756,7 @@ virtual class uvm_object_wrapper;
   // An object proxy (e.g., <uvm_object_registry #(T,Tname)>) implements this
   // method to create an object of a specific type, T.
 
-  virtual function uvm_object create_object (string name="");
+  virtual function uvm_object create_object(string name = "");
     return null;
   endfunction
 
@@ -826,14 +767,13 @@ virtual class uvm_object_wrapper;
   // ~parent~. A component proxy (e.g. <uvm_component_registry #(T,Tname)>)
   // implements this method to create a component of a specific type, T.
 
-  virtual function uvm_component create_component (string name, 
-                                                   uvm_component parent); 
+  virtual function uvm_component create_component(string name, uvm_component parent);
     return null;
   endfunction
 
 
   // Function: get_type_name
-  // 
+  //
   // Derived classes implement this method to return the type name of the object
   // created by <create_component> or <create_object>. The factory uses this
   // name when matching against the requested type in name-based lookups.
@@ -858,14 +798,12 @@ class uvm_factory_override;
   int unsigned used;
   uvm_object_wrapper orig_type;
   uvm_object_wrapper ovrd_type;
-  function new (string full_inst_path="",
-                string orig_type_name="",
-                uvm_object_wrapper orig_type=null,
-                uvm_object_wrapper ovrd_type);
+  function new(string full_inst_path = "", string orig_type_name = "", uvm_object_wrapper orig_type = null,
+               uvm_object_wrapper ovrd_type);
     if (ovrd_type == null) begin
-      uvm_report_fatal ("NULLWR", "Attempting to register a null override object with the factory", UVM_NONE);
+      uvm_report_fatal("NULLWR", "Attempting to register a null override object with the factory", UVM_NONE);
     end
-    this.full_inst_path= full_inst_path;
+    this.full_inst_path = full_inst_path;
     this.orig_type_name = orig_type == null ? orig_type_name : orig_type.get_type_name();
     this.orig_type      = orig_type;
     this.ovrd_type_name = ovrd_type.get_type_name();
@@ -881,43 +819,43 @@ endclass
 // register
 // --------
 
-function void uvm_default_factory::register (uvm_object_wrapper obj);
+function void uvm_default_factory::register(uvm_object_wrapper obj);
 
   if (obj == null) begin
-    uvm_report_fatal ("NULLWR", "Attempting to register a null object with the factory", UVM_NONE);
+    uvm_report_fatal("NULLWR", "Attempting to register a null object with the factory", UVM_NONE);
   end
   if (obj.get_type_name() != "" && obj.get_type_name() != "<unknown>") begin
     if (m_type_names.exists(obj.get_type_name()))
-      uvm_report_warning("TPRGED", {"Type name '",obj.get_type_name(),
-        "' already registered with factory. No string-based lookup ",
-        "support for multiple types with the same type name."}, UVM_NONE);
-    else 
-      m_type_names[obj.get_type_name()] = obj;
+      uvm_report_warning("TPRGED", {
+                         "Type name '",
+                         obj.get_type_name(),
+                         "' already registered with factory. No string-based lookup ",
+                         "support for multiple types with the same type name."
+                         }, UVM_NONE);
+    else m_type_names[obj.get_type_name()] = obj;
   end
 
   if (m_types.exists(obj)) begin
     if (obj.get_type_name() != "" && obj.get_type_name() != "<unknown>")
-      uvm_report_warning("TPRGED", {"Object type '",obj.get_type_name(),
-                         "' already registered with factory. "}, UVM_NONE);
-  end
-  else begin
+      uvm_report_warning("TPRGED", {"Object type '", obj.get_type_name(), "' already registered with factory. "},
+                         UVM_NONE);
+  end else begin
     m_types[obj] = 1;
     // If a named override happens before the type is registered, need to copy
     // the override queue.
     // Note:Registration occurs via static initialization, which occurs ahead of
     // procedural (e.g. initial) blocks. There should not be any preexisting overrides.
-    if(m_inst_override_name_queues.exists(obj.get_type_name())) begin
-       m_inst_override_queues[obj] = new;
-       m_inst_override_queues[obj].queue = m_inst_override_name_queues[obj.get_type_name()].queue;
-       m_inst_override_name_queues.delete(obj.get_type_name());
+    if (m_inst_override_name_queues.exists(obj.get_type_name())) begin
+      m_inst_override_queues[obj]       = new;
+      m_inst_override_queues[obj].queue = m_inst_override_name_queues[obj.get_type_name()].queue;
+      m_inst_override_name_queues.delete(obj.get_type_name());
     end
-    if(m_wildcard_inst_overrides.size()) begin
-       if(! m_inst_override_queues.exists(obj)) 
-            m_inst_override_queues[obj] = new;
-       foreach (m_wildcard_inst_overrides[i]) begin
-         if(uvm_is_match( m_wildcard_inst_overrides[i].orig_type_name, obj.get_type_name()))
-            m_inst_override_queues[obj].queue.push_back(m_wildcard_inst_overrides[i]);
-       end
+    if (m_wildcard_inst_overrides.size()) begin
+      if (!m_inst_override_queues.exists(obj)) m_inst_override_queues[obj] = new;
+      foreach (m_wildcard_inst_overrides[i]) begin
+        if (uvm_is_match(m_wildcard_inst_overrides[i].orig_type_name, obj.get_type_name()))
+          m_inst_override_queues[obj].queue.push_back(m_wildcard_inst_overrides[i]);
+      end
     end
 
   end
@@ -928,63 +866,63 @@ endfunction
 // set_type_override_by_type
 // -------------------------
 
-function void uvm_default_factory::set_type_override_by_type (uvm_object_wrapper original_type,
-                                                      uvm_object_wrapper override_type,
-                                                      bit replace=1);
+function void uvm_default_factory::set_type_override_by_type(uvm_object_wrapper original_type,
+                                                             uvm_object_wrapper override_type, bit replace = 1);
   bit replaced;
 
   // check that old and new are not the same
   if (original_type == override_type) begin
     if (original_type.get_type_name() == "" || original_type.get_type_name() == "<unknown>")
-      uvm_report_warning("TYPDUP", {"Original and override type ",
-                                    "arguments are identical"}, UVM_NONE);
+      uvm_report_warning("TYPDUP", {"Original and override type ", "arguments are identical"}, UVM_NONE);
     else
-      uvm_report_warning("TYPDUP", {"Original and override type ",
-                                    "arguments are identical: ",
-                                    original_type.get_type_name()}, UVM_NONE);
+      uvm_report_warning("TYPDUP", {
+                         "Original and override type ", "arguments are identical: ", original_type.get_type_name()},
+                         UVM_NONE);
   end
 
   // register the types if not already done so, for the benefit of string-based lookup
-  if (!m_types.exists(original_type))
-    register(original_type); 
+  if (!m_types.exists(original_type)) register(original_type);
 
-  if (!m_types.exists(override_type))
-    register(override_type); 
+  if (!m_types.exists(override_type)) register(override_type);
 
 
   // check for existing type override
   foreach (m_type_overrides[index]) begin
     if (m_type_overrides[index].orig_type == original_type ||
-        (m_type_overrides[index].orig_type_name != "<unknown>" &&
-         m_type_overrides[index].orig_type_name != "" &&
+        (m_type_overrides[index].orig_type_name != "<unknown>" && m_type_overrides[index].orig_type_name != "" &&
          m_type_overrides[index].orig_type_name == original_type.get_type_name())) begin
       string msg;
-      msg = {"Original object type '",original_type.get_type_name(),
-             "' already registered to produce '",
-             m_type_overrides[index].ovrd_type_name,"'"};
+      msg = {
+        "Original object type '",
+        original_type.get_type_name(),
+        "' already registered to produce '",
+        m_type_overrides[index].ovrd_type_name,
+        "'"
+      };
       if (!replace) begin
         msg = {msg, ".  Set 'replace' argument to replace the existing entry."};
         uvm_report_info("TPREGD", msg, UVM_MEDIUM);
         return;
       end
-      msg = {msg, ".  Replacing with override to produce type '",
-                  override_type.get_type_name(),"'."};
+      msg = {msg, ".  Replacing with override to produce type '", override_type.get_type_name(), "'."};
       uvm_report_info("TPREGR", msg, UVM_MEDIUM);
-      replaced = 1;
-      m_type_overrides[index].orig_type = original_type; 
-      m_type_overrides[index].orig_type_name = original_type.get_type_name(); 
-      m_type_overrides[index].ovrd_type = override_type; 
-      m_type_overrides[index].ovrd_type_name = override_type.get_type_name(); 
+      replaced                               = 1;
+      m_type_overrides[index].orig_type      = original_type;
+      m_type_overrides[index].orig_type_name = original_type.get_type_name();
+      m_type_overrides[index].ovrd_type      = override_type;
+      m_type_overrides[index].ovrd_type_name = override_type.get_type_name();
     end
   end
 
   // make a new entry
   if (!replaced) begin
     uvm_factory_override override;
-    override = new(.orig_type(original_type),
-                   .orig_type_name(original_type.get_type_name()),
-                   .full_inst_path("*"),
-                   .ovrd_type(override_type));
+    override = new(
+      .orig_type(original_type),
+      .orig_type_name(original_type.get_type_name()),
+      .full_inst_path("*"),
+      .ovrd_type(override_type)
+    );
 
     m_type_overrides.push_back(override);
   end
@@ -995,64 +933,74 @@ endfunction
 // set_type_override_by_name
 // -------------------------
 
-function void uvm_default_factory::set_type_override_by_name (string original_type_name,
-                                                      string override_type_name,
-                                                      bit replace=1);
+function void uvm_default_factory::set_type_override_by_name(string original_type_name, string override_type_name,
+                                                             bit replace = 1);
   bit replaced;
-  
+
   uvm_object_wrapper original_type;
   uvm_object_wrapper override_type;
 
-  if(m_type_names.exists(original_type_name))
-    original_type = m_type_names[original_type_name];
+  if (m_type_names.exists(original_type_name)) original_type = m_type_names[original_type_name];
 
-  if(m_type_names.exists(override_type_name))
-    override_type = m_type_names[override_type_name];
+  if (m_type_names.exists(override_type_name)) override_type = m_type_names[override_type_name];
 
   // check that type is registered with the factory
   if (override_type == null) begin
-      uvm_report_error("TYPNTF", {"Cannot register override for original type '",
-      original_type_name,"' because the override type '",
-      override_type_name, "' is not registered with the factory."}, UVM_NONE);
+    uvm_report_error("TYPNTF", {
+                     "Cannot register override for original type '",
+                     original_type_name,
+                     "' because the override type '",
+                     override_type_name,
+                     "' is not registered with the factory."
+                     }, UVM_NONE);
     return;
   end
 
   // check that old and new are not the same
   if (original_type_name == override_type_name) begin
-      uvm_report_warning("TYPDUP", {"Requested and actual type name ",
-      " arguments are identical: ",original_type_name,". Ignoring this override."}, UVM_NONE);
+    uvm_report_warning(
+      "TYPDUP", {
+      "Requested and actual type name ", " arguments are identical: ", original_type_name, ". Ignoring this override."},
+      UVM_NONE);
     return;
   end
 
   foreach (m_type_overrides[index]) begin
     if (m_type_overrides[index].orig_type_name == original_type_name) begin
       if (!replace) begin
-        uvm_report_info("TPREGD", {"Original type '",original_type_name,
-          "' already registered to produce '",m_type_overrides[index].ovrd_type_name,
-          "'.  Set 'replace' argument to replace the existing entry."}, UVM_MEDIUM);
+        uvm_report_info("TPREGD", {
+                        "Original type '",
+                        original_type_name,
+                        "' already registered to produce '",
+                        m_type_overrides[index].ovrd_type_name,
+                        "'.  Set 'replace' argument to replace the existing entry."
+                        }, UVM_MEDIUM);
         return;
       end
-      uvm_report_info("TPREGR", {"Original object type '",original_type_name,
-        "' already registered to produce '",m_type_overrides[index].ovrd_type_name,
-        "'.  Replacing with override to produce type '",override_type_name,"'."}, UVM_MEDIUM);
-      replaced = 1;
-      m_type_overrides[index].ovrd_type = override_type; 
-      m_type_overrides[index].ovrd_type_name = override_type_name; 
+      uvm_report_info("TPREGR", {
+                      "Original object type '",
+                      original_type_name,
+                      "' already registered to produce '",
+                      m_type_overrides[index].ovrd_type_name,
+                      "'.  Replacing with override to produce type '",
+                      override_type_name,
+                      "'."
+                      }, UVM_MEDIUM);
+      replaced                               = 1;
+      m_type_overrides[index].ovrd_type      = override_type;
+      m_type_overrides[index].ovrd_type_name = override_type_name;
     end
   end
 
-  if (original_type == null)
-    m_lookup_strs[original_type_name] = 1;
+  if (original_type == null) m_lookup_strs[original_type_name] = 1;
 
   if (!replaced) begin
     uvm_factory_override override;
-    override = new(.orig_type(original_type),
-                   .orig_type_name(original_type_name),
-                   .full_inst_path("*"),
-                   .ovrd_type(override_type));
+    override = new
+      (.orig_type(original_type), .orig_type_name(original_type_name), .full_inst_path("*"), .ovrd_type(override_type));
 
     m_type_overrides.push_back(override);
-//    m_type_names[original_type_name] = override.ovrd_type;
+    //    m_type_names[original_type_name] = override.ovrd_type;
   end
 
 endfunction
@@ -1060,28 +1008,28 @@ endfunction
 
 // check_inst_override_exists
 // --------------------------
-function bit uvm_default_factory::check_inst_override_exists (uvm_object_wrapper original_type,
-                                      uvm_object_wrapper override_type,
-                                      string full_inst_path);
-  uvm_factory_override override;
+function bit uvm_default_factory::check_inst_override_exists(uvm_object_wrapper original_type,
+                                                             uvm_object_wrapper override_type, string full_inst_path);
+  uvm_factory_override    override;
   uvm_factory_queue_class qc;
 
-  if (m_inst_override_queues.exists(original_type))
-    qc = m_inst_override_queues[original_type];
-  else
-    return 0;
+  if (m_inst_override_queues.exists(original_type)) qc = m_inst_override_queues[original_type];
+  else return 0;
 
-  for (int index=0; index<qc.queue.size(); ++index) begin
+  for (int index = 0; index < qc.queue.size(); ++index) begin
 
-    override = qc.queue[index]; 
-    if (override.full_inst_path == full_inst_path &&
-        override.orig_type == original_type &&
-        override.ovrd_type == override_type &&
-        override.orig_type_name == original_type.get_type_name()) begin
-    uvm_report_info("DUPOVRD",{"Instance override for '",
-       original_type.get_type_name(),"' already exists: override type '",
-       override_type.get_type_name(),"' with full_inst_path '",
-       full_inst_path,"'"},UVM_HIGH);
+    override = qc.queue[index];
+    if (override.full_inst_path == full_inst_path && override.orig_type == original_type &&
+        override.ovrd_type == override_type && override.orig_type_name == original_type.get_type_name()) begin
+      uvm_report_info("DUPOVRD", {
+                      "Instance override for '",
+                      original_type.get_type_name(),
+                      "' already exists: override type '",
+                      override_type.get_type_name(),
+                      "' with full_inst_path '",
+                      full_inst_path,
+                      "'"
+                      }, UVM_HIGH);
       return 1;
     end
   end
@@ -1091,29 +1039,26 @@ endfunction
 // set_inst_override_by_type
 // -------------------------
 
-function void uvm_default_factory::set_inst_override_by_type (uvm_object_wrapper original_type,
-                                                      uvm_object_wrapper override_type,
-                                                      string full_inst_path);
-  
+function void uvm_default_factory::set_inst_override_by_type(uvm_object_wrapper original_type,
+                                                             uvm_object_wrapper override_type, string full_inst_path);
+
   uvm_factory_override override;
 
   // register the types if not already done so
-  if (!m_types.exists(original_type))
-    register(original_type); 
+  if (!m_types.exists(original_type)) register(original_type);
 
-  if (!m_types.exists(override_type))
-    register(override_type); 
+  if (!m_types.exists(override_type)) register(override_type);
 
-  if (check_inst_override_exists(original_type,override_type,full_inst_path))
-    return;
+  if (check_inst_override_exists(original_type, override_type, full_inst_path)) return;
 
-  if(!m_inst_override_queues.exists(original_type))
-    m_inst_override_queues[original_type] = new;
+  if (!m_inst_override_queues.exists(original_type)) m_inst_override_queues[original_type] = new;
 
-  override = new(.full_inst_path(full_inst_path),
-                 .orig_type(original_type),
-                 .orig_type_name(original_type.get_type_name()),
-                 .ovrd_type(override_type));
+  override = new(
+    .full_inst_path(full_inst_path),
+    .orig_type(original_type),
+    .orig_type_name(original_type.get_type_name()),
+    .ovrd_type(override_type)
+  );
 
 
   m_inst_override_queues[original_type].queue.push_back(override);
@@ -1124,54 +1069,55 @@ endfunction
 // set_inst_override_by_name
 // -------------------------
 
-function void uvm_default_factory::set_inst_override_by_name (string original_type_name,
-                                                      string override_type_name,
-                                                      string full_inst_path);
-  
+function void uvm_default_factory::set_inst_override_by_name(string original_type_name, string override_type_name,
+                                                             string full_inst_path);
+
   uvm_factory_override override;
-  uvm_object_wrapper original_type;
-  uvm_object_wrapper override_type;
+  uvm_object_wrapper   original_type;
+  uvm_object_wrapper   override_type;
 
-  if(m_type_names.exists(original_type_name))
-    original_type = m_type_names[original_type_name];
+  if (m_type_names.exists(original_type_name)) original_type = m_type_names[original_type_name];
 
-  if(m_type_names.exists(override_type_name))
-    override_type = m_type_names[override_type_name];
+  if (m_type_names.exists(override_type_name)) override_type = m_type_names[override_type_name];
 
   // check that type is registered with the factory
   if (override_type == null) begin
-    uvm_report_error("TYPNTF", {"Cannot register instance override with type name '",
-    original_type_name,"' and instance path '",full_inst_path,"' because the type it's supposed ",
-    "to produce, '",override_type_name,"', is not registered with the factory."}, UVM_NONE);
+    uvm_report_error("TYPNTF", {
+                     "Cannot register instance override with type name '",
+                     original_type_name,
+                     "' and instance path '",
+                     full_inst_path,
+                     "' because the type it's supposed ",
+                     "to produce, '",
+                     override_type_name,
+                     "', is not registered with the factory."
+                     }, UVM_NONE);
     return;
   end
 
-  if (original_type == null)
-      m_lookup_strs[original_type_name] = 1;
+  if (original_type == null) m_lookup_strs[original_type_name] = 1;
 
-  override = new(.full_inst_path(full_inst_path),
-                 .orig_type(original_type),
-                 .orig_type_name(original_type_name),
-                 .ovrd_type(override_type));
+  override = new(
+    .full_inst_path(full_inst_path),
+    .orig_type(original_type),
+    .orig_type_name(original_type_name),
+    .ovrd_type(override_type)
+  );
 
-  if(original_type != null) begin
-    if (check_inst_override_exists(original_type,override_type,full_inst_path))
-      return;
-    if(!m_inst_override_queues.exists(original_type))
-      m_inst_override_queues[original_type] = new;
+  if (original_type != null) begin
+    if (check_inst_override_exists(original_type, override_type, full_inst_path)) return;
+    if (!m_inst_override_queues.exists(original_type)) m_inst_override_queues[original_type] = new;
     m_inst_override_queues[original_type].queue.push_back(override);
-  end 
-  else begin
-    if(m_has_wildcard(original_type_name)) begin
-       foreach(m_type_names[i]) begin
-         if(uvm_is_match(original_type_name,i)) begin
-           this.set_inst_override_by_name(i, override_type_name, full_inst_path);
-         end
-       end
-       m_wildcard_inst_overrides.push_back(override);
-    end
-    else begin
-      if(!m_inst_override_name_queues.exists(original_type_name))
+  end else begin
+    if (m_has_wildcard(original_type_name)) begin
+      foreach (m_type_names[i]) begin
+        if (uvm_is_match(original_type_name, i)) begin
+          this.set_inst_override_by_name(i, override_type_name, full_inst_path);
+        end
+      end
+      m_wildcard_inst_overrides.push_back(override);
+    end else begin
+      if (!m_inst_override_name_queues.exists(original_type_name))
         m_inst_override_name_queues[original_type_name] = new;
       m_inst_override_name_queues[original_type_name].queue.push_back(override);
     end
@@ -1180,37 +1126,34 @@ function void uvm_default_factory::set_inst_override_by_name (string original_ty
 endfunction
 
 function bit uvm_default_factory::m_has_wildcard(string nm);
-  foreach (nm[i]) 
-    if(nm[i] == "*" || nm[i] == "?") return 1;
+  foreach (nm[i]) if (nm[i] == "*" || nm[i] == "?") return 1;
   return 0;
 endfunction
 
 // create_object_by_name
 // ---------------------
 
-function uvm_object uvm_default_factory::create_object_by_name (string requested_type_name,  
-                                                        string parent_inst_path="",  
-                                                        string name=""); 
+function uvm_object uvm_default_factory::create_object_by_name(string requested_type_name, string parent_inst_path = "",
+                                                               string name = "");
 
   uvm_object_wrapper wrapper;
-  string inst_path;
+  string             inst_path;
 
-  if (parent_inst_path == "")
-    inst_path = name;
-  else if (name != "")
-    inst_path = {parent_inst_path,".",name};
-  else
-    inst_path = parent_inst_path;
+  if (parent_inst_path == "") inst_path = name;
+  else if (name != "") inst_path = {parent_inst_path, ".", name};
+  else inst_path = parent_inst_path;
 
   m_override_info.delete();
 
   wrapper = find_override_by_name(requested_type_name, inst_path);
 
   // if no override exists, try to use requested_type_name directly
-  if (wrapper==null) begin
-    if(!m_type_names.exists(requested_type_name)) begin
-      uvm_report_warning("BDTYP",{"Cannot create an object of type '",
-      requested_type_name,"' because it is not registered with the factory."}, UVM_NONE);
+  if (wrapper == null) begin
+    if (!m_type_names.exists(requested_type_name)) begin
+      uvm_report_warning(
+        "BDTYP", {
+        "Cannot create an object of type '", requested_type_name, "' because it is not registered with the factory."},
+        UVM_NONE);
       return null;
     end
     wrapper = m_type_names[requested_type_name];
@@ -1224,18 +1167,14 @@ endfunction
 // create_object_by_type
 // ---------------------
 
-function uvm_object uvm_default_factory::create_object_by_type (uvm_object_wrapper requested_type,  
-                                                        string parent_inst_path="",  
-                                                        string name=""); 
+function uvm_object uvm_default_factory::create_object_by_type(uvm_object_wrapper requested_type,
+                                                               string parent_inst_path = "", string name = "");
 
   string full_inst_path;
 
-  if (parent_inst_path == "")
-    full_inst_path = name;
-  else if (name != "")
-    full_inst_path = {parent_inst_path,".",name};
-  else
-    full_inst_path = parent_inst_path;
+  if (parent_inst_path == "") full_inst_path = name;
+  else if (name != "") full_inst_path = {parent_inst_path, ".", name};
+  else full_inst_path = parent_inst_path;
 
   m_override_info.delete();
 
@@ -1249,19 +1188,14 @@ endfunction
 // create_component_by_name
 // ------------------------
 
-function uvm_component uvm_default_factory::create_component_by_name (string requested_type_name,  
-                                                              string parent_inst_path="",  
-                                                              string name, 
-                                                              uvm_component parent);
+function uvm_component uvm_default_factory::create_component_by_name(
+  string requested_type_name, string parent_inst_path = "", string name, uvm_component parent);
   uvm_object_wrapper wrapper;
-  string inst_path;
+  string             inst_path;
 
-  if (parent_inst_path == "")
-    inst_path = name;
-  else if (name != "")
-    inst_path = {parent_inst_path,".",name};
-  else
-    inst_path = parent_inst_path;
+  if (parent_inst_path == "") inst_path = name;
+  else if (name != "") inst_path = {parent_inst_path, ".", name};
+  else inst_path = parent_inst_path;
 
   m_override_info.delete();
 
@@ -1269,9 +1203,11 @@ function uvm_component uvm_default_factory::create_component_by_name (string req
 
   // if no override exists, try to use requested_type_name directly
   if (wrapper == null) begin
-    if(!m_type_names.exists(requested_type_name)) begin 
-      uvm_report_warning("BDTYP",{"Cannot create a component of type '",
-      requested_type_name,"' because it is not registered with the factory."}, UVM_NONE);
+    if (!m_type_names.exists(requested_type_name)) begin
+      uvm_report_warning(
+        "BDTYP", {
+        "Cannot create a component of type '", requested_type_name, "' because it is not registered with the factory."},
+        UVM_NONE);
       return null;
     end
     wrapper = m_type_names[requested_type_name];
@@ -1285,18 +1221,13 @@ endfunction
 // create_component_by_type
 // ------------------------
 
-function uvm_component uvm_default_factory::create_component_by_type (uvm_object_wrapper requested_type,  
-                                                            string parent_inst_path="",  
-                                                            string name, 
-                                                            uvm_component parent);
+function uvm_component uvm_default_factory::create_component_by_type(
+  uvm_object_wrapper requested_type, string parent_inst_path = "", string name, uvm_component parent);
   string full_inst_path;
 
-  if (parent_inst_path == "")
-    full_inst_path = name;
-  else if (name != "")
-    full_inst_path = {parent_inst_path,".",name};
-  else
-    full_inst_path = parent_inst_path;
+  if (parent_inst_path == "") full_inst_path = name;
+  else if (name != "") full_inst_path = {parent_inst_path, ".", name};
+  else full_inst_path = parent_inst_path;
 
   m_override_info.delete();
 
@@ -1313,30 +1244,28 @@ endfunction
 
 function uvm_object_wrapper uvm_default_factory::find_wrapper_by_name(string type_name);
 
-  if (m_type_names.exists(type_name))
-    return m_type_names[type_name];
+  if (m_type_names.exists(type_name)) return m_type_names[type_name];
 
-  uvm_report_warning("UnknownTypeName", {"find_wrapper_by_name: Type name '",type_name,
-      "' not registered with the factory."}, UVM_NONE);
-  
+  uvm_report_warning("UnknownTypeName", {
+                     "find_wrapper_by_name: Type name '", type_name, "' not registered with the factory."}, UVM_NONE);
+
 endfunction
 
 
 // find_override_by_name
 // ---------------------
 
-function uvm_object_wrapper uvm_default_factory::find_override_by_name (string requested_type_name,
-                                                                string full_inst_path);
-  uvm_object_wrapper rtype;
+function uvm_object_wrapper uvm_default_factory::find_override_by_name(string requested_type_name,
+                                                                       string full_inst_path);
+  uvm_object_wrapper      rtype;
   uvm_factory_queue_class qc;
-  uvm_factory_override lindex;
+  uvm_factory_override    lindex;
 
   uvm_object_wrapper override;
 
-  if (m_type_names.exists(requested_type_name))
-    rtype = m_type_names[requested_type_name];
+  if (m_type_names.exists(requested_type_name)) rtype = m_type_names[requested_type_name];
 
-/***
+  /***
   if(rtype == null) begin
     if(requested_type_name != "") begin
       uvm_report_warning("TYPNTF", {"Requested type name ",
@@ -1349,67 +1278,64 @@ function uvm_object_wrapper uvm_default_factory::find_override_by_name (string r
 ***/
 
   if (full_inst_path != "") begin
-    if(rtype == null) begin
-      if(m_inst_override_name_queues.exists(requested_type_name))
+    if (rtype == null) begin
+      if (m_inst_override_name_queues.exists(requested_type_name))
         qc = m_inst_override_name_queues[requested_type_name];
+    end else begin
+      if (m_inst_override_queues.exists(rtype)) qc = m_inst_override_queues[rtype];
     end
-    else begin
-      if(m_inst_override_queues.exists(rtype))
-        qc = m_inst_override_queues[rtype];
-    end
-    if(qc != null)
-      for(int index = 0; index<qc.queue.size(); ++index) begin
-        if (uvm_is_match(qc.queue[index].orig_type_name, requested_type_name) &&
-            uvm_is_match(qc.queue[index].full_inst_path, full_inst_path)) begin
+    if (qc != null)
+      for (int index = 0; index < qc.queue.size(); ++index) begin
+        if (uvm_is_match(
+            qc.queue[index].orig_type_name, requested_type_name
+          ) && uvm_is_match(
+            qc.queue[index].full_inst_path, full_inst_path
+          )) begin
           m_override_info.push_back(qc.queue[index]);
           if (m_debug_pass) begin
             if (override == null) begin
-              override = qc.queue[index].ovrd_type;
+              override                 = qc.queue[index].ovrd_type;
               qc.queue[index].selected = 1;
-              lindex=qc.queue[index];
+              lindex                   = qc.queue[index];
             end
-          end
-          else begin
-	        qc.queue[index].used++;
-            if (qc.queue[index].ovrd_type.get_type_name() == requested_type_name)
-              return qc.queue[index].ovrd_type;
-            else 
-              return find_override_by_type(qc.queue[index].ovrd_type,full_inst_path);
+          end else begin
+            qc.queue[index].used++;
+            if (qc.queue[index].ovrd_type.get_type_name() == requested_type_name) return qc.queue[index].ovrd_type;
+            else return find_override_by_type(qc.queue[index].ovrd_type, full_inst_path);
           end
         end
       end
   end
 
-  if(rtype != null && !m_inst_override_queues.exists(rtype) && m_wildcard_inst_overrides.size()) begin
-     m_inst_override_queues[rtype] = new;
-     foreach (m_wildcard_inst_overrides[i]) begin
-       if(uvm_is_match(m_wildcard_inst_overrides[i].orig_type_name, requested_type_name))
-         m_inst_override_queues[rtype].queue.push_back(m_wildcard_inst_overrides[i]);
-     end
+  if (rtype != null && !m_inst_override_queues.exists(rtype) && m_wildcard_inst_overrides.size()) begin
+    m_inst_override_queues[rtype] = new;
+    foreach (m_wildcard_inst_overrides[i]) begin
+      if (uvm_is_match(m_wildcard_inst_overrides[i].orig_type_name, requested_type_name))
+        m_inst_override_queues[rtype].queue.push_back(m_wildcard_inst_overrides[i]);
+    end
   end
 
   // type override - exact match
   foreach (m_type_overrides[index])
-    if (m_type_overrides[index].orig_type_name == requested_type_name) begin
-      m_override_info.push_back(m_type_overrides[index]);
-      if (m_debug_pass) begin
-        if (override == null) begin
-          override = m_type_overrides[index].ovrd_type;
-          m_type_overrides[index].selected = 1;
-          lindex=m_type_overrides[index];
-        end
+  if (m_type_overrides[index].orig_type_name == requested_type_name) begin
+    m_override_info.push_back(m_type_overrides[index]);
+    if (m_debug_pass) begin
+      if (override == null) begin
+        override                         = m_type_overrides[index].ovrd_type;
+        m_type_overrides[index].selected = 1;
+        lindex                           = m_type_overrides[index];
       end
-      else begin
-	    m_type_overrides[index].used++;
-        return find_override_by_type(m_type_overrides[index].ovrd_type,full_inst_path);
-      end
+    end else begin
+      m_type_overrides[index].used++;
+      return find_override_by_type(m_type_overrides[index].ovrd_type, full_inst_path);
     end
+  end
 
 
   if (m_debug_pass && override != null) begin
-	lindex.used++;
+    lindex.used++;
     return find_override_by_type(override, full_inst_path);
-  end	
+  end
 
   // No override found
   return null;
@@ -1422,23 +1348,21 @@ endfunction
 // ---------------------
 
 function uvm_object_wrapper uvm_default_factory::find_override_by_type(uvm_object_wrapper requested_type,
-                                                               string full_inst_path);
+                                                                       string full_inst_path);
 
-  uvm_object_wrapper override;
+  uvm_object_wrapper   override;
   uvm_factory_override lindex;
-  
+
   uvm_factory_queue_class qc;
-  qc = m_inst_override_queues.exists(requested_type) ?
-       m_inst_override_queues[requested_type] : null;
+  qc = m_inst_override_queues.exists(requested_type) ? m_inst_override_queues[requested_type] : null;
 
   foreach (m_override_info[index]) begin
-    if ( //index != m_override_info.size()-1 &&
-       m_override_info[index].orig_type == requested_type) begin
+    if (  //index != m_override_info.size()-1 &&
+      m_override_info[index].orig_type == requested_type) begin
       uvm_report_error("OVRDLOOP", "Recursive loop detected while finding override.", UVM_NONE);
-      if (!m_debug_pass)
-        debug_create_by_type (requested_type, full_inst_path);
+      if (!m_debug_pass) debug_create_by_type(requested_type, full_inst_path);
 
-	  m_override_info[index].used++;
+      m_override_info[index].used++;
       return requested_type;
     end
   end
@@ -1447,24 +1371,21 @@ function uvm_object_wrapper uvm_default_factory::find_override_by_type(uvm_objec
   if (full_inst_path != "" && qc != null)
     for (int index = 0; index < qc.queue.size(); ++index) begin
       if ((qc.queue[index].orig_type == requested_type ||
-           (qc.queue[index].orig_type_name != "<unknown>" &&
-            qc.queue[index].orig_type_name != "" &&
-            qc.queue[index].orig_type_name == requested_type.get_type_name())) &&
-          uvm_is_match(qc.queue[index].full_inst_path, full_inst_path)) begin
+           (qc.queue[index].orig_type_name != "<unknown>" && qc.queue[index].orig_type_name != "" &&
+            qc.queue[index].orig_type_name == requested_type.get_type_name())) && uvm_is_match(
+          qc.queue[index].full_inst_path, full_inst_path
+        )) begin
         m_override_info.push_back(qc.queue[index]);
         if (m_debug_pass) begin
           if (override == null) begin
-            override = qc.queue[index].ovrd_type;
+            override                 = qc.queue[index].ovrd_type;
             qc.queue[index].selected = 1;
-            lindex=qc.queue[index];
+            lindex                   = qc.queue[index];
           end
-        end
-        else begin
-	      qc.queue[index].used++;	        
-          if (qc.queue[index].ovrd_type == requested_type)
-            return requested_type;
-          else
-            return find_override_by_type(qc.queue[index].ovrd_type,full_inst_path);
+        end else begin
+          qc.queue[index].used++;
+          if (qc.queue[index].ovrd_type == requested_type) return requested_type;
+          else return find_override_by_type(qc.queue[index].ovrd_type, full_inst_path);
         end
       end
     end
@@ -1472,24 +1393,19 @@ function uvm_object_wrapper uvm_default_factory::find_override_by_type(uvm_objec
   // type override - exact match
   foreach (m_type_overrides[index]) begin
     if (m_type_overrides[index].orig_type == requested_type ||
-        (m_type_overrides[index].orig_type_name != "<unknown>" &&
-         m_type_overrides[index].orig_type_name != "" &&
-         requested_type != null &&
-         m_type_overrides[index].orig_type_name == requested_type.get_type_name())) begin
+        (m_type_overrides[index].orig_type_name != "<unknown>" && m_type_overrides[index].orig_type_name != "" &&
+         requested_type != null && m_type_overrides[index].orig_type_name == requested_type.get_type_name())) begin
       m_override_info.push_back(m_type_overrides[index]);
       if (m_debug_pass) begin
         if (override == null) begin
-          override = m_type_overrides[index].ovrd_type;
+          override                         = m_type_overrides[index].ovrd_type;
           m_type_overrides[index].selected = 1;
-          lindex=m_type_overrides[index];
+          lindex                           = m_type_overrides[index];
         end
-      end
-      else begin
-	    m_type_overrides[index].used++;	      
-        if (m_type_overrides[index].ovrd_type == requested_type)
-          return requested_type;
-        else
-          return find_override_by_type(m_type_overrides[index].ovrd_type,full_inst_path);
+      end else begin
+        m_type_overrides[index].used++;
+        if (m_type_overrides[index].ovrd_type == requested_type) return requested_type;
+        else return find_override_by_type(m_type_overrides[index].ovrd_type, full_inst_path);
       end
     end
   end
@@ -1502,14 +1418,12 @@ function uvm_object_wrapper uvm_default_factory::find_override_by_type(uvm_objec
   //  end
 
   if (m_debug_pass && override != null) begin
-    lindex.used++;	  
+    lindex.used++;
     if (override == requested_type) begin
       return requested_type;
-    end	
-    else
-      return find_override_by_type(override,full_inst_path);
-  end	
-  
+    end else return find_override_by_type(override, full_inst_path);
+  end
+
   return requested_type;
 
 endfunction
@@ -1518,21 +1432,21 @@ endfunction
 // print
 // -----
 
-function void uvm_default_factory::print (int all_types=1);
+function void uvm_default_factory::print(int all_types = 1);
 
-  string key;
+  string                  key;
   uvm_factory_queue_class sorted_override_queues[string];
-  string qs[$];
+  string                  qs                    [$];
 
-  string tmp;
-  int id;
+  string             tmp;
+  int                id;
   uvm_object_wrapper obj;
 
   //sort the override queues
   foreach (m_inst_override_queues[i]) begin
     obj = i;
     tmp = obj.get_type_name();
-    if(tmp == "") $swrite(tmp, "__unnamed_id_%0d", id++);
+    if (tmp == "") $swrite(tmp, "__unnamed_id_%0d", id++);
     sorted_override_queues[tmp] = m_inst_override_queues[i];
 
   end
@@ -1543,27 +1457,24 @@ function void uvm_default_factory::print (int all_types=1);
   qs.push_back("\n#### Factory Configuration (*)\n\n");
 
   // print instance overrides
-  if(!m_type_overrides.size() && !sorted_override_queues.num())
+  if (!m_type_overrides.size() && !sorted_override_queues.num())
     qs.push_back("  No instance or type overrides are registered with this factory\n");
   else begin
-    int max1,max2,max3;
+    int max1, max2, max3;
     string dash = "---------------------------------------------------------------------------------------------------";
-    string space= "                                                                                                   ";
+    string
+      space = "                                                                                                   ";
 
     // print instance overrides
-    if(!sorted_override_queues.num())
-      qs.push_back("No instance overrides are registered with this factory\n");
+    if (!sorted_override_queues.num()) qs.push_back("No instance overrides are registered with this factory\n");
     else begin
-      foreach(sorted_override_queues[j]) begin
+      foreach (sorted_override_queues[j]) begin
         uvm_factory_queue_class qc;
         qc = sorted_override_queues[j];
-        for (int i=0; i<qc.queue.size(); ++i) begin
-          if (qc.queue[i].orig_type_name.len() > max1)
-            max1=qc.queue[i].orig_type_name.len();
-          if (qc.queue[i].full_inst_path.len() > max2)
-            max2=qc.queue[i].full_inst_path.len();
-          if (qc.queue[i].ovrd_type_name.len() > max3)
-            max3=qc.queue[i].ovrd_type_name.len();
+        for (int i = 0; i < qc.queue.size(); ++i) begin
+          if (qc.queue[i].orig_type_name.len() > max1) max1 = qc.queue[i].orig_type_name.len();
+          if (qc.queue[i].full_inst_path.len() > max2) max2 = qc.queue[i].full_inst_path.len();
+          if (qc.queue[i].ovrd_type_name.len() > max3) max3 = qc.queue[i].ovrd_type_name.len();
         end
       end
       if (max1 < 14) max1 = 14;
@@ -1571,29 +1482,45 @@ function void uvm_default_factory::print (int all_types=1);
       if (max3 < 13) max3 = 13;
 
       qs.push_back("Instance Overrides:\n\n");
-      qs.push_back($sformatf("  %0s%0s  %0s%0s  %0s%0s\n","Requested Type",space.substr(1,max1-14),
-                                          "Override Path", space.substr(1,max2-13),
-                                          "Override Type", space.substr(1,max3-13)));
-      qs.push_back($sformatf("  %0s  %0s  %0s\n",dash.substr(1,max1),
-                                 dash.substr(1,max2),
-                                 dash.substr(1,max3)));
+      qs.push_back($sformatf(
+                   "  %0s%0s  %0s%0s  %0s%0s\n",
+                   "Requested Type",
+                   space.substr(
+                     1, max1 - 14
+                   ),
+                   "Override Path",
+                   space.substr(
+                     1, max2 - 13
+                   ),
+                   "Override Type",
+                   space.substr(
+                     1, max3 - 13
+                   )
+                   ));
+      qs.push_back($sformatf("  %0s  %0s  %0s\n", dash.substr(1, max1), dash.substr(1, max2), dash.substr(1, max3)));
 
-      foreach(sorted_override_queues[j]) begin
+      foreach (sorted_override_queues[j]) begin
         uvm_factory_queue_class qc;
         qc = sorted_override_queues[j];
-        for (int i=0; i<qc.queue.size(); ++i) begin
-          qs.push_back($sformatf("  %0s%0s  %0s%0s",qc.queue[i].orig_type_name,
-                 space.substr(1,max1-qc.queue[i].orig_type_name.len()),
-                 qc.queue[i].full_inst_path,
-                 space.substr(1,max2-qc.queue[i].full_inst_path.len())));
-          qs.push_back($sformatf("  %0s\n",     qc.queue[i].ovrd_type_name));
+        for (int i = 0; i < qc.queue.size(); ++i) begin
+          qs.push_back($sformatf(
+                       "  %0s%0s  %0s%0s",
+                       qc.queue[i].orig_type_name,
+                       space.substr(
+                         1, max1 - qc.queue[i].orig_type_name.len()
+                       ),
+                       qc.queue[i].full_inst_path,
+                       space.substr(
+                         1, max2 - qc.queue[i].full_inst_path.len()
+                       )
+                       ));
+          qs.push_back($sformatf("  %0s\n", qc.queue[i].ovrd_type_name));
         end
       end
     end
 
     // print type overrides
-    if (!m_type_overrides.size())
-      qs.push_back("\nNo type overrides are registered with this factory\n");
+    if (!m_type_overrides.size()) qs.push_back("\nNo type overrides are registered with this factory\n");
     else begin
       // Resize for type overrides
       if (max1 < 14) max1 = 14;
@@ -1601,48 +1528,53 @@ function void uvm_default_factory::print (int all_types=1);
       if (max3 < 13) max3 = 13;
 
       foreach (m_type_overrides[i]) begin
-        if (m_type_overrides[i].orig_type_name.len() > max1)
-          max1=m_type_overrides[i].orig_type_name.len();
-        if (m_type_overrides[i].ovrd_type_name.len() > max2)
-          max2=m_type_overrides[i].ovrd_type_name.len();
+        if (m_type_overrides[i].orig_type_name.len() > max1) max1 = m_type_overrides[i].orig_type_name.len();
+        if (m_type_overrides[i].ovrd_type_name.len() > max2) max2 = m_type_overrides[i].ovrd_type_name.len();
       end
       if (max1 < 14) max1 = 14;
       if (max2 < 13) max2 = 13;
       qs.push_back("\nType Overrides:\n\n");
-      qs.push_back($sformatf("  %0s%0s  %0s%0s\n","Requested Type",space.substr(1,max1-14),
-                                  "Override Type", space.substr(1,max2-13)));
-      qs.push_back($sformatf("  %0s  %0s\n",dash.substr(1,max1),
-                            dash.substr(1,max2)));
-      foreach (m_type_overrides[index]) 
-        qs.push_back($sformatf("  %0s%0s  %0s\n",
-                 m_type_overrides[index].orig_type_name,
-                 space.substr(1,max1-m_type_overrides[index].orig_type_name.len()),
-                 m_type_overrides[index].ovrd_type_name));
+      qs.push_back(
+        $sformatf(
+        "  %0s%0s  %0s%0s\n", "Requested Type", space.substr(1, max1 - 14), "Override Type", space.substr(1, max2 - 13)
+        ));
+      qs.push_back($sformatf("  %0s  %0s\n", dash.substr(1, max1), dash.substr(1, max2)));
+      foreach (m_type_overrides[index])
+      qs.push_back($sformatf(
+                   "  %0s%0s  %0s\n",
+                   m_type_overrides[index].orig_type_name,
+                   space.substr(
+                     1, max1 - m_type_overrides[index].orig_type_name.len()
+                   ),
+                   m_type_overrides[index].ovrd_type_name
+                   ));
     end
   end
 
-  // print all registered types, if all_types >= 1 
+  // print all registered types, if all_types >= 1
   if (all_types >= 1 && m_type_names.first(key)) begin
     bit banner;
-    qs.push_back($sformatf("\nAll types registered with the factory: %0d total\n",m_types.num()));
+    qs.push_back($sformatf("\nAll types registered with the factory: %0d total\n", m_types.num()));
     do begin
       // filter out uvm_ classes (if all_types<2) and non-types (lookup strings)
-      if (!(all_types < 2 && uvm_is_match("uvm_*",
-           m_type_names[key].get_type_name())) &&
-           key == m_type_names[key].get_type_name()) begin
+      if (!(all_types < 2 && uvm_is_match(
+          "uvm_*", m_type_names[key].get_type_name()
+        )) && key == m_type_names[key].get_type_name()) begin
         if (!banner) begin
           qs.push_back("  Type Name\n");
           qs.push_back("  ---------\n");
-          banner=1;
+          banner = 1;
         end
         qs.push_back($sformatf("  %s\n", m_type_names[key].get_type_name()));
       end
-    end while(m_type_names.next(key));
+    end while (m_type_names.next(
+      key
+    ));
   end
 
   qs.push_back("(*) Types with no associated type name will be printed as <unknown>\n\n####\n\n");
 
-  `uvm_info("UVM/FACTORY/PRINT",`UVM_STRING_QUEUE_STREAMING_PACK(qs),UVM_NONE)
+  `uvm_info("UVM/FACTORY/PRINT", `UVM_STRING_QUEUE_STREAMING_PACK(qs), UVM_NONE)
 
 endfunction
 
@@ -1650,9 +1582,8 @@ endfunction
 // debug_create_by_name
 // --------------------
 
-function void  uvm_default_factory::debug_create_by_name (string requested_type_name,
-                                                  string parent_inst_path="",
-                                                  string name="");
+function void uvm_default_factory::debug_create_by_name(string requested_type_name, string parent_inst_path = "",
+                                                        string name = "");
   m_debug_create(requested_type_name, null, parent_inst_path, name);
 endfunction
 
@@ -1660,9 +1591,8 @@ endfunction
 // debug_create_by_type
 // --------------------
 
-function void  uvm_default_factory::debug_create_by_type (uvm_object_wrapper requested_type,
-                                                  string parent_inst_path="",
-                                                  string name="");
+function void uvm_default_factory::debug_create_by_type(uvm_object_wrapper requested_type, string parent_inst_path = "",
+                                                        string name = "");
   m_debug_create("", requested_type, parent_inst_path, name);
 endfunction
 
@@ -1670,48 +1600,38 @@ endfunction
 // m_debug_create
 // --------------
 
-function void  uvm_default_factory::m_debug_create (string requested_type_name,
-                                            uvm_object_wrapper requested_type,
-                                            string parent_inst_path,
-                                            string name);
+function void uvm_default_factory::m_debug_create(string requested_type_name, uvm_object_wrapper requested_type,
+                                                  string parent_inst_path, string name);
 
-  string full_inst_path;
+  string             full_inst_path;
   uvm_object_wrapper result;
-  
-  if (parent_inst_path == "")
-    full_inst_path = name;
-  else if (name != "")
-    full_inst_path = {parent_inst_path,".",name};
-  else
-    full_inst_path = parent_inst_path;
+
+  if (parent_inst_path == "") full_inst_path = name;
+  else if (name != "") full_inst_path = {parent_inst_path, ".", name};
+  else full_inst_path = parent_inst_path;
 
   m_override_info.delete();
 
   if (requested_type == null) begin
-    if (!m_type_names.exists(requested_type_name) &&
-      !m_lookup_strs.exists(requested_type_name)) begin
-      uvm_report_warning("Factory Warning", {"The factory does not recognize '",
-        requested_type_name,"' as a registered type."}, UVM_NONE);
+    if (!m_type_names.exists(requested_type_name) && !m_lookup_strs.exists(requested_type_name)) begin
+      uvm_report_warning("Factory Warning", {
+                         "The factory does not recognize '", requested_type_name, "' as a registered type."}, UVM_NONE);
       return;
     end
     m_debug_pass = 1;
-    
-    result = find_override_by_name(requested_type_name,full_inst_path);
-  end
-  else begin
+
+    result = find_override_by_name(requested_type_name, full_inst_path);
+  end else begin
     m_debug_pass = 1;
-    if (!m_types.exists(requested_type))
-      register(requested_type); 
-    result = find_override_by_type(requested_type,full_inst_path);
-    if (requested_type_name == "")
-      requested_type_name = requested_type.get_type_name();
+    if (!m_types.exists(requested_type)) register(requested_type);
+    result = find_override_by_type(requested_type, full_inst_path);
+    if (requested_type_name == "") requested_type_name = requested_type.get_type_name();
   end
 
   m_debug_display(requested_type_name, result, full_inst_path);
   m_debug_pass = 0;
 
-  foreach (m_override_info[index])
-    m_override_info[index].selected = 0;
+  foreach (m_override_info[index]) m_override_info[index].selected = 0;
 
 endfunction
 
@@ -1719,71 +1639,82 @@ endfunction
 // m_debug_display
 // ---------------
 
-function void  uvm_default_factory::m_debug_display (string requested_type_name,
-                                             uvm_object_wrapper result,
-                                             string full_inst_path);
+function void uvm_default_factory::m_debug_display(string requested_type_name, uvm_object_wrapper result,
+                                                   string full_inst_path);
 
-  int    max1,max2,max3;
+  int max1, max2, max3;
   string dash = "---------------------------------------------------------------------------------------------------";
-  string space= "                                                                                                   ";
+  string space = "                                                                                                   ";
   string qs[$];
 
   qs.push_back("\n#### Factory Override Information (*)\n\n");
-  qs.push_back(
-  	$sformatf("Given a request for an object of type '%s' with an instance\npath of '%s' the factory encountered\n\n",
-  		requested_type_name,full_inst_path));
+  qs.push_back($sformatf(
+               "Given a request for an object of type '%s' with an instance\npath of '%s' the factory encountered\n\n",
+               requested_type_name,
+               full_inst_path
+               ));
 
-  if (m_override_info.size() == 0)
-    qs.push_back("no relevant overrides.\n\n");
+  if (m_override_info.size() == 0) qs.push_back("no relevant overrides.\n\n");
   else begin
 
     qs.push_back("the following relevant overrides. An 'x' next to a match indicates a\nmatch that was ignored.\n\n");
 
     foreach (m_override_info[i]) begin
-      if (m_override_info[i].orig_type_name.len() > max1)
-        max1=m_override_info[i].orig_type_name.len();
-      if (m_override_info[i].full_inst_path.len() > max2)
-        max2=m_override_info[i].full_inst_path.len();
-      if (m_override_info[i].ovrd_type_name.len() > max3)
-        max3=m_override_info[i].ovrd_type_name.len();
+      if (m_override_info[i].orig_type_name.len() > max1) max1 = m_override_info[i].orig_type_name.len();
+      if (m_override_info[i].full_inst_path.len() > max2) max2 = m_override_info[i].full_inst_path.len();
+      if (m_override_info[i].ovrd_type_name.len() > max3) max3 = m_override_info[i].ovrd_type_name.len();
     end
 
     if (max1 < 13) max1 = 13;
     if (max2 < 13) max2 = 13;
     if (max3 < 13) max3 = 13;
 
-    qs.push_back($sformatf("Original Type%0s  Instance Path%0s  Override Type%0s\n", 
-    	space.substr(1,max1-13),space.substr(1,max2-13),space.substr(1,max3-13)));
+    qs.push_back($sformatf(
+                 "Original Type%0s  Instance Path%0s  Override Type%0s\n",
+                 space.substr(
+                   1, max1 - 13
+                 ),
+                 space.substr(
+                   1, max2 - 13
+                 ),
+                 space.substr(
+                   1, max3 - 13
+                 )
+                 ));
 
-    qs.push_back($sformatf("  %0s  %0s  %0s\n",dash.substr(1,max1),
-                               dash.substr(1,max2),
-                               dash.substr(1,max3)));
+    qs.push_back($sformatf("  %0s  %0s  %0s\n", dash.substr(1, max1), dash.substr(1, max2), dash.substr(1, max3)));
 
     foreach (m_override_info[i]) begin
-      qs.push_back($sformatf("%s%0s%0s\n",
-             m_override_info[i].selected ? "  " : "x ",
-             m_override_info[i].orig_type_name,
-             space.substr(1,max1-m_override_info[i].orig_type_name.len())));
-      qs.push_back($sformatf("  %0s%0s", m_override_info[i].full_inst_path,
-             space.substr(1,max2-m_override_info[i].full_inst_path.len())));
-      qs.push_back($sformatf("  %0s%0s", m_override_info[i].ovrd_type_name,
-             space.substr(1,max3-m_override_info[i].ovrd_type_name.len())));
-      if (m_override_info[i].full_inst_path == "*")
-        qs.push_back("  <type override>");
-      else
-        qs.push_back("\n");
+      qs.push_back($sformatf(
+                   "%s%0s%0s\n",
+                   m_override_info[i].selected ? "  " : "x ",
+                   m_override_info[i].orig_type_name,
+                   space.substr(
+                     1, max1 - m_override_info[i].orig_type_name.len()
+                   )
+                   ));
+      qs.push_back(
+        $sformatf(
+        "  %0s%0s", m_override_info[i].full_inst_path, space.substr(1, max2 - m_override_info[i].full_inst_path.len())
+        ));
+      qs.push_back(
+        $sformatf(
+        "  %0s%0s", m_override_info[i].ovrd_type_name, space.substr(1, max3 - m_override_info[i].ovrd_type_name.len())
+        ));
+      if (m_override_info[i].full_inst_path == "*") qs.push_back("  <type override>");
+      else qs.push_back("\n");
     end
     qs.push_back("\n");
   end
 
 
   qs.push_back("Result:\n\n");
-  qs.push_back($sformatf("  The factory will produce an object of type '%0s'\n", 
-           result == null ? requested_type_name : result.get_type_name()));
+  qs.push_back($sformatf(
+               "  The factory will produce an object of type '%0s'\n",
+               result == null ? requested_type_name : result.get_type_name()
+               ));
 
   qs.push_back("\n(*) Types with no associated type name will be printed as <unknown>\n\n####\n\n");
-  
-  `uvm_info("UVM/FACTORY/DUMP",`UVM_STRING_QUEUE_STREAMING_PACK(qs),UVM_NONE)
+
+  `uvm_info("UVM/FACTORY/DUMP", `UVM_STRING_QUEUE_STREAMING_PACK(qs), UVM_NONE)
 endfunction
-
-

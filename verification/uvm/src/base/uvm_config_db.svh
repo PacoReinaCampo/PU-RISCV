@@ -26,7 +26,7 @@ typedef class uvm_phase;
 //
 // Topic: Intro
 //
-// The <uvm_config_db> class provides a convenience interface 
+// The <uvm_config_db> class provides a convenience interface
 // on top of the <uvm_resource_db> to simplify the basic interface
 // that is used for configuring <uvm_component> instances.
 //
@@ -38,9 +38,9 @@ typedef class uvm_phase;
 class m_uvm_waiter;
   string inst_name;
   string field_name;
-  event trigger;
-  function new (string inst_name, string field_name);
-    this.inst_name = inst_name;
+  event  trigger;
+  function new(string inst_name, string field_name);
+    this.inst_name  = inst_name;
     this.field_name = field_name;
   endfunction
 endclass
@@ -57,24 +57,26 @@ typedef class uvm_config_db_options;
 //|  uvm_config_db#(int)::set(this, "*", "A");
 //
 // The parameter value "int" identifies the configuration type as
-// an int property.  
+// an int property.
 //
 // The <set> and <get> methods provide the same API and
 // semantics as the set/get_config_* functions in <uvm_component>.
 //----------------------------------------------------------------------
-class uvm_config_db#(type T=int) extends uvm_resource_db#(T);
+class uvm_config_db #(
+  type T = int
+) extends uvm_resource_db #(T);
 
   // Internal lookup of config settings so they can be reused
   // The context has a pool that is keyed by the inst/field name.
-  static uvm_pool#(string,uvm_resource#(T)) m_rsc[uvm_component];
+  static uvm_pool #(string, uvm_resource #(T)) m_rsc[uvm_component];
 
   // Internal waiter list for wait_modified
-  static local uvm_queue#(m_uvm_waiter) m_waiters[string];
+  static local uvm_queue #(m_uvm_waiter) m_waiters[string];
 
   // function: get
   //
-  // Get the value for ~field_name~ in ~inst_name~, using component ~cntxt~ as 
-  // the starting search point. ~inst_name~ is an explicit instance name 
+  // Get the value for ~field_name~ in ~inst_name~, using component ~cntxt~ as
+  // the starting search point. ~inst_name~ is an explicit instance name
   // relative to ~cntxt~ and may be an empty string if the ~cntxt~ is the
   // instance that the configuration object applies to. ~field_name~
   // is the specific field in the scope that is being searched for.
@@ -86,43 +88,36 @@ class uvm_config_db#(type T=int) extends uvm_resource_db#(T);
   //| get_config_string(...) => uvm_config_db#(string)::get(cntxt,...)
   //| get_config_object(...) => uvm_config_db#(uvm_object)::get(cntxt,...)
 
-  static function bit get(uvm_component cntxt,
-                          string inst_name,
-                          string field_name,
-                          inout T value);
-//TBD: add file/line
+  static function bit get(uvm_component cntxt, string inst_name, string field_name, inout T value);
+    //TBD: add file/line
     int unsigned p;
-    uvm_resource#(T) r, rt;
-    uvm_resource_pool rp = uvm_resource_pool::get();
+    uvm_resource #(T) r, rt;
+    uvm_resource_pool            rp = uvm_resource_pool::get();
     uvm_resource_types::rsrc_q_t rq;
-    uvm_coreservice_t cs = uvm_coreservice_t::get();
+    uvm_coreservice_t            cs = uvm_coreservice_t::get();
 
-    if(cntxt == null) 
-      cntxt = cs.get_root();
-    if(inst_name == "") 
-      inst_name = cntxt.get_full_name();
-    else if(cntxt.get_full_name() != "") 
-      inst_name = {cntxt.get_full_name(), ".", inst_name};
- 
+    if (cntxt == null) cntxt = cs.get_root();
+    if (inst_name == "") inst_name = cntxt.get_full_name();
+    else if (cntxt.get_full_name() != "") inst_name = {cntxt.get_full_name(), ".", inst_name};
+
     rq = rp.lookup_regex_names(inst_name, field_name, uvm_resource#(T)::get_type());
-    r = uvm_resource#(T)::get_highest_precedence(rq);
-    
-    if(uvm_config_db_options::is_tracing())
-      m_show_msg("CFGDB/GET", "Configuration","read", inst_name, field_name, cntxt, r);
+    r  = uvm_resource#(T)::get_highest_precedence(rq);
 
-    if(r == null)
-      return 0;
+    if (uvm_config_db_options::is_tracing())
+      m_show_msg("CFGDB/GET", "Configuration", "read", inst_name, field_name, cntxt, r);
+
+    if (r == null) return 0;
 
     value = r.read(cntxt);
 
     return 1;
   endfunction
 
-  // function: set 
+  // function: set
   //
   // Create a new or update an existing configuration setting for
   // ~field_name~ in ~inst_name~ from ~cntxt~.
-  // The setting is made at ~cntxt~, with the full scope of the set 
+  // The setting is made at ~cntxt~, with the full scope of the set
   // being {~cntxt~,".",~inst_name~}. If ~cntxt~ is ~null~ then ~inst_name~
   // provides the complete scope information of the setting.
   // ~field_name~ is the target field. Both ~inst_name~ and ~field_name~
@@ -132,14 +127,14 @@ class uvm_config_db#(type T=int) extends uvm_resource_db#(T);
   // used to determine the setting's precedence in the database.
   // Settings from hierarchically higher levels have higher
   // precedence. Settings from the same level of hierarchy have
-  // a last setting wins semantic. A precedence setting of 
-  // <uvm_resource_base::default_precedence>  is used for uvm_top, and 
+  // a last setting wins semantic. A precedence setting of
+  // <uvm_resource_base::default_precedence>  is used for uvm_top, and
   // each hierarchical level below the top is decremented by 1.
   //
   // After build time, all settings use the default precedence and thus
-  // have a last wins semantic. So, if at run time, a low level 
-  // component makes a runtime setting of some field, that setting 
-  // will have precedence over a setting from the test level that was 
+  // have a last wins semantic. So, if at run time, a low level
+  // component makes a runtime setting of some field, that setting
+  // will have precedence over a setting from the test level that was
   // made earlier in the simulation.
   //
   // The basic ~set_config_*~ methods from <uvm_component> are mapped to
@@ -149,37 +144,30 @@ class uvm_config_db#(type T=int) extends uvm_resource_db#(T);
   //| set_config_string(...) => uvm_config_db#(string)::set(cntxt,...)
   //| set_config_object(...) => uvm_config_db#(uvm_object)::set(cntxt,...)
 
-  static function void set(uvm_component cntxt,
-                           string inst_name,
-                           string field_name,
-                           T value);
+  static function void set(uvm_component cntxt, string inst_name, string field_name, T value);
 
-    uvm_root top;
-    uvm_phase curr_phase;
-    uvm_resource#(T) r;
-    bit exists;
-    string lookup;
-    uvm_pool#(string,uvm_resource#(T)) pool;
-    string rstate;
-    uvm_coreservice_t cs = uvm_coreservice_t::get();
-     
+    uvm_root                              top;
+    uvm_phase                             curr_phase;
+    uvm_resource #(T)                     r;
+    bit                                   exists;
+    string                                lookup;
+    uvm_pool #(string, uvm_resource #(T)) pool;
+    string                                rstate;
+    uvm_coreservice_t                     cs = uvm_coreservice_t::get();
+
     //take care of random stability during allocation
     process p = process::self();
-    if(p != null) 
-  		rstate = p.get_randstate();
-  		
+    if (p != null) rstate = p.get_randstate();
+
     top = cs.get_root();
 
     curr_phase = top.m_current_phase;
 
-    if(cntxt == null) 
-      cntxt = top;
-    if(inst_name == "") 
-      inst_name = cntxt.get_full_name();
-    else if(cntxt.get_full_name() != "") 
-      inst_name = {cntxt.get_full_name(), ".", inst_name};
+    if (cntxt == null) cntxt = top;
+    if (inst_name == "") inst_name = cntxt.get_full_name();
+    else if (cntxt.get_full_name() != "") inst_name = {cntxt.get_full_name(), ".", inst_name};
 
-    if(!m_rsc.exists(cntxt)) begin
+    if (!m_rsc.exists(cntxt)) begin
       m_rsc[cntxt] = new;
     end
     pool = m_rsc[cntxt];
@@ -190,46 +178,41 @@ class uvm_config_db#(type T=int) extends uvm_resource_db#(T);
     // in field names
     lookup = {inst_name, "__M_UVM__", field_name};
 
-    if(!pool.exists(lookup)) begin
-       r = new(field_name, inst_name);
-       pool.add(lookup, r);
-    end
-    else begin
-      r = pool.get(lookup);
+    if (!pool.exists(lookup)) begin
+      r = new(field_name, inst_name);
+      pool.add(lookup, r);
+    end else begin
+      r      = pool.get(lookup);
       exists = 1;
     end
-      
-    if(curr_phase != null && curr_phase.get_name() == "build")
+
+    if (curr_phase != null && curr_phase.get_name() == "build")
       r.precedence = uvm_resource_base::default_precedence - (cntxt.get_depth());
-    else
-      r.precedence = uvm_resource_base::default_precedence;
+    else r.precedence = uvm_resource_base::default_precedence;
 
     r.write(value, cntxt);
 
-    if(exists) begin
+    if (exists) begin
       uvm_resource_pool rp = uvm_resource_pool::get();
       rp.set_priority_name(r, uvm_resource_types::PRI_HIGH);
-    end
-    else begin
+    end else begin
       //Doesn't exist yet, so put it in resource db at the head.
       r.set_override();
     end
 
     //trigger any waiters
-    if(m_waiters.exists(field_name)) begin
+    if (m_waiters.exists(field_name)) begin
       m_uvm_waiter w;
-      for(int i=0; i<m_waiters[field_name].size(); ++i) begin
+      for (int i = 0; i < m_waiters[field_name].size(); ++i) begin
         w = m_waiters[field_name].get(i);
-        if(uvm_re_match(uvm_glob_to_re(inst_name),w.inst_name) == 0)
-           ->w.trigger;  
+        if (uvm_re_match(uvm_glob_to_re(inst_name), w.inst_name) == 0)->w.trigger;
       end
     end
 
-    if(p != null)
-    	p.set_randstate(rstate);
+    if (p != null) p.set_randstate(rstate);
 
-    if(uvm_config_db_options::is_tracing())
-      m_show_msg("CFGDB/SET", "Configuration","set", inst_name, field_name, cntxt, r);
+    if (uvm_config_db_options::is_tracing())
+      m_show_msg("CFGDB/SET", "Configuration", "set", inst_name, field_name, cntxt, r);
   endfunction
 
 
@@ -245,18 +228,14 @@ class uvm_config_db#(type T=int) extends uvm_resource_db#(T);
   // returns 1 if a config parameter exists and 0 if it doesn't exist.
   //
 
-  static function bit exists(uvm_component cntxt, string inst_name,
-    string field_name, bit spell_chk=0);
+  static function bit exists(uvm_component cntxt, string inst_name, string field_name, bit spell_chk = 0);
     uvm_coreservice_t cs = uvm_coreservice_t::get();
 
-    if(cntxt == null)
-      cntxt = cs.get_root();
-    if(inst_name == "")
-      inst_name = cntxt.get_full_name();
-    else if(cntxt.get_full_name() != "")
-      inst_name = {cntxt.get_full_name(), ".", inst_name};
+    if (cntxt == null) cntxt = cs.get_root();
+    if (inst_name == "") inst_name = cntxt.get_full_name();
+    else if (cntxt.get_full_name() != "") inst_name = {cntxt.get_full_name(), ".", inst_name};
 
-    return (uvm_resource_db#(T)::get_by_name(inst_name,field_name,spell_chk) != null);
+    return (uvm_resource_db#(T)::get_by_name(inst_name, field_name, spell_chk) != null);
   endfunction
 
 
@@ -266,47 +245,42 @@ class uvm_config_db#(type T=int) extends uvm_resource_db#(T);
   // in ~cntxt~ and ~inst_name~. The task blocks until a new configuration
   // setting is applied that effects the specified field.
 
-  static task wait_modified(uvm_component cntxt, string inst_name,
-      string field_name);
-    process p = process::self();
-    string rstate = p.get_randstate();
-    m_uvm_waiter waiter;
+  static task wait_modified(uvm_component cntxt, string inst_name, string field_name);
+    process           p = process::self();
+    string            rstate = p.get_randstate();
+    m_uvm_waiter      waiter;
     uvm_coreservice_t cs = uvm_coreservice_t::get();
 
-    if(cntxt == null)
-      cntxt = cs.get_root();
-    if(cntxt != cs.get_root()) begin
-      if(inst_name != "")
-        inst_name = {cntxt.get_full_name(),".",inst_name};
-      else
-        inst_name = cntxt.get_full_name();
+    if (cntxt == null) cntxt = cs.get_root();
+    if (cntxt != cs.get_root()) begin
+      if (inst_name != "") inst_name = {cntxt.get_full_name(), ".", inst_name};
+      else inst_name = cntxt.get_full_name();
     end
 
     waiter = new(inst_name, field_name);
 
-    if(!m_waiters.exists(field_name))
-      m_waiters[field_name] = new;
+    if (!m_waiters.exists(field_name)) m_waiters[field_name] = new;
     m_waiters[field_name].push_back(waiter);
 
     p.set_randstate(rstate);
 
     // wait on the waiter to trigger
     @waiter.trigger;
-  
-    // Remove the waiter from the waiter list 
-    for(int i=0; i<m_waiters[field_name].size(); ++i) begin
-      if(m_waiters[field_name].get(i) == waiter) begin
+
+    // Remove the waiter from the waiter list
+    for (int i = 0; i < m_waiters[field_name].size(); ++i) begin
+      if (m_waiters[field_name].get(i) == waiter) begin
         m_waiters[field_name].delete(i);
         break;
       end
-    end 
+    end
   endtask
 
 
 endclass
 
 // Section: Types
-   
+
 //----------------------------------------------------------------------
 // Topic: uvm_config_int
 //
@@ -336,7 +310,7 @@ typedef uvm_config_db#(uvm_object) uvm_config_object;
 //
 // Convenience type for uvm_config_db#(uvm_object_wrapper)
 //
-//| typedef uvm_config_db#(uvm_object_wrapper) uvm_config_wrapper;   
+//| typedef uvm_config_db#(uvm_object_wrapper) uvm_config_wrapper;
 typedef uvm_config_db#(uvm_object_wrapper) uvm_config_wrapper;
 
 
@@ -358,7 +332,7 @@ typedef uvm_config_db#(uvm_object_wrapper) uvm_config_wrapper;
 //
 //----------------------------------------------------------------------
 class uvm_config_db_options;
-   
+
   static local bit ready;
   static local bit tracing;
 
@@ -371,7 +345,7 @@ class uvm_config_db_options;
   // This method is implicitly called by the ~+UVM_CONFIG_DB_TRACE~.
 
   static function void turn_on_tracing();
-     if (!ready) init();
+    if (!ready) init();
     tracing = 1;
   endfunction
 
@@ -380,7 +354,7 @@ class uvm_config_db_options;
   // Turn tracing off for the configuration database.
 
   static function void turn_off_tracing();
-     if (!ready) init();
+    if (!ready) init();
     tracing = 0;
   endfunction
 
@@ -395,16 +369,16 @@ class uvm_config_db_options;
 
 
   static local function void init();
-     uvm_cmdline_processor clp;
-     string trace_args[$];
-     
-     clp = uvm_cmdline_processor::get_inst();
+    uvm_cmdline_processor clp;
+    string                trace_args[$];
 
-     if (clp.get_arg_matches("+UVM_CONFIG_DB_TRACE", trace_args)) begin
-        tracing = 1;
-     end
+    clp = uvm_cmdline_processor::get_inst();
 
-     ready = 1;
+    if (clp.get_arg_matches("+UVM_CONFIG_DB_TRACE", trace_args)) begin
+      tracing = 1;
+    end
+
+    ready = 1;
   endfunction
 
 endclass

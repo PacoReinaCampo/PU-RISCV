@@ -1,0 +1,4 @@
+vhdl2008 work ../../../../../../../validation/osvvm/library/memory/pu_riscv_memory_osvvm_pkg.vhd
+vhdl2008 work ../../../../../../../validation/osvvm/application/memory/pu_riscv_ram_1rw_testbench.vhd
+sv work ../../../../../../../rtl/verilog/memory/pu_riscv_ram_1rw_generic.sv
+sv work ../../../../../../../rtl/verilog/memory/pu_riscv_ram_1rw.sv

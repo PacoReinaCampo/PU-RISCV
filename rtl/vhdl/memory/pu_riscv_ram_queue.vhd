@@ -42,12 +42,13 @@
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
-use ieee.math_real.all;
 
 use work.vhdl_pkg.all;
 
+-- Queue storage and occupancy flag generation.
 entity pu_riscv_ram_queue is
   generic (
+    -- Storage depth and queue dimensions.
     DEPTH                  : integer := 8;
     DBITS                  : integer := 64;
     ALMOST_FULL_THRESHOLD  : integer := 4;
@@ -76,176 +77,73 @@ entity pu_riscv_ram_queue is
     );
 end pu_riscv_ram_queue;
 
+-- Update the stored entries and flags from the read and write enables.
 architecture rtl of pu_riscv_ram_queue is
-  ------------------------------------------------------------------------------
-  -- Constants
-  ------------------------------------------------------------------------------
-  constant EMPTY_THRESHOLD              : integer := 1;
-  constant FULL_THRESHOLD               : integer := DEPTH-2;
-  constant ALMOST_EMPTY_THRESHOLD_CHECK : integer := EMPTY_THRESHOLD;
-  constant ALMOST_FULL_THRESHOLD_CHECK  : integer := FULL_THRESHOLD;
+  -- One slot remains reserved, as in the processor's Verilog queue.
+  constant CAPACITY : positive := DEPTH - 1;
 
-  ------------------------------------------------------------------------------
-  -- Variables
-  ------------------------------------------------------------------------------
-  signal queue_data : std_logic_matrix(DEPTH-1 downto 0)(DBITS-1 downto 0);
-  signal queue_xadr : std_logic_vector(integer(log2(real(DEPTH)))-1 downto 0);
-  signal queue_wadr : std_logic_vector(integer(log2(real(DEPTH)))-1 downto 0);
+  -- The head is always stored at index zero.
+  signal queue_data : std_logic_matrix(0 to CAPACITY - 1)(DBITS - 1 downto 0);
+  -- An integer count avoids pointer wraparound for non-power-of-two depths.
+  signal occupancy : natural range 0 to CAPACITY;
 
+  -- Test the pre-transfer count against the low watermark.
+  function empty_limit return natural is
+  begin
+    if ALMOST_EMPTY_THRESHOLD <= 0 then
+      return 1;
+    end if;
+    return ALMOST_EMPTY_THRESHOLD + 1;
+  end function empty_limit;
+
+  -- The threshold compares the occupancy before the requested transfer.
+  function full_limit return integer is
+  begin
+    if ALMOST_FULL_THRESHOLD >= DEPTH then
+      return DEPTH - 2;
+    end if;
+    return ALMOST_FULL_THRESHOLD - 2;
+  end function full_limit;
 begin
-  ------------------------------------------------------------------------------
-  -- Module Body
-  ------------------------------------------------------------------------------
-
-  -- Write Address
-  processing_0 : process (clk_i, rst_ni)
-    variable were : std_logic_vector(1 downto 0);
+  -- Apply shifts and writes together so a replacement at full capacity is legal.
+  p_queue : process (clk_i, rst_ni)
   begin
-    if (rst_ni = '0') then
-      queue_wadr <= (others => '0');
-    elsif (rising_edge(clk_i) or falling_edge(rst_ni)) then
-      if (clr_i = '1') then
-        queue_wadr <= (others => '0');
-      elsif (ena_i = '1') then
-        were := we_i & re_i;
-        case (were) is
-          when "01" =>
-            queue_wadr <= std_logic_vector(unsigned(queue_wadr)-(queue_wadr'range => '1'));
-          when "10" =>
-            queue_wadr <= std_logic_vector(unsigned(queue_wadr)+(queue_wadr'range => '1'));
-          when others =>
-            null;
-        end case;
-      end if;
-    end if;
-  end process;
-
-  queue_xadr <= std_logic_vector(to_unsigned(DEPTH-1, integer(log2(real(DEPTH)))))
-                when (queue_wadr = (queue_wadr'range => '0')) else std_logic_vector(unsigned(queue_wadr)-(queue_wadr'range => '1'));
-
-  -- Queue Data
-  processing_1 : process (clk_i, rst_ni)
-    variable were : std_logic_vector(1 downto 0);
-  begin
-    if (rising_edge(clk_i) or falling_edge(rst_ni)) then
-      if (rst_ni = '0' or clr_i = '1') then
-        for n in 0 to DEPTH - 2 loop
-          queue_data(n) <= (others => '0');
-        end loop;
-      elsif (ena_i = '1') then
-        were := we_i & re_i;
-        case (were) is
-          when "01" =>
-            for n in 0 to DEPTH - 2 loop
-              queue_data(n) <= queue_data(n+1);
-            end loop;
-            queue_data(DEPTH-1) <= (others => '0');
-          when "10" =>
-            queue_data(to_integer(unsigned(queue_wadr))) <= d_i;
-          when "11" =>
-            for n in 0 to DEPTH - 2 loop
-              queue_data(n) <= queue_data(n+1);
-            end loop;
-            queue_data(to_integer(unsigned(queue_xadr))) <= d_i;
-          when others =>
-            null;
-        end case;
-      end if;
-    end if;
-  end process;
-
-  -- Queue Almost Empty
-  processing_2 : process (clk_i, rst_ni)
-    variable were : std_logic_vector(1 downto 0);
-  begin
-    if (rst_ni = '0') then
+    if rst_ni = '0' then
+      occupancy <= 0;
+      queue_data <= (others => (others => '0'));
       almost_empty_o <= '1';
-    elsif (rising_edge(clk_i) or falling_edge(rst_ni)) then
-      if (clr_i = '1') then
-        almost_empty_o <= '1';
-      elsif (ena_i = '1') then
-        were := we_i & re_i;
-        case (were) is
-          when "01" =>
-            almost_empty_o <= to_stdlogic(queue_wadr <= std_logic_vector(to_unsigned(ALMOST_EMPTY_THRESHOLD_CHECK, integer(log2(real(DEPTH))))));
-          when "10" =>
-            almost_empty_o <= not to_stdlogic(queue_wadr > std_logic_vector(to_unsigned(ALMOST_EMPTY_THRESHOLD_CHECK, integer(log2(real(DEPTH))))));
-          when others =>
-            null;
-        end case;
-      end if;
-    end if;
-  end process;
-
-  -- Queue Empty
-  processing_3 : process (clk_i, rst_ni)
-    variable were : std_logic_vector(1 downto 0);
-  begin
-    if (rst_ni = '0') then
-      empty_o <= '1';
-    elsif (rising_edge(clk_i) or falling_edge(rst_ni)) then
-      if (clr_i = '1') then
-        empty_o <= '1';
-      elsif (ena_i = '1') then
-        were := we_i & re_i;
-        case (were) is
-          when "01" =>
-            empty_o <= to_stdlogic(queue_wadr = std_logic_vector(to_unsigned(EMPTY_THRESHOLD, integer(log2(real(DEPTH))))));
-          when "10" =>
-            empty_o <= '0';
-          when others =>
-            null;
-        end case;
-      end if;
-    end if;
-  end process;
-
-  -- Queue Almost Full
-  processing_4 : process (clk_i, rst_ni)
-    variable were : std_logic_vector(1 downto 0);
-  begin
-    if (rst_ni = '0') then
       almost_full_o <= '0';
-    elsif (rising_edge(clk_i) or falling_edge(rst_ni)) then
-      if (clr_i = '1') then
+    elsif rising_edge(clk_i) then
+      if clr_i = '1' then
+        occupancy <= 0;
+        queue_data <= (others => (others => '0'));
+        almost_empty_o <= '1';
         almost_full_o <= '0';
-      elsif (ena_i = '1') then
-        were := we_i & re_i;
-        case (were) is
-          when "01" =>
-            almost_full_o <= not to_stdlogic(queue_wadr < std_logic_vector(to_unsigned(ALMOST_FULL_THRESHOLD_CHECK, integer(log2(real(DEPTH))))));
-          when "10" =>
-            almost_full_o <= to_stdlogic(queue_wadr >= std_logic_vector(to_unsigned(ALMOST_FULL_THRESHOLD_CHECK, integer(log2(real(DEPTH))))));
-          when others =>
-            null;
-        end case;
+      elsif ena_i = '1' then
+        if re_i = '1' and occupancy > 0 then
+          for index in 0 to CAPACITY - 2 loop
+            queue_data(index) <= queue_data(index + 1);
+          end loop;
+          queue_data(CAPACITY - 1) <= (others => '0');
+          if we_i = '1' then
+            queue_data(occupancy - 1) <= d_i;
+          else
+            occupancy <= occupancy - 1;
+            almost_empty_o <= to_stdlogic(occupancy <= empty_limit);
+            almost_full_o <= to_stdlogic(occupancy >= full_limit);
+          end if;
+        elsif re_i = '0' and we_i = '1' and occupancy < CAPACITY then
+          queue_data(occupancy) <= d_i;
+          occupancy <= occupancy + 1;
+          almost_empty_o <= to_stdlogic(occupancy <= empty_limit);
+          almost_full_o <= to_stdlogic(occupancy >= full_limit);
+        end if;
       end if;
     end if;
-  end process;
+  end process p_queue;
 
-  -- Queue Full
-  processing_5 : process (clk_i, rst_ni)
-    variable were : std_logic_vector(1 downto 0);
-  begin
-    if (rst_ni = '0') then
-      full_o <= '0';
-    elsif (rising_edge(clk_i) or falling_edge(rst_ni)) then
-      if (clr_i = '1') then
-        full_o <= '0';
-      elsif (ena_i = '1') then
-        were := we_i & re_i;
-        case (were) is
-          when "01" =>
-            full_o <= '0';
-          when "10" =>
-            full_o <= to_stdlogic(queue_wadr = std_logic_vector(to_unsigned(FULL_THRESHOLD, integer(log2(real(DEPTH))))));
-          when others =>
-            null;
-        end case;
-      end if;
-    end if;
-  end process;
-
-  -- Queue output data
-  q_o <= queue_data(0);
-end rtl;
+  -- Derive the exact boundary flags from the same registered occupancy.
+  drive_empty : empty_o <= to_stdlogic(occupancy = 0);
+  drive_full : full_o <= to_stdlogic(occupancy = CAPACITY);
+  drive_head : q_o <= queue_data(0);
+end architecture rtl;

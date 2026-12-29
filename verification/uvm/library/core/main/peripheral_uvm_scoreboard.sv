@@ -9,8 +9,6 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -37,49 +35,51 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Check retirement integrity separately from the program's tohost self-check.
 class peripheral_uvm_scoreboard extends uvm_scoreboard;
-  uvm_analysis_imp #(peripheral_uvm_sequence_item, peripheral_uvm_scoreboard) item_collect_export;
-
-  // Sequence Item method instantiation
-  peripheral_uvm_sequence_item item_q [$];
-
-  // Utility declaration
   `uvm_component_utils(peripheral_uvm_scoreboard)
+  // Receive events and retain the ordering and completion state.
+  uvm_analysis_imp #(peripheral_uvm_sequence_item, peripheral_uvm_scoreboard) actual;
+  longint unsigned last_cycle;
+  int unsigned retired;
+  bit completed;
 
-  // Constructor
-  function new(string name = "scoreboard", uvm_component parent = null);
+  function new(
+  // Instance name for the UVM hierarchy.
+               input string name,
+               // Owning component in the UVM hierarchy.
+               input uvm_component parent);
     super.new(name, parent);
-    item_collect_export = new("item_collect_export", this);
+    actual = new("actual", this);
   endfunction
 
-  // Build phase
-  function void build_phase(uvm_phase phase);
-    super.build_phase(phase);
-  endfunction
-
-  function void write(peripheral_uvm_sequence_item req);
-    item_q.push_back(req);
-  endfunction
-
-  // Run phase
-  task run_phase(uvm_phase phase);
-    // Sequence Item method instantiation
-    peripheral_uvm_sequence_item scoreboard_item;
-
-    forever begin
-      wait (item_q.size > 0);
-
-      if (item_q.size > 0) begin
-        scoreboard_item = item_q.pop_front();
-        $display("----------------------------------------------------------------------------------------------------------");
-        if (scoreboard_item.rdata !== scoreboard_item.wrdata) begin
-          `uvm_error(get_name, $sformatf("Dis-Matched: Read = 0x%04x; Expected = 0x%04x", scoreboard_item.rdata, scoreboard_item.wrdata));
-        end else begin
-          `uvm_info(get_type_name, $sformatf("Matched: Read = 0x%04x; Expected = 0x%04x", scoreboard_item.rdata, scoreboard_item.wrdata), UVM_LOW);
-        end
-        $display("----------------------------------------------------------------------------------------------------------");
-      end
+  // Consume the next observed event in cycle order.
+  function void write(peripheral_uvm_sequence_item item);  // Sample from the analysis port.
+    if (completed || item.cycle <= last_cycle) begin
+      `uvm_fatal("ORDER", "Late, duplicate or reordered event")
     end
-  endtask
+    last_cycle = item.cycle;
+    if (item.valid) begin
+      if ($isunknown(
+          {item.pc, item.instr}
+        ) || item.pc[0] || (item.instr[1:0] != 2'b11 && item.instr[6:0] != 7'h6d && item.instr[6:0] != 7'h65 &&
+                            item.instr[6:0] != 7'h61)) begin
+        `uvm_fatal("RETIRE", $sformatf("cycle=%0d pc=%h instr=%h", item.cycle, item.pc, item.instr))
+      end
+      retired++;
+    end
+    if (item.done) begin
+      if (item.status !== 32'd1 || retired == 0) begin
+        `uvm_fatal("HOST", $sformatf("status=%h retired=%0d", item.status, retired))
+      end
+      completed = 1;
+    end
+  endfunction
 
+  // Require a checked completion before reporting.
+  function void check_phase(uvm_phase phase);  // Current UVM phase.
+    if (!completed) begin
+      `uvm_error("DRAIN", "No checked host completion")
+    end
+  endfunction
 endclass

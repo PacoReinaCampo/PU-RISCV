@@ -11,7 +11,7 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Bus Interface Unit                                            --
---              Wishbone Bus Interface                                        --
+--              BackBone Extended Interface                                   --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -40,328 +40,172 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.peripheral_biu_vhdl_pkg.all;
 
-use work.peripheral_bb_vhdl_pkg.all;
-use work.peripheral_biu_vhdl_pkg.all;
-use work.vhdl_pkg.all;
+-- Translate processor BIU requests to BackBone Extended transfers and return completion status.
 
 entity pu_riscv_biu2bb is
   generic (
+    -- Processor word width in bits.
     XLEN : integer := 64;
     PLEN : integer := 64
-    );
+  );
   port (
-    HRESETn : in std_logic;
-    HCLK    : in std_logic;
+    -- Active-low reset for the bus interface.
+    hresetn : in    std_logic;
+    -- Clock for the processor and memory links.
+    hclk : in    std_logic;
 
-    -- AHB4 Lite Bus
-    HSEL      : out std_logic;
-    HADDR     : out std_logic_vector(PLEN-1 downto 0);
-    HRDATA    : in  std_logic_vector(XLEN-1 downto 0);
-    HWDATA    : out std_logic_vector(XLEN-1 downto 0);
-    HWRITE    : out std_logic;
-    HSIZE     : out std_logic_vector(2 downto 0);
-    HBURST    : out std_logic_vector(2 downto 0);
-    HPROT     : out std_logic_vector(3 downto 0);
-    HTRANS    : out std_logic_vector(1 downto 0);
-    HMASTLOCK : out std_logic;
-    HREADY    : in  std_logic;
-    HRESP     : in  std_logic;
+    -- BB-Extended Bus
+    req_valid : out   std_logic;
+    req_addr  : out   std_logic_vector(PLEN - 1 downto 0);
+    rsp_rdata : in    std_logic_vector(XLEN - 1 downto 0);
+    req_wdata : out   std_logic_vector(XLEN - 1 downto 0);
+    req_write : out   std_logic;
+    rsp_ready : out   std_logic;
+    req_strb  : out   std_logic_vector(XLEN / 8 - 1 downto 0);
+    rsp_valid : in    std_logic;
+    req_ready : in    std_logic;
+    rsp_error : in    std_logic;
 
     -- BIU Bus (Core ports)
-    bb_stb_i     : in  std_logic;      -- strobe
-    bb_stb_ack_o : out std_logic;  -- strobe acknowledge; can send new strobe
-    bb_d_ack_o   : out std_logic;  -- data acknowledge (send new bb_d_i); for pipelined buses
-    bb_adri_i    : in  std_logic_vector(PLEN-1 downto 0);
-    bb_adro_o    : out std_logic_vector(PLEN-1 downto 0);
-    bb_size_i    : in  std_logic_vector(2 downto 0);  -- transfer size
-    bb_type_i    : in  std_logic_vector(2 downto 0);  -- burst type
-    bb_prot_i    : in  std_logic_vector(2 downto 0);  -- protection
-    bb_lock_i    : in  std_logic;
-    bb_we_i      : in  std_logic;
-    bb_d_i       : in  std_logic_vector(XLEN-1 downto 0);
-    bb_q_o       : out std_logic_vector(XLEN-1 downto 0);
-    bb_ack_o     : out std_logic;      -- transfer acknowledge
-    bb_err_o     : out std_logic       -- transfer error
-    );
-end pu_riscv_biu2bb;
+    biu_stb_i     : in    std_logic;                    -- strobe
+    biu_stb_ack_o : out   std_logic;                    -- strobe acknowledge; can send new strobe
+    biu_d_ack_o   : out   std_logic;                    -- data acknowledge (send new biu_d_i); for pipelined buses
+    biu_adri_i    : in    std_logic_vector(PLEN - 1 downto 0);
+    biu_adro_o    : out   std_logic_vector(PLEN - 1 downto 0);
+    biu_size_i    : in    std_logic_vector(2 downto 0); -- transfer size
+    biu_type_i    : in    std_logic_vector(2 downto 0); -- burst type
+    biu_prot_i    : in    std_logic_vector(2 downto 0); -- protection
+    -- Bus transfer attributes.
+    biu_lock_i    : in    std_logic;
+    biu_we_i      : in    std_logic;
+    biu_d_i       : in    std_logic_vector(XLEN - 1 downto 0);
+    biu_q_o       : out   std_logic_vector(XLEN - 1 downto 0);
+    biu_ack_o     : out   std_logic;                    -- transfer acknowledge
+    biu_err_o     : out   std_logic                     -- transfer error
+  );
+end entity pu_riscv_biu2bb;
+
+-- Implement the bus handshake and retain the transfer state across wait cycles.
 
 architecture rtl of pu_riscv_biu2bb is
-  ------------------------------------------------------------------------------
-  -- Functions
-  ------------------------------------------------------------------------------
-  function bb_size2hsize (
-    size : std_logic_vector(2 downto 0)
-    ) return std_logic_vector is
-    variable bb_size2hsize_return : std_logic_vector (2 downto 0);
+
+  -- BBE-1.0 uses a synchronous reset, derived from the core's HRESETn.
+  -- The target sees an aligned address. The BIU retains the byte offset.
+  signal reset : std_logic;
+
+  -- Byte lanes per processor word.
+  constant LANES : positive := XLEN / 8;
+
+  -- Control states for this transaction.
+  type state_t is (IDLE, SEND_REQUEST, WAIT_RESPONSE, REJECT_REQUEST);
+
+  -- Current transfer phase and captured request fields.
+  signal state   : state_t;
+  signal address : unsigned(PLEN - 1 downto 0);
+
+  -- Low address bits allowed to change in a wrapping burst.
+  signal wrap_mask : unsigned(PLEN - 1 downto 0);
+  signal size      : natural range 0 to 7;
+  signal remaining : natural range 0 to 15;
+  signal mask      : unsigned(LANES - 1 downto 0);
+  signal complete  : std_logic;
+
+  -- Each BIU burst is decomposed into independent BB-Extended transfers.
+
+  -- Decode the burst length for this interface.
+  function extra_beats (
+    -- Encoded BIU burst type.
+    kind : std_logic_vector(2 downto 0)
+  ) return natural is
   begin
-    case ((size)) is
-      when "000" =>
-        bb_size2hsize_return := HSIZE_BYTE;
-      when "001" =>
-        bb_size2hsize_return := HSIZE_HWORD;
-      when "010" =>
-        bb_size2hsize_return := HSIZE_WORD;
-      when "011" =>
-        bb_size2hsize_return := HSIZE_DWORD;
-      when others =>
-        -- OOPSS
-        bb_size2hsize_return := "XXX";
+    case kind is
+      when WRAP4 | INCR4 => return 3;
+      when WRAP8 | INCR8 => return 7;
+      when WRAP16 | INCR16 => return 15;
+      when others => return 0;
     end case;
-    return bb_size2hsize_return;
-  end bb_size2hsize;
-
-  -- convert burst type to counter length (actually length -1)
-  function bb_type2cnt (
-    bb_type : std_logic_vector(2 downto 0)
-    ) return std_logic_vector is
-    variable bb_type2cnt_return : std_logic_vector (3 downto 0);
-  begin
-    case ((bb_type)) is
-      when SINGLE =>
-        bb_type2cnt_return := "0000";
-      when INCR =>
-        bb_type2cnt_return := "0000";
-      when WRAP4 =>
-        bb_type2cnt_return := "0011";
-      when INCR4 =>
-        bb_type2cnt_return := "0011";
-      when WRAP8 =>
-        bb_type2cnt_return := "0111";
-      when INCR8 =>
-        bb_type2cnt_return := "0111";
-      when WRAP16 =>
-        bb_type2cnt_return := "1111";
-      when INCR16 =>
-        bb_type2cnt_return := "1111";
-      when others =>
-        -- OOPS
-        bb_type2cnt_return := "XXXX";
-    end case;
-    return bb_type2cnt_return;
-  end bb_type2cnt;
-
-  -- convert burst type to counter length (actually length -1)
-  function bb_type2hburst (
-    bb_type : std_logic_vector(2 downto 0)
-    ) return std_logic_vector is
-    variable bb_type2hburst_return : std_logic_vector (2 downto 0);
-  begin
-    case ((bb_type)) is
-      when SINGLE =>
-        bb_type2hburst_return := HBURST_SINGLE;
-      when INCR =>
-        bb_type2hburst_return := HBURST_INCR;
-      when WRAP4 =>
-        bb_type2hburst_return := HBURST_WRAP4;
-      when INCR4 =>
-        bb_type2hburst_return := HBURST_INCR4;
-      when WRAP8 =>
-        bb_type2hburst_return := HBURST_WRAP8;
-      when INCR8 =>
-        bb_type2hburst_return := HBURST_INCR8;
-      when WRAP16 =>
-        bb_type2hburst_return := HBURST_WRAP16;
-      when INCR16 =>
-        bb_type2hburst_return := HBURST_INCR16;
-      when others =>
-        -- OOPS
-        bb_type2hburst_return := "XXX";
-    end case;
-    return bb_type2hburst_return;
-  end bb_type2hburst;
-
-  -- convert burst type to counter length (actually length -1)
-  function bb_prot2hprot (
-    bb_prot : std_logic_vector(2 downto 0)
-    ) return std_logic_vector is
-    variable bb_prot2hprot_return     : std_logic_vector (3 downto 0);
-    variable bb_prot2hprot_privileged : std_logic_vector (3 downto 0);
-    variable bb_prot2hprot_cacheable  : std_logic_vector (3 downto 0);
-  begin
-    if ((bb_prot and PROT_DATA) = "111") then
-      bb_prot2hprot_return := HPROT_DATA;
-    else
-      bb_prot2hprot_return := HPROT_OPCODE;
-    end if;
-
-    if ((bb_prot and PROT_PRIVILEGED) = "111") then
-      bb_prot2hprot_privileged := HPROT_PRIVILEGED;
-    else
-      bb_prot2hprot_privileged := HPROT_USER;
-    end if;
-
-    bb_prot2hprot_return := bb_prot2hprot_return or bb_prot2hprot_privileged;
-
-    if ((bb_prot and PROT_CACHEABLE) = "111") then
-      bb_prot2hprot_cacheable := HPROT_CACHEABLE;
-    else
-      bb_prot2hprot_cacheable := HPROT_NON_CACHEABLE;
-    end if;
-
-    bb_prot2hprot_return := bb_prot2hprot_return or bb_prot2hprot_cacheable;
-
-    return bb_prot2hprot_return;
-  end bb_prot2hprot;
-
-  -- convert burst type to counter length (actually length -1)
-  function nxt_addr (
-    addr   : std_logic_vector(PLEN-1 downto 0);  -- current address
-    hburst : std_logic_vector(2 downto 0)        -- AHB HBURST
-    ) return std_logic_vector is
-    variable nxt_addr_return : std_logic_vector (PLEN-1 downto 0);
-  begin
-    -- next linear address
-    if (XLEN = 32) then
-      nxt_addr_return := std_logic_vector(unsigned(addr)+to_unsigned(4, PLEN)) and not std_logic_vector(to_unsigned(3, PLEN));
-    else
-      nxt_addr_return := std_logic_vector(unsigned(addr)+to_unsigned(8, PLEN)) and not std_logic_vector(to_unsigned(7, PLEN));
-    end if;
-    -- wrap?
-    case (hburst) is
-      when HBURST_WRAP4 =>
-        if (XLEN = 32) then
-          nxt_addr_return := (addr(PLEN-1 downto 4) & nxt_addr_return(3 downto 0));
-        else
-          nxt_addr_return := (addr(PLEN-1 downto 5) & nxt_addr_return(4 downto 0));
-        end if;
-      when HBURST_WRAP8 =>
-        if (XLEN = 32) then
-          nxt_addr_return := (addr(PLEN-1 downto 5) & nxt_addr_return(4 downto 0));
-        else
-          nxt_addr_return := (addr(PLEN-1 downto 6) & nxt_addr_return(5 downto 0));
-        end if;
-      when HBURST_WRAP16 =>
-        if (XLEN = 32) then
-          nxt_addr_return := (addr(PLEN-1 downto 6) & nxt_addr_return(5 downto 0));
-        else
-          nxt_addr_return := (addr(PLEN-1 downto 7) & nxt_addr_return(6 downto 0));
-        end if;
-      when others =>
-        null;
-    end case;
-    return nxt_addr_return;
-  end nxt_addr;
-
-  ------------------------------------------------------------------------------
-  -- Variables
-  ------------------------------------------------------------------------------
-  signal burst_cnt  : std_logic_vector(3 downto 0);
-  signal data_ena   : std_logic;
-  signal data_ena_d : std_logic;
-  signal bb_di_dly : std_logic_vector(XLEN-1 downto 0);
-
-  signal bb_err : std_logic;
-
-
-  signal HADDR_O  : std_logic_vector(PLEN-1 downto 0);
-  signal HBURST_O : std_logic_vector(2 downto 0);
+  end function;
 
 begin
-  ------------------------------------------------------------------------------
-  -- Module Body
-  ------------------------------------------------------------------------------
 
-  -- State Machine
-  processing_0 : process (HCLK, HRESETn)
+  reset         <= not hresetn;
+  req_valid     <= not reset when state = SEND_REQUEST else '0';
+  rsp_ready     <= not reset when state = WAIT_RESPONSE else '0';
+  req_addr      <= std_logic_vector(address and not to_unsigned(LANES - 1, PLEN));
+  mask          <= not shift_left(to_unsigned(2 ** LANES - 1, LANES), to_integer(shift_left(to_unsigned(1, 8), size)));
+  req_strb      <= std_logic_vector(shift_left(mask, to_integer(address mod LANES))) when req_write = '1' else (others => '0');
+  complete      <= rsp_ready and rsp_valid;
+  biu_adro_o    <= std_logic_vector(address);
+  biu_q_o       <= rsp_rdata;
+  biu_stb_ack_o <= hresetn and biu_stb_i when state = IDLE else '0';
+  biu_ack_o     <= complete and not rsp_error;
+  biu_err_o     <= not reset when state = REJECT_REQUEST else complete and rsp_error;
+  biu_d_ack_o   <= biu_ack_o and req_write when remaining /= 0 else '0';
+
+  -- Issue one request per beat and wait for its response before advancing.
+  p_bb_transfer : process (hclk)
+
+    -- Requested byte count.
+    variable bytes_requested : positive range 1 to 128;
+
   begin
-    if (HRESETn = '0') then
-      data_ena  <= '0';
-      bb_err   <= '0';
-      burst_cnt <= (others => '0');
-
-      HSEL      <= '0';
-      HADDR_O   <= (others => '0');
-      HWRITE    <= '0';
-      HSIZE     <= (others => '0');     -- don't care
-      HBURST_O  <= (others => '0');     -- don't care
-      HPROT     <= HPROT_DATA or HPROT_PRIVILEGED or HPROT_NON_BUFFERABLE or HPROT_NON_CACHEABLE;
-      HTRANS    <= HTRANS_IDLE;
-      HMASTLOCK <= '0';
-    elsif (rising_edge(HCLK) or falling_edge(HRESETn)) then
-      -- strobe/ack signals
-      bb_err <= '0';
-
-      if (HREADY = '1') then
-        if (reduce_nor(burst_cnt) = '1') then  -- burst complete
-          if (bb_stb_i = '1' and bb_err = '0') then
-            data_ena  <= '1';
-            burst_cnt <= bb_type2cnt(bb_type_i);
-
-            HSEL      <= '1';
-            HTRANS    <= HTRANS_NONSEQ;  -- start of burst
-            HADDR_O   <= bb_adri_i;
-            HWRITE    <= bb_we_i;
-            HSIZE     <= bb_size2hsize(bb_size_i);
-            HBURST_O  <= bb_type2hburst(bb_type_i);
-            HPROT     <= bb_prot2hprot(bb_prot_i);
-            HMASTLOCK <= bb_lock_i;
-          else
-            data_ena  <= '0';
-            HSEL      <= '0';
-            HTRANS    <= HTRANS_IDLE;    -- no new transfer
-            HMASTLOCK <= bb_lock_i;
-          end if;
-        else                             -- continue burst
-          data_ena  <= '1';
-          burst_cnt <= std_logic_vector(unsigned(burst_cnt)-to_unsigned(1, 4));
-
-          HTRANS  <= HTRANS_SEQ;                   -- continue burst
-          HADDR_O <= nxt_addr(HADDR_O, HBURST_O);  -- next address
-        end if;
-      -- error response
-      elsif (HRESP = HRESP_ERROR) then
-        burst_cnt <= (others => '0');              -- burst done (interrupted)
-
-        HSEL   <= '0';
-        HTRANS <= HTRANS_IDLE;
-
-        data_ena <= '0';
-        bb_err  <= '1';
+    if rising_edge(hclk) then
+      if reset = '1' then
+        state     <= IDLE;
+        address   <= (others => '0');
+        req_write <= '0';
+        req_wdata <= (others => '0');
+        size      <= 0;
+        remaining <= 0;
+        wrap_mask <= (others => '0');
+      else
+        case state is
+          when IDLE =>
+            if biu_stb_i = '1' then
+              bytes_requested := to_integer(shift_left(to_unsigned(1, 8), to_integer(unsigned(biu_size_i))));
+              address         <= unsigned(biu_adri_i);
+              req_write       <= biu_we_i;
+              req_wdata       <= biu_d_i;
+              size            <= to_integer(unsigned(biu_size_i));
+              remaining       <= extra_beats(biu_type_i);
+              if biu_type_i(0) = '1' then
+                wrap_mask <= (others => '1');
+              else
+                wrap_mask <= to_unsigned((extra_beats(biu_type_i) + 1) * bytes_requested - 1, PLEN);
+              end if;
+              if biu_lock_i = '1' or bytes_requested > LANES or
+              (unsigned(biu_adri_i) and to_unsigned(bytes_requested - 1, PLEN)) /= 0 then
+                state <= REJECT_REQUEST;
+              else
+                state <= SEND_REQUEST;
+              end if;
+            end if;
+          when SEND_REQUEST =>
+            if req_ready = '1' then
+              state <= WAIT_RESPONSE;
+            end if;
+          when WAIT_RESPONSE =>
+            if rsp_valid = '1' then
+              if rsp_error = '1' or remaining = 0 then
+                state <= IDLE;
+              else
+                remaining <= remaining - 1;
+                address   <= (address and not wrap_mask) or ((address + to_integer(shift_left(to_unsigned(1, 8), size))) and wrap_mask);
+                if req_write = '1' then
+                  req_wdata <= biu_d_i;
+                end if;
+                state <= SEND_REQUEST;
+              end if;
+            end if;
+          when REJECT_REQUEST =>
+            state <= IDLE;
+        end case;
       end if;
     end if;
-  end process;
+  end process p_bb_transfer;
 
-  HBURST <= HBURST_O;
-  HADDR  <= HADDR_O;
-
-  bb_err_o <= bb_err;
-
-  -- Data section
-  processing_1 : process (HCLK)
-  begin
-    if (rising_edge(HCLK)) then
-      if (HREADY = '1') then
-        bb_di_dly <= bb_d_i;
-      end if;
-    end if;
-  end process;
-
-  processing_2 : process (HCLK)
-  begin
-    if (rising_edge(HCLK)) then
-      if (HREADY = '1') then
-        HWDATA     <= bb_di_dly;
-        bb_adro_o <= HADDR_O;
-      end if;
-    end if;
-  end process;
-
-  processing_3 : process (HCLK, HRESETn)
-  begin
-    if (HRESETn = '0') then
-      data_ena_d <= '0';
-    elsif (rising_edge(HCLK) or falling_edge(HRESETn)) then
-      if (HREADY = '1') then
-        data_ena_d <= data_ena;
-      end if;
-    end if;
-  end process;
-
-  bb_q_o       <= HRDATA;
-  bb_ack_o     <= HREADY and data_ena_d;
-  bb_d_ack_o   <= HREADY and data_ena;
-  bb_stb_ack_o <= HREADY and reduce_nor(burst_cnt) and bb_stb_i and not bb_err;
-end rtl;
+end architecture rtl;

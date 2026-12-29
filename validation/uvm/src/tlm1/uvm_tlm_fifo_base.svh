@@ -31,7 +31,7 @@ endclass
 //
 // CLASS: uvm_tlm_fifo_base #(T)
 //
-// This class is the base for <uvm_tlm_fifo#(T)>. It defines the TLM exports 
+// This class is the base for <uvm_tlm_fifo#(T)>. It defines the TLM exports
 // through which all transaction-based FIFO operations occur. It also defines
 // default implementations for each interface method provided by these exports.
 //
@@ -45,10 +45,12 @@ endclass
 //
 //------------------------------------------------------------------------------
 
-virtual class uvm_tlm_fifo_base #(type T=int) extends uvm_component;
+virtual class uvm_tlm_fifo_base #(
+  type T = int
+) extends uvm_component;
 
-  typedef uvm_tlm_fifo_base #(T) this_type;
-  
+  typedef uvm_tlm_fifo_base#(T) this_type;
+
   // Port: put_export
   //
   // The ~put_export~ provides both the blocking and non-blocking put interface
@@ -63,7 +65,7 @@ virtual class uvm_tlm_fifo_base #(type T=int) extends uvm_component;
   // for more information on each of the above interface methods.
 
   uvm_put_imp #(T, this_type) put_export;
-  
+
 
   // Port: get_peek_export
   //
@@ -82,7 +84,7 @@ virtual class uvm_tlm_fifo_base #(type T=int) extends uvm_component;
   // <uvm_tlm_if_base #(T1,T2)> for more information on each of the above interface
   // methods.
 
-  uvm_get_peek_imp #(T, this_type) get_peek_export;  
+  uvm_get_peek_imp #(T, this_type) get_peek_export;
 
 
   // Port: put_ap
@@ -115,8 +117,8 @@ virtual class uvm_tlm_fifo_base #(type T=int) extends uvm_component;
 
   // The following are aliases to the above put_export.
 
-  uvm_put_imp      #(T, this_type) blocking_put_export;
-  uvm_put_imp      #(T, this_type) nonblocking_put_export;
+  uvm_put_imp #(T, this_type) blocking_put_export;
+  uvm_put_imp #(T, this_type) nonblocking_put_export;
 
   // The following are all aliased to the above get_peek_export, which provides
   // the superset of these interfaces.
@@ -124,18 +126,18 @@ virtual class uvm_tlm_fifo_base #(type T=int) extends uvm_component;
   uvm_get_peek_imp #(T, this_type) blocking_get_export;
   uvm_get_peek_imp #(T, this_type) nonblocking_get_export;
   uvm_get_peek_imp #(T, this_type) get_export;
-  
+
   uvm_get_peek_imp #(T, this_type) blocking_peek_export;
   uvm_get_peek_imp #(T, this_type) nonblocking_peek_export;
   uvm_get_peek_imp #(T, this_type) peek_export;
-  
+
   uvm_get_peek_imp #(T, this_type) blocking_get_peek_export;
   uvm_get_peek_imp #(T, this_type) nonblocking_get_peek_export;
 
 
   // Function: new
   //
-  // The ~name~ and ~parent~ are the normal uvm_component constructor arguments. 
+  // The ~name~ and ~parent~ are the normal uvm_component constructor arguments.
   // The ~parent~ should be ~null~ if the uvm_tlm_fifo is going to be used in a
   // statically elaborated construct (e.g., a module). The ~size~ indicates the
   // maximum size of the FIFO. A value of zero indicates no upper bound.
@@ -143,11 +145,11 @@ virtual class uvm_tlm_fifo_base #(type T=int) extends uvm_component;
   function new(string name, uvm_component parent = null);
     super.new(name, parent);
 
-    put_export = new("put_export", this);
-    blocking_put_export     = put_export;
-    nonblocking_put_export  = put_export;
+    put_export             = new("put_export", this);
+    blocking_put_export    = put_export;
+    nonblocking_put_export = put_export;
 
-    get_peek_export = new("get_peek_export", this);
+    get_peek_export             = new("get_peek_export", this);
     blocking_get_peek_export    = get_peek_export;
     nonblocking_get_peek_export = get_peek_export;
     blocking_get_export         = get_peek_export;
@@ -159,19 +161,19 @@ virtual class uvm_tlm_fifo_base #(type T=int) extends uvm_component;
 
     put_ap = new("put_ap", this);
     get_ap = new("get_ap", this);
-    
+
   endfunction
 
   //turn off auto config
   function void build_phase(uvm_phase phase);
-    build(); //for backward compat, won't cause auto-config
+    build();  //for backward compat, won't cause auto-config
     return;
   endfunction
 
   virtual function void flush();
     uvm_report_error("flush", `UVM_TLM_FIFO_FUNCTION_ERROR, UVM_NONE);
   endfunction
-  
+
   virtual function int size();
     uvm_report_error("size", `UVM_TLM_FIFO_FUNCTION_ERROR, UVM_NONE);
     return 0;
@@ -188,7 +190,7 @@ virtual class uvm_tlm_fifo_base #(type T=int) extends uvm_component;
   virtual task peek(output T t);
     uvm_report_error("peek", `UVM_TLM_FIFO_TASK_ERROR, UVM_NONE);
   endtask
-  
+
   virtual function bit try_put(T t);
     uvm_report_error("try_put", `UVM_TLM_FIFO_FUNCTION_ERROR, UVM_NONE);
     return 0;
@@ -203,7 +205,7 @@ virtual class uvm_tlm_fifo_base #(type T=int) extends uvm_component;
     uvm_report_error("try_peek", `UVM_TLM_FIFO_FUNCTION_ERROR, UVM_NONE);
     return 0;
   endfunction
-  
+
   virtual function bit can_put();
     uvm_report_error("can_put", `UVM_TLM_FIFO_FUNCTION_ERROR, UVM_NONE);
     return 0;

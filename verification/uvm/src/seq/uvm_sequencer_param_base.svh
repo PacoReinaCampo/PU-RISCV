@@ -1,6 +1,6 @@
 //------------------------------------------------------------------------------
 //   Copyright 2007-2011 Mentor Graphics Corporation
-//   Copyright 2007-2011 Cadence Design Systems, Inc. 
+//   Copyright 2007-2011 Cadence Design Systems, Inc.
 //   Copyright 2010-2011 Synopsys, Inc.
 //   All Rights Reserved Worldwide
 //
@@ -28,10 +28,12 @@
 // request (REQ) and response (RSP) types.
 //------------------------------------------------------------------------------
 
-class uvm_sequencer_param_base #(type REQ = uvm_sequence_item,
-                                 type RSP = REQ) extends uvm_sequencer_base;
+class uvm_sequencer_param_base #(
+  type REQ = uvm_sequence_item,
+  type RSP = REQ
+) extends uvm_sequencer_base;
 
-  typedef uvm_sequencer_param_base #( REQ , RSP) this_type;
+  typedef uvm_sequencer_param_base#(REQ, RSP) this_type;
   typedef REQ req_type;
   typedef RSP rsp_type;
 
@@ -48,11 +50,11 @@ class uvm_sequencer_param_base #(type REQ = uvm_sequence_item,
 
   // Function: new
   //
-  // Creates and initializes an instance of this class using the normal 
+  // Creates and initializes an instance of this class using the normal
   // constructor arguments for uvm_component: name is the name of the instance,
   // and parent is the handle to the hierarchical parent, if any.
   //
-  extern function new (string name, uvm_component parent);
+  extern function new(string name, uvm_component parent);
 
 
   // Function: send_request
@@ -62,9 +64,7 @@ class uvm_sequencer_param_base #(type REQ = uvm_sequence_item,
   // sequence_ptr. The sequencer will forward it to the driver. If rerandomize
   // is set, the item will be randomized before being sent to the driver.
   //
-  extern virtual function void send_request(uvm_sequence_base sequence_ptr,
-                                            uvm_sequence_item t,
-                                            bit rerandomize = 0);
+  extern virtual function void send_request(uvm_sequence_base sequence_ptr, uvm_sequence_item t, bit rerandomize = 0);
 
 
   // Function: get_current_item
@@ -80,8 +80,7 @@ class uvm_sequencer_param_base #(type REQ = uvm_sequence_item,
   //
   function REQ get_current_item();
     REQ t;
-    if (m_req_fifo.try_peek(t) == 0)
-      return null;
+    if (m_req_fifo.try_peek(t) == 0) return null;
     return t;
   endfunction
 
@@ -120,15 +119,12 @@ class uvm_sequencer_param_base #(type REQ = uvm_sequence_item,
   // buffer size, the function will return ~null~.
   //
   function REQ last_req(int unsigned n = 0);
-    if(n > m_num_last_reqs) begin
-      uvm_report_warning("HSTOB",
-        $sformatf("Invalid last access (%0d), the max history is %0d", n,
-        m_num_last_reqs));
+    if (n > m_num_last_reqs) begin
+      uvm_report_warning("HSTOB", $sformatf("Invalid last access (%0d), the max history is %0d", n, m_num_last_reqs));
       return null;
     end
-    if(n == m_last_req_buffer.size())
-      return null;
-  
+    if (n == m_last_req_buffer.size()) return null;
+
     return m_last_req_buffer[n];
   endfunction
 
@@ -141,7 +137,7 @@ class uvm_sequencer_param_base #(type REQ = uvm_sequence_item,
   // Port: rsp_export
   //
   // Drivers or monitors can connect to this port to send responses
-  // to the sequencer.  Alternatively, a driver can send responses 
+  // to the sequencer.  Alternatively, a driver can send responses
   // via its seq_item_port.
   //
   //|  seq_item_port.item_done(response)
@@ -151,7 +147,7 @@ class uvm_sequencer_param_base #(type REQ = uvm_sequence_item,
   // The rsp_port in the driver and/or monitor must be connected to the
   // rsp_export in this sequencer in order to send responses through the
   // response analysis port.
-  
+
   uvm_analysis_export #(RSP) rsp_export;
 
 
@@ -186,15 +182,12 @@ class uvm_sequencer_param_base #(type REQ = uvm_sequence_item,
   // response buffer size, the function will return ~null~.
   //
   function RSP last_rsp(int unsigned n = 0);
-    if(n > m_num_last_rsps) begin
-      uvm_report_warning("HSTOB",
-        $sformatf("Invalid last access (%0d), the max history is %0d", n,
-        m_num_last_rsps));
+    if (n > m_num_last_rsps) begin
+      uvm_report_warning("HSTOB", $sformatf("Invalid last access (%0d), the max history is %0d", n, m_num_last_rsps));
       return null;
     end
-    if(n == m_last_rsp_buffer.size())
-      return null;
-  
+    if (n == m_last_rsp_buffer.size()) return null;
+
     return m_last_rsp_buffer[n];
   endfunction
 
@@ -203,10 +196,10 @@ class uvm_sequencer_param_base #(type REQ = uvm_sequence_item,
   // Internal methods and variables; do not use directly, not part of standard
 
   /* local */ extern function void m_last_rsp_push_front(RSP item);
-  /* local */ extern function void put_response (RSP t);
+  /* local */ extern function void put_response(RSP t);
   /* local */ extern virtual function void build_phase(uvm_phase phase);
   /* local */ extern virtual function void connect_phase(uvm_phase phase);
-  /* local */ extern virtual function void do_print (uvm_printer printer);
+  /* local */ extern virtual function void do_print(uvm_printer printer);
   /* local */ extern virtual function void analysis_write(uvm_sequence_item t);
   /* local */ extern function void m_last_req_push_front(REQ item);
 
@@ -222,21 +215,21 @@ endclass
 // new
 // ---
 
-function uvm_sequencer_param_base::new (string name, uvm_component parent);
+function uvm_sequencer_param_base::new(string name, uvm_component parent);
   super.new(name, parent);
 
-  rsp_export              = new("rsp_export", this);
-  sqr_rsp_analysis_fifo   = new("sqr_rsp_analysis_fifo", this);
+  rsp_export                          = new("rsp_export", this);
+  sqr_rsp_analysis_fifo               = new("sqr_rsp_analysis_fifo", this);
   sqr_rsp_analysis_fifo.print_enabled = 0;
-  m_req_fifo              = new("req_fifo", this);
-  m_req_fifo.print_enabled = 0;
+  m_req_fifo                          = new("req_fifo", this);
+  m_req_fifo.print_enabled            = 0;
 endfunction
 
 
 // do_print
 // --------
 
-function void uvm_sequencer_param_base::do_print (uvm_printer printer);
+function void uvm_sequencer_param_base::do_print(uvm_printer printer);
   super.do_print(printer);
   printer.print_field_int("num_last_reqs", m_num_last_reqs, $bits(m_num_last_reqs), UVM_DEC);
   printer.print_field_int("num_last_rsps", m_num_last_rsps, $bits(m_num_last_rsps), UVM_DEC);
@@ -264,8 +257,7 @@ endfunction
 // send_request
 // ------------
 
-function void uvm_sequencer_param_base::send_request(uvm_sequence_base sequence_ptr,
-                                                     uvm_sequence_item t,
+function void uvm_sequencer_param_base::send_request(uvm_sequence_base sequence_ptr, uvm_sequence_item t,
                                                      bit rerandomize = 0);
   REQ param_t;
 
@@ -277,7 +269,7 @@ function void uvm_sequencer_param_base::send_request(uvm_sequence_base sequence_
     uvm_report_fatal("SNDREQ", "Send request called without wait_for_grant", UVM_NONE);
   end
   sequence_ptr.m_wait_for_grant_semaphore--;
-  
+
   if ($cast(param_t, t)) begin
     if (rerandomize == 1) begin
       if (!param_t.randomize()) begin
@@ -289,13 +281,16 @@ function void uvm_sequencer_param_base::send_request(uvm_sequence_base sequence_
     end
     m_last_req_push_front(param_t);
   end else begin
-    uvm_report_fatal(get_name(),$sformatf("send_request failed to cast sequence item"), UVM_NONE);
+    uvm_report_fatal(get_name(), $sformatf("send_request failed to cast sequence item"), UVM_NONE);
   end
 
   param_t.set_sequence_id(sequence_ptr.m_get_sqr_sequence_id(m_sequencer_id, 1));
   t.set_sequencer(this);
   if (m_req_fifo.try_put(param_t) != 1) begin
-    uvm_report_fatal(get_full_name(), "Concurrent calls to get_next_item() not supported. Consider using a semaphore to ensure that concurrent processes take turns in the driver", UVM_NONE);
+    uvm_report_fatal(get_full_name(),
+                     "Concurrent calls to get_next_item() not supported. Consider using a semaphore to ensure that concurrent processes take turns in the driver"
+                       ,
+                     UVM_NONE);
   end
 
   m_num_reqs_sent++;
@@ -307,9 +302,9 @@ endfunction
 // put_response
 // ------------
 
-function void uvm_sequencer_param_base::put_response (RSP t);
+function void uvm_sequencer_param_base::put_response(RSP t);
   uvm_sequence_base sequence_ptr;
-  
+
   if (t == null) begin
     uvm_report_fatal("SQRPUT", "Driver put a null response", UVM_NONE);
   end
@@ -324,7 +319,7 @@ function void uvm_sequencer_param_base::put_response (RSP t);
 `endif
     return;
   end
-    
+
   sequence_ptr = m_find_sequence(t.get_sequence_id());
 
   if (sequence_ptr != null) begin
@@ -333,13 +328,14 @@ function void uvm_sequencer_param_base::put_response (RSP t);
       sequence_ptr.response_handler(t);
       return;
     end
-    
+
     sequence_ptr.put_response(t);
-  end
-  else begin
-    uvm_report_info("Sequencer", 
-                    $sformatf("Dropping response for sequence %0d, sequence not found.  Probable cause: sequence exited or has been killed", 
-                              t.get_sequence_id()));
+  end else begin
+    uvm_report_info("Sequencer", $sformatf(
+                    "Dropping response for sequence %0d, sequence not found.  Probable cause: sequence exited or has been killed"
+                      ,
+                    t.get_sequence_id()
+                    ));
   end
 endfunction
 
@@ -377,18 +373,16 @@ endfunction
 // -----------------
 
 function void uvm_sequencer_param_base::set_num_last_reqs(int unsigned max);
-  if(max > 1024) begin
-    uvm_report_warning("HSTOB", 
-      $sformatf("Invalid last size; 1024 is the maximum and will be used"));
+  if (max > 1024) begin
+    uvm_report_warning("HSTOB", $sformatf("Invalid last size; 1024 is the maximum and will be used"));
     max = 1024;
   end
 
   //shrink the buffer if necessary
-  while((m_last_req_buffer.size() != 0) && (m_last_req_buffer.size() > max))
-    void'(m_last_req_buffer.pop_back());
+  while ((m_last_req_buffer.size() != 0) && (m_last_req_buffer.size() > max)) void'(m_last_req_buffer.pop_back());
 
   m_num_last_reqs = max;
-  num_last_items = max;
+  num_last_items  = max;
 
 endfunction
 
@@ -405,11 +399,9 @@ endfunction
 // ---------------------
 
 function void uvm_sequencer_param_base::m_last_req_push_front(REQ item);
-  if(!m_num_last_reqs)
-    return;
- 
-  if(m_last_req_buffer.size() == m_num_last_reqs)
-    void'(m_last_req_buffer.pop_back());
+  if (!m_num_last_reqs) return;
+
+  if (m_last_req_buffer.size() == m_num_last_reqs) void'(m_last_req_buffer.pop_back());
 
   this.m_last_req_buffer.push_front(item);
 endfunction
@@ -419,14 +411,13 @@ endfunction
 // -----------------
 
 function void uvm_sequencer_param_base::set_num_last_rsps(int unsigned max);
-  if(max > 1024) begin
-    uvm_report_warning("HSTOB", 
-      $sformatf("Invalid last size; 1024 is the maximum and will be used"));
+  if (max > 1024) begin
+    uvm_report_warning("HSTOB", $sformatf("Invalid last size; 1024 is the maximum and will be used"));
     max = 1024;
   end
 
   //shrink the buffer
-  while((m_last_rsp_buffer.size() != 0) && (m_last_rsp_buffer.size() > max)) begin
+  while ((m_last_rsp_buffer.size() != 0) && (m_last_rsp_buffer.size() > max)) begin
     void'(m_last_rsp_buffer.pop_back());
   end
 
@@ -447,13 +438,9 @@ endfunction
 // ---------------------
 
 function void uvm_sequencer_param_base::m_last_rsp_push_front(RSP item);
-  if(!m_num_last_rsps)
-    return;
- 
-  if(m_last_rsp_buffer.size() == m_num_last_rsps)
-    void'(m_last_rsp_buffer.pop_back());
+  if (!m_num_last_rsps) return;
+
+  if (m_last_rsp_buffer.size() == m_num_last_rsps) void'(m_last_rsp_buffer.pop_back());
 
   this.m_last_rsp_buffer.push_front(item);
 endfunction
-
-

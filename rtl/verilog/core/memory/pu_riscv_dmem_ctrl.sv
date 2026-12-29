@@ -41,27 +41,34 @@
 import pu_riscv_verilog_pkg::*;
 import peripheral_biu_verilog_pkg::*;
 
+// Check load and store addresses before routing requests to cache or external memory.
 module pu_riscv_dmem_ctrl #(
+  // Processor word width in bits.
   parameter XLEN = 64,
   parameter PLEN = 64,
 
+  // Supported instruction set extensions.
   parameter HAS_RVC = 1,
 
+  // Physical memory attribute region count.
   parameter PMA_CNT = 4,
   parameter PMP_CNT = 16,
 
+  // Data cache capacity in KiB.
   parameter DCACHE_SIZE        = 64,
   parameter DCACHE_BLOCK_SIZE  = 64,
   parameter DCACHE_WAYS        = 2,
   parameter DCACHE_REPLACE_ALG = 2,
   parameter DTCM_SIZE          = 0,
 
+  // Memory implementation selected by the platform.
   parameter TECHNOLOGY = "GENERIC"
 ) (
+  // Active-low reset and rising-edge clock.
   input wire rst_ni,
   input wire clk_i,
 
-  // Configuration
+  // Physical memory region configuration.
   input wire [PMA_CNT-1:0][    13:0] pma_cfg_i,
   input      [PMA_CNT-1:0][XLEN-1:0] pma_adr_i,
 
@@ -80,6 +87,7 @@ module pu_riscv_dmem_ctrl #(
   input  wire            cache_flush_i,
   output reg             dcflush_rdy_o,
 
+  // Memory protection configuration and region bounds.
   input      [PMP_CNT-1:0][     7:0] st_pmpcfg_i,
   input wire [PMP_CNT-1:0][XLEN-1:0] st_pmpaddr_i,
   input wire [        1:0]           st_prv_i,
@@ -98,15 +106,18 @@ module pu_riscv_dmem_ctrl #(
   output reg  [XLEN-1:0] biu_d_o,
   input  wire [XLEN-1:0] biu_q_i,
   input  wire            biu_ack_i,
-  input  wire            biu_err_i
+  input  wire            biu_err_i,
+  input  wire [XLEN+4:0] vm_context_i
 );
 
   //////////////////////////////////////////////////////////////////////////////
   // Constants
   //////////////////////////////////////////////////////////////////////////////
 
-  localparam MUX_PORTS = (DCACHE_SIZE > 0) ? 2 : 1;
+  // Number of competing request paths.
+  localparam MUX_PORTS = 3;
 
+  // Memory routing selections.
   localparam EXT = 0;
   localparam CACHE = 1;
   localparam TCM = 2;
@@ -118,58 +129,95 @@ module pu_riscv_dmem_ctrl #(
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
+  // The walker retains the virtual address and all write attributes during a miss.
+  wire              raw_req;
+  wire [2*XLEN+4:0] raw_data;
+  wire [2*XLEN+4:0] translated_data;
+  wire [  PLEN-1:0] translated_address;
+  wire              translation_fault;
+  wire              walk_access_error;
+  wire              walk_request;
+  wire              walk_pmp_error;
+  wire              walk_pma_error;
+  wire [  PLEN-1:0] walk_pointer;
+  wire [       2:0] walk_size;
+  wire [       1:0] access_mode;
+
+  // An unaligned main-memory access is checked as a whole before being
+  // replayed as bytes. Hold the original request in the queue until done.
+  localparam LANE_BITS = $clog2(XLEN / 8);
+  logic [         13:0] attributes;
+  logic                 split_active;
+  logic                 split_probe;
+  logic                 split_issue;
+  logic                 split_write;
+  logic [     PLEN-1:0] split_base;
+  logic [     XLEN-1:0] split_payload;
+  logic [     XLEN-1:0] split_data;
+  logic [          2:0] split_prot;
+  logic [          2:0] split_index;
+  logic [          2:0] split_last;
+  logic [     XLEN-1:0] response;
+  logic                 beat_ack;
+  wire  [     PLEN-1:0] split_address = split_base + split_index;
+  wire  [LANE_BITS-1:0] lane = split_address[LANE_BITS-1:0];
+  wire  [          7:0] store_byte = split_payload >> (8 * split_index);
+  wire  [          7:0] load_byte = response >> (8 * lane);
+  wire  [     XLEN-1:0] assembled = split_data | ({{XLEN - 8{1'b0}}, load_byte} << (8 * split_index));
+
   // Buffered memory request signals
   // Virtual memory access signals
-  logic [2*XLEN+5 -1:0]           queue_d;
-  logic [2*XLEN+5 -1:0]           queue_q;
+  logic [2*XLEN+5 -1:0] queue_d;
+  logic [2*XLEN+5 -1:0] queue_q;
 
-  logic                           buf_req;
-  logic [     XLEN-1:0]           buf_adr;
-  logic [          2:0]           buf_size;
-  logic                           buf_lock;
-  logic [          2:0]           buf_prot;
-  logic                           buf_we;
-  logic [     XLEN-1:0]           buf_d;
+  // Buffered memory request and payload.
+  logic            buf_req;
+  logic [XLEN-1:0] buf_adr;
+  logic [     2:0] buf_size;
+  logic            buf_lock;
+  logic [     2:0] buf_prot;
+  logic            buf_we;
+  logic [XLEN-1:0] buf_d;
 
   // Misalignment check
-  logic                           misaligned;
+  logic misaligned;
 
   // MMU signals
   // Physical memory access signals
-  logic                           preq;
-  logic [     PLEN-1:0]           padr;
-  logic [          2:0]           psize;
-  logic                           plock;
-  logic [          2:0]           pprot;
-  logic                           pwe;
-  logic [     XLEN-1:0]           pd;
+  logic            preq;
+  logic [PLEN-1:0] padr;
+  logic [     2:0] psize;
+  logic            plock;
+  logic [     2:0] pprot;
+  logic            pwe;
+  logic [XLEN-1:0] pd;
 
   // from PMA check
-  logic                           pma_exception;
-  logic                           is_cache_access;
-  logic                           is_ext_access;
-  logic                           ext_access_req;
-  logic                           is_tcm_access;
+  logic pma_exception;
+  logic is_cache_access;
+  logic is_ext_access;
+  logic ext_access_req;
+  logic is_tcm_access;
 
   // from PMP check
-  logic                           pmp_exception;
+  logic pmp_exception;
 
   // all exceptions
-  logic                           exception;
+  logic exception;
 
   // From Cache Controller Core
-  logic [     XLEN-1:0]           cache_q;
-  logic                           cache_ack;
-  logic                           cache_err;
+  logic [XLEN-1:0] cache_q;
+  logic            cache_ack;
+  logic            cache_err;
 
   // From TCM
-  logic [     XLEN-1:0]           tcm_q;
-  logic                           tcm_ack;
+  logic [XLEN-1:0] tcm_q;
+  logic            tcm_ack;
 
   // From IO
-  logic [     XLEN-1:0]           ext_q;
-  logic                           ext_ack;
-  logic                           ext_err;
+  logic [XLEN-1:0] ext_q;
+  logic            ext_ack;
+  logic            ext_err;
 
   // BIU ports
   logic [MUX_PORTS-1:0]           biu_stb;
@@ -222,10 +270,11 @@ module pu_riscv_dmem_ctrl #(
   assign queue_d[XLEN]            = mem_we_i;
   assign queue_d[XLEN-1:0]        = mem_d_i;
 
+  // Buffer memory requests until the downstream path accepts them.
   pu_riscv_membuf #(
     .DEPTH(2),
     .DBITS(2 * XLEN + 5)
-  ) membuf_inst (
+  ) u_membuf (
     .rst_ni(rst_ni),
     .clk_i (clk_i),
 
@@ -235,8 +284,8 @@ module pu_riscv_dmem_ctrl #(
     .req_i(mem_req_i),
     .d_i  (queue_d),
 
-    .req_o(buf_req),
-    .q_o  (queue_q),
+    .req_o(raw_req),
+    .q_o  (raw_data),
     .ack_i(mem_ack_o),
 
     .empty_o(),
@@ -248,13 +297,157 @@ module pu_riscv_dmem_ctrl #(
   assign buf_lock = queue_q[XLEN+1];
   assign buf_we   = queue_q[XLEN];
   assign buf_d    = queue_q[XLEN-1:0];
-  assign buf_prot = (PROT_DATA | st_prv_i == PRV_U ? PROT_USER : PROT_PRIVILEGED);
+  assign buf_prot = PROT_DATA | ((access_mode == PRV_U) ? PROT_USER : PROT_PRIVILEGED);
+
+  assign queue_q     = translated_data;
+  assign access_mode = vm_context_i[4] === 1'b1 ? vm_context_i[3:2] : st_prv_i;
+
+  pu_riscv_page_walk #(
+    .XLEN       (XLEN),
+    .PLEN       (PLEN),
+    .INSTRUCTION(0)
+  ) u_page_walk (
+    .clk_i         (clk_i),
+    .rst_ni        (rst_ni),
+    .clear_i       (mem_misaligned_o | mem_err_o),
+    .fence_i       (cache_flush_i),
+    .context_i     (vm_context_i),
+    .privilege_i   (st_prv_i),
+    .request_i     (raw_req),
+    .payload_i     (raw_data),
+    .valid_o       (buf_req),
+    .payload_o     (translated_data),
+    .address_o     (translated_address),
+    .fault_o       (translation_fault),
+    .access_error_o(walk_access_error),
+    .denied_i      (walk_pma_error | walk_pmp_error),
+    .read_o        (walk_request),
+    .pointer_o     (walk_pointer),
+    .grant_i       (biu_stb_ack[2]),
+    .done_i        (biu_ack[2]),
+    .error_i       (biu_err[2]),
+    .entry_i       (biu_q[2])
+  );
+
+  // Page table entries are naturally aligned, single-beat supervisor reads.
+  assign walk_size   = XLEN == 32 ? WORD : DWORD;
+  assign biu_size[2] = walk_size;
+  assign biu_stb[2]  = walk_request && !walk_pma_error && !walk_pmp_error;
+  assign biu_adri[2] = walk_pointer;
+
+  // Implicit page-table reads obey supervisor physical memory protection.
+  pu_riscv_pmpchk #(
+    .XLEN   (XLEN),
+    .PLEN   (PLEN),
+    .PMP_CNT(PMP_CNT)
+  ) u_walk_pmp (
+    .st_pmpcfg_i  (st_pmpcfg_i),
+    .st_pmpaddr_i (st_pmpaddr_i),
+    .st_prv_i     (pu_riscv_verilog_pkg::PRV_S),
+    .instruction_i(1'b0),
+    .req_i        (walk_request),
+    .adr_i        (walk_pointer),
+    .size_i       (walk_size),
+    .we_i         (1'b0),
+    .exception_o  (walk_pmp_error)
+  );
+  pu_riscv_pmachk #(
+    .XLEN   (XLEN),
+    .PLEN   (PLEN),
+    .PMA_CNT(PMA_CNT)
+  ) u_walk_pma (
+    .pma_cfg_i        (pma_cfg_i),
+    .pma_adr_i        (pma_adr_i),
+    .misaligned_i     (1'b0),
+    .instruction_i    (1'b0),
+    .req_i            (walk_request),
+    .adr_i            (walk_pointer),
+    .size_i           (walk_size),
+    .lock_i           (1'b0),
+    .we_i             (1'b0),
+    .exception_o      (walk_pma_error),
+    .pma_o            (),
+    .misaligned_o     (),
+    .is_cache_access_o(),
+    .is_ext_access_o  (),
+    .is_tcm_access_o  ()
+  );
+  assign biu_type[2] = SINGLE;
+  assign biu_lock[2] = 1'b0;
+  assign biu_we[2]   = 1'b0;
+  assign biu_prot[2] = PROT_DATA | PROT_PRIVILEGED;
+  assign biu_d[2]    = '0;
+
+  // Never split device, locked, unsupported-width or cross-page operations.
+  // Probe every byte first to exclude overlapping IO mappings before issuing
+  // any bus request. PMP and PMA checks stay active for each actual transfer.
+  wire [12:0] end_offset = {1'b0, padr[11:0]} + (13'd1 << psize) - 13'd1;
+  wire        main_memory = attributes[13:12] == MEM_TYPE_MAIN;
+  wire        assist;
+  assign assist = preq && misaligned && main_memory && !plock && !end_offset[12] &&
+    (psize == HWORD || psize == WORD || (XLEN == 64 && psize == DWORD));
+  wire            pass_request = !misaligned && !split_probe && !exception;
+  wire            request_valid = split_active ? split_issue : buf_req;
+  wire [PLEN-1:0] request_address = split_active ? split_address : translated_address;
+  wire [     2:0] request_size = split_active ? BYTE : buf_size;
+  wire            request_lock = split_active ? 1'b0 : buf_lock;
+  wire [     2:0] request_prot = split_active ? split_prot : buf_prot;
+  wire            request_write = split_active ? split_write : buf_we;
+  wire [XLEN-1:0] request_data = split_active ? ({{XLEN - 8{1'b0}}, store_byte} << (8 * lane)) : buf_d;
+
+  assign mem_misaligned_o = (misaligned && !assist) || (split_active && preq && !main_memory);
+  assign beat_ack         = ext_ack || cache_ack || tcm_ack;
+  assign mem_ack_o        = beat_ack && (!split_active || split_index == split_last);
+  assign mem_q_o          = split_active ? assembled : response;
+
+  // Byte requests reuse the translated physical pipeline. No partial result
+  // is returned if a protection fault or bus error aborts the sequence.
+  always @(posedge clk_i or negedge rst_ni) begin : p_split_access
+    if (!rst_ni) begin
+      split_active <= 1'b0;
+      split_probe  <= 1'b0;
+      split_issue  <= 1'b0;
+      split_index  <= '0;
+    end else if (exception) begin
+      split_active <= 1'b0;
+      split_probe  <= 1'b0;
+      split_issue  <= 1'b0;
+    end else begin
+      split_issue <= 1'b0;
+      if (assist) begin
+        split_active  <= 1'b1;
+        split_probe   <= 1'b1;
+        split_issue   <= 1'b1;
+        split_base    <= padr;
+        split_last    <= (4'd1 << psize) - 1'b1;
+        split_index   <= '0;
+        split_write   <= pwe;
+        split_payload <= pd;
+        split_prot    <= pprot;
+        split_data    <= '0;
+      end else if (split_active && ((split_probe && preq) || beat_ack)) begin
+        if (!split_probe) begin
+          split_data <= assembled;
+        end
+        if (split_index != split_last) begin
+          split_issue <= 1'b1;
+          split_index <= split_index + 1'b1;
+        end else if (split_probe) begin
+          split_probe <= 1'b0;
+          split_issue <= 1'b1;
+          split_index <= '0;
+        end else begin
+          split_active <= 1'b0;
+        end
+      end
+    end
+  end
 
   // Hookup misalignment check
   pu_riscv_memmisaligned #(
     .XLEN   (XLEN),
     .HAS_RVC(HAS_RVC)
-  ) misaligned_inst (
+  ) u_misaligned (
     .clk_i        (clk_i),
     .instruction_i(1'b0),       // data cache
     .req_i        (buf_req),
@@ -263,24 +456,23 @@ module pu_riscv_dmem_ctrl #(
     .misaligned_o (misaligned)
   );
 
-  // Hookup MMU
-  // TO-DO:
- 
+  // Register the translated physical request.
+
   pu_riscv_mmu #(
     .XLEN(XLEN),
     .PLEN(PLEN)
-  ) mmu_inst (
+  ) u_mmu (
     .rst_ni(rst_ni),
     .clk_i (clk_i),
     .clr_i (exception),
 
-    .vreq_i (buf_req),
-    .vadr_i (buf_adr),
-    .vsize_i(buf_size),
-    .vlock_i(buf_lock),
-    .vprot_i(buf_prot),
-    .vwe_i  (buf_we),
-    .vd_i   (buf_d),
+    .vreq_i (request_valid),
+    .vadr_i (request_address),
+    .vsize_i(request_size),
+    .vlock_i(request_lock),
+    .vprot_i(request_prot),
+    .vwe_i  (request_write),
+    .vd_i   (request_data),
 
     .preq_o (preq),
     .padr_o (padr),
@@ -292,7 +484,7 @@ module pu_riscv_dmem_ctrl #(
     .pq_i   ({XLEN{1'b0}}),
     .pack_i (1'b0),
 
-    .page_fault_o(mem_page_fault_o)
+    .page_fault_o()
   );
 
   // Hookup Physical Memory Atrributes Unit
@@ -300,7 +492,7 @@ module pu_riscv_dmem_ctrl #(
     .XLEN   (XLEN),
     .PLEN   (PLEN),
     .PMA_CNT(PMA_CNT)
-  ) pmachk_inst (
+  ) u_pmachk (
     // Configuration
     .pma_cfg_i(pma_cfg_i),
     .pma_adr_i(pma_adr_i),
@@ -317,9 +509,9 @@ module pu_riscv_dmem_ctrl #(
     .we_i         (pwe),
 
     // Output
-    .pma_o            (),
+    .pma_o            (attributes),
     .exception_o      (pma_exception),
-    .misaligned_o     (mem_misaligned_o),
+    .misaligned_o     (),
     .is_cache_access_o(is_cache_access),
     .is_ext_access_o  (is_ext_access),
     .is_tcm_access_o  (is_tcm_access)
@@ -330,10 +522,10 @@ module pu_riscv_dmem_ctrl #(
     .XLEN   (XLEN),
     .PLEN   (PLEN),
     .PMP_CNT(PMP_CNT)
-  ) pmpchk_inst (
+  ) u_pmpchk (
     .st_pmpcfg_i (st_pmpcfg_i),
     .st_pmpaddr_i(st_pmpaddr_i),
-    .st_prv_i    (st_prv_i),
+    .st_prv_i    (access_mode),
 
     .instruction_i(1'b0),   // This is a data access
     .req_i        (preq),   // Memory access request
@@ -346,7 +538,8 @@ module pu_riscv_dmem_ctrl #(
 
   // Hookup Cache, TCM, external-interface
   generate
-    if (DCACHE_SIZE > 0) begin
+    // Route eligible memory accesses through the cache.
+    if (DCACHE_SIZE > 0) begin : gen_cache
       // Instantiate Data Cache Core
       pu_riscv_dcache_core #(
         .XLEN(XLEN),
@@ -358,21 +551,21 @@ module pu_riscv_dmem_ctrl #(
         .DCACHE_REPLACE_ALG(DCACHE_REPLACE_ALG),
 
         .TECHNOLOGY(TECHNOLOGY)
-      ) dcache_inst (
+      ) u_dcache (
         // common signals
         .rst_ni(rst_ni),
         .clk_i (clk_i),
 
         // from MMU/PMA
-        .mem_vreq_i(buf_req),
-        .mem_preq_i(is_cache_access),
-        .mem_vadr_i(mem_adr_i),        // TO-DO: Shouldn't this be buf_adr ??
+        .mem_vreq_i(request_valid),
+        .mem_preq_i(is_cache_access & pass_request),
+        .mem_vadr_i(buf_adr),
         .mem_padr_i(padr),
-        .mem_size_i(buf_size),
-        .mem_lock_i(buf_lock),
-        .mem_prot_i(buf_prot),
-        .mem_we_i  (buf_we),
-        .mem_d_i   (buf_d),
+        .mem_size_i(request_size),
+        .mem_lock_i(request_lock),
+        .mem_prot_i(request_prot),
+        .mem_we_i  (request_write),
+        .mem_d_i   (request_data),
         .mem_q_o   (cache_q),
         .mem_ack_o (cache_ack),
         .mem_err_o (cache_err),
@@ -395,53 +588,57 @@ module pu_riscv_dmem_ctrl #(
         .biu_ack_i    (biu_ack[CACHE]),
         .biu_err_i    (biu_err[CACHE])
       );
-    end else begin
+    end else begin : gen_no_cache  // Use the uncached memory path.
       // No cache
-      assign cache_q       = 'h0;
-      assign cache_ack     = 1'b0;
-      assign cache_err     = 1'b0;
-      assign dcflush_rdy_o = 1'b1;
+      assign cache_q        = 'h0;
+      assign cache_ack      = 1'b0;
+      assign biu_stb[CACHE] = 1'b0;
+      assign cache_err      = 1'b0;
+      assign dcflush_rdy_o  = 1'b1;
     end
 
     // Instantiate TCM block
     // TO-DO: speculative read (vmadr)
     //        needs write buffer (clear write when not qualified)
-   
-    if (DTCM_SIZE > 0) begin
-    end else begin
+
+    if (DTCM_SIZE > 0) begin : gen_tcm
+    end else begin : gen_no_tcm  // Route accesses without tightly coupled memory.
       // No TCM
       assign tcm_q   = 'h0;
       assign tcm_ack = 1'b0;
     end
 
     // Instantiate EXT block
-    if (DCACHE_SIZE > 0) begin
-      if (DTCM_SIZE > 0) begin
+    if (DCACHE_SIZE > 0) begin : gen_cached_routing
+      // Include the tightly coupled memory path.
+      if (DTCM_SIZE > 0) begin : gen_with_tcm
         assign ext_access_req = is_ext_access;
-      end else begin
+      end else begin : gen_without_tcm  // Disable tightly coupled memory routing.
         assign ext_access_req = is_ext_access | is_tcm_access;
       end
-    end else begin
-      if (DTCM_SIZE > 0) begin
+    end else begin : gen_uncached_routing  // Forward requests directly to the external interface.
+      // Include the tightly coupled memory path.
+      if (DTCM_SIZE > 0) begin : gen_with_tcm
         assign ext_access_req = is_ext_access | is_cache_access;
-      end else begin
+      end else begin : gen_without_tcm  // Disable tightly coupled memory routing.
         assign ext_access_req = is_ext_access | is_cache_access | is_tcm_access;
       end
     end
 
+    // Route uncached accesses to the external data interface.
     pu_riscv_dext #(
       .XLEN (XLEN),
       .PLEN (PLEN),
       .DEPTH(2)
-    ) dext_inst (
+    ) u_dext (
       .rst_ni(rst_ni),
       .clk_i (clk_i),
       .clr_i (exception),
 
-      .mem_req_i    (ext_access_req),
+      .mem_req_i    (ext_access_req & pass_request),
       .mem_adr_i    (padr),
       .mem_size_i   (psize),
-      .mem_type_i   (SINGLE),
+      .mem_type_i   (peripheral_biu_verilog_pkg::SINGLE),
       .mem_lock_i   (plock),
       .mem_prot_i   (pprot),
       .mem_we_i     (pwe),
@@ -473,7 +670,7 @@ module pu_riscv_dmem_ctrl #(
     .XLEN (XLEN),
     .PLEN (PLEN),
     .PORTS(MUX_PORTS)
-  ) pu_riscv_mux_inst (
+  ) u_pu_riscv_mux (
     .rst_ni(rst_ni),
     .clk_i (clk_i),
 
@@ -509,19 +706,23 @@ module pu_riscv_dmem_ctrl #(
   );
 
   // Results back to CPU
-  assign mem_ack_o = ext_ack | cache_ack | tcm_ack;
-  assign mem_err_o = ext_err | cache_err | pma_exception | pmp_exception;
+  assign mem_page_fault_o = translation_fault;
 
-  always @(*) begin
-    case ({ ext_ack, cache_ack, tcm_ack })
+  assign mem_err_o = ext_err | cache_err | pma_exception | pmp_exception | walk_access_error;
+
+  // Select the data returned by the responding memory path.
+  always @(*) begin : p_read_response
+    case ({
+      ext_ack, cache_ack, tcm_ack
+    })
       3'b001: begin
-        mem_q_o = tcm_q;
+        response = tcm_q;
       end
       3'b010: begin
-        mem_q_o = cache_q;
+        response = cache_q;
       end
       default: begin
-        mem_q_o = ext_q;
+        response = ext_q;
       end
     endcase
   end

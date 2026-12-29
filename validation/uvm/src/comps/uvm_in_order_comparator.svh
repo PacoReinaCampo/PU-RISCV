@@ -1,7 +1,7 @@
 //
 //------------------------------------------------------------------------------
 //   Copyright 2007-2011 Mentor Graphics Corporation
-//   Copyright 2007-2011 Cadence Design Systems, Inc. 
+//   Copyright 2007-2011 Cadence Design Systems, Inc.
 //   Copyright 2010-2011 Synopsys, Inc.
 //   All Rights Reserved Worldwide
 //
@@ -54,7 +54,7 @@
 //
 // Built in types (such as ints, bits, logic, and structs) can be compared using
 // the default values for comp_type, convert, and pair_type. For convenience,
-// you can use the subtype, <uvm_in_order_built_in_comparator #(T)> 
+// you can use the subtype, <uvm_in_order_built_in_comparator #(T)>
 // for built-in types.
 //
 // When T is a <uvm_object>, you can use the convenience subtype
@@ -69,23 +69,22 @@
 //
 //------------------------------------------------------------------------------
 
-class uvm_in_order_comparator 
-  #( type T = int ,
-     type comp_type = uvm_built_in_comp #( T ) ,
-     type convert = uvm_built_in_converter #( T ) , 
-     type pair_type = uvm_built_in_pair #( T ) )
-    extends uvm_component;
+class uvm_in_order_comparator #(
+  type T         = int,
+  type comp_type = uvm_built_in_comp#(T),
+  type convert   = uvm_built_in_converter#(T),
+  type pair_type = uvm_built_in_pair#(T)
+) extends uvm_component;
 
-  typedef uvm_in_order_comparator #(T,comp_type,convert,pair_type) this_type;
+  typedef uvm_in_order_comparator#(T, comp_type, convert, pair_type) this_type;
   `uvm_component_param_utils(this_type)
 
-  const static string type_name = 
-    "uvm_in_order_comparator #(T,comp_type,convert,pair_type)";
+  const static string type_name = "uvm_in_order_comparator #(T,comp_type,convert,pair_type)";
 
   // Port: before_export
   //
   // The export to which one stream of data is written. The port must be
-  // connected to an analysis port that will provide such data. 
+  // connected to an analysis port that will provide such data.
 
   uvm_analysis_export #(T) before_export;
 
@@ -93,7 +92,7 @@ class uvm_in_order_comparator
   // Port: after_export
   //
   // The export to which the other stream of data is written. The port must be
-  // connected to an analysis port that will provide such data. 
+  // connected to an analysis port that will provide such data.
 
   uvm_analysis_export #(T) after_export;
 
@@ -104,8 +103,8 @@ class uvm_in_order_comparator
   // Both matched and unmatched pairs are published via a pair_type objects.
   // Any connected analysis export(s) will receive these transaction pairs.
 
-  uvm_analysis_port   #(pair_type) pair_ap;
-  
+  uvm_analysis_port #(pair_type) pair_ap;
+
   local uvm_tlm_analysis_fifo #(T) m_before_fifo;
   local uvm_tlm_analysis_fifo #(T) m_after_fifo;
 
@@ -121,11 +120,11 @@ class uvm_in_order_comparator
 
     m_before_fifo = new("before", this);
     m_after_fifo  = new("after", this);
-    m_matches = 0;
-    m_mismatches = 0;
+    m_matches     = 0;
+    m_mismatches  = 0;
 
   endfunction
-  
+
   virtual function string get_type_name();
     return type_name;
   endfunction
@@ -140,34 +139,32 @@ class uvm_in_order_comparator
   //
   // Internal method.
   //
-  // Takes pairs of before and after transactions and compares them. 
+  // Takes pairs of before and after transactions and compares them.
   // Status information is updated according to the results of the comparison.
   // Each pair is published to the pair_ap analysis port.
 
   virtual task run_phase(uvm_phase phase);
- 
+
     pair_type pair;
-    T b;
-    T a;
-  
+    T         b;
+    T         a;
+
     string s;
-    super.run_phase(phase); 
+    super.run_phase(phase);
     forever begin
-      
+
       m_before_fifo.get(b);
       m_after_fifo.get(a);
-      
-      if(!comp_type::comp(b, a)) begin
 
-        $sformat(s, "%s differs from %s", convert::convert2string(a),
-                                          convert::convert2string(b));
+      if (!comp_type::comp(b, a)) begin
+
+        $sformat(s, "%s differs from %s", convert::convert2string(a), convert::convert2string(b));
 
         uvm_report_warning("Comparator Mismatch", s);
 
         m_mismatches++;
 
-      end
-      else begin
+      end else begin
         s = convert::convert2string(b);
         uvm_report_info("Comparator Match", s);
         m_matches++;
@@ -176,13 +173,13 @@ class uvm_in_order_comparator
       // we make the assumption here that a transaction "sent for
       // analysis" is safe from being edited by another process.
       // Hence, it is safe not to clone a and b.
-      
-      pair = new("after/before");
-      pair.first = a;
+
+      pair        = new("after/before");
+      pair.first  = a;
       pair.second = b;
       pair_ap.write(pair);
     end
-  
+
   endtask
 
 
@@ -192,10 +189,10 @@ class uvm_in_order_comparator
   // <uvm_tlm_fifo#(T)::flush> takes care of flushing the FIFOs.
 
   virtual function void flush();
-    m_matches = 0;
+    m_matches    = 0;
     m_mismatches = 0;
   endfunction
-  
+
 endclass
 
 
@@ -208,10 +205,11 @@ endclass
 //
 //------------------------------------------------------------------------------
 
-class uvm_in_order_built_in_comparator #(type T=int)
-  extends uvm_in_order_comparator #(T);
+class uvm_in_order_built_in_comparator #(
+  type T = int
+) extends uvm_in_order_comparator #(T);
 
-  typedef uvm_in_order_built_in_comparator #(T) this_type;
+  typedef uvm_in_order_built_in_comparator#(T) this_type;
   `uvm_component_param_utils(this_type)
 
   const static string type_name = "uvm_in_order_built_in_comparator #(T)";
@@ -219,8 +217,8 @@ class uvm_in_order_built_in_comparator #(type T=int)
   function new(string name, uvm_component parent);
     super.new(name, parent);
   endfunction
-  
-  virtual function string get_type_name ();
+
+  virtual function string get_type_name();
     return type_name;
   endfunction
 
@@ -237,22 +235,20 @@ endclass
 //
 //------------------------------------------------------------------------------
 
-class uvm_in_order_class_comparator #( type T = int )
-  extends uvm_in_order_comparator #( T , 
-                                     uvm_class_comp #( T ) , 
-                                     uvm_class_converter #( T ) , 
-                                     uvm_class_pair #( T, T ) );
+class uvm_in_order_class_comparator #(
+  type T = int
+) extends uvm_in_order_comparator #(T, uvm_class_comp #(T), uvm_class_converter #(T), uvm_class_pair #(T, T));
 
-  typedef uvm_in_order_class_comparator #(T) this_type;
+  typedef uvm_in_order_class_comparator#(T) this_type;
   `uvm_component_param_utils(this_type)
 
   const static string type_name = "uvm_in_order_class_comparator #(T)";
 
-  function new( string name  , uvm_component parent);
-    super.new( name, parent );
+  function new(string name, uvm_component parent);
+    super.new(name, parent);
   endfunction
-  
-  virtual function string get_type_name ();
+
+  virtual function string get_type_name();
     return type_name;
   endfunction
 

@@ -1,0 +1,83 @@
+////////////////////////////////////////////////////////////////////////////////
+//                                            __ _      _     _               //
+//                                           / _(_)    | |   | |              //
+//                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              //
+//               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              //
+//              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              //
+//               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              //
+//                  | |                                                       //
+//                  |_|                                                       //
+//                                                                            //
+//                                                                            //
+//              PU-RISCV                                                      //
+//              Processor verification                                        //
+//                                                                            //
+////////////////////////////////////////////////////////////////////////////////
+// Copyright (c) 2022-2025 by the author(s)
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+// THE SOFTWARE.
+//
+////////////////////////////////////////////////////////////////////////////////
+// Author(s):
+//   Paco Reina Campo <pacoreinacampo@queenfield.tech>
+
+// Combine the shared processor checks with the module contract.
+`include "peripheral_package.sv"
+`include "peripheral_module_scoreboard.sv"
+
+// Sample level-specific activity before the common checker consumes completion.
+module pu_riscv_observer (
+  // The wrapper reports qualified debug writes separately from retirement.
+  input wire        debug_ack_i,
+  // Sample retirement and host completion on the rising edge.
+  input wire        clk_i,
+  input wire        rst_ni,
+  input wire        valid_i,
+  input wire [63:0] pc_i,
+  input wire [31:0] instr_i,
+  input wire        done_i,
+  input wire [31:0] status_i
+);
+  // Own one scoreboard for all reset epochs of the current simulation.
+  module_scoreboard level_board;
+
+  // Allocate the level-specific checker before the first active cycle.
+  initial begin : p_create_level_board
+    level_board = new();
+    if (level_board == null) begin
+      $fatal(1, "* FAILED: missing module scoreboard");
+    end
+  end
+
+  // Synchronous dispatch avoids races with the common final status check.
+  function automatic void sample_level();
+    if (rst_ni === 1'b0) begin
+      level_board.clear();
+    end else begin
+      level_board.sample(debug_ack_i);
+      if (done_i) begin
+        level_board.drain();
+      end
+    end
+  endfunction
+
+  `define PU_RISCV_CLASSES_EXTENDED
+  `include "peripheral_test.sv"
+  `undef PU_RISCV_CLASSES_EXTENDED
+endmodule

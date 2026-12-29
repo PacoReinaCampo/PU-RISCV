@@ -1,3 +1,4 @@
+#!/bin/sh
 ###################################################################################
 ##                                            __ _      _     _                  ##
 ##                                           / _(_)    | |   | |                 ##
@@ -41,6 +42,8 @@
 ##   Paco Reina Campo <pacoreinacampo@queenfield.tech>                           ##
 ##                                                                               ##
 ###################################################################################
+set -eu
+cd -- "$(dirname -- "$0")"
 
-tree -P '*.sv' application > TREE-CLASSES-APPLICATION.txt
-tree -P '*.sv' library > TREE-CLASSES-LIBRARY.txt
+tree -P '*.sv|*.svh' library > TREE-CLASSES-LIBRARY.txt
+tree -P '*.sv|*.svh' application > TREE-CLASSES-APPLICATION.txt

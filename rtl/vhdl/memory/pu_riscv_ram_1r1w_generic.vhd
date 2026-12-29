@@ -45,12 +45,15 @@ use ieee.numeric_std.all;
 
 use work.vhdl_pkg.all;
 
+-- Inferred memory with separate read and write ports.
 entity pu_riscv_ram_1r1w_generic is
   generic (
+    -- Address and data widths.
     ABITS : integer := 10;
     DBITS : integer := 32
     );
   port (
+    -- Reset and clock connections.
     rst_ni : in std_logic;
     clk_i  : in std_logic;
 
@@ -66,49 +69,38 @@ entity pu_riscv_ram_1r1w_generic is
     );
 end pu_riscv_ram_1r1w_generic;
 
+-- Apply write enables to individual lanes while sampling the read port.
 architecture rtl of pu_riscv_ram_1r1w_generic is
   ------------------------------------------------------------------------------
   -- Variables
   ------------------------------------------------------------------------------
-  signal mem_array : std_logic_matrix(2**ABITS-1 downto 0)(DBITS-1 downto 0);  -- memory array
+  signal mem_array : std_logic_matrix(2 ** ABITS - 1 downto 0)(DBITS - 1 downto 0);  -- memory array
 
 begin
   ------------------------------------------------------------------------------
   -- Module Body
   ------------------------------------------------------------------------------
 
-  -- write side
-  generating_0 : for i in 0 to (DBITS+7)/8 - 1 generate
-    generating_1 : if (i*8+8 > DBITS) generate
-      processing_0 : process (clk_i)
-      begin
-        if (rising_edge(clk_i)) then
-          if (we_i = '1' and be_i(i) = '1') then
-            mem_array(to_integer(unsigned(waddr_i)))(DBITS-1 downto i*8) <= din_i(DBITS-1 downto i*8);
+  -- A single driver owns the entire array, including partially enabled words.
+  -- Both write and byte enables are active high on this port.
+  p_write_word : process (clk_i)
+  begin
+    if rising_edge(clk_i) then
+      if we_i = '1' then
+        for bit_index in 0 to DBITS - 1 loop
+          if be_i(bit_index / 8) = '1' then
+            mem_array(to_integer(unsigned(waddr_i)))(bit_index) <= din_i(bit_index);
           end if;
-        end if;
-      end process;
-    end generate;
+        end loop;
+      end if;
+    end if;
+  end process p_write_word;
 
-    generating_2 : if (i*8+8 <= DBITS) generate
-      processing_1 : process (clk_i)
-      begin
-        if (rising_edge(clk_i)) then
-          if (we_i = '1' and be_i(i) = '1') then
-            mem_array(to_integer(unsigned(waddr_i)))((i+1)*8-1 downto i*8) <= din_i((i+1)*8-1 downto i*8);
-          end if;
-        end if;
-      end process;
-    end generate;
-  end generate;
-
-  -- read side
-
-  -- per Altera's recommendations. Prevents bypass logic
-  processing_2 : process (clk_i)
+  -- Return the stored word on a simultaneous read and write.
+  p_read_data : process (clk_i)
   begin
     if (rising_edge(clk_i)) then
       dout_o <= mem_array(to_integer(unsigned(raddr_i)));
     end if;
-  end process;
-end rtl;
+  end process p_read_data;
+end architecture rtl;

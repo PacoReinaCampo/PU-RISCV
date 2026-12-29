@@ -9,8 +9,6 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -37,21 +35,21 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Allow the same million-cycle execution budget as the task-based host interface.
 class peripheral_uvm_sequence extends uvm_sequence #(peripheral_uvm_sequence_item);
-  // Sequence Item method instantiation
-  peripheral_uvm_sequence_item req;
-
-  // Utility declaration
   `uvm_object_utils(peripheral_uvm_sequence)
 
-  // Constructor
-  function new(string name = "sequence");
+  function new(string name = "observe_program");  // Instance name for the UVM hierarchy.
     super.new(name);
   endfunction
 
-  // Sequence body
+  // Request a bounded observation window.
   task body();
-    `uvm_info(get_type_name(), "Base Sequence: Inside Body", UVM_LOW);
-    `uvm_do(req);
+    // The request carries the cycle budget.
+    peripheral_uvm_sequence_item request;
+    request = peripheral_uvm_sequence_item::type_id::create("request");
+    start_item(request);
+    request.cycle = 1_000_000;
+    finish_item(request);
   endtask
 endclass

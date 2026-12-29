@@ -42,8 +42,9 @@
 //                                                                               //
 ///////////////////////////////////////////////////////////////////////////////////
 
-sv work ../../../../../../../rtl/verilog/pkg/peripheral/axi4/peripheral_axi4_pkg.sv
-
-sv work ../../../../../../../verification/uvm/library/core/apb4/peripheral_uvm_testbench.sv
-
-sv work ../../../../../../../verification/uvm/application/core/apb4/peripheral_design.sv
+vhdl2008 work ../../../../../../../rtl/vhdl/pkg/core/vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/pkg/core/peripheral_biu_vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/pkg/core/pu_riscv_vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/core/decode/pu_riscv_id.vhd
+sv work ../../../../../../../verification/uvm/library/core/decode/pu_riscv_id_unit_uvm.sv
+sv work ../../../../../../../verification/uvm/application/core/decode/pu_riscv_id_unit_testbench.sv

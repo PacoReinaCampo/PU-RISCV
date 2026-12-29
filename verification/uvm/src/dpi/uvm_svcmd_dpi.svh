@@ -1,7 +1,7 @@
 //
 //------------------------------------------------------------------------------
 //   Copyright 2011 Mentor Graphics Corporation
-//   Copyright 2011 Cadence Design Systems, Inc. 
+//   Copyright 2011 Cadence Design Systems, Inc.
 //   Copyright 2011 Synopsys, Inc.
 //   All Rights Reserved Worldwide
 //
@@ -24,11 +24,11 @@
 // lists.
 
 `ifndef UVM_CMDLINE_NO_DPI
-import "DPI-C" function string uvm_dpi_get_next_arg_c (int init);
-import "DPI-C" function string uvm_dpi_get_tool_name_c ();
-import "DPI-C" function string uvm_dpi_get_tool_version_c ();
+import "DPI-C" function string uvm_dpi_get_next_arg_c(int init);
+import "DPI-C" function string uvm_dpi_get_tool_name_c();
+import "DPI-C" function string uvm_dpi_get_tool_version_c();
 
-function string uvm_dpi_get_next_arg(int init=0);
+function string uvm_dpi_get_next_arg(int init = 0);
   return uvm_dpi_get_next_arg_c(init);
 endfunction
 
@@ -41,11 +41,14 @@ function string uvm_dpi_get_tool_version();
 endfunction
 
 import "DPI-C" function chandle uvm_dpi_regcomp(string regex);
-import "DPI-C" function int uvm_dpi_regexec(chandle preg, string str);
+import "DPI-C" function int uvm_dpi_regexec(
+  chandle preg,
+  string  str
+);
 import "DPI-C" function void uvm_dpi_regfree(chandle preg);
 
 `else
-function string uvm_dpi_get_next_arg(int init=0);
+function string uvm_dpi_get_next_arg(int init = 0);
   return "";
 endfunction
 
@@ -58,8 +61,13 @@ function string uvm_dpi_get_tool_version();
 endfunction
 
 
-function chandle uvm_dpi_regcomp(string regex); return null; endfunction
-function int uvm_dpi_regexec(chandle preg, string str); return 0; endfunction
-function void uvm_dpi_regfree(chandle preg); endfunction
+function chandle uvm_dpi_regcomp(string regex);
+  return null;
+endfunction
+function int uvm_dpi_regexec(chandle preg, string str);
+  return 0;
+endfunction
+function void uvm_dpi_regfree(chandle preg);
+endfunction
 
 `endif

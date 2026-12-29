@@ -42,10 +42,6 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../validation/types/application/bfm/axi4/peripheral_types_design.vhd
-../../../../../../../validation/types/application/bfm/axi4/peripheral_types_design_pkg.vhd
-
-../../../../../../../validation/types/library/bfm/axi4/peripheral_types_model.vhd
-../../../../../../../validation/types/library/bfm/axi4/peripheral_types_model_pkg.vhd
-
-../../../../../../../validation/types/library/bfm/axi4/peripheral_types_testbench.vhd
+# Mixed HDL source order for ModelSim. Use make for libraries, generics and elaboration.
+vcom -2008 ../../../../../../../validation/types/library/bfm/axi4/pu_riscv_bfm_pkg.vhd ../../../../../../../validation/types/library/bfm/axi4/peripheral_model_pkg.vhd ../../../../../../../validation/types/application/bfm/axi4/peripheral_testbench.vhd
+vlog -sv ../../../../../../../rtl/verilog/pkg/module/peripheral_axi4_verilog_pkg.sv ../../../../../../../rtl/verilog/pkg/core/peripheral_biu_verilog_pkg.sv ../../../../../../../rtl/verilog/pkg/core/pu_riscv_verilog_pkg.sv ../../../../../../../rtl/verilog/module/axi4/pu_riscv_biu2axi4.sv ../../../../../../../rtl/verilog/bfm/axi4/peripheral_bfm_slave_generic_axi4.sv ../../../../../../../rtl/verilog/bfm/axi4/peripheral_bfm_slave_axi4.sv

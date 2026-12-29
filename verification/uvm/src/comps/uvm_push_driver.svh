@@ -1,7 +1,7 @@
 //
 //------------------------------------------------------------------------------
 //   Copyright 2007-2011 Mentor Graphics Corporation
-//   Copyright 2007-2011 Cadence Design Systems, Inc. 
+//   Copyright 2007-2011 Cadence Design Systems, Inc.
 //   Copyright 2010 Synopsys, Inc.
 //   All Rights Reserved Worldwide
 //
@@ -36,17 +36,19 @@
 //
 //------------------------------------------------------------------------------
 
-class uvm_push_driver #(type REQ=uvm_sequence_item,
-                        type RSP=REQ) extends uvm_component;
+class uvm_push_driver #(
+  type REQ = uvm_sequence_item,
+  type RSP = REQ
+) extends uvm_component;
 
   // Port: req_export
   //
-  // This export provides the blocking put interface whose default 
+  // This export provides the blocking put interface whose default
   // implementation produces an error. Derived drivers must override ~put~
   // with an appropriate implementation (and not call super.put). Ports
   // connected to this export will supply the driver with transactions.
 
-  uvm_blocking_put_imp #(REQ, uvm_push_driver #(REQ,RSP)) req_export;
+  uvm_blocking_put_imp #(REQ, uvm_push_driver #(REQ, RSP)) req_export;
 
   // Port: rsp_port
   //
@@ -64,7 +66,7 @@ class uvm_push_driver #(type REQ=uvm_sequence_item,
   // constructor arguments for <uvm_component>: ~name~ is the name of the
   // instance, and ~parent~ is the handle to the hierarchical parent, if any.
 
-  function new (string name, uvm_component parent);
+  function new(string name, uvm_component parent);
     super.new(name, parent);
     req_export = new("req_export", this);
     rsp_port   = new("rsp_port", this);
@@ -72,25 +74,23 @@ class uvm_push_driver #(type REQ=uvm_sequence_item,
 
   function void check_port_connections();
     if (req_export.size() != 1)
-    uvm_report_fatal("Connection Error",
-                     $sformatf("Must connect to seq_item_port(%0d)",
-                               req_export.size()), UVM_NONE);
+      uvm_report_fatal("Connection Error", $sformatf("Must connect to seq_item_port(%0d)", req_export.size()),
+                       UVM_NONE);
   endfunction
-  
+
   virtual function void end_of_elaboration_phase(uvm_phase phase);
     super.end_of_elaboration_phase(phase);
     check_port_connections();
   endfunction
-  
+
   virtual task put(REQ item);
     uvm_report_fatal("UVM_PUSH_DRIVER", "Put task for push driver is not implemented", UVM_NONE);
   endtask
 
   const static string type_name = "uvm_push_driver #(REQ,RSP)";
 
-  virtual function string get_type_name ();
+  virtual function string get_type_name();
     return type_name;
   endfunction
 
 endclass
-

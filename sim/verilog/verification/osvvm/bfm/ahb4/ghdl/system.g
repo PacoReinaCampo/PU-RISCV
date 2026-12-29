@@ -1,5 +1,3 @@
-ghdl -a --std=08 ../../../../../../../verification/osvvm/application/bfm/ahb4/peripheral_osvvm_design.vhd
-ghdl -a --std=08 ../../../../../../../verification/osvvm/application/bfm/ahb4/peripheral_osvvm_design_pkg.vhd
-ghdl -a --std=08 ../../../../../../../verification/osvvm/library/bfm/ahb4/peripheral_osvvm_model.vhd
-ghdl -a --std=08 ../../../../../../../verification/osvvm/library/bfm/ahb4/peripheral_osvvm_model_pkg.vhd
-ghdl -a --std=08 ../../../../../../../verification/osvvm/library/bfm/ahb4/peripheral_osvvm_testbench.vhd
+# Mixed HDL source order for ModelSim. Use make for libraries, generics and elaboration.
+vcom -2008 ../../../../../../../verification/osvvm/library/bfm/ahb4/pu_riscv_bfm_pkg.vhd ../../../../../../../verification/osvvm/library/bfm/ahb4/peripheral_model_pkg.vhd ../../../../../../../verification/osvvm/application/bfm/ahb4/peripheral_testbench.vhd
+vlog -sv ../../../../../../../rtl/verilog/pkg/module/peripheral_ahb4_verilog_pkg.sv ../../../../../../../rtl/verilog/pkg/core/peripheral_biu_verilog_pkg.sv ../../../../../../../rtl/verilog/pkg/core/pu_riscv_verilog_pkg.sv ../../../../../../../rtl/verilog/module/ahb4/pu_riscv_biu2ahb4.sv ../../../../../../../rtl/verilog/bfm/ahb4/peripheral_bfm_slave_generic_ahb4.sv ../../../../../../../rtl/verilog/bfm/ahb4/peripheral_bfm_slave_ahb4.sv

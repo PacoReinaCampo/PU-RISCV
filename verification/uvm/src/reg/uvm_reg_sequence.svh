@@ -20,8 +20,8 @@
 //    permissions and limitations under the License.
 // -------------------------------------------------------------
 //
- 
-  
+
+
 //------------------------------------------------------------------------------
 // TITLE: Register Sequence Classes
 //------------------------------------------------------------------------------
@@ -29,7 +29,7 @@
 // This section defines the base classes used for register stimulus generation.
 //------------------------------------------------------------------------------
 
-                                                              
+
 //------------------------------------------------------------------------------
 //
 // CLASS: uvm_reg_sequence
@@ -41,7 +41,7 @@
 //   provides convenience methods for reading and writing registers and
 //   memories. Users implement the body() method to interact directly with
 //   the RegModel model (held in the <model> property) or indirectly via the
-//   delegation methods in this class. 
+//   delegation methods in this class.
 //
 // - When used as a translation sequence, objects of this class are
 //   executed directly on a bus sequencer which are used in support of a layered sequencer
@@ -49,14 +49,16 @@
 //
 // Register operations do not require extending this class if none of the above
 // services are needed. Register test sequences can be extend from the base
-// <uvm_sequence #(REQ,RSP)> base class or even from outside a sequence. 
+// <uvm_sequence #(REQ,RSP)> base class or even from outside a sequence.
 //
 // Note- The convenience API not yet implemented.
 //------------------------------------------------------------------------------
 
-class uvm_reg_sequence #(type BASE=uvm_sequence #(uvm_reg_item)) extends BASE;
+class uvm_reg_sequence #(
+  type BASE = uvm_sequence#(uvm_reg_item)
+) extends BASE;
 
-  `uvm_object_param_utils(uvm_reg_sequence #(BASE))
+  `uvm_object_param_utils(uvm_reg_sequence#(BASE))
 
   // Parameter: BASE
   //
@@ -70,14 +72,14 @@ class uvm_reg_sequence #(type BASE=uvm_sequence #(uvm_reg_item)) extends BASE;
   //
   // When used as a virtual test sequence without a sequencer, ~BASE~ does
   // not need to be specified, i.e. the default specialization is adequate.
-  // 
+  //
   // To maximize opportunities for reuse, user-defined RegModel sequences should
   // "promote" the BASE parameter.
   //
   // | class my_reg_sequence #(type BASE=uvm_sequence #(uvm_reg_item))
   // |                               extends uvm_reg_sequence #(BASE);
   //
-  // This way, the RegModel sequence can be extended from 
+  // This way, the RegModel sequence can be extended from
   // user-defined base sequences.
 
 
@@ -113,7 +115,7 @@ class uvm_reg_sequence #(type BASE=uvm_sequence #(uvm_reg_item)) extends BASE;
   //
   // Create a new instance, giving it the optional ~name~.
   //
-  function new (string name="uvm_reg_sequence_inst");
+  function new(string name = "uvm_reg_sequence_inst");
     super.new(name);
   endfunction
 
@@ -122,7 +124,7 @@ class uvm_reg_sequence #(type BASE=uvm_sequence #(uvm_reg_item)) extends BASE;
   //
   // Continually gets a register transaction from the configured upstream
   // sequencer, <reg_seqr>, and executes the corresponding bus transaction
-  // via <do_reg_item>. 
+  // via <do_reg_item>.
   //
   // User-defined RegModel test sequences must override body() and not call
   // super.body(), else a warning will be issued and the calling process
@@ -131,18 +133,17 @@ class uvm_reg_sequence #(type BASE=uvm_sequence #(uvm_reg_item)) extends BASE;
   virtual task body();
     if (m_sequencer == null) begin
       `uvm_fatal("NO_SEQR", {"Sequence executing as translation sequence, ",
-         "but is not associated with a sequencer (m_sequencer == null)"})
+                             "but is not associated with a sequencer (m_sequencer == null)"})
     end
     if (reg_seqr == null) begin
-      `uvm_warning("REG_XLATE_NO_SEQR",
-         {"Executing RegModel translation sequence on sequencer ",
-       m_sequencer.get_full_name(),"' does not have an upstream sequencer defined. ",
-       "Execution of register items available only via direct calls to 'do_reg_item'"})
-      wait(0);
+      `uvm_warning("REG_XLATE_NO_SEQR", {
+                   "Executing RegModel translation sequence on sequencer ", m_sequencer.get_full_name(),
+                   "' does not have an upstream sequencer defined. ",
+                   "Execution of register items available only via direct calls to 'do_reg_item'"})
+      wait (0);
     end
-    `uvm_info("REG_XLATE_SEQ_START",
-       {"Starting RegModel translation sequence on sequencer ",
-       m_sequencer.get_full_name(),"'"},UVM_LOW)
+    `uvm_info("REG_XLATE_SEQ_START", {"Starting RegModel translation sequence on sequencer ",
+                                      m_sequencer.get_full_name(), "'"}, UVM_LOW)
     forever begin
       uvm_reg_item reg_item;
       reg_seqr.peek(reg_item);
@@ -153,7 +154,10 @@ class uvm_reg_sequence #(type BASE=uvm_sequence #(uvm_reg_item)) extends BASE;
   endtask
 
 
-  typedef enum { LOCAL, UPSTREAM } seq_parent_e;
+  typedef enum {
+    LOCAL,
+    UPSTREAM
+  } seq_parent_e;
 
   seq_parent_e parent_select = LOCAL;
 
@@ -168,326 +172,248 @@ class uvm_reg_sequence #(type BASE=uvm_sequence #(uvm_reg_item)) extends BASE;
   // this sequencer.
   //
   virtual task do_reg_item(uvm_reg_item rw);
-     string rws=rw.convert2string();
-    if (m_sequencer == null)
-     `uvm_fatal("REG/DO_ITEM/NULL","do_reg_item: m_sequencer is null") 
-    if (adapter == null)
-     `uvm_fatal("REG/DO_ITEM/NULL","do_reg_item: adapter handle is null") 
+    string rws = rw.convert2string();
+    if (m_sequencer == null) `uvm_fatal("REG/DO_ITEM/NULL", "do_reg_item: m_sequencer is null")
+    if (adapter == null) `uvm_fatal("REG/DO_ITEM/NULL", "do_reg_item: adapter handle is null")
 
-    `uvm_info("DO_RW_ACCESS",{"Doing transaction: ",rws},UVM_HIGH)
+    `uvm_info("DO_RW_ACCESS", {"Doing transaction: ", rws}, UVM_HIGH)
 
     if (parent_select == LOCAL) begin
       upstream_parent = rw.parent;
-      rw.parent = this;
+      rw.parent       = this;
     end
 
-    if (rw.kind == UVM_WRITE)
-      rw.local_map.do_bus_write(rw, m_sequencer, adapter);
-    else
-      rw.local_map.do_bus_read(rw, m_sequencer, adapter);
-    
-    if (parent_select == LOCAL)
-       rw.parent = upstream_parent;
+    if (rw.kind == UVM_WRITE) rw.local_map.do_bus_write(rw, m_sequencer, adapter);
+    else rw.local_map.do_bus_read(rw, m_sequencer, adapter);
+
+    if (parent_select == LOCAL) rw.parent = upstream_parent;
   endtask
 
 
-   //----------------------------------
-   // Group: Convenience Write/Read API
-   //----------------------------------
-   //
-   // The following methods delegate to the corresponding method in the 
-   // register or memory element. They allow a sequence ~body()~ to do
-   // reads and writes without having to explicitly supply itself to
-   // ~parent~ sequence argument. Thus, a register write
-   //
-   //| model.regA.write(status, value, .parent(this));
-   //
-   // can be written instead as
-   //
-   //| write_reg(model.regA, status, value);
-   //
+  //----------------------------------
+  // Group: Convenience Write/Read API
+  //----------------------------------
+  //
+  // The following methods delegate to the corresponding method in the
+  // register or memory element. They allow a sequence ~body()~ to do
+  // reads and writes without having to explicitly supply itself to
+  // ~parent~ sequence argument. Thus, a register write
+  //
+  //| model.regA.write(status, value, .parent(this));
+  //
+  // can be written instead as
+  //
+  //| write_reg(model.regA, status, value);
+  //
 
 
-   // Task: write_reg
-   //
-   // Writes the given register ~rg~ using <uvm_reg::write>, supplying 'this' as
-   // the ~parent~ argument. Thus,
-   //
-   //| write_reg(model.regA, status, value);
-   //
-   // is equivalent to
-   //
-   //| model.regA.write(status, value, .parent(this));
-   //
-   virtual task write_reg(input  uvm_reg           rg,
-                          output uvm_status_e      status,
-                          input  uvm_reg_data_t    value,
-                          input  uvm_path_e        path = UVM_DEFAULT_PATH,
-                          input  uvm_reg_map       map = null,
-                          input  int               prior = -1,
-                          input  uvm_object        extension = null,
-                          input  string            fname = "",
-                          input  int               lineno = 0);
-      if (rg == null)
-        `uvm_error("NO_REG","Register argument is null")
-      else
-        rg.write(status,value,path,map,this,prior,extension,fname,lineno);
-   endtask
+  // Task: write_reg
+  //
+  // Writes the given register ~rg~ using <uvm_reg::write>, supplying 'this' as
+  // the ~parent~ argument. Thus,
+  //
+  //| write_reg(model.regA, status, value);
+  //
+  // is equivalent to
+  //
+  //| model.regA.write(status, value, .parent(this));
+  //
+  virtual task write_reg(input uvm_reg rg, output uvm_status_e status, input uvm_reg_data_t value,
+                         input uvm_path_e path = UVM_DEFAULT_PATH, input uvm_reg_map map = null, input int prior = -1,
+                         input uvm_object extension = null, input string fname = "", input int lineno = 0);
+    if (rg == null) `uvm_error("NO_REG", "Register argument is null")
+    else rg.write(status, value, path, map, this, prior, extension, fname, lineno);
+  endtask
 
 
-   // Task: read_reg
-   //
-   // Reads the given register ~rg~ using <uvm_reg::read>, supplying 'this' as
-   // the ~parent~ argument. Thus,
-   //
-   //| read_reg(model.regA, status, value);
-   //
-   // is equivalent to
-   //
-   //| model.regA.read(status, value, .parent(this));
-   //
-   //
-   virtual task read_reg(input  uvm_reg           rg,
-                         output uvm_status_e      status,
-                         output uvm_reg_data_t    value,
-                         input  uvm_path_e        path = UVM_DEFAULT_PATH,
-                         input  uvm_reg_map       map = null,
-                         input  int               prior = -1,
-                         input  uvm_object        extension = null,
-                         input  string            fname = "",
-                         input  int               lineno = 0);
-      if (rg == null)
-        `uvm_error("NO_REG","Register argument is null")
-      else
-        rg.read(status,value,path,map,this,prior,extension,fname,lineno);
-   endtask
+  // Task: read_reg
+  //
+  // Reads the given register ~rg~ using <uvm_reg::read>, supplying 'this' as
+  // the ~parent~ argument. Thus,
+  //
+  //| read_reg(model.regA, status, value);
+  //
+  // is equivalent to
+  //
+  //| model.regA.read(status, value, .parent(this));
+  //
+  //
+  virtual task read_reg(input uvm_reg rg, output uvm_status_e status, output uvm_reg_data_t value,
+                        input uvm_path_e path = UVM_DEFAULT_PATH, input uvm_reg_map map = null, input int prior = -1,
+                        input uvm_object extension = null, input string fname = "", input int lineno = 0);
+    if (rg == null) `uvm_error("NO_REG", "Register argument is null")
+    else rg.read(status, value, path, map, this, prior, extension, fname, lineno);
+  endtask
 
 
 
-   // Task: poke_reg
-   //
-   // Pokes the given register ~rg~ using <uvm_reg::poke>, supplying 'this' as
-   // the ~parent~ argument. Thus,
-   //
-   //| poke_reg(model.regA, status, value);
-   //
-   // is equivalent to
-   //
-   //| model.regA.poke(status, value, .parent(this));
-   //
-   //
-   virtual task poke_reg(input  uvm_reg           rg,
-                         output uvm_status_e      status,
-                         input  uvm_reg_data_t    value,
-                         input  string            kind = "",
-                         input  uvm_object        extension = null,
-                         input  string            fname = "",
-                         input  int               lineno = 0);
-      if (rg == null)
-        `uvm_error("NO_REG","Register argument is null")
-      else
-        rg.poke(status,value,kind,this,extension,fname,lineno);
-   endtask
+  // Task: poke_reg
+  //
+  // Pokes the given register ~rg~ using <uvm_reg::poke>, supplying 'this' as
+  // the ~parent~ argument. Thus,
+  //
+  //| poke_reg(model.regA, status, value);
+  //
+  // is equivalent to
+  //
+  //| model.regA.poke(status, value, .parent(this));
+  //
+  //
+  virtual task poke_reg(input uvm_reg rg, output uvm_status_e status, input uvm_reg_data_t value,
+                        input string kind = "", input uvm_object extension = null, input string fname = "",
+                        input int lineno = 0);
+    if (rg == null) `uvm_error("NO_REG", "Register argument is null")
+    else rg.poke(status, value, kind, this, extension, fname, lineno);
+  endtask
 
 
 
-   // Task: peek_reg
-   //
-   // Peeks the given register ~rg~ using <uvm_reg::peek>, supplying 'this' as
-   // the ~parent~ argument. Thus,
-   //
-   //| peek_reg(model.regA, status, value);
-   //
-   // is equivalent to
-   //
-   //| model.regA.peek(status, value, .parent(this));
-   //
-   virtual task peek_reg(input  uvm_reg           rg,
-                         output uvm_status_e      status,
-                         output uvm_reg_data_t    value,
-                         input  string            kind = "",
-                         input  uvm_object        extension = null,
-                         input  string            fname = "",
-                         input  int               lineno = 0);
-      if (rg == null)
-        `uvm_error("NO_REG","Register argument is null")
-      else
-        rg.peek(status,value,kind,this,extension,fname,lineno);
-   endtask
-
-   
-   
-   // Task: update_reg
-   //
-   // Updates the given register ~rg~ using <uvm_reg::update>, supplying 'this' as
-   // the ~parent~ argument. Thus,
-   //
-   //| update_reg(model.regA, status, value);
-   //
-   // is equivalent to
-   //
-   //| model.regA.update(status, value, .parent(this));
-   //
-   virtual task update_reg(input  uvm_reg           rg,
-                           output uvm_status_e      status,
-                           input  uvm_path_e        path = UVM_DEFAULT_PATH,
-                           input  uvm_reg_map       map = null,
-                           input  int               prior = -1,
-                           input  uvm_object        extension = null,
-                           input  string            fname = "",
-                           input  int               lineno = 0);
-      if (rg == null)
-        `uvm_error("NO_REG","Register argument is null")
-      else
-        rg.update(status,path,map,this,prior,extension,fname,lineno);
-   endtask
+  // Task: peek_reg
+  //
+  // Peeks the given register ~rg~ using <uvm_reg::peek>, supplying 'this' as
+  // the ~parent~ argument. Thus,
+  //
+  //| peek_reg(model.regA, status, value);
+  //
+  // is equivalent to
+  //
+  //| model.regA.peek(status, value, .parent(this));
+  //
+  virtual task peek_reg(input uvm_reg rg, output uvm_status_e status, output uvm_reg_data_t value,
+                        input string kind = "", input uvm_object extension = null, input string fname = "",
+                        input int lineno = 0);
+    if (rg == null) `uvm_error("NO_REG", "Register argument is null")
+    else rg.peek(status, value, kind, this, extension, fname, lineno);
+  endtask
 
 
 
-   // Task: mirror_reg
-   //
-   // Mirrors the given register ~rg~ using <uvm_reg::mirror>, supplying 'this' as
-   // the ~parent~ argument. Thus,
-   //
-   //| mirror_reg(model.regA, status, UVM_CHECK);
-   //
-   // is equivalent to
-   //
-   //| model.regA.mirror(status, UVM_CHECK, .parent(this));
-   //
-   virtual task mirror_reg(input  uvm_reg       rg,
-                           output uvm_status_e  status,
-                           input  uvm_check_e   check  = UVM_NO_CHECK,
-                           input  uvm_path_e    path = UVM_DEFAULT_PATH,
-                           input  uvm_reg_map   map = null,
-                           input  int           prior = -1,
-                           input  uvm_object    extension = null,
-                           input  string        fname = "",
-                           input  int           lineno = 0);
-      if (rg == null)
-        `uvm_error("NO_REG","Register argument is null")
-      else
-        rg.mirror(status,check,path,map,this,prior,extension,fname,lineno);
-   endtask
-
-  
-
-   // Task: write_mem
-   //
-   // Writes the given memory ~mem~ using <uvm_mem::write>, supplying 'this' as
-   // the ~parent~ argument. Thus,
-   //
-   //| write_mem(model.regA, status, offset, value);
-   //
-   // is equivalent to
-   //
-   //| model.regA.write(status, offset, value, .parent(this));
-   //
-   virtual task write_mem(input  uvm_mem           mem,
-                          output uvm_status_e      status,
-                          input  uvm_reg_addr_t    offset,
-                          input  uvm_reg_data_t    value,
-                          input  uvm_path_e        path = UVM_DEFAULT_PATH,
-                          input  uvm_reg_map       map = null,
-                          input  int               prior = -1,
-                          input  uvm_object        extension = null,
-                          input  string            fname = "",
-                          input  int               lineno = 0);
-      if (mem == null)
-        `uvm_error("NO_MEM","Memory argument is null")
-      else
-        mem.write(status,offset,value,path,map,this,prior,extension,fname,lineno);
-   endtask
-
-
-   // Task: read_mem
-   //
-   // Reads the given memory ~mem~ using <uvm_mem::read>, supplying 'this' as
-   // the ~parent~ argument. Thus,
-   //
-   //| read_mem(model.regA, status, offset, value);
-   //
-   // is equivalent to
-   //
-   //| model.regA.read(status, offset, value, .parent(this));
-   //
-   //
-   virtual task read_mem(input  uvm_mem           mem,
-                         output uvm_status_e      status,
-                         input  uvm_reg_addr_t    offset,
-                         output uvm_reg_data_t    value,
-                         input  uvm_path_e        path = UVM_DEFAULT_PATH,
-                         input  uvm_reg_map       map = null,
-                         input  int               prior = -1,
-                         input  uvm_object        extension = null,
-                         input  string            fname = "",
-                         input  int               lineno = 0);
-      if (mem == null)
-        `uvm_error("NO_MEM","Memory argument is null")
-      else
-        mem.read(status,offset,value,path,map,this,prior,extension,fname,lineno);
-   endtask
+  // Task: update_reg
+  //
+  // Updates the given register ~rg~ using <uvm_reg::update>, supplying 'this' as
+  // the ~parent~ argument. Thus,
+  //
+  //| update_reg(model.regA, status, value);
+  //
+  // is equivalent to
+  //
+  //| model.regA.update(status, value, .parent(this));
+  //
+  virtual task update_reg(input uvm_reg rg, output uvm_status_e status, input uvm_path_e path = UVM_DEFAULT_PATH,
+                          input uvm_reg_map map = null, input int prior = -1, input uvm_object extension = null,
+                          input string fname = "", input int lineno = 0);
+    if (rg == null) `uvm_error("NO_REG", "Register argument is null")
+    else rg.update(status, path, map, this, prior, extension, fname, lineno);
+  endtask
 
 
 
-   // Task: poke_mem
-   //
-   // Pokes the given memory ~mem~ using <uvm_mem::poke>, supplying 'this' as
-   // the ~parent~ argument. Thus,
-   //
-   //| poke_mem(model.regA, status, offset, value);
-   //
-   // is equivalent to
-   //
-   //| model.regA.poke(status, offset, value, .parent(this));
-   //
-   //
-   virtual task poke_mem(input  uvm_mem           mem,
-                         output uvm_status_e      status,
-                         input  uvm_reg_addr_t    offset,
-                         input  uvm_reg_data_t    value,
-                         input  string            kind = "",
-                         input  uvm_object        extension = null,
-                         input  string            fname = "",
-                         input  int               lineno = 0);
-      if (mem == null)
-        `uvm_error("NO_MEM","Memory argument is null")
-      else
-        mem.poke(status,offset,value,kind,this,extension,fname,lineno);
-   endtask
+  // Task: mirror_reg
+  //
+  // Mirrors the given register ~rg~ using <uvm_reg::mirror>, supplying 'this' as
+  // the ~parent~ argument. Thus,
+  //
+  //| mirror_reg(model.regA, status, UVM_CHECK);
+  //
+  // is equivalent to
+  //
+  //| model.regA.mirror(status, UVM_CHECK, .parent(this));
+  //
+  virtual task mirror_reg(input uvm_reg rg, output uvm_status_e status, input uvm_check_e check = UVM_NO_CHECK,
+                          input uvm_path_e path = UVM_DEFAULT_PATH, input uvm_reg_map map = null, input int prior = -1,
+                          input uvm_object extension = null, input string fname = "", input int lineno = 0);
+    if (rg == null) `uvm_error("NO_REG", "Register argument is null")
+    else rg.mirror(status, check, path, map, this, prior, extension, fname, lineno);
+  endtask
 
 
 
-   // Task: peek_mem
-   //
-   // Peeks the given memory ~mem~ using <uvm_mem::peek>, supplying 'this' as
-   // the ~parent~ argument. Thus,
-   //
-   //| peek_mem(model.regA, status, offset, value);
-   //
-   // is equivalent to
-   //
-   //| model.regA.peek(status, offset, value, .parent(this));
-   //
-   virtual task peek_mem(input  uvm_mem           mem,
-                         output uvm_status_e      status,
-                         input  uvm_reg_addr_t    offset,
-                         output uvm_reg_data_t    value,
-                         input  string            kind = "",
-                         input  uvm_object        extension = null,
-                         input  string            fname = "",
-                         input  int               lineno = 0);
-      if (mem == null)
-        `uvm_error("NO_MEM","Memory argument is null")
-      else
-        mem.peek(status,offset,value,kind,this,extension,fname,lineno);
-   endtask
+  // Task: write_mem
+  //
+  // Writes the given memory ~mem~ using <uvm_mem::write>, supplying 'this' as
+  // the ~parent~ argument. Thus,
+  //
+  //| write_mem(model.regA, status, offset, value);
+  //
+  // is equivalent to
+  //
+  //| model.regA.write(status, offset, value, .parent(this));
+  //
+  virtual task write_mem(input uvm_mem mem, output uvm_status_e status, input uvm_reg_addr_t offset,
+                         input uvm_reg_data_t value, input uvm_path_e path = UVM_DEFAULT_PATH,
+                         input uvm_reg_map map = null, input int prior = -1, input uvm_object extension = null,
+                         input string fname = "", input int lineno = 0);
+    if (mem == null) `uvm_error("NO_MEM", "Memory argument is null")
+    else mem.write(status, offset, value, path, map, this, prior, extension, fname, lineno);
+  endtask
 
-   
+
+  // Task: read_mem
+  //
+  // Reads the given memory ~mem~ using <uvm_mem::read>, supplying 'this' as
+  // the ~parent~ argument. Thus,
+  //
+  //| read_mem(model.regA, status, offset, value);
+  //
+  // is equivalent to
+  //
+  //| model.regA.read(status, offset, value, .parent(this));
+  //
+  //
+  virtual task read_mem(input uvm_mem mem, output uvm_status_e status, input uvm_reg_addr_t offset,
+                        output uvm_reg_data_t value, input uvm_path_e path = UVM_DEFAULT_PATH,
+                        input uvm_reg_map map = null, input int prior = -1, input uvm_object extension = null,
+                        input string fname = "", input int lineno = 0);
+    if (mem == null) `uvm_error("NO_MEM", "Memory argument is null")
+    else mem.read(status, offset, value, path, map, this, prior, extension, fname, lineno);
+  endtask
+
+
+
+  // Task: poke_mem
+  //
+  // Pokes the given memory ~mem~ using <uvm_mem::poke>, supplying 'this' as
+  // the ~parent~ argument. Thus,
+  //
+  //| poke_mem(model.regA, status, offset, value);
+  //
+  // is equivalent to
+  //
+  //| model.regA.poke(status, offset, value, .parent(this));
+  //
+  //
+  virtual task poke_mem(input uvm_mem mem, output uvm_status_e status, input uvm_reg_addr_t offset,
+                        input uvm_reg_data_t value, input string kind = "", input uvm_object extension = null,
+                        input string fname = "", input int lineno = 0);
+    if (mem == null) `uvm_error("NO_MEM", "Memory argument is null")
+    else mem.poke(status, offset, value, kind, this, extension, fname, lineno);
+  endtask
+
+
+
+  // Task: peek_mem
+  //
+  // Peeks the given memory ~mem~ using <uvm_mem::peek>, supplying 'this' as
+  // the ~parent~ argument. Thus,
+  //
+  //| peek_mem(model.regA, status, offset, value);
+  //
+  // is equivalent to
+  //
+  //| model.regA.peek(status, offset, value, .parent(this));
+  //
+  virtual task peek_mem(input uvm_mem mem, output uvm_status_e status, input uvm_reg_addr_t offset,
+                        output uvm_reg_data_t value, input string kind = "", input uvm_object extension = null,
+                        input string fname = "", input int lineno = 0);
+    if (mem == null) `uvm_error("NO_MEM", "Memory argument is null")
+    else mem.peek(status, offset, value, kind, this, extension, fname, lineno);
+  endtask
+
+
   // Function- put_response
   //
   // not user visible. Needed to populate this sequence's response
-  // queue with any bus item type. 
+  // queue with any bus item type.
   //
   virtual function void put_response(uvm_sequence_item response_item);
     put_base_response(response_item);
@@ -516,32 +442,27 @@ endclass
 //
 virtual class uvm_reg_frontdoor extends uvm_reg_sequence #(uvm_sequence #(uvm_sequence_item));
 
-   // Variable: rw_info
-   //
-   // Holds information about the register being read or written
-   //
-   uvm_reg_item rw_info;
+  // Variable: rw_info
+  //
+  // Holds information about the register being read or written
+  //
+  uvm_reg_item rw_info;
 
-   // Variable: sequencer
-   //
-   // Sequencer executing the operation
-   //
-   uvm_sequencer_base sequencer;
+  // Variable: sequencer
+  //
+  // Sequencer executing the operation
+  //
+  uvm_sequencer_base sequencer;
 
-   // Function: new
-   //
-   // Constructor, new object given optional ~name~.
-   //
-   function new(string name="");
-      super.new(name);
-   endfunction
+  // Function: new
+  //
+  // Constructor, new object given optional ~name~.
+  //
+  function new(string name = "");
+    super.new(name);
+  endfunction
 
-   string fname;
-   int lineno;
+  string fname;
+  int lineno;
 
-endclass: uvm_reg_frontdoor
-
-
-
-
-
+endclass : uvm_reg_frontdoor

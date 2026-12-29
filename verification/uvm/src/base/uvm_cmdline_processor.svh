@@ -1,7 +1,7 @@
 //
 //------------------------------------------------------------------------------
 //   Copyright 2011 Mentor Graphics Corporation
-//   Copyright 2011 Cadence Design Systems, Inc. 
+//   Copyright 2011 Cadence Design Systems, Inc.
 //   Copyright 2011 Synopsys, Inc.
 //   Copyright 2013 NVIDIA Corporation
 //   All Rights Reserved Worldwide
@@ -33,17 +33,17 @@ endclass
 
 // Class: uvm_cmdline_processor
 //
-// This class provides an interface to the command line arguments that 
+// This class provides an interface to the command line arguments that
 // were provided for the given simulation.  The class is intended to be
 // used as a singleton, but that isn't required.  The generation of the
-// data structures which hold the command line argument information 
-// happens during construction of the class object.  A global variable 
-// called ~uvm_cmdline_proc~ is created at initialization time and may 
+// data structures which hold the command line argument information
+// happens during construction of the class object.  A global variable
+// called ~uvm_cmdline_proc~ is created at initialization time and may
 // be used to access command line information.
 //
 // The uvm_cmdline_processor class also provides support for setting various UVM
 // variables from the command line such as components' verbosities and configuration
-// settings for integral types and strings.  Each of these capabilities is described 
+// settings for integral types and strings.  Each of these capabilities is described
 // in the Built-in UVM Aware Command Line Arguments section.
 //
 
@@ -51,32 +51,31 @@ class uvm_cmdline_processor extends uvm_report_object;
 
   static local uvm_cmdline_processor m_inst;
 
-  // Group: Singleton 
+  // Group: Singleton
 
   // Function: get_inst
   //
   // Returns the singleton instance of the UVM command line processor.
 
   static function uvm_cmdline_processor get_inst();
-    if(m_inst == null) 
-      m_inst = new("uvm_cmdline_proc");
+    if (m_inst == null) m_inst = new("uvm_cmdline_proc");
     return m_inst;
   endfunction
 
-  protected string m_argv[$]; 
+  protected string m_argv[$];
   protected string m_plus_argv[$];
   protected string m_uvm_argv[$];
 
   // Group: Basic Arguments
-  
+
   // Function: get_args
   //
   // This function returns a queue with all of the command line
   // arguments that were used to start the simulation. Note that
-  // element 0 of the array will always be the name of the 
+  // element 0 of the array will always be the name of the
   // executable which started the simulation.
 
-  function void get_args (output string args[$]);
+  function void get_args(output string args[$]);
     args = m_argv;
   endfunction
 
@@ -90,7 +89,7 @@ class uvm_cmdline_processor extends uvm_report_object;
   // command line, the third argument is unrelated); this is not
   // necessarily the case with vendor specific dash arguments.
 
-  function void get_plusargs (output string args[$]);
+  function void get_plusargs(output string args[$]);
     args = m_plus_argv;
   endfunction
 
@@ -102,7 +101,7 @@ class uvm_cmdline_processor extends uvm_report_object;
   // the keyword UVM (case insensitive) as the first three
   // letters of the argument.
 
-  function void get_uvm_args (output string args[$]);
+  function void get_uvm_args(output string args[$]);
     args = m_uvm_argv;
   endfunction
 
@@ -111,7 +110,7 @@ class uvm_cmdline_processor extends uvm_report_object;
   // This function loads a queue with all of the arguments that
   // match the input expression and returns the number of items
   // that matched. If the input expression is bracketed
-  // with //, then it is taken as an extended regular expression 
+  // with //, then it is taken as an extended regular expression
   // otherwise, it is taken as the beginning of an argument to match.
   // For example:
   //
@@ -125,32 +124,28 @@ class uvm_cmdline_processor extends uvm_report_object;
   //|                                                                   //and foo123.sv,
   //|                                                                   //not barfoo.sv.
 
-  function int get_arg_matches (string match, ref string args[$]);
+  function int get_arg_matches(string match, ref string args[$]);
 
-   `ifndef UVM_CMDLINE_NO_DPI
+`ifndef UVM_CMDLINE_NO_DPI
     chandle exp_h = null;
-    int len = match.len();
+    int     len = match.len();
     args.delete();
-    if((match.len() > 2) && (match[0] == "/") && (match[match.len()-1] == "/")) begin
-       match = match.substr(1,match.len()-2);
-       exp_h = uvm_dpi_regcomp(match);
-       if(exp_h == null) begin
-         uvm_report_error("UVM_CMDLINE_PROC", {"Unable to compile the regular expression: ", match}, UVM_NONE);
-         return 0;
-       end
+    if ((match.len() > 2) && (match[0] == "/") && (match[match.len()-1] == "/")) begin
+      match = match.substr(1, match.len() - 2);
+      exp_h = uvm_dpi_regcomp(match);
+      if (exp_h == null) begin
+        uvm_report_error("UVM_CMDLINE_PROC", {"Unable to compile the regular expression: ", match}, UVM_NONE);
+        return 0;
+      end
     end
     foreach (m_argv[i]) begin
-      if(exp_h != null) begin
-        if(!uvm_dpi_regexec(exp_h, m_argv[i]))
-           args.push_back(m_argv[i]);
-      end
-      else if((m_argv[i].len() >= len) && (m_argv[i].substr(0,len - 1) == match))
-        args.push_back(m_argv[i]);
+      if (exp_h != null) begin
+        if (!uvm_dpi_regexec(exp_h, m_argv[i])) args.push_back(m_argv[i]);
+      end else if ((m_argv[i].len() >= len) && (m_argv[i].substr(0, len - 1) == match)) args.push_back(m_argv[i]);
     end
 
-    if(exp_h != null)
-      uvm_dpi_regfree(exp_h);
-    `endif
+    if (exp_h != null) uvm_dpi_regfree(exp_h);
+`endif
 
     return args.size();
   endfunction
@@ -165,16 +160,15 @@ class uvm_cmdline_processor extends uvm_report_object;
   // system task, but does not take a formatting string. The return value is
   // the number of command line arguments that match the ~match~ string, and
   // ~value~ is the value of the first match.
-  
-  function int get_arg_value (string match, ref string value);
+
+  function int get_arg_value(string match, ref string value);
     int chars = match.len();
     get_arg_value = 0;
     foreach (m_argv[i]) begin
-      if(m_argv[i].len() >= chars) begin
-        if(m_argv[i].substr(0,chars-1) == match) begin
+      if (m_argv[i].len() >= chars) begin
+        if (m_argv[i].substr(0, chars - 1) == match) begin
           get_arg_value++;
-          if(get_arg_value == 1)
-            value = m_argv[i].substr(chars,m_argv[i].len()-1);
+          if (get_arg_value == 1) value = m_argv[i].substr(chars, m_argv[i].len() - 1);
         end
       end
     end
@@ -203,14 +197,13 @@ class uvm_cmdline_processor extends uvm_report_object;
   // Splitting the resultant string is left to user but using the
   // uvm_split_string() function is recommended.
 
-  function int get_arg_values (string match, ref string values[$]);
+  function int get_arg_values(string match, ref string values[$]);
     int chars = match.len();
 
     values.delete();
     foreach (m_argv[i]) begin
-      if(m_argv[i].len() >= chars) begin
-        if(m_argv[i].substr(0,chars-1) == match)
-          values.push_back(m_argv[i].substr(chars,m_argv[i].len()-1));
+      if (m_argv[i].len() >= chars) begin
+        if (m_argv[i].substr(0, chars - 1) == match) values.push_back(m_argv[i].substr(chars, m_argv[i].len() - 1));
       end
     end
     return values.size();
@@ -223,7 +216,7 @@ class uvm_cmdline_processor extends uvm_report_object;
   // Returns the simulation tool that is executing the simulation.
   // This is a vendor specific string.
 
-  function string get_tool_name ();
+  function string get_tool_name();
     return uvm_dpi_get_tool_name();
   endfunction
 
@@ -232,7 +225,7 @@ class uvm_cmdline_processor extends uvm_report_object;
   // Returns the version of the simulation tool that is executing the simulation.
   // This is a vendor specific string.
 
-  function string  get_tool_version ();
+  function string get_tool_version();
     return uvm_dpi_get_tool_version();
   endfunction
 
@@ -241,24 +234,23 @@ class uvm_cmdline_processor extends uvm_report_object;
   function new(string name = "");
     string s;
     string sub;
-    int doInit=1;
+    int    doInit = 1;
     super.new(name);
     do begin
-      s = uvm_dpi_get_next_arg(doInit);
-      doInit=0;
-      if(s!="") begin
+      s      = uvm_dpi_get_next_arg(doInit);
+      doInit = 0;
+      if (s != "") begin
         m_argv.push_back(s);
-        if(s[0] == "+") begin
+        if (s[0] == "+") begin
           m_plus_argv.push_back(s);
-        end 
-        if(s.len() >= 4 && (s[0]=="-" || s[0]=="+")) begin
-          sub = s.substr(1,3);
+        end
+        if (s.len() >= 4 && (s[0] == "-" || s[0] == "+")) begin
+          sub = s.substr(1, 3);
           sub = sub.toupper();
-          if(sub == "UVM")
-            m_uvm_argv.push_back(s);
-        end 
+          if (sub == "UVM") m_uvm_argv.push_back(s);
+        end
       end
-    end while(s!=""); 
+    end while (s != "");
 
     // Group: Command Line Debug
 
@@ -286,7 +278,7 @@ class uvm_cmdline_processor extends uvm_report_object;
 
     // Variable: +UVM_VERBOSITY
     //
-    // ~+UVM_VERBOSITY=<verbosity>~ allows the user to specify the initial verbosity 
+    // ~+UVM_VERBOSITY=<verbosity>~ allows the user to specify the initial verbosity
     // for all components.  If multiple of these settings are provided, the first occurrence
     // is used and a warning is issued for subsequent settings.  For example:
     //
@@ -303,8 +295,8 @@ class uvm_cmdline_processor extends uvm_report_object;
     // verbosity of specific components at specific phases (and times during the "run" phases)
     // of the simulation.  The ~id~ argument can be either ~_ALL_~ for all IDs or a
     // specific message id.  Wildcarding is not supported for ~id~ due to performance concerns.
-    // Settings for non-"run" phases are executed in order of occurrence on the command line.  
-    // Settings for "run" phases (times) are sorted by time and then executed in order of 
+    // Settings for non-"run" phases are executed in order of occurrence on the command line.
+    // Settings for "run" phases (times) are sorted by time and then executed in order of
     // occurrence for settings of the same time.  For example:
     //
     //| <sim command> +uvm_set_verbosity=uvm_test_top.env0.agent1.*,_ALL_,UVM_FULL,time,800
@@ -313,7 +305,7 @@ class uvm_cmdline_processor extends uvm_report_object;
     // Variable: +uvm_set_action
     //
     // ~+uvm_set_action=<comp>,<id>,<severity>,<action>~ provides the equivalent of
-    // various uvm_report_object's set_report_*_action APIs.  The special keyword, 
+    // various uvm_report_object's set_report_*_action APIs.  The special keyword,
     // ~_ALL_~, can be provided for both/either the ~id~ and/or ~severity~ arguments.  The
     // action can be UVM_NO_ACTION or a | separated list of the other UVM message
     // actions.  For example:
@@ -375,7 +367,7 @@ class uvm_cmdline_processor extends uvm_report_object;
     // Users simply need to put the argument on the command line.
 
     // Variable: +uvm_set_inst_override
-     
+
     // Variable: +uvm_set_type_override
     //
     // ~+uvm_set_inst_override=<req_type>,<override_type>,<full_inst_path>~ and
@@ -392,13 +384,13 @@ class uvm_cmdline_processor extends uvm_report_object;
     // The implementation of this is in uvm_root.
 
     // Variable: +uvm_set_config_int
-      
+
     // Variable: +uvm_set_config_string
     //
     // ~+uvm_set_config_int=<comp>,<field>,<value>~ and
     // ~+uvm_set_config_string=<comp>,<field>,<value>~ work like their
     // procedural counterparts: set_config_int() and set_config_string(). For
-    // the value of int config settings, 'b (0b), 'o, 'd, 'h ('x or 0x) 
+    // the value of int config settings, 'b (0b), 'o, 'd, 'h ('x or 0x)
     // as the first two characters of the value are treated as base specifiers
     // for interpreting the base of the number. Size specifiers are not used
     // since SystemVerilog does not allow size specifiers in string to
@@ -419,8 +411,8 @@ class uvm_cmdline_processor extends uvm_report_object;
     // ~typename~ of that sequence.  For example:
     //
     //| <sim command> +uvm_set_default_sequence=path.to.sequencer,main_phase,seq_type
-    //  
-    // This is functionally equivalent to calling the following in your 
+    //
+    // This is functionally equivalent to calling the following in your
     // test:
     //
     //| uvm_coreservice_t cs = uvm_coreservice_t::get();
@@ -430,26 +422,64 @@ class uvm_cmdline_processor extends uvm_report_object;
     //|                                         "default_sequence",
     //|                                         f.find_wrapper_by_name("seq_type"));
     //
-     
+
 
     // The implementation of this is in uvm_root.
   endfunction
 
   function bit m_convert_verb(string verb_str, output uvm_verbosity verb_enum);
     case (verb_str)
-      "NONE"       : begin verb_enum = UVM_NONE;   return 1; end
-      "UVM_NONE"   : begin verb_enum = UVM_NONE;   return 1; end
-      "LOW"        : begin verb_enum = UVM_LOW;    return 1; end
-      "UVM_LOW"    : begin verb_enum = UVM_LOW;    return 1; end
-      "MEDIUM"     : begin verb_enum = UVM_MEDIUM; return 1; end
-      "UVM_MEDIUM" : begin verb_enum = UVM_MEDIUM; return 1; end
-      "HIGH"       : begin verb_enum = UVM_HIGH;   return 1; end
-      "UVM_HIGH"   : begin verb_enum = UVM_HIGH;   return 1; end
-      "FULL"       : begin verb_enum = UVM_FULL;   return 1; end
-      "UVM_FULL"   : begin verb_enum = UVM_FULL;   return 1; end
-      "DEBUG"      : begin verb_enum = UVM_DEBUG;  return 1; end
-      "UVM_DEBUG"  : begin verb_enum = UVM_DEBUG;  return 1; end
-      default      : begin                         return 0; end
+      "NONE": begin
+        verb_enum = UVM_NONE;
+        return 1;
+      end
+      "UVM_NONE": begin
+        verb_enum = UVM_NONE;
+        return 1;
+      end
+      "LOW": begin
+        verb_enum = UVM_LOW;
+        return 1;
+      end
+      "UVM_LOW": begin
+        verb_enum = UVM_LOW;
+        return 1;
+      end
+      "MEDIUM": begin
+        verb_enum = UVM_MEDIUM;
+        return 1;
+      end
+      "UVM_MEDIUM": begin
+        verb_enum = UVM_MEDIUM;
+        return 1;
+      end
+      "HIGH": begin
+        verb_enum = UVM_HIGH;
+        return 1;
+      end
+      "UVM_HIGH": begin
+        verb_enum = UVM_HIGH;
+        return 1;
+      end
+      "FULL": begin
+        verb_enum = UVM_FULL;
+        return 1;
+      end
+      "UVM_FULL": begin
+        verb_enum = UVM_FULL;
+        return 1;
+      end
+      "DEBUG": begin
+        verb_enum = UVM_DEBUG;
+        return 1;
+      end
+      "UVM_DEBUG": begin
+        verb_enum = UVM_DEBUG;
+        return 1;
+      end
+      default: begin
+        return 0;
+      end
     endcase
   endfunction
 
@@ -457,5 +487,4 @@ endclass
 
 const uvm_cmdline_processor uvm_cmdline_proc = uvm_cmdline_processor::get_inst();
 
-`endif //UVM_CMDLINE_PROC_PKG_SV
-
+`endif  //UVM_CMDLINE_PROC_PKG_SV

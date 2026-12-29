@@ -1,21 +1,23 @@
+// Predict readback data from the observed write payload.
 class peripheral_uvm_reference_model extends uvm_component;
   // Declaration of component utils to register with factory
   `uvm_component_utils(peripheral_uvm_reference_model)
 
-  // Declaration of Local Signals
+  // Queue monitored requests and publish the resulting predictions.
   uvm_analysis_export #(peripheral_uvm_transaction)   rm_export;
   uvm_analysis_port #(peripheral_uvm_transaction)     rm2scoreboard_port;
   peripheral_uvm_transaction                          exp_transaction;
   peripheral_uvm_transaction                          rm_transaction;
   uvm_tlm_analysis_fifo #(peripheral_uvm_transaction) rm_exp_fifo;
 
-  // Constructor
-  function new(string name = "peripheral_uvm_reference_model", uvm_component parent);
+  // Register the instance under its parent in the UVM hierarchy.
+  function new(input string name = "peripheral_uvm_reference_model",  // Factory instance name.
+               input uvm_component parent  // Parent of the component.
+                 );
     super.new(name, parent);
   endfunction
 
-  // Method name : build-phase
-  // Description : construct the components: driver, monitor, sequencer
+  // Allocate the analysis endpoints and the transaction FIFO.
   function void build_phase(uvm_phase phase);
     super.build_phase(phase);
     rm_export          = new("rm_export", this);
@@ -23,15 +25,13 @@ class peripheral_uvm_reference_model extends uvm_component;
     rm_exp_fifo        = new("rm_exp_fifo", this);
   endfunction : build_phase
 
-  // Method name : connect_phase
-  // Description : connect tlm ports ande exports (ex: analysis port/exports)
+  // Feed incoming transactions to the prediction FIFO.
   function void connect_phase(uvm_phase phase);
     super.connect_phase(phase);
     rm_export.connect(rm_exp_fifo.analysis_export);
   endfunction : connect_phase
 
-  // Method name : run
-  // Description : Driving the dut inputs
+  // Consume requests in arrival order throughout the run phase.
   task run_phase(uvm_phase phase);
     forever begin
       rm_exp_fifo.get(rm_transaction);
@@ -39,8 +39,7 @@ class peripheral_uvm_reference_model extends uvm_component;
     end
   endtask
 
-  // Method name : get_expected_transaction
-  // Description : Expected transaction
+  // Forward the expected payload to the scoreboard.
   task get_expected_transaction(peripheral_uvm_transaction rm_transaction);
     this.exp_transaction = rm_transaction;
     `uvm_info(get_full_name(), $sformatf("EXPECTED TRANSACTION FROM REF MODEL"), UVM_LOW);

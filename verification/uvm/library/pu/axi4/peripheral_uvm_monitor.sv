@@ -9,8 +9,6 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -37,35 +35,56 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Ignore the initial high reset level until the harness has actually asserted reset.
 class peripheral_uvm_monitor extends uvm_monitor;
-  virtual peripheral_design_if                       vif;
-  uvm_analysis_port #(peripheral_uvm_sequence_item) item_collect_port;
-  peripheral_uvm_sequence_item                      monitor_item;
   `uvm_component_utils(peripheral_uvm_monitor)
+  // The processor harness provides the observation interface.
+  virtual pu_riscv_retire_if vif;
+  uvm_analysis_port #(peripheral_uvm_sequence_item) observed;
 
-  function new(string name = "monitor", uvm_component parent = null);
+  function new(
+  // Instance name for the UVM hierarchy.
+               input string name,
+               // Owning component in the UVM hierarchy.
+               input uvm_component parent);
     super.new(name, parent);
-    item_collect_port = new("item_collect_port", this);
-    monitor_item      = new();
+    observed = new("observed", this);
   endfunction
 
-  function void build_phase(uvm_phase phase);
+  // Set up component dependencies before execution.
+  function void build_phase(uvm_phase phase);  // Current UVM phase.
     super.build_phase(phase);
-    if (!uvm_config_db#(virtual peripheral_design_if)::get(this, "", "vif", vif)) begin
-      `uvm_fatal(get_type_name(), "Not set at top level");
+    if (!uvm_config_db#(virtual pu_riscv_retire_if)::get(this, "", "vif", vif)) begin
+      `uvm_fatal("CONFIG", "Missing retirement interface")
     end
   endfunction
 
-  task run_phase(uvm_phase phase);
+  // Observe execution during the active simulation phase.
+  task run_phase(uvm_phase phase);  // Current UVM phase.
+    // Simulation cycle relative to reset release.
+    longint unsigned             cycle;
+    peripheral_uvm_sequence_item sample_item;
+    wait (vif.rst_ni === 1'b0);
+    wait (vif.rst_ni === 1'b1);
     forever begin
-      wait (!vif.rst);
-      @(posedge vif.clk);
-      monitor_item.ip1 = vif.ip1;
-      monitor_item.ip2 = vif.ip2;
-      `uvm_info(get_type_name, $sformatf("ip1 = %0d, ip2 = %0d", monitor_item.ip1, monitor_item.ip2), UVM_HIGH);
-      @(posedge vif.clk);
-      monitor_item.out = vif.out;
-      item_collect_port.write(monitor_item);
+      @(posedge vif.clk_i);
+      cycle++;
+      if (vif.rst_ni !== 1'b1) begin
+        `uvm_fatal("RESET", "Unexpected reset during program execution")
+      end
+      if ($isunknown({vif.valid_i, vif.done_i})) begin
+        `uvm_fatal("CONTROL", "Unknown event qualifier")
+      end
+      if (vif.valid_i || vif.done_i) begin
+        sample_item        = peripheral_uvm_sequence_item::type_id::create("sample_item");
+        sample_item.cycle  = cycle;
+        sample_item.valid  = vif.valid_i;
+        sample_item.pc     = vif.pc_i;
+        sample_item.instr  = vif.instr_i;
+        sample_item.done   = vif.done_i;
+        sample_item.status = vif.status_i;
+        observed.write(sample_item);
+      end
     end
   endtask
 endclass

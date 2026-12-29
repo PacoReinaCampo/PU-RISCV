@@ -42,8 +42,23 @@
 //                                                                               //
 ///////////////////////////////////////////////////////////////////////////////////
 
-sv work ../../../../../../../rtl/verilog/pkg/peripheral/axi4/peripheral_axi4_pkg.sv
-
-sv work ../../../../../../../verification/classes/application/core/axi4/peripheral_design.sv
-
-sv work ../../../../../../../verification/classes/library/core/axi4/peripheral_testbench.sv
+sv work ../../../../../../../rtl/verilog/pkg/core/peripheral_biu_verilog_pkg.sv
+sv work ../../../../../../../rtl/verilog/pkg/core/pu_riscv_verilog_pkg.sv
+sv work ../../../../../../../rtl/verilog/core/execute/pu_riscv_alu.sv
+sv work ../../../../../../../verification/classes/library/core/execute/pu_riscv_alu_unit_classes.sv
+sv work ../../../../../../../verification/classes/application/core/execute/pu_riscv_alu_unit_testbench.sv
+sv work ../../../../../../../rtl/verilog/core/execute/pu_riscv_bu.sv
+sv work ../../../../../../../verification/classes/library/core/execute/pu_riscv_bu_unit_classes.sv
+sv work ../../../../../../../verification/classes/application/core/execute/pu_riscv_bu_unit_testbench.sv
+sv work ../../../../../../../rtl/verilog/core/execute/pu_riscv_divider.sv
+sv work ../../../../../../../verification/classes/library/core/execute/pu_riscv_divider_unit_classes.sv
+sv work ../../../../../../../verification/classes/application/core/execute/pu_riscv_divider_unit_testbench.sv
+sv work ../../../../../../../rtl/verilog/core/execute/pu_riscv_lsu.sv
+sv work ../../../../../../../rtl/verilog/core/execute/pu_riscv_multiplier.sv
+sv work ../../../../../../../rtl/verilog/core/execute/pu_riscv_execution.sv
+sv work ../../../../../../../verification/classes/library/core/execute/pu_riscv_execution_unit_classes.sv
+sv work ../../../../../../../verification/classes/application/core/execute/pu_riscv_execution_unit_testbench.sv
+sv work ../../../../../../../verification/classes/library/core/execute/pu_riscv_lsu_unit_classes.sv
+sv work ../../../../../../../verification/classes/application/core/execute/pu_riscv_lsu_unit_testbench.sv
+sv work ../../../../../../../verification/classes/library/core/execute/pu_riscv_multiplier_unit_classes.sv
+sv work ../../../../../../../verification/classes/application/core/execute/pu_riscv_multiplier_unit_testbench.sv

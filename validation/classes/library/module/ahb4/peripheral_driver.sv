@@ -9,8 +9,8 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              PU-RISCV                                                      //
+//              Processor verification                                        //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -37,26 +37,23 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Arm a single host expectation on reset and consume it at completion.
 class peripheral_driver;
-  virtual peripheral_design_if         vif;
-  mailbox                generator_to_driver;
-  peripheral_transaction transaction;
+  // A second response without a new reset violates the single-image contract.
+  bit pending;
+  logic [31:0] expected;
 
-  function new(mailbox generator_to_driver, virtual peripheral_design_if vif);
-    this.generator_to_driver = generator_to_driver;
-    this.vif                 = vif;
+  // Expect one completion after reset.
+  function void arm(input logic [31:0] value);  // Expected completion status.
+    expected = value;
+    pending  = 1'b1;
   endfunction
 
-  task run;
-    forever begin
-      // Driver to the DUT
-      @(posedge vif.clk);
-      generator_to_driver.get(transaction);
-      //$display("ip1 = %0d, ip2 = %0d", transaction.ip1, transaction.ip2);
-      vif.ip1 <= transaction.ip1;
-      vif.ip2 <= transaction.ip2;
-      @(posedge vif.clk);
-      transaction.out <= vif.out;
+  // Consume the outstanding status expectation.
+  function void complete(input logic [31:0] observed);  // Actual completion status.
+    if (!pending || observed !== expected) begin
+      $fatal(1, "* FAILED: unexpected host completion %h, expected %h", observed, expected);
     end
-  endtask
+    pending = 1'b0;
+  endfunction
 endclass

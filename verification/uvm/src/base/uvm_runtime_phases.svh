@@ -21,7 +21,7 @@
 //----------------------------------------------------------------------
 
 // Title: UVM Run-Time Phases
-// 
+//
 // The run-time schedule is the pre-defined phase schedule
 // which runs concurrently to the <uvm_run_phase> global run phase.
 // By default, all <uvm_component>s using the run-time schedule
@@ -31,17 +31,17 @@
 //
 // The names of the UVM phases (which will be returned by get_name() for a
 // phase instance) match the class names specified below with the "uvm_"
-// and "_phase" removed.  For example, the main phase corresponds to the 
-// uvm_main_phase class below and has the name "main", which means that 
+// and "_phase" removed.  For example, the main phase corresponds to the
+// uvm_main_phase class below and has the name "main", which means that
 // the following can be used to call foo() at the start of main phase:
 //
 // | function void phase_started(uvm_phase phase) ;
 // |    if (phase.get_name()=="main") foo() ;
 // | endfunction
-// 
+//
 // The run-time phases are executed in the sequence they are specified below.
-// 
-// 
+//
+//
 
 // Class: uvm_pre_reset_phase
 //
@@ -71,26 +71,26 @@
 //   is ready to be asserted.
 // - Reset signal, if not driven by the verification environment, is asserted.
 //
-class uvm_pre_reset_phase extends uvm_task_phase; 
-   virtual task exec_task(uvm_component comp, uvm_phase phase); 
-      comp.pre_reset_phase(phase); 
-   endtask
-   local static uvm_pre_reset_phase m_inst; 
-   static const string type_name = "uvm_pre_reset_phase"; 
+class uvm_pre_reset_phase extends uvm_task_phase;
+  virtual task exec_task(uvm_component comp, uvm_phase phase);
+    comp.pre_reset_phase(phase);
+  endtask
+  local static uvm_pre_reset_phase m_inst;
+  static const string type_name = "uvm_pre_reset_phase";
 
-   // Function: get
-   // Returns the singleton phase handle 
-   static function uvm_pre_reset_phase get(); 
-      if(m_inst == null)
-         m_inst = new; 
-      return m_inst; 
-   endfunction
-   protected function new(string name="pre_reset"); 
-      super.new(name); 
-   endfunction
-   virtual function string get_type_name(); 
-      return type_name; 
-   endfunction
+  // Function: get
+  // Returns the singleton phase handle
+  static function uvm_pre_reset_phase get();
+    if (m_inst == null) m_inst = new;
+    return m_inst;
+  endfunction
+  protected
+  function new(string name = "pre_reset");
+    super.new(name);
+  endfunction
+  virtual function string get_type_name();
+    return type_name;
+  endfunction
 endclass
 
 //
@@ -119,26 +119,26 @@ endclass
 // - At least one active clock edge has occurred.
 // - Output signals and state variables have been initialized.
 //
-class uvm_reset_phase extends uvm_task_phase; 
-   virtual task exec_task(uvm_component comp, uvm_phase phase); 
-      comp.reset_phase(phase); 
-   endtask
-   local static uvm_reset_phase m_inst; 
-   static const string type_name = "uvm_reset_phase"; 
+class uvm_reset_phase extends uvm_task_phase;
+  virtual task exec_task(uvm_component comp, uvm_phase phase);
+    comp.reset_phase(phase);
+  endtask
+  local static uvm_reset_phase m_inst;
+  static const string type_name = "uvm_reset_phase";
 
-   // Function: get
-   // Returns the singleton phase handle 
-   static function uvm_reset_phase get(); 
-      if(m_inst == null)
-         m_inst = new; 
-      return m_inst; 
-   endfunction
-   protected function new(string name="reset"); 
-      super.new(name); 
-   endfunction
-   virtual function string get_type_name(); 
-      return type_name; 
-   endfunction
+  // Function: get
+  // Returns the singleton phase handle
+  static function uvm_reset_phase get();
+    if (m_inst == null) m_inst = new;
+    return m_inst;
+  endfunction
+  protected
+  function new(string name = "reset");
+    super.new(name);
+  endfunction
+  virtual function string get_type_name();
+    return type_name;
+  endfunction
 endclass
 
 // Class: uvm_post_reset_phase
@@ -160,26 +160,26 @@ endclass
 // Exit Criteria:
 // - The testbench and the DUT are in a known, active state.
 //
-class uvm_post_reset_phase extends uvm_task_phase; 
-   virtual task exec_task(uvm_component comp, uvm_phase phase); 
-      comp.post_reset_phase(phase); 
-   endtask
-   local static uvm_post_reset_phase m_inst; 
-   static const string type_name = "uvm_post_reset_phase"; 
+class uvm_post_reset_phase extends uvm_task_phase;
+  virtual task exec_task(uvm_component comp, uvm_phase phase);
+    comp.post_reset_phase(phase);
+  endtask
+  local static uvm_post_reset_phase m_inst;
+  static const string type_name = "uvm_post_reset_phase";
 
-   // Function: get
-   // Returns the singleton phase handle 
-   static function uvm_post_reset_phase get(); 
-      if(m_inst == null)
-         m_inst = new; 
-      return m_inst; 
-   endfunction
-   protected function new(string name="post_reset"); 
-      super.new(name); 
-   endfunction
-   virtual function string get_type_name(); 
-      return type_name; 
-   endfunction
+  // Function: get
+  // Returns the singleton phase handle
+  static function uvm_post_reset_phase get();
+    if (m_inst == null) m_inst = new;
+    return m_inst;
+  endfunction
+  protected
+  function new(string name = "post_reset");
+    super.new(name);
+  endfunction
+  virtual function string get_type_name();
+    return type_name;
+  endfunction
 endclass
 
 
@@ -203,26 +203,26 @@ endclass
 // Exit Criteria:
 // - DUT configuration information is defined.
 //
-class uvm_pre_configure_phase extends uvm_task_phase; 
-   virtual task exec_task(uvm_component comp, uvm_phase phase); 
-      comp.pre_configure_phase(phase); 
-   endtask
-   local static uvm_pre_configure_phase m_inst; 
-   static const string type_name = "uvm_pre_configure_phase"; 
+class uvm_pre_configure_phase extends uvm_task_phase;
+  virtual task exec_task(uvm_component comp, uvm_phase phase);
+    comp.pre_configure_phase(phase);
+  endtask
+  local static uvm_pre_configure_phase m_inst;
+  static const string type_name = "uvm_pre_configure_phase";
 
-   // Function: get
-   // Returns the singleton phase handle 
-   static function uvm_pre_configure_phase get(); 
-      if(m_inst == null)
-         m_inst = new; 
-      return m_inst; 
-   endfunction
-   protected function new(string name="pre_configure"); 
-      super.new(name); 
-   endfunction
-   virtual function string get_type_name(); 
-      return type_name; 
-   endfunction
+  // Function: get
+  // Returns the singleton phase handle
+  static function uvm_pre_configure_phase get();
+    if (m_inst == null) m_inst = new;
+    return m_inst;
+  endfunction
+  protected
+  function new(string name = "pre_configure");
+    super.new(name);
+  endfunction
+  virtual function string get_type_name();
+    return type_name;
+  endfunction
 endclass
 
 
@@ -245,26 +245,26 @@ endclass
 // Exit Criteria:
 // - The DUT has been configured and is ready to operate normally.
 //
-class uvm_configure_phase extends uvm_task_phase; 
-   virtual task exec_task(uvm_component comp, uvm_phase phase); 
-      comp.configure_phase(phase); 
-   endtask
-   local static uvm_configure_phase m_inst; 
-   static const string type_name = "uvm_configure_phase"; 
+class uvm_configure_phase extends uvm_task_phase;
+  virtual task exec_task(uvm_component comp, uvm_phase phase);
+    comp.configure_phase(phase);
+  endtask
+  local static uvm_configure_phase m_inst;
+  static const string type_name = "uvm_configure_phase";
 
-   // Function: get
-   // Returns the singleton phase handle 
-   static function uvm_configure_phase get(); 
-      if(m_inst == null)
-         m_inst = new; 
-      return m_inst; 
-   endfunction
-   protected function new(string name="configure"); 
-      super.new(name); 
-   endfunction
-   virtual function string get_type_name(); 
-      return type_name; 
-   endfunction
+  // Function: get
+  // Returns the singleton phase handle
+  static function uvm_configure_phase get();
+    if (m_inst == null) m_inst = new;
+    return m_inst;
+  endfunction
+  protected
+  function new(string name = "configure");
+    super.new(name);
+  endfunction
+  virtual function string get_type_name();
+    return type_name;
+  endfunction
 endclass
 
 // Class: uvm_post_configure_phase
@@ -272,7 +272,7 @@ endclass
 // After the SW has configured the DUT.
 //
 // <uvm_task_phase> that calls the
-// <uvm_component::post_configure_phase> method. 
+// <uvm_component::post_configure_phase> method.
 //
 // Upon Entry:
 // - Indicates that the configuration information has been fully uploaded.
@@ -287,26 +287,26 @@ endclass
 // - The DUT has been fully configured and enabled
 //   and is ready to start operating normally.
 //
-class uvm_post_configure_phase extends uvm_task_phase; 
-   virtual task exec_task(uvm_component comp, uvm_phase phase); 
-      comp.post_configure_phase(phase); 
-   endtask
-   local static uvm_post_configure_phase m_inst; 
-   static const string type_name = "uvm_post_configure_phase"; 
+class uvm_post_configure_phase extends uvm_task_phase;
+  virtual task exec_task(uvm_component comp, uvm_phase phase);
+    comp.post_configure_phase(phase);
+  endtask
+  local static uvm_post_configure_phase m_inst;
+  static const string type_name = "uvm_post_configure_phase";
 
-   // Function: get
-   // Returns the singleton phase handle 
-   static function uvm_post_configure_phase get(); 
-      if(m_inst == null)
-         m_inst = new; 
-      return m_inst; 
-   endfunction
-   protected function new(string name="post_configure"); 
-      super.new(name); 
-   endfunction
-   virtual function string get_type_name(); 
-      return type_name; 
-   endfunction
+  // Function: get
+  // Returns the singleton phase handle
+  static function uvm_post_configure_phase get();
+    if (m_inst == null) m_inst = new;
+    return m_inst;
+  endfunction
+  protected
+  function new(string name = "post_configure");
+    super.new(name);
+  endfunction
+  virtual function string get_type_name();
+    return type_name;
+  endfunction
 endclass
 
 // Class: uvm_pre_main_phase
@@ -326,26 +326,26 @@ endclass
 // - All components have completed training and rate negotiation.
 // - All components are ready to generate and/or observe normal stimulus.
 //
-class uvm_pre_main_phase extends uvm_task_phase; 
-   virtual task exec_task(uvm_component comp, uvm_phase phase); 
-      comp.pre_main_phase(phase); 
-   endtask
-   local static uvm_pre_main_phase m_inst; 
-   static const string type_name = "uvm_pre_main_phase"; 
+class uvm_pre_main_phase extends uvm_task_phase;
+  virtual task exec_task(uvm_component comp, uvm_phase phase);
+    comp.pre_main_phase(phase);
+  endtask
+  local static uvm_pre_main_phase m_inst;
+  static const string type_name = "uvm_pre_main_phase";
 
-   // Function: get
-   // Returns the singleton phase handle 
-   static function uvm_pre_main_phase get(); 
-      if(m_inst == null)
-         m_inst = new; 
-      return m_inst; 
-   endfunction
-   protected function new(string name="pre_main"); 
-      super.new(name); 
-   endfunction
-   virtual function string get_type_name(); 
-      return type_name; 
-   endfunction
+  // Function: get
+  // Returns the singleton phase handle
+  static function uvm_pre_main_phase get();
+    if (m_inst == null) m_inst = new;
+    return m_inst;
+  endfunction
+  protected
+  function new(string name = "pre_main");
+    super.new(name);
+  endfunction
+  virtual function string get_type_name();
+    return type_name;
+  endfunction
 endclass
 
 
@@ -369,26 +369,26 @@ endclass
 // - Enough stimulus has been applied to meet the primary
 //   stimulus objective of the test.
 //
-class uvm_main_phase extends uvm_task_phase; 
-   virtual task exec_task(uvm_component comp, uvm_phase phase); 
-      comp.main_phase(phase); 
-   endtask
-   local static uvm_main_phase m_inst; 
-   static const string type_name = "uvm_main_phase"; 
+class uvm_main_phase extends uvm_task_phase;
+  virtual task exec_task(uvm_component comp, uvm_phase phase);
+    comp.main_phase(phase);
+  endtask
+  local static uvm_main_phase m_inst;
+  static const string type_name = "uvm_main_phase";
 
-   // Function: get
-   // Returns the singleton phase handle 
-   static function uvm_main_phase get(); 
-      if(m_inst == null)
-         m_inst = new; 
-      return m_inst; 
-   endfunction
-   protected function new(string name="main"); 
-      super.new(name); 
-   endfunction
-   virtual function string get_type_name(); 
-      return type_name; 
-   endfunction
+  // Function: get
+  // Returns the singleton phase handle
+  static function uvm_main_phase get();
+    if (m_inst == null) m_inst = new;
+    return m_inst;
+  endfunction
+  protected
+  function new(string name = "main");
+    super.new(name);
+  endfunction
+  virtual function string get_type_name();
+    return type_name;
+  endfunction
 endclass
 
 
@@ -408,26 +408,26 @@ endclass
 // Exit Criteria:
 // - None.
 //
-class uvm_post_main_phase extends uvm_task_phase; 
-   virtual task exec_task(uvm_component comp, uvm_phase phase); 
-      comp.post_main_phase(phase); 
-   endtask
-   local static uvm_post_main_phase m_inst; 
-   static const string type_name = "uvm_post_main_phase"; 
+class uvm_post_main_phase extends uvm_task_phase;
+  virtual task exec_task(uvm_component comp, uvm_phase phase);
+    comp.post_main_phase(phase);
+  endtask
+  local static uvm_post_main_phase m_inst;
+  static const string type_name = "uvm_post_main_phase";
 
-   // Function: get
-   // Returns the singleton phase handle 
-   static function uvm_post_main_phase get(); 
-      if(m_inst == null)
-         m_inst = new; 
-      return m_inst; 
-   endfunction
-   protected function new(string name="post_main"); 
-      super.new(name); 
-   endfunction
-   virtual function string get_type_name(); 
-      return type_name; 
-   endfunction
+  // Function: get
+  // Returns the singleton phase handle
+  static function uvm_post_main_phase get();
+    if (m_inst == null) m_inst = new;
+    return m_inst;
+  endfunction
+  protected
+  function new(string name = "post_main");
+    super.new(name);
+  endfunction
+  virtual function string get_type_name();
+    return type_name;
+  endfunction
 endclass
 
 
@@ -447,26 +447,26 @@ endclass
 // Exit Criteria:
 // - None.
 //
-class uvm_pre_shutdown_phase extends uvm_task_phase; 
-   virtual task exec_task(uvm_component comp, uvm_phase phase); 
-      comp.pre_shutdown_phase(phase); 
-   endtask
-   local static uvm_pre_shutdown_phase m_inst; 
-   static const string type_name = "uvm_pre_shutdown_phase"; 
+class uvm_pre_shutdown_phase extends uvm_task_phase;
+  virtual task exec_task(uvm_component comp, uvm_phase phase);
+    comp.pre_shutdown_phase(phase);
+  endtask
+  local static uvm_pre_shutdown_phase m_inst;
+  static const string type_name = "uvm_pre_shutdown_phase";
 
-   // Function: get
-   // Returns the singleton phase handle 
-   static function uvm_pre_shutdown_phase get(); 
-      if(m_inst == null)
-         m_inst = new; 
-      return m_inst; 
-   endfunction
-   protected function new(string name="pre_shutdown"); 
-      super.new(name); 
-   endfunction
-   virtual function string get_type_name(); 
-      return type_name; 
-   endfunction
+  // Function: get
+  // Returns the singleton phase handle
+  static function uvm_pre_shutdown_phase get();
+    if (m_inst == null) m_inst = new;
+    return m_inst;
+  endfunction
+  protected
+  function new(string name = "pre_shutdown");
+    super.new(name);
+  endfunction
+  virtual function string get_type_name();
+    return type_name;
+  endfunction
 endclass
 
 
@@ -489,26 +489,26 @@ endclass
 // - All data has been drained or extracted from the DUT.
 // - All interfaces are idle.
 //
-class uvm_shutdown_phase extends uvm_task_phase; 
-   virtual task exec_task(uvm_component comp, uvm_phase phase); 
-      comp.shutdown_phase(phase); 
-   endtask
-   local static uvm_shutdown_phase m_inst; 
-   static const string type_name = "uvm_shutdown_phase"; 
+class uvm_shutdown_phase extends uvm_task_phase;
+  virtual task exec_task(uvm_component comp, uvm_phase phase);
+    comp.shutdown_phase(phase);
+  endtask
+  local static uvm_shutdown_phase m_inst;
+  static const string type_name = "uvm_shutdown_phase";
 
-   // Function: get
-   // Returns the singleton phase handle 
-   static function uvm_shutdown_phase get(); 
-      if(m_inst == null)
-         m_inst = new; 
-      return m_inst; 
-   endfunction
-   protected function new(string name="shutdown"); 
-      super.new(name); 
-   endfunction
-   virtual function string get_type_name(); 
-      return type_name; 
-   endfunction
+  // Function: get
+  // Returns the singleton phase handle
+  static function uvm_shutdown_phase get();
+    if (m_inst == null) m_inst = new;
+    return m_inst;
+  endfunction
+  protected
+  function new(string name = "shutdown");
+    super.new(name);
+  endfunction
+  virtual function string get_type_name();
+    return type_name;
+  endfunction
 endclass
 
 
@@ -532,24 +532,24 @@ endclass
 // - All run-time checks have been satisfied.
 // - The <uvm_run_phase> phase is ready to end.
 //
-class uvm_post_shutdown_phase extends uvm_task_phase; 
-   virtual task exec_task(uvm_component comp, uvm_phase phase); 
-      comp.post_shutdown_phase(phase); 
-   endtask
-   local static uvm_post_shutdown_phase m_inst; 
-   static const string type_name = "uvm_post_shutdown_phase"; 
+class uvm_post_shutdown_phase extends uvm_task_phase;
+  virtual task exec_task(uvm_component comp, uvm_phase phase);
+    comp.post_shutdown_phase(phase);
+  endtask
+  local static uvm_post_shutdown_phase m_inst;
+  static const string type_name = "uvm_post_shutdown_phase";
 
-   // Function: get
-   // Returns the singleton phase handle 
-   static function uvm_post_shutdown_phase get(); 
-      if(m_inst == null)
-         m_inst = new; 
-      return m_inst; 
-   endfunction
-   protected function new(string name="post_shutdown"); 
-      super.new(name); 
-   endfunction
-   virtual function string get_type_name(); 
-      return type_name; 
-   endfunction
+  // Function: get
+  // Returns the singleton phase handle
+  static function uvm_post_shutdown_phase get();
+    if (m_inst == null) m_inst = new;
+    return m_inst;
+  endfunction
+  protected
+  function new(string name = "post_shutdown");
+    super.new(name);
+  endfunction
+  virtual function string get_type_name();
+    return type_name;
+  endfunction
 endclass

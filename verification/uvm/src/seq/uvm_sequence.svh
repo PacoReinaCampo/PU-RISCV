@@ -1,6 +1,6 @@
 //----------------------------------------------------------------------
 //   Copyright 2007-2011 Mentor Graphics Corporation
-//   Copyright 2007-2010 Cadence Design Systems, Inc. 
+//   Copyright 2007-2010 Cadence Design Systems, Inc.
 //   Copyright 2010 Synopsys, Inc.
 //   Copyright 2013 Cisco Systems, Inc.
 //   All Rights Reserved Worldwide
@@ -30,32 +30,34 @@
 //
 //------------------------------------------------------------------------------
 
-virtual class uvm_sequence #(type REQ = uvm_sequence_item,
-                             type RSP = REQ) extends uvm_sequence_base;
+virtual class uvm_sequence #(
+  type REQ = uvm_sequence_item,
+  type RSP = REQ
+) extends uvm_sequence_base;
 
-  typedef uvm_sequencer_param_base #(REQ, RSP) sequencer_t;
+  typedef uvm_sequencer_param_base#(REQ, RSP) sequencer_t;
 
-  sequencer_t        param_sequencer;
+  sequencer_t param_sequencer;
 
   // Variable: req
   //
   // The sequence contains a field of the request type called req.  The user
   // can use this field, if desired, or create another field to use.  The
   // default ~do_print~ will print this field.
-  REQ                req;
+  REQ req;
 
   // Variable: rsp
   //
   // The sequence contains a field of the response type called rsp.  The user
   // can use this field, if desired, or create another field to use.   The
   // default ~do_print~ will print this field.
-  RSP                rsp;
+  RSP rsp;
 
   // Function: new
   //
   // Creates and initializes a new sequence object.
 
-  function new (string name = "uvm_sequence");
+  function new(string name = "uvm_sequence");
     super.new(name);
   endfunction
 
@@ -68,7 +70,7 @@ virtual class uvm_sequence #(type REQ = uvm_sequence_item,
 
   function void send_request(uvm_sequence_item request, bit rerandomize = 0);
     REQ m_request;
-    
+
     if (m_sequencer == null) begin
       uvm_report_fatal("SSENDREQ", "Null m_sequencer reference", UVM_NONE);
     end
@@ -117,8 +119,8 @@ virtual class uvm_sequence #(type REQ = uvm_sequence_item,
 
   virtual task get_response(output RSP response, input int transaction_id = -1);
     uvm_sequence_item rsp;
-    get_base_response( rsp, transaction_id);
-    $cast(response,rsp);
+    get_base_response(rsp, transaction_id);
+    $cast(response, rsp);
   endtask
 
 
@@ -138,7 +140,7 @@ virtual class uvm_sequence #(type REQ = uvm_sequence_item,
 
   // Function- do_print
   //
-  function void do_print (uvm_printer printer);
+  function void do_print(uvm_printer printer);
     super.do_print(printer);
     printer.print_object("req", req);
     printer.print_object("rsp", rsp);

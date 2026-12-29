@@ -1,6 +1,6 @@
 //----------------------------------------------------------------------
 //   Copyright 2007-2010 Mentor Graphics Corporation
-//   Copyright 2007-2010 Cadence Design Systems, Inc. 
+//   Copyright 2007-2010 Cadence Design Systems, Inc.
 //   Copyright 2010-2011 Synopsys, Inc.
 //   Copyright 2014      NVIDIA Corporation
 //   All Rights Reserved Worldwide
@@ -89,9 +89,9 @@
 // When there is NO FIX_REV, the string is "<name>-<major>.<minor>" (such as "UVM-1.2").
 
 `ifdef UVM_FIX_REV
- `define UVM_VERSION_STRING `"`UVM_NAME``-```UVM_MAJOR_REV``.```UVM_MINOR_REV`UVM_FIX_REV`"
+`define UVM_VERSION_STRING `"`UVM_NAME``-```UVM_MAJOR_REV``.```UVM_MINOR_REV`UVM_FIX_REV`"
 `else
- `define UVM_VERSION_STRING `"`UVM_NAME``-```UVM_MAJOR_REV``.```UVM_MINOR_REV```"
+`define UVM_VERSION_STRING `"`UVM_NAME``-```UVM_MAJOR_REV``.```UVM_MINOR_REV```"
 `endif
 
 // Group: Conditional Compilation
@@ -107,7 +107,7 @@
 // |
 // | // Legal:
 // | `ifdef UVM_MAJOR_REV_1
-// 
+//
 
 
 // Macro: UVM_MAJOR_REV_1
@@ -137,7 +137,7 @@
 
 // Macro: UVM_POST_VERSION_1_1
 // Indicates that this version of the UVM came after the
-// 1.1 versions, including the various 1.1 fix revisions.  
+// 1.1 versions, including the various 1.1 fix revisions.
 //
 // The first UVM version wherein this macro is defined is
 // 1.2, and the macro will continue to be defined
@@ -146,4 +146,4 @@
 // | `define UVM_POST_VERSION_1_1
 `define UVM_POST_VERSION_1_1
 
-`endif // UVM_VERSION_DEFINES_SVH
+`endif  // UVM_VERSION_DEFINES_SVH

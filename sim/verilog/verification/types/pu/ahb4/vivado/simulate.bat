@@ -43,9 +43,6 @@
 :::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 
 @echo off
-call ../../../../../../../settings64_vivado.bat
-
-xvhdl -prj system.prj
-xelab peripheral_types_testbench
-xsim -R peripheral_types_testbench
-pause
+cd /d "%~dp0"
+make simulate %*
+exit /b %errorlevel%

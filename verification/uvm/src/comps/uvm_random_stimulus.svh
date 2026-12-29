@@ -1,7 +1,7 @@
 //
 //------------------------------------------------------------------------------
 //   Copyright 2007-2011 Mentor Graphics Corporation
-//   Copyright 2007-2010 Cadence Design Systems, Inc. 
+//   Copyright 2007-2010 Cadence Design Systems, Inc.
 //   Copyright 2010 Synopsys, Inc.
 //   All Rights Reserved Worldwide
 //
@@ -42,18 +42,20 @@
 //
 //------------------------------------------------------------------------------
 
-class uvm_random_stimulus #(type T=uvm_transaction) extends uvm_component;
+class uvm_random_stimulus #(
+  type T = uvm_transaction
+) extends uvm_component;
 
   const static string type_name = "uvm_random_stimulus #(T)";
 
-  typedef uvm_random_stimulus #(T) this_type;
+  typedef uvm_random_stimulus#(T) this_type;
   `uvm_component_param_utils(this_type)
 
   // Port: blocking_put_port
   //
   // The blocking_put_port is used to send the generated stimulus to the rest
   // of the testbench.
-                                                      
+
   uvm_blocking_put_port #(T) blocking_put_port;
 
 
@@ -68,8 +70,8 @@ class uvm_random_stimulus #(type T=uvm_transaction) extends uvm_component;
 
     super.new(name, parent);
 
-    blocking_put_port=new("blocking_put_port", this);
-    
+    blocking_put_port = new("blocking_put_port", this);
+
     uvm_report_info("uvm_stimulus", {"rand state is ", get_randstate()});
 
   endfunction
@@ -90,27 +92,25 @@ class uvm_random_stimulus #(type T=uvm_transaction) extends uvm_component;
   // this case, generate_stimulus will go on indefinitely
   // unless stopped by some other process
   //
-  // The transactions are cloned before they are sent out 
+  // The transactions are cloned before they are sent out
   // over the blocking_put_port
 
-  virtual task generate_stimulus(T t=null, int max_count=0);
+  virtual task generate_stimulus(T t = null, int max_count = 0);
 
     T temp;
-    
-    if (t == null)
-      t = new;
-    
-    for (int i=0; (max_count == 0 || i < max_count) && !m_stop; i++) begin
 
-       if (! t.randomize() )
-          uvm_report_warning ("RANDFL", "Randomization failed in generate_stimulus");
-      
-       $cast(temp, t.clone());
-       uvm_report_info("stimulus generation", temp.convert2string()); 
-       blocking_put_port.put(temp);
+    if (t == null) t = new;
+
+    for (int i = 0; (max_count == 0 || i < max_count) && !m_stop; i++) begin
+
+      if (!t.randomize()) uvm_report_warning("RANDFL", "Randomization failed in generate_stimulus");
+
+      $cast(temp, t.clone());
+      uvm_report_info("stimulus generation", temp.convert2string());
+      blocking_put_port.put(temp);
     end
   endtask
-  
+
 
   // Function: stop_stimulus_generation
   //
@@ -118,11 +118,11 @@ class uvm_random_stimulus #(type T=uvm_transaction) extends uvm_component;
   // If a subclass of this method has forked additional
   // processes, those processes will also need to be
   // stopped in an overridden version of this method
-  
+
   virtual function void stop_stimulus_generation;
     m_stop = 1;
   endfunction
-  
+
 
   virtual function string get_type_name();
     return type_name;

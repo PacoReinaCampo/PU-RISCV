@@ -1,6 +1,6 @@
 //----------------------------------------------------------------------
 //   Copyright 2007-2011 Mentor Graphics Corporation
-//   Copyright 2007-2010 Cadence Design Systems, Inc. 
+//   Copyright 2007-2010 Cadence Design Systems, Inc.
 //   Copyright 2010 Synopsys, Inc.
 //   All Rights Reserved Worldwide
 //
@@ -36,26 +36,26 @@ typedef class uvm_sequencer_base;
 
 class uvm_sequence_item extends uvm_transaction;
 
-  local      int                m_sequence_id = -1;
-  protected  bit                m_use_sequence_info;
-  protected  int                m_depth = -1;
-  protected  uvm_sequencer_base m_sequencer;
-  protected  uvm_sequence_base  m_parent_sequence;
-  static     bit issued1,issued2;
-  bit        print_sequence_info;
+  local int                    m_sequence_id        = -1;
+  protected bit                m_use_sequence_info;
+  protected int                m_depth              = -1;
+  protected uvm_sequencer_base m_sequencer;
+  protected uvm_sequence_base  m_parent_sequence;
+  static bit                   issued1,                   issued2;
+  bit                          print_sequence_info;
 
 
   // Function: new
   //
-  // The constructor method for uvm_sequence_item. 
-  
-  function new (string name = "uvm_sequence_item");
+  // The constructor method for uvm_sequence_item.
+
+  function new(string name = "uvm_sequence_item");
     super.new(name);
   endfunction
 
   function string get_type_name();
     return "uvm_sequence_item";
-  endfunction 
+  endfunction
 
   // Macro for factory creation
   `uvm_object_registry(uvm_sequence_item, "uvm_sequence_item")
@@ -75,7 +75,7 @@ class uvm_sequence_item extends uvm_transaction;
   // Get_sequence_id is an internal method that is not intended for user code.
   // The sequence_id is not a simple integer.  The get_transaction_id is meant
   // for users to identify specific transactions.
-  // 
+  //
   // These methods allow access to the sequence_item sequence and transaction
   // IDs. get_transaction_id and set_transaction_id are methods on the
   // uvm_transaction base_class. These IDs are used to identify sequences to
@@ -86,7 +86,7 @@ class uvm_sequence_item extends uvm_transaction;
   // initiates communication through any sequencer calls (i.e. `uvm_do_*,
   // wait_for_grant).  A sequence_id will remain unique for this sequence
   // until it ends or it is killed.  However, a single sequence may have
-  // multiple valid sequence ids at any point in time.  Should a sequence 
+  // multiple valid sequence ids at any point in time.  Should a sequence
   // start again after it has ended, it will be given a new unique sequence_id.
   //
   // The transaction_id is assigned automatically by the sequence each time a
@@ -107,14 +107,13 @@ class uvm_sequence_item extends uvm_transaction;
   //
   // Set the sequence and sequencer execution context for a sequence item
 
-  function void set_item_context(uvm_sequence_base  parent_seq,
-                                 uvm_sequencer_base sequencer = null);
-     set_use_sequence_info(1);
-     if (parent_seq != null) set_parent_sequence(parent_seq);
-     if (sequencer == null && m_parent_sequence != null) sequencer = m_parent_sequence.get_sequencer();
-     set_sequencer(sequencer); 
-     if (m_parent_sequence != null) set_depth(m_parent_sequence.get_depth() + 1); 
-     reseed();      
+  function void set_item_context(uvm_sequence_base parent_seq, uvm_sequencer_base sequencer = null);
+    set_use_sequence_info(1);
+    if (parent_seq != null) set_parent_sequence(parent_seq);
+    if (sequencer == null && m_parent_sequence != null) sequencer = m_parent_sequence.get_sequencer();
+    set_sequencer(sequencer);
+    if (m_parent_sequence != null) set_depth(m_parent_sequence.get_depth() + 1);
+    reseed();
   endfunction
 
 
@@ -193,7 +192,7 @@ class uvm_sequence_item extends uvm_transaction;
 
   function uvm_sequence_base get_parent_sequence();
     return (m_parent_sequence);
-  endfunction 
+  endfunction
 
 
   // Function: set_depth
@@ -201,7 +200,7 @@ class uvm_sequence_item extends uvm_transaction;
   // The depth of any sequence is calculated automatically.  However, the user
   // may use  set_depth to specify the depth of a particular sequence. This
   // method will override the automatically calculated depth, even if it is
-  // incorrect.  
+  // incorrect.
 
   function void set_depth(int value);
     m_depth = value;
@@ -229,7 +228,7 @@ class uvm_sequence_item extends uvm_transaction;
     end
 
     return (m_depth);
-  endfunction 
+  endfunction
 
 
   // Function: is_item
@@ -238,7 +237,7 @@ class uvm_sequence_item extends uvm_transaction;
   // return 1 for items and 0 for sequences (which derive from this class).
 
   virtual function bit is_item();
-    return(1);
+    return (1);
   endfunction
 
 
@@ -247,12 +246,9 @@ class uvm_sequence_item extends uvm_transaction;
   // Internal method; overrides must follow same naming convention
 
   function string get_full_name();
-    if(m_parent_sequence != null) 
-      get_full_name = {m_parent_sequence.get_full_name(), "."};
-    else if(m_sequencer!=null)
-      get_full_name = {m_sequencer.get_full_name(), "."};
-    if(get_name() != "") 
-      get_full_name = {get_full_name, get_name()};
+    if (m_parent_sequence != null) get_full_name = {m_parent_sequence.get_full_name(), "."};
+    else if (m_sequencer != null) get_full_name = {m_sequencer.get_full_name(), "."};
+    if (get_name() != "") get_full_name = {get_full_name, get_name()};
     else begin
       get_full_name = {get_full_name, "_item"};
     end
@@ -266,10 +262,8 @@ class uvm_sequence_item extends uvm_transaction;
   function string get_root_sequence_name();
     uvm_sequence_base root_seq;
     root_seq = get_root_sequence();
-    if (root_seq == null)
-      return "";
-    else
-      return root_seq.get_name();
+    if (root_seq == null) return "";
+    else return root_seq.get_name();
   endfunction
 
 
@@ -279,7 +273,7 @@ class uvm_sequence_item extends uvm_transaction;
 
   virtual function void m_set_p_sequencer();
     return;
-  endfunction  
+  endfunction
 
 
   // Function: get_root_sequence
@@ -290,13 +284,11 @@ class uvm_sequence_item extends uvm_transaction;
     uvm_sequence_item root_seq_base;
     uvm_sequence_base root_seq;
     root_seq_base = this;
-    while(1) begin
-      if(root_seq_base.get_parent_sequence()!=null) begin
+    while (1) begin
+      if (root_seq_base.get_parent_sequence() != null) begin
         root_seq_base = root_seq_base.get_parent_sequence();
         $cast(root_seq, root_seq_base);
-      end
-      else
-        return root_seq;
+      end else return root_seq;
     end
   endfunction
 
@@ -308,16 +300,14 @@ class uvm_sequence_item extends uvm_transaction;
 
   function string get_sequence_path();
     uvm_sequence_item this_item;
-    string seq_path;
+    string            seq_path;
     this_item = this;
-    seq_path = this.get_name();
-    while(1) begin
-      if(this_item.get_parent_sequence()!=null) begin
+    seq_path  = this.get_name();
+    while (1) begin
+      if (this_item.get_parent_sequence() != null) begin
         this_item = this_item.get_parent_sequence();
-        seq_path = {this_item.get_name(), ".", seq_path};
-      end
-      else
-        return seq_path;
+        seq_path  = {this_item.get_name(), ".", seq_path};
+      end else return seq_path;
     end
   endfunction
 
@@ -328,88 +318,61 @@ class uvm_sequence_item extends uvm_transaction;
   //
   // Sequence items and sequences will use the sequencer which they are
   // associated with for reporting messages. If no sequencer has been set
-  // for the item/sequence using <set_sequencer> or indirectly via 
+  // for the item/sequence using <set_sequencer> or indirectly via
   // <uvm_sequence_base::start_item> or <uvm_sequence_base::start>),
   // then the global reporter will be used.
 
   virtual function uvm_report_object uvm_get_report_object();
-    if(m_sequencer == null) begin
+    if (m_sequencer == null) begin
       uvm_coreservice_t cs = uvm_coreservice_t::get();
-       return cs.get_root();
-    end else 
-      return m_sequencer;
+      return cs.get_root();
+    end else return m_sequencer;
   endfunction
 
-  function int uvm_report_enabled(int verbosity, 
-    				  uvm_severity severity=UVM_INFO, string id="");
+  function int uvm_report_enabled(int verbosity, uvm_severity severity = UVM_INFO, string id = "");
     uvm_report_object l_report_object = uvm_get_report_object();
-    if (l_report_object.get_report_verbosity_level(severity, id) < verbosity)
-      return 0;
+    if (l_report_object.get_report_verbosity_level(severity, id) < verbosity) return 0;
     return 1;
   endfunction
 
   // Function: uvm_report
-  virtual function void uvm_report( uvm_severity severity,
-                                    string id,
-                                    string message,
-                                    int verbosity = (severity == uvm_severity'(UVM_ERROR)) ? UVM_LOW :
-                                                    (severity == uvm_severity'(UVM_FATAL)) ? UVM_NONE : UVM_MEDIUM,
-                                    string filename = "",
-                                    int line = 0,
-                                    string context_name = "",
-                                    bit report_enabled_checked = 0);
+  virtual function void uvm_report(uvm_severity severity, string id, string message,
+                                   int verbosity = (severity == uvm_severity'(UVM_ERROR)) ?
+                                     UVM_LOW : (severity == uvm_severity'(UVM_FATAL)) ? UVM_NONE : UVM_MEDIUM,
+                                   string filename = "", int line = 0, string context_name = "",
+                                   bit report_enabled_checked = 0);
     uvm_report_message l_report_message;
     if (report_enabled_checked == 0) begin
-      if (!uvm_report_enabled(verbosity, severity, id))
-        return;
+      if (!uvm_report_enabled(verbosity, severity, id)) return;
     end
     l_report_message = uvm_report_message::new_report_message();
-    l_report_message.set_report_message(severity, id, message, 
-					verbosity, filename, line, context_name);
+    l_report_message.set_report_message(severity, id, message, verbosity, filename, line, context_name);
     uvm_process_report_message(l_report_message);
 
   endfunction
-    
+
   // Function: uvm_report_info
 
-  virtual function void uvm_report_info( string id,
-					 string message,
-   					 int verbosity = UVM_MEDIUM,
-					 string filename = "",
-					 int line = 0,
-   					 string context_name = "",
-					 bit report_enabled_checked = 0);
+  virtual function void uvm_report_info(string id, string message, int verbosity = UVM_MEDIUM, string filename = "",
+                                        int line = 0, string context_name = "", bit report_enabled_checked = 0);
 
-    this.uvm_report(UVM_INFO, id, message, verbosity, filename, line,
-                    context_name, report_enabled_checked);
+    this.uvm_report(UVM_INFO, id, message, verbosity, filename, line, context_name, report_enabled_checked);
   endfunction
 
   // Function: uvm_report_warning
 
-  virtual function void uvm_report_warning( string id,
-					    string message,
-   					    int verbosity = UVM_MEDIUM,
-					    string filename = "",
-					    int line = 0,
-   					    string context_name = "",
-					    bit report_enabled_checked = 0);
+  virtual function void uvm_report_warning(string id, string message, int verbosity = UVM_MEDIUM, string filename = "",
+                                           int line = 0, string context_name = "", bit report_enabled_checked = 0);
 
-    this.uvm_report(UVM_WARNING, id, message, verbosity, filename, line,
-                    context_name, report_enabled_checked);
+    this.uvm_report(UVM_WARNING, id, message, verbosity, filename, line, context_name, report_enabled_checked);
   endfunction
 
   // Function: uvm_report_error
 
-  virtual function void uvm_report_error( string id,
-					  string message,
-   					  int verbosity = UVM_LOW,
-					  string filename = "",
-					  int line = 0,
-   					  string context_name = "",
-					  bit report_enabled_checked = 0);
+  virtual function void uvm_report_error(string id, string message, int verbosity = UVM_LOW, string filename = "",
+                                         int line = 0, string context_name = "", bit report_enabled_checked = 0);
 
-    this.uvm_report(UVM_ERROR, id, message, verbosity, filename, line,
-                    context_name, report_enabled_checked);
+    this.uvm_report(UVM_ERROR, id, message, verbosity, filename, line, context_name, report_enabled_checked);
   endfunction
 
   // Function: uvm_report_fatal
@@ -419,23 +382,16 @@ class uvm_sequence_item extends uvm_transaction;
   // if they have one, or to the global reporter. See <uvm_report_object::Reporting>
   // for details on the messaging functions.
 
-  virtual function void uvm_report_fatal( string id,
-					  string message,
-   					  int verbosity = UVM_NONE,
-					  string filename = "",
-					  int line = 0,
-   					  string context_name = "",
-					  bit report_enabled_checked = 0);
+  virtual function void uvm_report_fatal(string id, string message, int verbosity = UVM_NONE, string filename = "",
+                                         int line = 0, string context_name = "", bit report_enabled_checked = 0);
 
-    this.uvm_report(UVM_FATAL, id, message, verbosity, filename, line,
-                    context_name, report_enabled_checked);
+    this.uvm_report(UVM_FATAL, id, message, verbosity, filename, line, context_name, report_enabled_checked);
   endfunction
 
-  virtual function void uvm_process_report_message (uvm_report_message report_message);
+  virtual function void uvm_process_report_message(uvm_report_message report_message);
     uvm_report_object l_report_object = uvm_get_report_object();
     report_message.set_report_object(l_report_object);
-    if (report_message.get_context() == "")
-      report_message.set_context(get_sequence_path());
+    if (report_message.get_context() == "") report_message.set_context(get_sequence_path());
     l_report_object.m_rh.process_report_message(report_message);
   endfunction
 
@@ -444,20 +400,20 @@ class uvm_sequence_item extends uvm_transaction;
   //
   // Internal method
 
-  function void do_print (uvm_printer printer);
+  function void do_print(uvm_printer printer);
     string temp_str0, temp_str1;
     int depth = get_depth();
     super.do_print(printer);
-    if(print_sequence_info || m_use_sequence_info) begin
+    if (print_sequence_info || m_use_sequence_info) begin
       printer.print_field_int("depth", depth, $bits(depth), UVM_DEC, ".", "int");
-      if(m_parent_sequence != null) begin
+      if (m_parent_sequence != null) begin
         temp_str0 = m_parent_sequence.get_name();
         temp_str1 = m_parent_sequence.get_full_name();
       end
       printer.print_string("parent sequence (name)", temp_str0);
       printer.print_string("parent sequence (full name)", temp_str1);
       temp_str1 = "";
-      if(m_sequencer != null) begin
+      if (m_sequencer != null) begin
         temp_str1 = m_sequencer.get_full_name();
       end
       printer.print_string("sequencer", temp_str1);
@@ -471,12 +427,12 @@ class uvm_sequence_item extends uvm_transaction;
 
   virtual task body();
     return;
-  endtask  
+  endtask
 
   virtual function void mid_do(uvm_sequence_item this_item);
     return;
   endfunction
-  
+
   virtual function void post_do(uvm_sequence_item this_item);
     return;
   endfunction

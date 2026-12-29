@@ -9,8 +9,8 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              PU-RISCV                                                      //
+//              Processor verification                                        //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -37,26 +37,27 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Count retirement pulses independently from scoreboard comparisons.
 class peripheral_monitor;
-  virtual peripheral_design_if vif;
-  mailbox        monitor_to_scoreboard;
+  // The ordinal starts at one on the first accepted writeback.
+  int unsigned accepted;
 
-  function new(mailbox monitor_to_scoreboard, virtual peripheral_design_if vif);
-    this.vif                   = vif;
-    this.monitor_to_scoreboard = monitor_to_scoreboard;
+  // Clear counters for the next execution epoch.
+  function void clear();
+    accepted = 0;
   endfunction
 
-  task run;
-    forever begin
-      peripheral_transaction monitor_transaction;
-      wait (!vif.rst);
-      @(posedge vif.clk);
-      monitor_transaction     = new();
-      monitor_transaction.ip1 = vif.ip1;
-      monitor_transaction.ip2 = vif.ip2;
-      @(posedge vif.clk);
-      monitor_transaction.out = vif.out;
-      monitor_to_scoreboard.put(monitor_transaction);
+  // Count qualified writebacks and reject unknown event controls.
+  function void sample (
+  // Writeback qualifier.
+                        input logic valid,
+                        // Accepted host completion.
+                        input logic done);
+    if ((^({valid, done})) === 1'bx) begin
+      $fatal(1, "* FAILED: unknown retirement or completion qualifier");
     end
-  endtask
+    if (valid) begin
+      accepted = accepted + 1;
+    end
+  endfunction
 endclass

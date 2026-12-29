@@ -42,10 +42,14 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../verification/types/application/bfm/wb/peripheral_types_design.vhd
-../../../../../../../verification/types/application/bfm/wb/peripheral_types_design_pkg.vhd
-
-../../../../../../../verification/types/library/bfm/wb/peripheral_types_model.vhd
-../../../../../../../verification/types/library/bfm/wb/peripheral_types_model_pkg.vhd
-
-../../../../../../../verification/types/library/bfm/wb/peripheral_types_testbench.vhd
++define+PU_RISCV_VHDL
+../../../../../../../rtl/vhdl/pkg/core/vhdl_pkg.vhd
+../../../../../../../rtl/vhdl/pkg/core/peripheral_biu_vhdl_pkg.vhd
+../../../../../../../rtl/vhdl/pkg/core/pu_riscv_vhdl_pkg.vhd
+../../../../../../../rtl/vhdl/pkg/module/peripheral_wb_vhdl_pkg.vhd
+../../../../../../../rtl/vhdl/module/wb/pu_riscv_biu2wb.vhd
+../../../../../../../rtl/vhdl/bfm/wb/peripheral_bfm_slave_generic_wb.vhd
+../../../../../../../rtl/vhdl/bfm/wb/peripheral_bfm_slave_wb.vhd
+../../../../../../../verification/types/library/bfm/wb/pu_riscv_bfm_pkg.vhd
+../../../../../../../verification/types/library/bfm/wb/peripheral_model_pkg.vhd
+../../../../../../../verification/types/application/bfm/wb/peripheral_testbench.vhd

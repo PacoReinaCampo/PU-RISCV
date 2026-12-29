@@ -38,40 +38,26 @@
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+-- The reusable APB4 model returns control to its caller without stopping simulation.
 
 entity peripheral_osvvm_model is
   generic (
-    DATA_SIZE : positive := 4
-    );
-  port (
-    CLK : in std_logic;
-    RST : in std_logic;
-
-    DATA_A_IN : in  unsigned(DATA_SIZE-1 downto 0);
-    DATA_B_IN : in  unsigned(DATA_SIZE-1 downto 0);
-    DATA_OUT  : out unsigned(DATA_SIZE downto 0)
-    );
+    -- Path to the ordered retirement and completion records.
+    TRACE_FILE : string := "retire.log"
+  );
 end entity peripheral_osvvm_model;
 
-architecture peripheral_osvvm_model_architecture of peripheral_osvvm_model is
+-- Run the checker on a captured workload without driving the processor.
+
+architecture test of peripheral_osvvm_model is
 
 begin
 
-  ------------------------------------------------------------------------------
-  -- Body
-  ------------------------------------------------------------------------------
-
-  model : process (CLK, RST) is
-    variable carry_int : std_logic;
+  -- Validate the full trace before reporting success.
+  p_check : process
   begin
-    if(RST = '0') then
-      DATA_OUT <= (others => '0');
-    elsif(rising_edge(CLK)) then
-      DATA_OUT <= ('0' & DATA_A_IN) + ('0' & DATA_B_IN);
-    end if;
-  end process model;
+    work.peripheral_osvvm_model_pkg.verify_retirement(TRACE_FILE);
+    wait;
+  end process p_check;
 
-end architecture peripheral_osvvm_model_architecture;
+end architecture test;
