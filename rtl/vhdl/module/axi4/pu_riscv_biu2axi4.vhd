@@ -10,8 +10,8 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              Bus Interface Unit                                            --
---              AMBA4 AHB-Lite Bus Interface                                  --
+--              Bus interface unit                                            --
+--              AXI4 interface                                                --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -62,80 +62,80 @@ entity pu_riscv_biu2axi4 is
   );
   port (
     -- Active-low reset for the bus interface.
-    hresetn : in    std_logic;
+    hresetn : in std_logic;
     -- Clock for the processor and memory links.
-    hclk : in    std_logic;
+    hclk : in std_logic;
 
     -- AXI4 instruction
-    axi4_aw_id     : out   std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-    axi4_aw_addr   : out   std_logic_vector(AXI_ADDR_WIDTH - 1 downto 0);
-    axi4_aw_len    : out   std_logic_vector(7 downto 0);
-    axi4_aw_size   : out   std_logic_vector(2 downto 0);
-    axi4_aw_burst  : out   std_logic_vector(1 downto 0);
-    axi4_aw_lock   : out   std_logic;
-    axi4_aw_cache  : out   std_logic_vector(3 downto 0);
-    axi4_aw_prot   : out   std_logic_vector(2 downto 0);
-    axi4_aw_qos    : out   std_logic_vector(3 downto 0);
-    axi4_aw_region : out   std_logic_vector(3 downto 0);
-    axi4_aw_user   : out   std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
-    axi4_aw_valid  : out   std_logic;
-    axi4_aw_ready  : in    std_logic;
+    axi4_aw_id     : out std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    axi4_aw_addr   : out std_logic_vector(AXI_ADDR_WIDTH - 1 downto 0);
+    axi4_aw_len    : out std_logic_vector(7 downto 0);
+    axi4_aw_size   : out std_logic_vector(2 downto 0);
+    axi4_aw_burst  : out std_logic_vector(1 downto 0);
+    axi4_aw_lock   : out std_logic;
+    axi4_aw_cache  : out std_logic_vector(3 downto 0);
+    axi4_aw_prot   : out std_logic_vector(2 downto 0);
+    axi4_aw_qos    : out std_logic_vector(3 downto 0);
+    axi4_aw_region : out std_logic_vector(3 downto 0);
+    axi4_aw_user   : out std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+    axi4_aw_valid  : out std_logic;
+    axi4_aw_ready  : in  std_logic;
 
     -- AXI read address channel.
-    axi4_ar_id     : out   std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-    axi4_ar_addr   : out   std_logic_vector(AXI_ADDR_WIDTH - 1 downto 0);
-    axi4_ar_len    : out   std_logic_vector(7 downto 0);
-    axi4_ar_size   : out   std_logic_vector(2 downto 0);
-    axi4_ar_burst  : out   std_logic_vector(1 downto 0);
-    axi4_ar_lock   : out   std_logic;
-    axi4_ar_cache  : out   std_logic_vector(3 downto 0);
-    axi4_ar_prot   : out   std_logic_vector(2 downto 0);
-    axi4_ar_qos    : out   std_logic_vector(3 downto 0);
-    axi4_ar_region : out   std_logic_vector(3 downto 0);
-    axi4_ar_user   : out   std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
-    axi4_ar_valid  : out   std_logic;
-    axi4_ar_ready  : in    std_logic;
+    axi4_ar_id     : out std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    axi4_ar_addr   : out std_logic_vector(AXI_ADDR_WIDTH - 1 downto 0);
+    axi4_ar_len    : out std_logic_vector(7 downto 0);
+    axi4_ar_size   : out std_logic_vector(2 downto 0);
+    axi4_ar_burst  : out std_logic_vector(1 downto 0);
+    axi4_ar_lock   : out std_logic;
+    axi4_ar_cache  : out std_logic_vector(3 downto 0);
+    axi4_ar_prot   : out std_logic_vector(2 downto 0);
+    axi4_ar_qos    : out std_logic_vector(3 downto 0);
+    axi4_ar_region : out std_logic_vector(3 downto 0);
+    axi4_ar_user   : out std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+    axi4_ar_valid  : out std_logic;
+    axi4_ar_ready  : in  std_logic;
 
     -- AXI write data channel.
-    axi4_w_data  : out   std_logic_vector(AXI_DATA_WIDTH - 1 downto 0);
-    axi4_w_strb  : out   std_logic_vector(AXI_STRB_WIDTH - 1 downto 0);
-    axi4_w_last  : out   std_logic;
-    axi4_w_user  : out   std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
-    axi4_w_valid : out   std_logic;
-    axi4_w_ready : in    std_logic;
+    axi4_w_data  : out std_logic_vector(AXI_DATA_WIDTH - 1 downto 0);
+    axi4_w_strb  : out std_logic_vector(AXI_STRB_WIDTH - 1 downto 0);
+    axi4_w_last  : out std_logic;
+    axi4_w_user  : out std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+    axi4_w_valid : out std_logic;
+    axi4_w_ready : in  std_logic;
 
     -- AXI read data channel.
-    axi4_r_id    : in    std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-    axi4_r_data  : in    std_logic_vector(AXI_DATA_WIDTH - 1 downto 0);
-    axi4_r_resp  : in    std_logic_vector(1 downto 0);
-    axi4_r_last  : in    std_logic;
-    axi4_r_user  : in    std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
-    axi4_r_valid : in    std_logic;
-    axi4_r_ready : out   std_logic;
+    axi4_r_id    : in  std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    axi4_r_data  : in  std_logic_vector(AXI_DATA_WIDTH - 1 downto 0);
+    axi4_r_resp  : in  std_logic_vector(1 downto 0);
+    axi4_r_last  : in  std_logic;
+    axi4_r_user  : in  std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+    axi4_r_valid : in  std_logic;
+    axi4_r_ready : out std_logic;
 
     -- AXI write response channel.
-    axi4_b_id    : in    std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-    axi4_b_resp  : in    std_logic_vector(1 downto 0);
-    axi4_b_user  : in    std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
-    axi4_b_valid : in    std_logic;
-    axi4_b_ready : out   std_logic;
+    axi4_b_id    : in  std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    axi4_b_resp  : in  std_logic_vector(1 downto 0);
+    axi4_b_user  : in  std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+    axi4_b_valid : in  std_logic;
+    axi4_b_ready : out std_logic;
 
     -- BIU Bus (Core ports)
-    biu_stb_i     : in    std_logic;                    -- strobe
-    biu_stb_ack_o : out   std_logic;                    -- strobe acknowledge; can send new strobe
-    biu_d_ack_o   : out   std_logic;                    -- data acknowledge (send new biu_d_i); for pipelined buses
-    biu_adri_i    : in    std_logic_vector(PLEN - 1 downto 0);
-    biu_adro_o    : out   std_logic_vector(PLEN - 1 downto 0);
-    biu_size_i    : in    std_logic_vector(2 downto 0); -- transfer size
-    biu_type_i    : in    std_logic_vector(2 downto 0); -- burst type
-    biu_prot_i    : in    std_logic_vector(2 downto 0); -- protection
+    biu_stb_i : in std_logic;                           -- strobe
+    biu_stb_ack_o : out std_logic;                      -- strobe acknowledge; can send new strobe
+    biu_d_ack_o : out std_logic;                        -- data acknowledge (send new biu_d_i); for pipelined buses
+    biu_adri_i : in  std_logic_vector(PLEN - 1 downto 0);
+    biu_adro_o : out std_logic_vector(PLEN - 1 downto 0);
+    biu_size_i : in  std_logic_vector(2 downto 0);      -- transfer size
+    biu_type_i : in std_logic_vector(2 downto 0);       -- burst type
+    biu_prot_i : in std_logic_vector(2 downto 0);       -- protection
     -- Bus transfer attributes.
-    biu_lock_i    : in    std_logic;
-    biu_we_i      : in    std_logic;
-    biu_d_i       : in    std_logic_vector(XLEN - 1 downto 0);
-    biu_q_o       : out   std_logic_vector(XLEN - 1 downto 0);
-    biu_ack_o     : out   std_logic;                    -- transfer acknowledge
-    biu_err_o     : out   std_logic                     -- transfer error
+    biu_lock_i : in  std_logic;
+    biu_we_i   : in  std_logic;
+    biu_d_i    : in  std_logic_vector(XLEN - 1 downto 0);
+    biu_q_o    : out std_logic_vector(XLEN - 1 downto 0);
+    biu_ack_o  : out std_logic;                         -- transfer acknowledge
+    biu_err_o : out std_logic                           -- transfer error
   );
 end entity pu_riscv_biu2axi4;
 
@@ -143,10 +143,16 @@ end entity pu_riscv_biu2axi4;
 
 architecture rtl of pu_riscv_biu2axi4 is
 
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- Split BIU bursts into one outstanding AXI transfer per cache word.
   constant AXI_BYTES : positive := AXI_DATA_WIDTH / 8;
   constant CPU_BYTES : positive := XLEN / 8;
 
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
   -- Determine the encoded number of additional beats.
   function burst_length_minus_one (
     -- Encoded BIU burst type.
@@ -161,6 +167,9 @@ architecture rtl of pu_riscv_biu2axi4 is
     end case;
   end function;
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Track the outstanding BIU request until its response.
   signal busy      : std_logic;
   signal writing   : std_logic;
@@ -178,7 +187,9 @@ architecture rtl of pu_riscv_biu2axi4 is
   signal enables    : unsigned(AXI_BYTES - 1 downto 0);
 
 begin
-
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   lane      <= to_integer(unsigned(biu_adro_o(6 downto 0))) mod AXI_BYTES when busy = '1' else 0;
   word_lane <= (lane / CPU_BYTES) * CPU_BYTES;
   enables   <= shift_left(to_unsigned(1, AXI_BYTES), to_integer(shift_left(to_unsigned(1, 8), to_integer(unsigned(size_q))))) - 1
@@ -226,6 +237,9 @@ begin
   -- advances the BIU burst, preserving payloads during arbitrary stalls.
   p_transfer : process (hclk, hresetn)
 
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Encoded burst length.
     variable length_i  : natural range 0 to 15;
     variable increment : unsigned(PLEN - 1 downto 0);

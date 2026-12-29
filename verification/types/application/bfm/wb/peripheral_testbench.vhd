@@ -10,8 +10,8 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              TestBench                                                     --
---              Wishbone Bus Interface                                        --
+--              Bus functional model - Testbench                              --
+--              VHDL types / Wishbone                                         --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -58,6 +58,9 @@ end entity pu_riscv_bfm_wb;
 
 -- A component declaration permits binding either the VHDL or SystemVerilog adapter.
 architecture test of pu_riscv_bfm_wb is
+  ------------------------------------------------------------------------------
+  -- Components
+  ------------------------------------------------------------------------------
   -- Bind the same public interface to either language in the selected RTL library.
   component pu_riscv_biu2wb is
     generic (
@@ -67,51 +70,54 @@ architecture test of pu_riscv_bfm_wb is
     );
     port (
       -- Clock, reset and bus transactions for the selected processor interface.
-      hresetn : in    std_logic;
-      hclk : in    std_logic;
-      wb_adr_o : out   std_logic_vector(PLEN - 1 downto 0);
-      wb_dat_o : out   std_logic_vector(XLEN - 1 downto 0);
-      wb_sel_o : out   std_logic_vector(XLEN / 8 - 1 downto 0);
-      wb_we_o  : out   std_logic;
-      wb_stb_o : out   std_logic;
-      wb_cyc_o : out   std_logic;
-      wb_cti_o : out   std_logic_vector(2 downto 0);
-      wb_bte_o : out   std_logic_vector(1 downto 0);
-      wb_dat_i : in    std_logic_vector(XLEN - 1 downto 0);
-      wb_ack_i : in    std_logic;
-      wb_err_i : in    std_logic;
-      wb_rty_i : in    std_logic_vector(2 downto 0);
-      biu_stb_i     : in    std_logic;
-      biu_stb_ack_o : out   std_logic;
-      biu_d_ack_o   : out   std_logic;
-      biu_adri_i    : in    std_logic_vector(PLEN - 1 downto 0);
-      biu_adro_o    : out   std_logic_vector(PLEN - 1 downto 0);
-      biu_size_i    : in    std_logic_vector(2 downto 0);
-      biu_type_i    : in    std_logic_vector(2 downto 0);
-      biu_prot_i    : in    std_logic_vector(2 downto 0);
-      biu_lock_i    : in    std_logic;
-      biu_we_i      : in    std_logic;
-      biu_d_i       : in    std_logic_vector(XLEN - 1 downto 0);
-      biu_q_o       : out   std_logic_vector(XLEN - 1 downto 0);
-      biu_ack_o     : out   std_logic;
-      biu_err_o     : out   std_logic
+      hresetn       : in  std_logic;
+      hclk          : in  std_logic;
+      wb_adr_o      : out std_logic_vector(PLEN - 1 downto 0);
+      wb_dat_o      : out std_logic_vector(XLEN - 1 downto 0);
+      wb_sel_o      : out std_logic_vector(XLEN / 8 - 1 downto 0);
+      wb_we_o       : out std_logic;
+      wb_stb_o      : out std_logic;
+      wb_cyc_o      : out std_logic;
+      wb_cti_o      : out std_logic_vector(2 downto 0);
+      wb_bte_o      : out std_logic_vector(1 downto 0);
+      wb_dat_i      : in  std_logic_vector(XLEN - 1 downto 0);
+      wb_ack_i      : in  std_logic;
+      wb_err_i      : in  std_logic;
+      wb_rty_i      : in  std_logic_vector(2 downto 0);
+      biu_stb_i     : in  std_logic;
+      biu_stb_ack_o : out std_logic;
+      biu_d_ack_o   : out std_logic;
+      biu_adri_i    : in  std_logic_vector(PLEN - 1 downto 0);
+      biu_adro_o    : out std_logic_vector(PLEN - 1 downto 0);
+      biu_size_i    : in  std_logic_vector(2 downto 0);
+      biu_type_i    : in  std_logic_vector(2 downto 0);
+      biu_prot_i    : in  std_logic_vector(2 downto 0);
+      biu_lock_i    : in  std_logic;
+      biu_we_i      : in  std_logic;
+      biu_d_i       : in  std_logic_vector(XLEN - 1 downto 0);
+      biu_q_o       : out std_logic_vector(XLEN - 1 downto 0);
+      biu_ack_o     : out std_logic;
+      biu_err_o     : out std_logic
     );
   end component pu_riscv_biu2wb;
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Ten-nanosecond clock with falling-edge stimulus.
   signal hclk : std_logic := '0';
 
   -- Adapter pins connect a single BIU port to its native protocol responder.
   signal hresetn       : std_logic;
-  signal wb_adr_o      : std_logic_vector(PLEN - 1 downto 0);
-  signal wb_dat_o      : std_logic_vector(XLEN - 1 downto 0);
-  signal wb_sel_o      : std_logic_vector(XLEN / 8 - 1 downto 0);
-  signal wb_we_o       : std_logic;
-  signal wb_stb_o      : std_logic;
   signal wb_cyc_o      : std_logic;
+  signal wb_stb_o      : std_logic;
+  signal wb_we_o       : std_logic;
+  signal wb_adr_o      : std_logic_vector(PLEN - 1 downto 0);
+  signal wb_sel_o      : std_logic_vector(XLEN / 8 - 1 downto 0);
   signal wb_cti_o      : std_logic_vector(2 downto 0);
   signal wb_bte_o      : std_logic_vector(1 downto 0);
   signal wb_dat_i      : std_logic_vector(XLEN - 1 downto 0);
+  signal wb_dat_o      : std_logic_vector(XLEN - 1 downto 0);
   signal wb_ack_i      : std_logic;
   signal wb_err_i      : std_logic;
   signal wb_rty_i      : std_logic_vector(2 downto 0);
@@ -131,16 +137,20 @@ architecture test of pu_riscv_bfm_wb is
   signal biu_err_o     : std_logic;
 
   -- Keep the responder and adapter handshakes consistent during wait cycles.
-  signal available : std_logic;
-  signal delay_left : natural range 0 to MEM_LATENCY := 0;
-  signal cycle : natural := 0;
+  signal available       : std_logic;
+  signal delay_left      : natural range 0 to MEM_LATENCY := 0;
+  signal cycle           : natural                        := 0;
   signal target_wb_stb_i : std_logic;
+
+  ------------------------------------------------------------------------------
+  -- Components
+  ------------------------------------------------------------------------------
   -- Bind the responder from either the VHDL or the SystemVerilog RTL library.
   component peripheral_bfm_slave_wb is
     generic (
       -- Storage geometry and interface configuration.
-      XLEN : positive := 64;
-      PLEN : positive := 64;
+      XLEN         : positive := 64;
+      PLEN         : positive := 64;
       MEMORY_DEPTH : positive := 256
     );
     port (
@@ -162,6 +172,9 @@ architecture test of pu_riscv_bfm_wb is
     );
   end component;
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   -- Require an architectural word width and a matching address width.
   a_width : assert (XLEN = 32 or XLEN = 64) and PLEN = XLEN
     report "Unsupported BIU widths" severity failure;
@@ -243,29 +256,36 @@ begin
       PLEN => PLEN
     )
     port map (
-      hclk             => hclk,
-      hreset_n         => hresetn,
-      wb_adr_i         => wb_adr_o,
-      wb_dat_i         => wb_dat_o,
-      wb_sel_i         => wb_sel_o,
-      wb_we_i          => wb_we_o,
-      wb_cyc_i         => wb_cyc_o,
-      wb_stb_i         => target_wb_stb_i,
-      wb_cti_i         => wb_cti_o,
-      wb_bte_i         => wb_bte_o,
-      wb_dat_o         => wb_dat_i,
-      wb_ack_o         => wb_ack_i,
-      wb_err_o         => wb_err_i,
-      wb_rty_o         => wb_rty_i
+      hclk     => hclk,
+      hreset_n => hresetn,
+      wb_adr_i => wb_adr_o,
+      wb_dat_i => wb_dat_o,
+      wb_sel_i => wb_sel_o,
+      wb_we_i  => wb_we_o,
+      wb_cyc_i => wb_cyc_o,
+      wb_stb_i => target_wb_stb_i,
+      wb_cti_i => wb_cti_o,
+      wb_bte_i => wb_bte_o,
+      wb_dat_o => wb_dat_i,
+      wb_ack_o => wb_ack_i,
+      wb_err_o => wb_err_i,
+      wb_rty_o => wb_rty_i
     );
 
   -- Separate the request, acceptance and completion phases of every transfer.
   p_scenarios : process
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Accumulate independent observations and exact completion counts.
     variable results : responses_t;
-    variable writes : natural := 0;
-    variable reads : natural := 0;
+    variable writes  : natural     := 0;
+    variable reads   : natural     := 0;
 
+    ----------------------------------------------------------------------------
+    -- Procedures
+    ----------------------------------------------------------------------------
     -- Reject duplicate, stale and unknown completion events between transfers.
     procedure check_idle is
     begin
@@ -277,10 +297,13 @@ begin
     procedure transfer (
       -- Transfer direction and the reference pattern index.
       constant ACTION : in direction_t;
-      constant SLOT : in slot_t
+      constant SLOT   : in slot_t
     ) is
+      --------------------------------------------------------------------------
+      -- Variables
+      --------------------------------------------------------------------------
       -- Use variables to evaluate argument-dependent fields on every invocation.
-      variable address : std_logic_vector(PLEN - 1 downto 0);
+      variable address  : std_logic_vector(PLEN - 1 downto 0);
       variable expected : word_t;
       variable observed : word_t;
     begin

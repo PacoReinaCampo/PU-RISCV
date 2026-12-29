@@ -9,11 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-BFM for MPSoC                                      //
-//              Bus Functional Model for MPSoC                                //
-//              RISC-V bus functional model                                  //
+//              MPSoC-RISCV CPU                                               //
+//              BFM pair                                                      //
+//              Task-based verification for AXI4                              //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2018-2019 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,17 +39,24 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
 // End-to-end test of the command initiator, bus responder and storage model.
 module pu_riscv_bfm_pair_axi4 #(
   // Select a 32-bit or 64-bit command interface.
   parameter integer XLEN = 32
 );
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // The address width follows the selected data width for this replay.
   localparam integer PLEN = XLEN;
   localparam integer AXI_ID_WIDTH = 10;
   localparam integer AXI_USER_WIDTH = 10;
   localparam integer MEMORY_DEPTH = 16;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Sample transfers on the rising clock edge.
   logic        hclk = 0;
   logic        hreset_n = 0;
@@ -79,6 +87,17 @@ module pu_riscv_bfm_pair_axi4 #(
   wire [AXI_USER_WIDTH - 1:0] axi4_aw_user;
   wire                        axi4_aw_valid;
   wire                        axi4_aw_ready;
+  wire [          XLEN - 1:0] axi4_w_data;
+  wire [      XLEN / 8 - 1:0] axi4_w_strb;
+  wire                        axi4_w_last;
+  wire [AXI_USER_WIDTH - 1:0] axi4_w_user;
+  wire                        axi4_w_valid;
+  wire                        axi4_w_ready;
+  wire [  AXI_ID_WIDTH - 1:0] axi4_b_id;
+  wire [                 1:0] axi4_b_resp;
+  wire [AXI_USER_WIDTH - 1:0] axi4_b_user;
+  wire                        axi4_b_valid;
+  wire                        axi4_b_ready;
   wire [  AXI_ID_WIDTH - 1:0] axi4_ar_id;
   wire [          PLEN - 1:0] axi4_ar_addr;
   wire [                 7:0] axi4_ar_len;
@@ -92,12 +111,6 @@ module pu_riscv_bfm_pair_axi4 #(
   wire [AXI_USER_WIDTH - 1:0] axi4_ar_user;
   wire                        axi4_ar_valid;
   wire                        axi4_ar_ready;
-  wire [          XLEN - 1:0] axi4_w_data;
-  wire [      XLEN / 8 - 1:0] axi4_w_strb;
-  wire                        axi4_w_last;
-  wire [AXI_USER_WIDTH - 1:0] axi4_w_user;
-  wire                        axi4_w_valid;
-  wire                        axi4_w_ready;
   wire [  AXI_ID_WIDTH - 1:0] axi4_r_id;
   wire [          XLEN - 1:0] axi4_r_data;
   wire [                 1:0] axi4_r_resp;
@@ -105,11 +118,6 @@ module pu_riscv_bfm_pair_axi4 #(
   wire [AXI_USER_WIDTH - 1:0] axi4_r_user;
   wire                        axi4_r_valid;
   wire                        axi4_r_ready;
-  wire [  AXI_ID_WIDTH - 1:0] axi4_b_id;
-  wire [                 1:0] axi4_b_resp;
-  wire [AXI_USER_WIDTH - 1:0] axi4_b_user;
-  wire                        axi4_b_valid;
-  wire                        axi4_b_ready;
 
   // Track handshakes, checked results and response stalls.
   integer accepted = 0;
@@ -117,6 +125,9 @@ module pu_riscv_bfm_pair_axi4 #(
   integer errors_seen = 0;
   integer stalled = 0;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Tasks
+  //////////////////////////////////////////////////////////////////////////////
   // Reset only between completed commands. A stale response must never survive.
   task automatic reset_bus;
     @(negedge hclk);
@@ -181,6 +192,9 @@ module pu_riscv_bfm_pair_axi4 #(
     end
   endtask
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // Convert local command handshakes into bus transactions.
   peripheral_bfm_master_axi4 #(
     .XLEN          (XLEN),
@@ -302,6 +316,9 @@ module pu_riscv_bfm_pair_axi4 #(
     .axi4_b_ready  (axi4_b_ready)
   );
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   // Toggle the clock every five simulation time units.
   always begin : p_clock
     #5 hclk = !hclk;

@@ -10,10 +10,11 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Core - Core                                                   //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              Core unit testbench                                           //
+//              UVM verification                                              //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,9 +39,6 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
-
-
 // Exercise the core component in isolation using the uvm methodology.
 module pu_riscv_core_unit_testbench #(
   // Architectural width selected at elaboration.
@@ -50,6 +48,9 @@ module pu_riscv_core_unit_testbench #(
   // ModelSim maps a driving zero to std_logic enumeration position two.
   localparam integer LOGIC_ZERO = 2;
 `else
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // Other bindings consume the binary parameter directly.
   localparam integer LOGIC_ZERO = 0;
 `endif
@@ -89,6 +90,9 @@ module pu_riscv_core_unit_testbench #(
   localparam HARTID = 0;
   localparam PARCEL_SIZE = 64;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Drive every request and control input from the directed sequence.
   logic                      rstn;
   logic                      clk;
@@ -133,6 +137,9 @@ module pu_riscv_core_unit_testbench #(
   import uvm_pkg::*;
   import pu_riscv_core_unit_uvm_pkg::*;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // UVM drives the request and monitors the committed DUT observations.
   pu_riscv_core_unit_if u_unit ();
 
@@ -224,6 +231,9 @@ module pu_riscv_core_unit_testbench #(
     .dbg_bp              (dbg_bp)
   );
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Tasks
+  //////////////////////////////////////////////////////////////////////////////
   // Settle responses away from the rising edge, including combinational units.
   task automatic tick;
     #4;
@@ -234,17 +244,17 @@ module pu_riscv_core_unit_testbench #(
   endtask
 
   // Publish one observation using a setup interval without clock transitions.
-  task automatic check_value(
-  // Four-state DUT observation.
-                             input logic [63:0] actual,
-                             // Predicted value from the directed test.
-                             input logic [63:0] expected);
+  task automatic check_value(input logic [63:0] actual,  // Four-state DUT observation.
+                             input logic [63:0] expected);  // Predicted value from the directed test.
     u_unit.observed   = actual;
     u_unit.prediction = expected;
     u_unit.sample_id++;
     #1;
   endtask
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   // Install the typed interface before UVM constructs the agent.
   initial begin : p_configure_test
     u_unit.unit_name    = "core";

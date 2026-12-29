@@ -9,10 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              PU-RISCV                                                      //
-//              Processor verification                                        //
+//              MPSoC-RISCV CPU                                               //
+//              Package                                                       //
+//              Class-based verification for Wishbone                         //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy

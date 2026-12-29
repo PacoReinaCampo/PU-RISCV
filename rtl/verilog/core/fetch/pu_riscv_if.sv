@@ -10,10 +10,10 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Core - Instruction Fetch                                      //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              Instruction fetch                                             //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -90,9 +90,41 @@ module pu_riscv_if #(
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
-  // Expand RV32C/RV64C into the integer pipeline. Reserved encodings remain illegal.
+  // The memory controller returns aligned 32-bit words. Store faults with
+  // each halfword so a page crossing reports the first instruction's PC.
+  logic [    47:0] parcels;
+  logic [     2:0] faults;
+  logic [     2:0] misaligned;
+  logic [     2:0] bus_errors;
+  logic [     1:0] count;
+  logic            skip_lower;
+  logic [XLEN-1:0] pd_pc;
+  logic [XLEN-1:0] branch_pc;
+  logic [XLEN-1:0] imm_j;
+  logic [XLEN-1:0] imm_b;
+  logic [    31:0] pd_instr;
+  logic            branch_taken;
+  // Privilege and branch redirects override sequential fetch.
+  wire             flushes = bu_flush | st_flush | du_flush;
+  wire  [XLEN-1:0] target = st_flush ? st_nxt_pc : flushes ? bu_nxt_pc : branch_pc;
+  // A fault on the first halfword is complete even if its data is unknown.
+  wire             first_fault = faults[0] | misaligned[0] | bus_errors[0];
+  wire             short_op = first_fault || (HAS_RVC && parcels[1:0] != 2'b11);
+  wire             pd_bubble = (count == 0) || (count == 1 && !short_op);
+  wire  [     1:0] used = pd_bubble ? 0 : short_op ? 1 : 2;
+  wire  [     1:0] left = count - used;
+  wire             page_fault = faults[0] | (!short_op && faults[1]);
+  wire             address_fault = misaligned[0] | (!short_op && misaligned[1]);
+  wire             access_fault = bus_errors[0] | (!short_op && bus_errors[1]);
+  wire  [     6:2] opcode = pd_instr[6:2];
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
+  // Expand RV32C/RV64C for the execution pipeline. Reserved encodings remain illegal.
   // Only control transfers use internal suffix 01 to retain their two-byte link or fall-through.
-  function automatic logic [31:0] expand_c(input logic [15:0] c);
+  function automatic logic [31:0] expand_c(input logic [15:0] c);  // The input parcel holds a compressed instruction.
+    // Recover the register fields and sign-extended immediates of the expanded instruction.
     logic [31:0] result;
     logic [ 4:0] rd;
     logic [ 4:0] rs;
@@ -118,6 +150,10 @@ module pu_riscv_if #(
           result = {2'b00, c[10:7], c[12:11], c[5], c[6], 2'b00, 5'b00010, 3'b000, data_reg, 7'b0010011};
         end
       end
+      5'b00001: begin
+        // C.FLD uses the doubleword offset on RV32 and RV64.
+        result = {4'b0000, c[6:5], c[12:10], 3'b000, base, 3'b011, data_reg, 7'b0000111};
+      end
       5'b00010: begin
         // C.LW
         result = {5'b00000, c[5], c[12:10], c[6], 2'b00, base, 3'b010, data_reg, 7'b0000011};
@@ -126,7 +162,14 @@ module pu_riscv_if #(
         // C.LD
         if (XLEN == 64) begin
           result = {4'b0000, c[6:5], c[12:10], 3'b000, base, 3'b011, data_reg, 7'b0000011};
+        end else if (XLEN == 32) begin
+          // C.FLW selects the single-precision register file.
+          result = {5'b00000, c[5], c[12:10], c[6], 2'b00, base, 3'b010, data_reg, 7'b0000111};
         end
+      end
+      5'b00101: begin
+        // C.FSD uses the doubleword offset on RV32 and RV64.
+        result = {4'b0000, c[6:5], c[12], data_reg, base, 3'b011, c[11:10], 3'b000, 7'b0100111};
       end
       5'b00110: begin
         // C.SW
@@ -136,6 +179,9 @@ module pu_riscv_if #(
         // C.SD
         if (XLEN == 64) begin
           result = {4'b0000, c[6:5], c[12], data_reg, base, 3'b011, c[11:10], 3'b000, 7'b0100011};
+        end else if (XLEN == 32) begin
+          // C.FSW selects the single-precision register file.
+          result = {5'b00000, c[5], c[12], data_reg, base, 3'b010, c[11:10], c[6], 2'b00, 7'b0100111};
         end
       end
       5'b01000: begin
@@ -234,6 +280,10 @@ module pu_riscv_if #(
           result = {6'b000000, c[12], rs, rd, 3'b001, rd, 7'b0010011};
         end
       end
+      5'b10001: begin
+        // C.FLDSP uses the doubleword offset on RV32 and RV64.
+        result = {3'b000, c[4:2], c[12], c[6:5], 3'b000, 5'b00010, 3'b011, rd, 7'b0000111};
+      end
       5'b10010: begin
         // C.LWSP
         if (rd != 5'b00000) begin
@@ -244,6 +294,9 @@ module pu_riscv_if #(
         // C.LDSP
         if (XLEN == 64 && rd != 5'b00000) begin
           result = {3'b000, c[4:2], c[12], c[6:5], 3'b000, 5'b00010, 3'b011, rd, 7'b0000011};
+        end else if (XLEN == 32) begin
+          // C.FLWSP selects the single-precision register file.
+          result = {4'b0000, c[3:2], c[12], c[6:4], 2'b00, 5'b00010, 3'b010, rd, 7'b0000111};
         end
       end
       5'b10100: begin
@@ -264,6 +317,10 @@ module pu_riscv_if #(
           result = {32'b00000000000100000000000001110011};
         end
       end
+      5'b10101: begin
+        // C.FSDSP uses the doubleword offset on RV32 and RV64.
+        result = {3'b000, c[9:7], c[12], rs, 5'b00010, 3'b011, c[11:10], 3'b000, 7'b0100111};
+      end
       5'b10110: begin
         // C.SWSP
         result = {4'b0000, c[8:7], c[12], rs, 5'b00010, 3'b010, c[11:9], 2'b00, 7'b0100011};
@@ -272,6 +329,9 @@ module pu_riscv_if #(
         // C.SDSP
         if (XLEN == 64) begin
           result = {3'b000, c[9:7], c[12], rs, 5'b00010, 3'b011, c[11:10], 3'b000, 7'b0100011};
+        end else if (XLEN == 32) begin
+          // C.FSWSP selects the single-precision register file.
+          result = {4'b0000, c[8:7], c[12], rs, 5'b00010, 3'b010, c[11:9], 2'b00, 7'b0100111};
         end
       end
       default: begin
@@ -281,32 +341,9 @@ module pu_riscv_if #(
     expand_c = result;
   endfunction
 
-  // The memory controller returns aligned 32-bit words. Store faults with
-  // each halfword so a page crossing reports the first instruction's PC.
-  logic [    47:0] parcels;
-  logic [     2:0] faults;
-  logic [     2:0] misaligned;
-  logic [     2:0] bus_errors;
-  logic [     1:0] count;
-  logic            skip_lower;
-  logic [XLEN-1:0] pd_pc;
-  logic [XLEN-1:0] branch_pc;
-  logic [XLEN-1:0] imm_j;
-  logic [XLEN-1:0] imm_b;
-  logic [    31:0] pd_instr;
-  logic            branch_taken;
-  wire             flushes = bu_flush | st_flush | du_flush;
-  wire  [XLEN-1:0] target = st_flush ? st_nxt_pc : flushes ? bu_nxt_pc : branch_pc;
-  // A fault on the first halfword is complete even if its data is unknown.
-  wire             first_fault = faults[0] | misaligned[0] | bus_errors[0];
-  wire             short_op = first_fault || (HAS_RVC && parcels[1:0] != 2'b11);
-  wire             pd_bubble = (count == 0) || (count == 1 && !short_op);
-  wire  [     1:0] used = pd_bubble ? 0 : short_op ? 1 : 2;
-  wire  [     1:0] left = count - used;
-  wire             page_fault = faults[0] | (!short_op && faults[1]);
-  wire             address_fault = misaligned[0] | (!short_op && misaligned[1]);
-  wire             access_fault = bus_errors[0] | (!short_op && bus_errors[1]);
-  wire  [     6:2] opcode = pd_instr[6:2];
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   assign if_stall = id_stall | (count == 3 && !flushes);
   assign if_flush = flushes | (branch_taken && !id_stall);
 
@@ -410,7 +447,6 @@ module pu_riscv_if #(
   // Branches & Jump
   assign imm_b = {{XLEN - 12{pd_instr[31]}}, pd_instr[7], pd_instr[30:25], pd_instr[11:8], 1'b0};
   assign imm_j = {{XLEN - 20{pd_instr[31]}}, pd_instr[19:12], pd_instr[20], pd_instr[30:25], pd_instr[24:21], 1'b0};
-
 
   // Branch and Jump prediction
   always @(*) begin : p_branch_taken

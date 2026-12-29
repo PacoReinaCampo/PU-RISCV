@@ -10,10 +10,10 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Core - Instruction Decoder                                    //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              Instruction decode                                            //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -123,7 +123,8 @@ module pu_riscv_id #(
 
   // from MEM/WB
   input [XLEN-1:0] mem_r,
-  input [XLEN-1:0] wb_r
+  input [XLEN-1:0] wb_r,
+  input [     4:0] fp_control
 );
 
   //////////////////////////////////////////////////////////////////////////////
@@ -184,6 +185,69 @@ module pu_riscv_id #(
 
   // Wait for older memory requests before fences, privilege changes and CSR side effects.
   logic serialize_memory;
+  // Reject unsupported formats, reserved rounding modes and RV64-only encodings.
+  wire  fp_rm_ok = if_func3 <= 4 || (if_func3 == 7 && fp_control[2:0] <= 4);
+  wire  fp_fmt_ok = if_instr[26:25] != 3;
+  wire  fp_move_ok = if_instr[26:25] != 1 || xlen64;
+  // Legality depends on the operation, source format and register width.
+  logic fp_legal;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
+  // These operations share floating-point state or perform a serialized block store.
+  function automatic fp_serial(input [31:0] insn);  // Check the complete instruction word.
+    begin
+      case (insn[6:2])
+        OPC_LOAD_FP, OPC_STORE_FP, OPC_OP_FP, OPC_MADD, OPC_MSUB, OPC_NMSUB, OPC_NMADD: begin
+          fp_serial = 1'b1;
+        end
+        OPC_MISC_MEM: begin
+          fp_serial = insn[14:12] == 3'b010;
+        end
+        OPC_SYSTEM: begin
+          fp_serial = insn[31:20] == FCSR || insn[31:20] == FRM || insn[31:20] == FFLAGS;
+        end
+        default: begin
+          fp_serial = 1'b0;
+        end
+      endcase
+    end
+  endfunction
+
+  // Distinguish operations using rm from those that encode a suboperation.
+  always @(*) begin : p_fp_encoding
+    case (if_instr[31:27])
+      0, 1, 2, 3: begin
+        fp_legal = fp_rm_ok;
+      end
+      4, 20: begin
+        fp_legal = if_func3 <= 2;
+      end
+      5: begin
+        fp_legal = if_func3 <= 1;
+      end
+      8: begin
+        fp_legal = fp_rm_ok && if_src2 <= 2 && if_src2[1:0] != if_instr[26:25];
+      end
+      11: begin
+        fp_legal = fp_rm_ok && if_src2 == 0;
+      end
+      24, 26: begin
+        fp_legal = fp_rm_ok && (if_src2 <= 1 || (xlen64 && if_src2 <= 3));
+      end
+      28: begin
+        fp_legal = if_src2 == 0 && (if_func3 == 1 || (if_func3 == 0 && fp_move_ok));
+      end
+      30: begin
+        fp_legal = if_src2 == 0 && if_func3 == 0 && fp_move_ok;
+      end
+      default: begin
+        fp_legal = 1'b0;
+      end
+    endcase
+  end
+
   assign serialize_memory = if_opcode == OPC_MISC_MEM || if_opcode == OPC_SYSTEM;
 
   //////////////////////////////////////////////////////////////////////////////
@@ -244,7 +308,7 @@ module pu_riscv_id #(
   assign mem_dst    = mem_instr[11:7];
   assign wb_dst     = wb_instr[11:7];
 
-  assign has_fpu    = 1'b0;  // No floating-point unit in this pipeline.
+  assign has_fpu    = fp_control[3];
   assign has_muldiv = (HAS_RVM != 0);
   assign has_amo    = (HAS_RVA != 0);
   assign has_u      = (HAS_USER != 0);
@@ -801,6 +865,18 @@ module pu_riscv_id #(
       id_stall = 'b0;  // flush overrules stall
     end else if (stall) begin
       id_stall = ~if_bubble;  // ignore NOPs e.g. after flush or IF-stall
+    end else if (!if_bubble && ((fp_serial(
+        if_instr[31:0]
+      ) && (!id_bubble || !ex_bubble || !mem_bubble || !wb_bubble)) || (!id_bubble && fp_serial(
+        id_instr[31:0]
+      )) || (!ex_bubble && fp_serial(
+        ex_instr[31:0]
+      )) || (!mem_bubble && fp_serial(
+        mem_instr[31:0]
+      )) || (!wb_bubble && fp_serial(
+        wb_instr[31:0]
+      )))) begin
+      id_stall = 1'b1;
     end else if (!id_bubble && id_opcode == OPC_AMO) begin
       // An atomic read-modify-write owns the memory path until it completes.
       id_stall = !if_bubble;
@@ -905,6 +981,20 @@ module pu_riscv_id #(
   // Generate Illegal Instruction
   always @(*) begin : p_illegal_instr
     casex (if_opcode)
+      OPC_LOAD_FP, OPC_STORE_FP: begin
+        illegal_instr = !has_fpu || if_func3 < 1 || if_func3 > 3;
+      end
+      OPC_OP_FP: begin
+        illegal_instr = !has_fpu || !fp_fmt_ok || !fp_legal;
+      end
+      OPC_MADD, OPC_MSUB, OPC_NMSUB, OPC_NMADD: begin
+        illegal_instr = !has_fpu || !fp_fmt_ok || !fp_rm_ok;
+      end
+      OPC_MISC_MEM: begin
+        illegal_instr = if_func3 == 2 ? ((if_instr[31:0] & 32'hfff07fff) != 32'h0040200f || !fp_control[4]) :
+          illegal_alu_instr;
+      end
+
       OPC_AMO: begin
         // aq/rl are independent of funct5. LR reserves rs2 = x0.
         case (if_instr[31:27])
@@ -1371,6 +1461,12 @@ module pu_riscv_id #(
       UIP: begin
         illegal_csr_rd = 1'b1;
       end
+      12'h30a: begin
+        illegal_csr_rd = st_prv != PRV_M;
+      end
+      12'h10a: begin
+        illegal_csr_rd = !has_s || st_prv < PRV_S;
+      end
       FFLAGS: begin
         illegal_csr_rd = ~has_fpu;
       end
@@ -1626,6 +1722,12 @@ module pu_riscv_id #(
       end
       UIP: begin
         illegal_csr_wr = 1'b1;
+      end
+      12'h30a: begin
+        illegal_csr_wr = st_prv != PRV_M;
+      end
+      12'h10a: begin
+        illegal_csr_wr = !has_s || st_prv < PRV_S;
       end
       FFLAGS: begin
         illegal_csr_wr = ~has_fpu;

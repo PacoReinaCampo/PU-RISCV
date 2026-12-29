@@ -1,3 +1,20 @@
+--------------------------------------------------------------------------------
+--                                            __ _      _     _               --
+--                                           / _(_)    | |   | |              --
+--                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              --
+--               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              --
+--              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              --
+--               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              --
+--                  | |                                                       --
+--                  |_|                                                       --
+--                                                                            --
+--                                                                            --
+--              MPSoC-RISCV CPU                                               --
+--              pu riscv memory osvvm pkg                                     --
+--              OSVVM                                                         --
+--                                                                            --
+--------------------------------------------------------------------------------
+
 -- Copyright (c) 2020-2021 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -19,6 +36,8 @@
 -- THE SOFTWARE.
 --
 --------------------------------------------------------------------------------
+-- Author(s):
+--   Individual attribution not specified in the original source.
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -32,6 +51,9 @@ use osvvm.RandomPkg.all;
 
 -- Ordered comparisons and semantic coverage for native memory transactions.
 package pu_riscv_memory_osvvm_pkg is
+  ------------------------------------------------------------------------------
+  -- Types
+  ------------------------------------------------------------------------------
   -- Each test registers only the bins corresponding to its device.
   type operation_t is (READ_LOW, READ_HIGH, MASKED_WRITE, COLLISION, PERSISTENCE,
                        RESET_STATE, DISABLED, ENQUEUE, SATURATED, REPLACE_HEAD, DEQUEUE, FLUSH);
@@ -45,6 +67,9 @@ package pu_riscv_memory_osvvm_pkg is
     samples : natural;
   end record;
 
+  ------------------------------------------------------------------------------
+  -- Procedures
+  ------------------------------------------------------------------------------
   -- Allocate one named bin for each required operation.
   procedure initialize (
     -- Verification state owned by this scenario.
@@ -85,6 +110,9 @@ package pu_riscv_memory_osvvm_pkg is
 end package pu_riscv_memory_osvvm_pkg;
 
 package body pu_riscv_memory_osvvm_pkg is
+  ------------------------------------------------------------------------------
+  -- Procedures
+  ------------------------------------------------------------------------------
   -- Allocate the byte scoreboard and operation coverage bins.
   procedure initialize (
     -- Verification state owned by this scenario.
@@ -95,6 +123,9 @@ package body pu_riscv_memory_osvvm_pkg is
     constant LAST_OP : in operation_t
   ) is
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     model.lanes := NewID("Expected memory bytes");
     model.points := NewID("Memory operations");
     model.samples := 0;
@@ -110,9 +141,15 @@ package body pu_riscv_memory_osvvm_pkg is
     -- Memory transaction payload.
     constant DATA : in std_logic_vector
   ) is
+    ----------------------------------------------------------------------------
+    -- Constants
+    ----------------------------------------------------------------------------
     -- Normalize direction and bounds before splitting the predicted word.
     constant WORD : std_logic_vector(DATA'length-1 downto 0) := DATA;
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     -- An unknown prediction cannot enter the scoreboard.
     a_known_reference : assert not is_x(WORD) report "Unknown reference word" severity failure;
     for lane in 0 to WORD'length/8-1 loop
@@ -129,9 +166,15 @@ package body pu_riscv_memory_osvvm_pkg is
     -- Memory transaction payload.
     constant DATA : in std_logic_vector
   ) is
+    ----------------------------------------------------------------------------
+    -- Constants
+    ----------------------------------------------------------------------------
     -- Convert only known byte values to the integer scoreboard domain.
     constant WORD : std_logic_vector(DATA'length-1 downto 0) := DATA;
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     AffirmIf(not is_x(WORD), "Known response for " & operation_t'image(OP));
     -- Do not coerce unknown responses to binary.
     a_known_response : assert not is_x(WORD) report "Unknown memory output" severity failure;
@@ -154,6 +197,9 @@ package body pu_riscv_memory_osvvm_pkg is
     constant WORD_BITS : in positive
   ) is
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     AffirmIf(model.samples = EXPECTED_SAMPLES, "Transaction count");
     AffirmIf(Empty(model.lanes), "No remaining predictions");
     AffirmIf(GetCheckCount(model.lanes) = EXPECTED_SAMPLES*WORD_BITS/8, "Byte comparison count");

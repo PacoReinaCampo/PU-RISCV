@@ -1,18 +1,20 @@
---//////////////////////////////////////////////////////////////////////////////
---                                            __ _      _     _               //
---                                           / _(_)    | |   | |              //
---                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              //
---               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              //
---              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              //
---               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              //
---                  | |                                                       //
---                  |_|                                                       //
---                                                                            //
---                                                                            //
---              Peripheral-NTM for MPSoC                                      //
---              Neural Turing Machine for MPSoC                               //
---                                                                            //
---//////////////////////////////////////////////////////////////////////////////
+--------------------------------------------------------------------------------
+--                                            __ _      _     _               --
+--                                           / _(_)    | |   | |              --
+--                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              --
+--               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              --
+--              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              --
+--               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              --
+--                  | |                                                       --
+--                  |_|                                                       --
+--                                                                            --
+--                                                                            --
+--              MPSoC-RISCV CPU                                               --
+--              Bus functional model for the generic slave                    --
+--              AXI4 interface                                                --
+--                                                                            --
+--------------------------------------------------------------------------------
+
 -- Copyright (c) 2022-2025 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -33,7 +35,7 @@
 -- OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 -- THE SOFTWARE.
 --
---//////////////////////////////////////////////////////////////////////////////
+--------------------------------------------------------------------------------
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
@@ -45,10 +47,10 @@ use ieee.numeric_std.all;
 entity peripheral_bfm_slave_generic_axi4 is
   generic (
     -- Storage geometry and interface configuration.
-    XLEN : positive := 64;
-    PLEN : positive := 64;
-    MEMORY_DEPTH : positive := 256;
-    AXI_ID_WIDTH : positive := 10;
+    XLEN           : positive := 64;
+    PLEN           : positive := 64;
+    MEMORY_DEPTH   : positive := 256;
+    AXI_ID_WIDTH   : positive := 10;
     AXI_USER_WIDTH : positive := 10
   );
   port (
@@ -105,38 +107,59 @@ end entity peripheral_bfm_slave_generic_axi4;
 -- Buffer independent write channels and retain each read response until accepted.
 architecture rtl of peripheral_bfm_slave_generic_axi4 is
 
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- Storage is bounded independently of the physical address width.
   constant LANES : positive := XLEN / 8;
+
+  ------------------------------------------------------------------------------
+  -- Types
+  ------------------------------------------------------------------------------
   -- Derive the word width from the data port.
   subtype word_t is std_logic_vector(XLEN - 1 downto 0);
   -- Index memory by word after removing the byte offset.
   type memory_t is array (0 to MEMORY_DEPTH - 1) of word_t;
   -- Generate the little-endian lanes for a naturally aligned transfer.
   subtype mask_t is std_logic_vector(LANES - 1 downto 0);
+
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- Each write channel owns a slot until both halves are available.
-  constant EMPTY_MASK : mask_t := (others => '0');
-  constant OKAY : std_logic_vector(1 downto 0) := "00";
-  constant SLVERR : std_logic_vector(1 downto 0) := "10";
-  constant DECERR : std_logic_vector(1 downto 0) := "11";
+  constant EMPTY_MASK : mask_t                       := (others => '0');
+  constant OKAY       : std_logic_vector(1 downto 0) := "00";
+  constant SLVERR     : std_logic_vector(1 downto 0) := "10";
+  constant DECERR     : std_logic_vector(1 downto 0) := "11";
+
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Store words locally and update only the selected byte lanes.
   signal memory : memory_t;
   -- Hold address and payload state independently until a complete write is available.
-  signal address_full : std_logic;
-  signal data_full : std_logic;
-  signal write_id : std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-  signal write_index : natural range 0 to MEMORY_DEPTH;
-  signal write_mask : mask_t;
-  signal write_data : word_t;
-  signal write_strobe : mask_t;
-  signal write_last : std_logic;
+  signal address_full   : std_logic;
+  signal data_full      : std_logic;
+  signal write_id       : std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+  signal write_index    : natural range 0 to MEMORY_DEPTH;
+  signal write_mask     : mask_t;
+  signal write_data     : word_t;
+  signal write_strobe   : mask_t;
+  signal write_last     : std_logic;
   signal write_rejected : boolean;
   signal read_remaining : natural range 0 to 255;
 
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
   -- Return a sentinel for invalid addresses before any integer conversion.
   function decode(
     -- Byte address of the transfer.
     address : std_logic_vector
   ) return natural is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Keep the offset in bytes until after the bounds check.
     variable byte_index : natural;
   begin
@@ -154,12 +177,15 @@ architecture rtl of peripheral_bfm_slave_generic_axi4 is
   function byte_mask(
     -- Byte address and encoded transfer size.
     address : std_logic_vector;
-    size : std_logic_vector
+    size    : std_logic_vector
   ) return mask_t is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Select the bytes covered by the current transfer.
-    variable enables : mask_t := (others => '0');
-    variable offset : natural;
-    variable count : positive;
+    variable enables : mask_t   := (others => '0');
+    variable offset  : natural;
+    variable count   : positive;
   begin
     if decode(address) = MEMORY_DEPTH or is_x(size) then
       return enables;
@@ -176,6 +202,9 @@ architecture rtl of peripheral_bfm_slave_generic_axi4 is
     return enables;
   end function byte_mask;
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   assert XLEN = 32 or XLEN = 64
     report "Expected a 32-bit or 64-bit data bus" severity failure;
 
@@ -248,6 +277,10 @@ begin
   -- Sample old data for coincident reads and writes. Preserve R payload on stalls.
   -- Unsupported reads still return ARLEN+1 error beats with the original ID.
   p_read : process (hclk, hreset_n)
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Decode the request before indexing the local storage.
     variable word_index : natural range 0 to MEMORY_DEPTH;
   begin

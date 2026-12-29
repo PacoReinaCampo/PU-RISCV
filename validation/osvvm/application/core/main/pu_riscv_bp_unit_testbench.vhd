@@ -10,10 +10,11 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              Core - Core                                                   --
---              AMBA4 AHB-Lite Bus Interface                                  --
+--              pu_riscv_bp unit testbench                                    --
+--              OSVVM                                                         --
 --                                                                            --
 --------------------------------------------------------------------------------
+
 -- Copyright (c) 2017-2018 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,7 +39,6 @@
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -48,36 +48,45 @@ use work.pu_riscv_bp_unit_osvvm_pkg.all;
 entity pu_riscv_bp_unit_testbench is
   generic (
     -- Select a physical DUT interface at elaboration.
-    XLEN : positive := 32;
-    RTL_VHDL : boolean := true
+    XLEN     : positive := 32;
+    RTL_VHDL : boolean  := true
   );
 end entity pu_riscv_bp_unit_testbench;
 
 -- Keep the component oracle independent of the stimulus and observed pins.
 architecture test of pu_riscv_bp_unit_testbench is
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- Freeze the directed scenario configuration.
-  constant HAS_BPU : std_logic := '1';
-  constant BP_GLOBAL_BITS : integer := 2;
-  constant BP_LOCAL_BITS : integer := 10;
-  constant BP_LOCAL_BITS_LSB : integer := 2;
-  constant TECHNOLOGY : string := "GENERIC";
-  constant AVOID_X : std_logic := '0';
-  constant PC_INIT : std_logic_vector(63 downto 0) := x"0000000080000000";
+  constant HAS_BPU           : std_logic                     := '1';
+  constant BP_GLOBAL_BITS    : integer                       := 2;
+  constant BP_LOCAL_BITS     : integer                       := 10;
+  constant BP_LOCAL_BITS_LSB : integer                       := 2;
+  constant TECHNOLOGY        : string                        := "GENERIC";
+  constant AVOID_X           : std_logic                     := '0';
+  constant PC_INIT           : std_logic_vector(63 downto 0) := x"0000000080000000";
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Only the stimulus process drives input pins.
-  signal rst_ni : std_logic;
-  signal clk_i : std_logic;
-  signal id_stall_i : std_logic;
-  signal if_parcel_pc_i : std_logic_vector(XLEN-1 downto 0);
-  signal ex_pc_i : std_logic_vector(XLEN-1 downto 0);
+  signal rst_ni          : std_logic;
+  signal clk_i           : std_logic;
+  signal id_stall_i      : std_logic;
+  signal if_parcel_pc_i  : std_logic_vector(XLEN-1 downto 0);
+  signal ex_pc_i         : std_logic_vector(XLEN-1 downto 0);
   signal bu_bp_history_i : std_logic_vector(BP_GLOBAL_BITS-1 downto 0);
   signal bu_bp_predict_i : std_logic_vector(1 downto 0);
-  signal bu_bp_btaken_i : std_logic;
-  signal bu_bp_update_i : std_logic;
+  signal bu_bp_btaken_i  : std_logic;
+  signal bu_bp_update_i  : std_logic;
 
   -- Sample only the component outputs.
   signal bp_bp_predict_o : std_logic_vector(1 downto 0);
 
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
   -- Ordered reference responses for RV32, independent of the sampled pins.
   function expected_rv32 return expected_array_t is
   begin
@@ -90,31 +99,34 @@ architecture test of pu_riscv_bp_unit_testbench is
     );
   end function expected_rv32;
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   assert XLEN = 32 or XLEN = 64 report "Unsupported architectural width" severity failure;
 
   -- All controls and observed pins connect directly to this component.
   u_binding : entity work.pu_riscv_bp_unit_dut
     generic map (
-      RTL_VHDL => RTL_VHDL,
-      XLEN => XLEN,
-      HAS_BPU => HAS_BPU,
-      BP_GLOBAL_BITS => BP_GLOBAL_BITS,
-      BP_LOCAL_BITS => BP_LOCAL_BITS,
+      RTL_VHDL          => RTL_VHDL,
+      XLEN              => XLEN,
+      HAS_BPU           => HAS_BPU,
+      BP_GLOBAL_BITS    => BP_GLOBAL_BITS,
+      BP_LOCAL_BITS     => BP_LOCAL_BITS,
       BP_LOCAL_BITS_LSB => BP_LOCAL_BITS_LSB,
-      TECHNOLOGY => TECHNOLOGY,
-      AVOID_X => AVOID_X,
-      PC_INIT => PC_INIT
+      TECHNOLOGY        => TECHNOLOGY,
+      AVOID_X           => AVOID_X,
+      PC_INIT           => PC_INIT
     )
     port map (
-      rst_ni => rst_ni,
-      clk_i => clk_i,
-      id_stall_i => id_stall_i,
-      if_parcel_pc_i => if_parcel_pc_i,
-      ex_pc_i => ex_pc_i,
+      rst_ni          => rst_ni,
+      clk_i           => clk_i,
+      id_stall_i      => id_stall_i,
+      if_parcel_pc_i  => if_parcel_pc_i,
+      ex_pc_i         => ex_pc_i,
       bu_bp_history_i => bu_bp_history_i,
       bu_bp_predict_i => bu_bp_predict_i,
-      bu_bp_btaken_i => bu_bp_btaken_i,
-      bu_bp_update_i => bu_bp_update_i,
+      bu_bp_btaken_i  => bu_bp_btaken_i,
+      bu_bp_update_i  => bu_bp_update_i,
       bp_bp_predict_o => bp_bp_predict_o
     );
 
@@ -128,10 +140,17 @@ begin
 
   -- Own the stimulus, completed samples and expected sequence selection.
   p_verify : process
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- The monitor must supply exactly one value for every oracle entry.
     variable observed : expected_array_t(1 to 5);
-    variable count : natural := 0;
+    variable count    : natural                  := 0;
 
+    ----------------------------------------------------------------------------
+    -- Procedures
+    ----------------------------------------------------------------------------
     -- Drive edges explicitly. Sample one nanosecond after the falling edge.
     procedure tick is
     begin

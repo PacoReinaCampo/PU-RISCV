@@ -10,10 +10,10 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Core - Physical Memory Protection Checker                     //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              PMP check                                                     //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -241,6 +241,9 @@ module pu_riscv_pmpchk #(
   assign access_lb = adr_i;
   assign access_ub = adr_i + size2bytes(size_i) - 1;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Generate
+  //////////////////////////////////////////////////////////////////////////////
   generate
     // Compute the address range for each protection entry.
     for (i = 0; i < PMP_CNT; i = i + 1) begin : gen_pmp_bounds

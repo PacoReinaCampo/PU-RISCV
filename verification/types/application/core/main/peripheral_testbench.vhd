@@ -1,3 +1,20 @@
+--------------------------------------------------------------------------------
+--                                            __ _      _     _               --
+--                                           / _(_)    | |   | |              --
+--                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              --
+--               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              --
+--              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              --
+--               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              --
+--                  | |                                                       --
+--                  |_|                                                       --
+--                                                                            --
+--                                                                            --
+--              MPSoC-RISCV CPU                                               --
+--              Processor core - Testbench                                    --
+--              VHDL types                                                    --
+--                                                                            --
+--------------------------------------------------------------------------------
+
 -- Copyright (c) 2020-2021 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -19,6 +36,8 @@
 -- THE SOFTWARE.
 --
 --------------------------------------------------------------------------------
+-- Author(s):
+--   Individual attribution not specified in the original source.
 
 use std.textio.all;
 use work.peripheral_types_model_pkg.all;
@@ -31,10 +50,21 @@ end entity pu_riscv_replay;
 -- Consume one workload trace and report only after the final checks.
 architecture replay of pu_riscv_replay is
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   -- Keep the scoreboard local to the sole owner of the input streams.
   p_check_trace : process
+
+    ----------------------------------------------------------------------------
+    -- Files
+    ----------------------------------------------------------------------------
     -- Boot and progress are checked against real core retirements.
     file stream : text open read_mode is "retire.log";
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Next decoded record from the input stream.
     variable item : retire_t;
     -- Accumulate observations and coverage for this replay.

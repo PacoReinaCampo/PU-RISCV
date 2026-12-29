@@ -9,10 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-RISCV CPU                                               //
+//              BFM slave                                                     //
+//              AHB4 bus interface                                            //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -58,6 +60,10 @@ module peripheral_bfm_slave_ahb4 #(
   input  logic [XLEN - 1:0] hwdata,
   output logic [XLEN - 1:0] hrdata
 );
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // Each target owns its storage and transfer state.
   peripheral_bfm_slave_generic_ahb4 #(
     .XLEN        (XLEN),

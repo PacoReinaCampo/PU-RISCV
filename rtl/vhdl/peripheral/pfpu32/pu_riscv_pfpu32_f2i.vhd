@@ -1,3 +1,20 @@
+--------------------------------------------------------------------------------
+--                                            __ _      _     _               --
+--                                           / _(_)    | |   | |              --
+--                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              --
+--               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              --
+--              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              --
+--               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              --
+--                  | |                                                       --
+--                  |_|                                                       --
+--                                                                            --
+--                                                                            --
+--              MPSoC-RISCV CPU                                               --
+--              Transfer of floating-point payloads                           --
+--              PFPU32                                                        --
+--                                                                            --
+--------------------------------------------------------------------------------
+
 -- Copyright (c) 2015-2016 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -25,77 +42,42 @@
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
+use work.pu_riscv_pfpu32_rnd.all;
 
--- Compute shifts and overflow for floating-point to integer conversion.
-entity pu_riscv_pfpu32_f2i is
-  port (
-    -- Pass the floating-point input and conversion controls to the integer alignment stage.
-    clk : in std_logic;
-    rst : in std_logic;
-    flush_i : in std_logic;
-    adv_i : in std_logic;
-    start_i : in std_logic;
-    signa_i : in std_logic;
-    exp10a_i : in std_logic_vector(9 downto 0);
-    fract24a_i : in std_logic_vector(23 downto 0);
-    snan_i : in std_logic;
-    qnan_i : in std_logic;
-    f2i_rdy_o : out std_logic;
-    f2i_sign_o : out std_logic;
-    f2i_int24_o : out std_logic_vector(23 downto 0);
-    f2i_shr_o : out std_logic_vector(4 downto 0);
-    f2i_shl_o : out std_logic_vector(3 downto 0);
-    f2i_ovf_o : out std_logic;
-    f2i_snan_o : out std_logic
-  );
-end entity pu_riscv_pfpu32_f2i;
+-- Preserve raw payloads and extend the sign on FMV.X.H and FMV.X.W.
+package pu_riscv_pfpu32_f2i is
 
--- Calculate the shift distance and overflow condition for integer conversion.
-architecture rtl of pu_riscv_pfpu32_f2i is
-  -- Track the exponent offset and derive candidate shifts.
-  signal s1t_exp10m : std_logic_vector(9 downto 0);
-  signal s1t_shr_t : std_logic_vector(9 downto 0);
-  signal s1t_shr : std_logic_vector(4 downto 0);
-  signal s1t_shl : std_logic_vector(3 downto 0);
-  signal s1t_is_shl_gt8 : std_logic;
-  signal s1t_is_shl_eq8 : std_logic;
-  signal s1t_is_shl_ovf : std_logic;
-begin
-  s1t_exp10m <= std_logic_vector(unsigned(exp10a_i) - unsigned'("0010010110"));
-  s1t_shr_t <= (std_logic_vector'(0 to 9 => s1t_exp10m(9)) and std_logic_vector(unsigned'("0010010110") - unsigned(exp10a_i)));
-  s1t_shr <= (s1t_shr_t(4 downto 0) or std_logic_vector'(0 to 4 => (or s1t_shr_t(9 downto 5))));
-  s1t_shl <= (std_logic_vector'(0 to 3 => (not s1t_exp10m(9))) and (s1t_exp10m(3 downto 0) or std_logic_vector'(0 to 3 => (or s1t_exp10m(9 downto 4)))));
-  s1t_is_shl_gt8 <= (s1t_shl(3) and (or s1t_shl(2 downto 0)));
-  s1t_is_shl_eq8 <= (s1t_shl(3) and (not (or s1t_shl(2 downto 0))));
-  s1t_is_shl_ovf <= ((s1t_is_shl_gt8 or (s1t_is_shl_eq8 and (not signa_i))) or ((s1t_is_shl_eq8 and signa_i) and (or fract24a_i(22 downto 0))));
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
+  -- Move the original encoding to an integer register.
+  function fp_move_integer(
+    -- The format selects the bit to replicate above the payload.
+    bits : fp_bits_t;
+    fmt  : fp_format_t
+  ) return fp_bits_t;
+end package pu_riscv_pfpu32_f2i;
 
-  -- Register the magnitude, shift counts and conversion exceptions.
-  p_f2i_snan_o : process (clk)
+-- Implement the datapath operations declared above.
+package body pu_riscv_pfpu32_f2i is
+
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
+  -- Sign-extend narrow moves without converting NaN encodings.
+  function fp_move_integer(
+    -- The source can contain any floating-point bit pattern.
+    bits : fp_bits_t;
+    fmt  : fp_format_t
+  ) return fp_bits_t is
   begin
-    if rising_edge(clk) then
-      if adv_i = '1' then
-        f2i_snan_o <= snan_i;
-        f2i_sign_o <= (signa_i and (not (qnan_i or snan_i)));
-        f2i_int24_o <= fract24a_i;
-        f2i_shr_o <= s1t_shr;
-        f2i_shl_o <= s1t_shl;
-        f2i_ovf_o <= s1t_is_shl_ovf;
-      end if;
-    end if;
-  end process p_f2i_snan_o;
-
-  -- Advance validity only when the conversion stage can progress.
-  p_f2i_rdy_o : process (clk, rst)
-  begin
-    if rst = '1' then
-      f2i_rdy_o <= '0';
-    elsif rising_edge(clk) then
-      if flush_i = '1' then
-        f2i_rdy_o <= '0';
-      elsif adv_i = '1' then
-        f2i_rdy_o <= start_i;
-      end if;
-    end if;
-  end process p_f2i_rdy_o;
-
-end architecture rtl;
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
+    case fmt is
+      when "01" => return bits;
+      when "10" => return std_logic_vector(resize(signed(bits(15 downto 0)), 64));
+      when others => return std_logic_vector(resize(signed(bits(31 downto 0)), 64));
+    end case;
+  end function fp_move_integer;
+end package body pu_riscv_pfpu32_f2i;

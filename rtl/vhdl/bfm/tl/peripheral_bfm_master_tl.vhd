@@ -1,18 +1,20 @@
---//////////////////////////////////////////////////////////////////////////////
---                                            __ _      _     _               //
---                                           / _(_)    | |   | |              //
---                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              //
---               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              //
---              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              //
---               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              //
---                  | |                                                       //
---                  |_|                                                       //
---                                                                            //
---                                                                            //
---              Peripheral-NTM for MPSoC                                      //
---              Neural Turing Machine for MPSoC                               //
---                                                                            //
---//////////////////////////////////////////////////////////////////////////////
+--------------------------------------------------------------------------------
+--                                            __ _      _     _               --
+--                                           / _(_)    | |   | |              --
+--                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              --
+--               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              --
+--              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              --
+--               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              --
+--                  | |                                                       --
+--                  |_|                                                       --
+--                                                                            --
+--                                                                            --
+--              MPSoC-RISCV CPU                                               --
+--              Bus functional model for the master                           --
+--              TileLink interface                                            --
+--                                                                            --
+--------------------------------------------------------------------------------
+
 -- Copyright (c) 2022-2025 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -33,7 +35,7 @@
 -- OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 -- THE SOFTWARE.
 --
---//////////////////////////////////////////////////////////////////////////////
+--------------------------------------------------------------------------------
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
@@ -45,57 +47,71 @@ use ieee.numeric_std.all;
 entity peripheral_bfm_master_tl is
   generic (
     -- Widths in bits of the data, address and project source fields.
-    XLEN : positive := 64;
-    PLEN : positive := 64;
+    XLEN         : positive := 64;
+    PLEN         : positive := 64;
     AXI_ID_WIDTH : positive := 10
   );
   port (
     -- Local command and TileLink A/D handshakes share a clock and reset.
-    hclk : in std_logic;
-    hreset_n : in std_logic;
-    cmd_valid : in std_logic;
-    cmd_ready : out std_logic;
-    cmd_write : in std_logic;
-    cmd_addr : in std_logic_vector(PLEN - 1 downto 0);
-    cmd_wdata : in std_logic_vector(XLEN - 1 downto 0);
-    cmd_strb : in std_logic_vector(XLEN / 8 - 1 downto 0);
+    hclk         : in  std_logic;
+    hreset_n     : in  std_logic;
+    cmd_valid    : in  std_logic;
+    cmd_ready    : out std_logic;
+    cmd_write    : in  std_logic;
+    cmd_addr     : in  std_logic_vector(PLEN - 1 downto 0);
+    cmd_wdata    : in  std_logic_vector(XLEN - 1 downto 0);
+    cmd_strb     : in  std_logic_vector(XLEN / 8 - 1 downto 0);
     result_valid : out std_logic;
-    result_ready : in std_logic;
+    result_ready : in  std_logic;
     result_rdata : out std_logic_vector(XLEN - 1 downto 0);
     result_error : out std_logic;
-    tl_a_valid : out std_logic;
-    tl_a_ready : in std_logic;
-    tl_a_opcode : out std_logic_vector(2 downto 0);
-    tl_a_param : out std_logic_vector(2 downto 0);
-    tl_a_size : out std_logic_vector(2 downto 0);
-    tl_a_source : out std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    tl_a_valid   : out std_logic;
+    tl_a_ready   : in  std_logic;
+    tl_a_opcode  : out std_logic_vector(2 downto 0);
+    tl_a_param   : out std_logic_vector(2 downto 0);
+    tl_a_size    : out std_logic_vector(2 downto 0);
+    tl_a_source  : out std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
     tl_a_address : out std_logic_vector(PLEN - 1 downto 0);
-    tl_a_mask : out std_logic_vector(XLEN / 8 - 1 downto 0);
-    tl_a_data : out std_logic_vector(XLEN - 1 downto 0);
+    tl_a_mask    : out std_logic_vector(XLEN / 8 - 1 downto 0);
+    tl_a_data    : out std_logic_vector(XLEN - 1 downto 0);
     tl_a_corrupt : out std_logic;
-    tl_d_valid : in std_logic;
-    tl_d_ready : out std_logic;
-    tl_d_opcode : in std_logic_vector(2 downto 0);
-    tl_d_param : in std_logic_vector(1 downto 0);
-    tl_d_size : in std_logic_vector(2 downto 0);
-    tl_d_source : in std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-    tl_d_sink : in std_logic;
-    tl_d_denied : in std_logic;
-    tl_d_data : in std_logic_vector(XLEN - 1 downto 0);
-    tl_d_corrupt : in std_logic
+    tl_d_valid   : in  std_logic;
+    tl_d_ready   : out std_logic;
+    tl_d_opcode  : in  std_logic_vector(2 downto 0);
+    tl_d_param   : in  std_logic_vector(1 downto 0);
+    tl_d_size    : in  std_logic_vector(2 downto 0);
+    tl_d_source  : in  std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    tl_d_sink    : in  std_logic;
+    tl_d_denied  : in  std_logic;
+    tl_d_data    : in  std_logic_vector(XLEN - 1 downto 0);
+    tl_d_corrupt : in  std_logic
   );
 end entity peripheral_bfm_master_tl;
 
 -- A single outstanding transfer always uses source zero.
 architecture rtl of peripheral_bfm_master_tl is
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- The address selects a whole word. The mask selects individual write lanes.
-  constant WORD_SIZE : natural := 1 + XLEN / 32;
+  constant WORD_SIZE  : natural                      := 1 + XLEN / 32;
   constant OPCODE_GET : std_logic_vector(2 downto 0) := "100";
+
+  ------------------------------------------------------------------------------
+  -- Types
+  ------------------------------------------------------------------------------
   -- Track ownership on the request, response and local result channels.
   type state_t is (STATE_IDLE, STATE_REQUEST, STATE_RESPONSE, STATE_DELIVER);
+
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Retain the current phase until its handshake completes.
   signal state : state_t;
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   assert XLEN = 32 or XLEN = 64 report "Expected a 32-bit or 64-bit data bus" severity failure;
   cmd_ready <= hreset_n when state = STATE_IDLE else '0';
   result_valid <= hreset_n when state = STATE_DELIVER else '0';

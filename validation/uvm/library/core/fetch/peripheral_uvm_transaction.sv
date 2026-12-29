@@ -1,7 +1,34 @@
+////////////////////////////////////////////////////////////////////////////////
+//                                            __ _      _     _               //
+//                                           / _(_)    | |   | |              //
+//                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              //
+//               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              //
+//              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              //
+//               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              //
+//                  | |                                                       //
+//                  |_|                                                       //
+//                                                                            //
+//                                                                            //
+//              MPSoC-RISCV CPU                                               //
+//              Transaction                                                   //
+//              UVM verification                                              //
+//                                                                            //
+////////////////////////////////////////////////////////////////////////////////
+
+// SPDX-License-Identifier: MIT
+// See the project LICENSE for the copyright and permission notice.
+////////////////////////////////////////////////////////////////////////////////
+// Author(s):
+//   Individual attribution not specified in the original source.
+
 import peripheral_bb_pkg::*;
 
 // Carry the RAM controls, address and data in one sequence item.
 class peripheral_uvm_transaction extends uvm_sequence_item;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Variables
+  //////////////////////////////////////////////////////////////////////////////
   // Declaration of peripheral_design transaction fields
   bit ram_rst;  // Asynchronous reset active low
 
@@ -28,6 +55,9 @@ class peripheral_uvm_transaction extends uvm_sequence_item;
 
   `uvm_object_utils_end
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
   // Constructor
   function new(string name = "peripheral_uvm_transaction");
     super.new(name);

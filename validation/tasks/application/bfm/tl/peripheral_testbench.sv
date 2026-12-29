@@ -9,11 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-BFM for MPSoC                                      //
-//              Bus Functional Model for MPSoC                                //
-//              RISC-V bus functional model                                  //
+//              MPSoC-RISCV CPU                                               //
+//              Testbench                                                     //
+//              Task-based verification for TileLink                          //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2018-2019 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,7 +39,6 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
 `include "pu_riscv_bfm_driver.svh"
 
 // Exercise the real TL adapter and its memory responder without the processor.
@@ -48,6 +48,10 @@ module pu_riscv_bfm_tl #(
   parameter integer PLEN        = XLEN,
   parameter integer MEM_LATENCY = 1
 );
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Single outstanding, full-width processor transactions.
   wire            clk;
   wire            rst_n;
@@ -83,6 +87,9 @@ module pu_riscv_bfm_tl #(
   wire [       1:0][XLEN-1:0] tl_d_data;
   wire [       1:0]           tl_d_corrupt;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // Keep the stimulus and scoreboard identical across all six protocols.
   pu_riscv_bfm_driver #(
     .XLEN       (XLEN),

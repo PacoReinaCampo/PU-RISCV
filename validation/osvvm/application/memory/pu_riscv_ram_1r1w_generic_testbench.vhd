@@ -1,3 +1,20 @@
+--------------------------------------------------------------------------------
+--                                            __ _      _     _               --
+--                                           / _(_)    | |   | |              --
+--                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              --
+--               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              --
+--              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              --
+--               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              --
+--                  | |                                                       --
+--                  |_|                                                       --
+--                                                                            --
+--                                                                            --
+--              MPSoC-RISCV CPU                                               --
+--              pu_riscv_ram_1r1w_generic testbench                           --
+--              OSVVM                                                         --
+--                                                                            --
+--------------------------------------------------------------------------------
+
 -- Copyright (c) 2020-2021 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -19,6 +36,8 @@
 -- THE SOFTWARE.
 --
 --------------------------------------------------------------------------------
+-- Author(s):
+--   Individual attribution not specified in the original source.
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -44,6 +63,9 @@ end entity pu_riscv_ram_1r1w_generic_testbench;
 
 -- Drive the typed replay and compare registered responses.
 architecture test of pu_riscv_ram_1r1w_generic_testbench is
+  ------------------------------------------------------------------------------
+  -- Components
+  ------------------------------------------------------------------------------
   -- Bind the same public interface to either language in the selected RTL library.
   component pu_riscv_ram_1r1w_generic is
     generic (
@@ -53,17 +75,20 @@ architecture test of pu_riscv_ram_1r1w_generic_testbench is
     );
     port (
       -- Clock, reset and component signals used by the directed scenario.
-      rst_ni : in std_logic;
-      clk_i  : in std_logic;
-      waddr_i : in std_logic_vector(ABITS-1 downto 0);
-      din_i   : in std_logic_vector(DBITS-1 downto 0);
-      we_i    : in std_logic;
-      be_i    : in std_logic_vector((DBITS+7)/8-1 downto 0);
+      rst_ni  : in  std_logic;
+      clk_i   : in  std_logic;
+      waddr_i : in  std_logic_vector(ABITS-1 downto 0);
+      din_i   : in  std_logic_vector(DBITS-1 downto 0);
+      we_i    : in  std_logic;
+      be_i    : in  std_logic_vector((DBITS+7)/8-1 downto 0);
       raddr_i : in  std_logic_vector(ABITS-1 downto 0);
       dout_o  : out std_logic_vector(DBITS-1 downto 0)
     );
   end component pu_riscv_ram_1r1w_generic;
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Observe settled values one nanosecond after each rising edge.
   signal clk : std_logic := '0';
   -- Active-low device reset.
@@ -81,6 +106,9 @@ architecture test of pu_riscv_ram_1r1w_generic_testbench is
   -- One write mask bit per byte lane.
   signal be : std_logic_vector(XLEN/8-1 downto 0) := (others => '0');
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   drive_clock : clk <= not clk after 5 ns;
   -- Instantiate only the selected memory with the active data width.
   u_dut : pu_riscv_ram_1r1w_generic
@@ -89,29 +117,36 @@ begin
       DBITS => XLEN
     )
     port map (
-      rst_ni => rst_n,
-      clk_i => clk,
+      rst_ni  => rst_n,
+      clk_i   => clk,
       waddr_i => addr,
       raddr_i => raddr,
-      din_i => din,
-      we_i => we,
-      be_i => be,
-      dout_o => dout
+      din_i   => din,
+      we_i    => we,
+      be_i    => be,
+      dout_o  => dout
     );
 
   -- Sweep each byte with a masked collision, then read back the stored word.
   p_scenario : process is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Record each predicted response independently from the DUT pins.
     variable model : monitor_t;
     -- The seed fixes replay for both supported widths.
     variable random_data : RandomPType;
     -- Mirror the two addressed words.
-    variable low_word : std_logic_vector(XLEN-1 downto 0);
+    variable low_word  : std_logic_vector(XLEN-1 downto 0);
     variable high_word : std_logic_vector(XLEN-1 downto 0);
     -- Replacement data for a masked write.
     variable update_word : std_logic_vector(XLEN-1 downto 0);
     -- Active-high lane selection before port polarity conversion.
     variable lanes : std_logic_vector(XLEN/8-1 downto 0);
+
+    ----------------------------------------------------------------------------
+    -- Procedures
+    ----------------------------------------------------------------------------
     -- Address, mask and data are stable across the entire active edge.
     procedure request (
       -- Index of the addressed word.

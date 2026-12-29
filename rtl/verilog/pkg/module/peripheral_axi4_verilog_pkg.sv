@@ -10,10 +10,10 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              RISC-V Package                                                //
-//              AMBA4 AXI-Lite Bus Interface                                  //
+//              AXI4 SystemVerilog package                                    //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -40,6 +40,9 @@
 
 package peripheral_axi4_verilog_pkg;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // AXI channel widths.
   localparam AXI_ADDR_WIDTH = 64;
   localparam AXI_DATA_WIDTH = 64;

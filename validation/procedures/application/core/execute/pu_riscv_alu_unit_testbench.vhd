@@ -10,10 +10,11 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              Core - Core                                                   --
---              AMBA4 AHB-Lite Bus Interface                                  --
+--              pu_riscv_alu unit testbench                                   --
+--              VHDL procedures                                               --
 --                                                                            --
 --------------------------------------------------------------------------------
+
 -- Copyright (c) 2017-2018 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,7 +39,6 @@
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -48,38 +48,47 @@ use work.pu_riscv_alu_unit_procedures_pkg.all;
 entity pu_riscv_alu_unit_testbench is
   generic (
     -- Select a physical DUT interface at elaboration.
-    XLEN : positive := 32;
-    RTL_VHDL : boolean := true
+    XLEN     : positive := 32;
+    RTL_VHDL : boolean  := true
   );
 end entity pu_riscv_alu_unit_testbench;
 
 -- Keep the component oracle independent of the stimulus and observed pins.
 architecture test of pu_riscv_alu_unit_testbench is
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- Freeze the directed scenario configuration.
-  constant ILEN : integer := 64;
-  constant ONE : std_logic_vector(XLEN-1 downto 0) := std_logic_vector(to_unsigned(1, XLEN));
-  constant MSB : std_logic_vector(XLEN-1 downto 0) := '1' & (XLEN-2 downto 0 => '0');
-  constant HAS_RVC : std_logic := '1';
+  constant ILEN    : integer                           := 64;
+  constant ONE     : std_logic_vector(XLEN-1 downto 0) := std_logic_vector(to_unsigned(1, XLEN));
+  constant MSB     : std_logic_vector(XLEN-1 downto 0) := '1' & (XLEN-2 downto 0 => '0');
+  constant HAS_RVC : std_logic                         := '1';
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Only the stimulus process drives input pins.
-  signal rstn : std_logic;
-  signal clk : std_logic;
-  signal ex_stall : std_logic;
-  signal id_pc : std_logic_vector(XLEN-1 downto 0);
-  signal id_bubble : std_logic;
-  signal id_instr : std_logic_vector(ILEN-1 downto 0);
-  signal op_a : std_logic_vector(XLEN-1 downto 0);
-  signal op_b : std_logic_vector(XLEN-1 downto 0);
+  signal rstn        : std_logic;
+  signal clk         : std_logic;
+  signal ex_stall    : std_logic;
+  signal id_pc       : std_logic_vector(XLEN-1 downto 0);
+  signal id_bubble   : std_logic;
+  signal id_instr    : std_logic_vector(ILEN-1 downto 0);
+  signal op_a        : std_logic_vector(XLEN-1 downto 0);
+  signal op_b        : std_logic_vector(XLEN-1 downto 0);
   signal st_csr_rval : std_logic_vector(XLEN-1 downto 0);
-  signal st_xlen : std_logic_vector(1 downto 0);
+  signal st_xlen     : std_logic_vector(1 downto 0);
 
   -- Sample only the component outputs.
-  signal alu_bubble : std_logic;
-  signal alu_r : std_logic_vector(XLEN-1 downto 0);
-  signal ex_csr_reg : std_logic_vector(11 downto 0);
+  signal alu_bubble  : std_logic;
+  signal alu_r       : std_logic_vector(XLEN-1 downto 0);
+  signal ex_csr_reg  : std_logic_vector(11 downto 0);
   signal ex_csr_wval : std_logic_vector(XLEN-1 downto 0);
-  signal ex_csr_we : std_logic;
+  signal ex_csr_we   : std_logic;
 
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
   -- Ordered reference responses for RV32, independent of the sampled pins.
   function expected_rv32 return expected_array_t is
   begin
@@ -135,32 +144,35 @@ architecture test of pu_riscv_alu_unit_testbench is
     );
   end function expected_rv64;
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   assert XLEN = 32 or XLEN = 64 report "Unsupported architectural width" severity failure;
 
   -- All controls and observed pins connect directly to this component.
   u_binding : entity work.pu_riscv_alu_unit_dut
     generic map (
       RTL_VHDL => RTL_VHDL,
-      XLEN => XLEN,
-      ILEN => ILEN,
-      HAS_RVC => HAS_RVC
+      XLEN     => XLEN,
+      ILEN     => ILEN,
+      HAS_RVC  => HAS_RVC
     )
     port map (
-      rstn => rstn,
-      clk => clk,
-      ex_stall => ex_stall,
-      id_pc => id_pc,
-      id_bubble => id_bubble,
-      id_instr => id_instr,
-      op_a => op_a,
-      op_b => op_b,
+      rstn        => rstn,
+      clk         => clk,
+      ex_stall    => ex_stall,
+      id_pc       => id_pc,
+      id_bubble   => id_bubble,
+      id_instr    => id_instr,
+      op_a        => op_a,
+      op_b        => op_b,
       st_csr_rval => st_csr_rval,
-      st_xlen => st_xlen,
-      alu_bubble => alu_bubble,
-      alu_r => alu_r,
-      ex_csr_reg => ex_csr_reg,
+      st_xlen     => st_xlen,
+      alu_bubble  => alu_bubble,
+      alu_r       => alu_r,
+      ex_csr_reg  => ex_csr_reg,
       ex_csr_wval => ex_csr_wval,
-      ex_csr_we => ex_csr_we
+      ex_csr_we   => ex_csr_we
     );
 
   -- A missing completion cannot leave the simulator running indefinitely.
@@ -173,10 +185,17 @@ begin
 
   -- Own the stimulus, completed samples and expected sequence selection.
   p_verify : process
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- The monitor must supply exactly one value for every oracle entry.
     variable observed : expected_array_t(1 to 21);
-    variable count : natural := 0;
+    variable count    : natural                   := 0;
 
+    ----------------------------------------------------------------------------
+    -- Procedures
+    ----------------------------------------------------------------------------
     -- Drive edges explicitly. Sample one nanosecond after the falling edge.
     procedure tick is
     begin
@@ -190,8 +209,8 @@ begin
     -- Exercise the uppermost legal shift and the XLEN-specific MSB.
     procedure check_shift (
       -- Select the register shift and its reference at the current width.
-      constant OPCODE : in natural;
-      constant OPERAND : in std_logic_vector;
+      constant OPCODE   : in natural;
+      constant OPERAND  : in std_logic_vector;
       constant EXPECTED : in std_logic_vector
     ) is
     begin

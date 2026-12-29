@@ -9,6 +9,9 @@
 --                  |_|                                                       --
 --                                                                            --
 --                                                                            --
+--              MPSoC-RISCV CPU                                               --
+--              Bus interface - Design component declarations                 --
+--              VHDL procedures / AXI4                                        --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -33,10 +36,15 @@
 -- THE SOFTWARE.
 --
 --------------------------------------------------------------------------------
+-- Author(s):
+--   Individual attribution not specified in the original source.
 
 -- Component declaration for the AXI4 procedure-based replay application.
 package peripheral_types_design_pkg is
 
+  ------------------------------------------------------------------------------
+  -- Components
+  ------------------------------------------------------------------------------
   component peripheral_types_design is
     generic (
       -- Path to the ordered retirement and completion records.

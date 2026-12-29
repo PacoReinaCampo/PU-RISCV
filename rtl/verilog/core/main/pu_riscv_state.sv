@@ -10,10 +10,10 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Core - State Unit                                             //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              Privileged state and control registers                        //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -136,7 +136,10 @@ module pu_riscv_state #(
   input       [    11:0] du_addr,
   input       [    31:0] du_ie,
   output      [    31:0] du_exceptions,
-  output wire [XLEN+4:0] vm_context_o
+  output wire [XLEN+4:0] vm_context_o,
+  input       [     4:0] fp_flags,
+  input                  fp_dirty,
+  output      [     4:0] fp_control
 );
 
   //////////////////////////////////////////////////////////////////////////////
@@ -145,26 +148,6 @@ module pu_riscv_state #(
 
   // Width of the extension field above the base word.
   localparam EXT_XLEN = (XLEN > 32) ? XLEN - 32 : 32;
-
-  //////////////////////////////////////////////////////////////////////////////
-  // Functions
-  //////////////////////////////////////////////////////////////////////////////
-
-  // Select a trap cause from the exception vector.
-  function [3:0] get_trap_cause;
-    // Candidates for trap selection.
-    input [EXCEPTION_SIZE-1:0] exception;
-    // Local index for the current search.
-    integer n;
-
-    get_trap_cause = 0;
-
-    for (n = 0; n < EXCEPTION_SIZE; n = n + 1) begin
-      if (exception[n]) begin
-        get_trap_cause = n;
-      end
-    end
-  endfunction
 
   //////////////////////////////////////////////////////////////////////////////
   // Variables
@@ -265,7 +248,6 @@ module pu_riscv_state #(
   logic [XLEN -1:0] csr_medeleg;  // Exception delegation
   logic [XLEN -1:0] csr_mideleg;  // Interrupt delegation
 
-
   logic [11 : 0] csr_mie;  // interrupt enable
 
   // Machine trap handler
@@ -273,7 +255,6 @@ module pu_riscv_state #(
   logic [XLEN -1:0] csr_mepc;  // exception program counter
   logic [XLEN -1:0] csr_mcause;  // trap cause
   logic [XLEN -1:0] csr_mtval;  // bad address
-
 
   logic [11 : 0] csr_mip;  // interrupt pending
 
@@ -286,7 +267,7 @@ module pu_riscv_state #(
   logic [63 : 0] csr_mcycle;
   logic [63 : 0] rtc_ticks;
 
-
+  // Count instructions that retire without an exception.
   logic [63 : 0] csr_minstret;
 
   // Select register width for CSR accesses.
@@ -331,25 +312,97 @@ module pu_riscv_state #(
 
   genvar idx;  // a-z are used by 'misa'
 
+  // Environment controls authorize block zero in less privileged modes.
+  logic        m_cbze;
+  logic        s_cbze;
+  // Explicit floating-point CSR writes mark the floating-point state dirty.
+  wire         fp_csr_we = (ex_csr_we || du_we_csr) && (csr_raddr == FFLAGS || csr_raddr == FRM || csr_raddr == FCSR);
+  // Global interrupt enable is determined by the target privilege, not the source.
+  wire         machine_enabled = st_prv < PRV_M || (st_prv == PRV_M && csr_mstatus_mie);
+  wire         supervisor_enabled = st_prv < PRV_S || (st_prv == PRV_S && csr_mstatus_sie);
+  // Suppress interrupts intercepted by the debug unit.
+  wire  [11:0] pending_irq = st_int & ~du_ie[27:16];
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
+
+  // Select a trap cause from the exception vector.
+  function [3:0] get_trap_cause;
+    // Candidates for trap selection.
+    input [EXCEPTION_SIZE-1:0] exception;
+    // Local index for the current search.
+    integer n;
+
+    get_trap_cause = 0;
+
+    for (n = 0; n < EXCEPTION_SIZE; n = n + 1) begin
+      if (exception[n]) begin
+        get_trap_cause = n;
+      end
+    end
+  endfunction
+
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
+
+  assign fp_control = {
+    st_prv == PRV_M || (m_cbze && (st_prv == PRV_S || !has_s || s_cbze)), has_fpu && |csr_mstatus_fs, csr_fcsr_rm
+  };
+
+  // Accrue exceptions until an explicit write replaces the selected field.
+  always @(posedge clk or negedge rstn) begin : p_fp_environment
+    if (!rstn) begin
+      csr_fcsr_rm    <= '0;
+      csr_fcsr_flags <= '0;
+      m_cbze         <= 1'b0;
+      s_cbze         <= 1'b0;
+    end else begin
+      if (has_fpu && fp_dirty) begin
+        csr_fcsr_flags <= csr_fcsr_flags | fp_flags;
+      end
+      if (ex_csr_we || du_we_csr) begin
+        case (csr_raddr)
+          FFLAGS: begin
+            csr_fcsr_flags <= csr_wval[4:0];
+          end
+          FRM: begin
+            csr_fcsr_rm <= csr_wval[2:0];
+          end
+          FCSR: begin
+            csr_fcsr_flags <= csr_wval[4:0];
+            csr_fcsr_rm    <= csr_wval[7:5];
+          end
+          12'h30a: begin
+            m_cbze <= csr_wval[7];
+          end
+          12'h10a: begin
+            s_cbze <= csr_wval[7];
+          end
+          default: begin
+          end
+        endcase
+      end
+    end
+  end
 
   assign csr_fcsr      = {csr_fcsr_rm, csr_fcsr_flags};
   assign csr_mvendorid = {csr_mvendorid_bank, csr_mvendorid_offset};
   assign csr_misa      = {csr_misa_base, csr_misa_extensions};
 
-  assign is_rv32  = (XLEN == 32);
-  assign is_rv64  = (XLEN == 64);
-  assign is_rv128 = (XLEN == 128);
-  assign is_rv32e = (IS_RV32E != 0) & is_rv32;
-  assign has_n    = 1'b0;  // No corresponding execution or interrupt hardware.
-  assign has_u    = (HAS_USER != 0);
-  assign has_s    = (HAS_SUPER != 0) & has_u;
-  assign has_h    = 1'b0;  // (HAS_HYPER  !=   0) & has_s;   // No Hypervisor
+  assign is_rv32   = (XLEN == 32);
+  assign is_rv64   = (XLEN == 64);
+  assign is_rv128  = (XLEN == 128);
+  assign is_rv32e  = (IS_RV32E != 0) & is_rv32;
+  assign has_n     = 1'b0;  // No corresponding execution or interrupt hardware.
+  assign has_u     = (HAS_USER != 0);
+  assign has_s     = (HAS_SUPER != 0) & has_u;
+  // The disabled hypervisor has no writable trap vector.
+  assign csr_htvec = '0;
+  assign has_h     = 1'b0;  // (HAS_HYPER  !=   0) & has_s;   // No Hypervisor
 
   assign has_rvc    = (HAS_RVC != 0);
-  assign has_fpu    = 1'b0;  // No corresponding execution or interrupt hardware.
+  assign has_fpu    = HAS_FPU != 0;
   assign has_fpuq   = (FLEN == 128) & has_fpu;
   assign has_fpud   = ((FLEN == 64) & has_fpu) | has_fpuq;
   assign has_decfpu = 1'b0;
@@ -434,6 +487,12 @@ module pu_riscv_state #(
         st_csr_rval = has_n ? csr_mip & csr_mideleg & 12'h111 : 'h0;
       end
 
+      12'h30a: begin
+        st_csr_rval = {{XLEN - 8{1'b0}}, m_cbze, 7'b0};
+      end
+      12'h10a: begin
+        st_csr_rval = {{XLEN - 8{1'b0}}, s_cbze, 7'b0};
+      end
       FFLAGS: begin
         st_csr_rval = has_fpu ? {{XLEN - $bits(csr_fcsr_flags) {1'b0}}, csr_fcsr_flags} : 'h0;
       end
@@ -718,6 +777,9 @@ module pu_riscv_state #(
   assign st_tw  = csr_mstatus_tw;
   assign st_tsr = csr_mstatus_tsr;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Generate
+  //////////////////////////////////////////////////////////////////////////////
   generate
     // Select privilege width fields for RV128.
     if (XLEN == 128) begin : gen_rv128_width
@@ -780,6 +842,9 @@ module pu_riscv_state #(
     end else begin
       st_flush <= 1'b0;
 
+      if (has_fpu && (fp_dirty || fp_csr_we)) begin
+        csr_mstatus_fs <= 2'b11;
+      end
       // write from EX, Machine Mode
       if ((ex_csr_we && ex_csr_reg == MSTATUS && st_prv == PRV_M) || (du_we_csr && du_addr == MSTATUS)) begin
         //            csr_mstatus_vm    <= csr_wval[28:24];
@@ -792,7 +857,7 @@ module pu_riscv_state #(
         csr_mstatus_sum  <= has_s ? csr_wval[18] : 1'b0;
         csr_mstatus_mprv <= has_u ? csr_wval[17] : 1'b0;
         csr_mstatus_xs   <= has_ext ? csr_wval[16:15] : 2'b00;  // TO-DO:
-        csr_mstatus_fs   <= has_s && has_fpu ? csr_wval[14:13] : 2'b00;  // TO-DO:
+        csr_mstatus_fs   <= has_fpu ? csr_wval[14:13] : 2'b00;  // TO-DO:
 
         if (csr_wval[12:11] == PRV_M || (has_s && csr_wval[12:11] == PRV_S) ||
             (has_u && csr_wval[12:11] == PRV_U)) begin
@@ -1202,12 +1267,9 @@ module pu_riscv_state #(
 
   assign trap_cause = get_trap_cause(wb_exception & ~du_ie[15:0]);
 
-  // Global interrupt enable is determined by the target privilege, not the source.
-  wire machine_enabled = st_prv < PRV_M || (st_prv == PRV_M && csr_mstatus_mie);
-  wire supervisor_enabled = st_prv < PRV_S || (st_prv == PRV_S && csr_mstatus_sie);
   assign st_int = csr_mip & csr_mie &
     (({12{machine_enabled}} & ~csr_mideleg[11:0]) | ({12{supervisor_enabled}} & csr_mideleg[11:0]));
-  wire [11:0] pending_irq = st_int & ~du_ie[27:16];
+  // Resolve simultaneous eligible interrupts in architectural priority order.
   always @(*) begin : p_interrupt_cause
     interrupt_cause = 0;
     if (pending_irq[5]) begin
@@ -1230,7 +1292,6 @@ module pu_riscv_state #(
     end
   end
   assign take_interrupt = |pending_irq && !(|wb_exception) && !du_stall && !du_flush;
-
 
   // for Debug Unit
   assign du_exceptions = {{16 - $bits(st_int) {1'b0}}, st_int, {16 - $bits(wb_exception) {1'b0}}, wb_exception} & du_ie;
@@ -1559,7 +1620,7 @@ module pu_riscv_state #(
 
   //////////////////////////////////////////////////////////////////////////////
   // Supervisor Registers
-  //
+  //////////////////////////////////////////////////////////////////////////////
   generate
     // Implement the supervisor control registers.
     if (HAS_SUPER) begin : gen_supervisor_state
@@ -1646,16 +1707,10 @@ module pu_riscv_state #(
         end
       end
 
-      // Floating point registers
-      if (HAS_FPU) begin : gen_floating_point_state
-        // TO-DO:
-      end
     end else begin : gen_without_user  // NO USER MODE
       assign csr_utvec    = 'h0;
       assign csr_uscratch = 'h0;
 
-      assign csr_fcsr_rm    = 'h0;
-      assign csr_fcsr_flags = 'h0;
     end
   endgenerate
 endmodule

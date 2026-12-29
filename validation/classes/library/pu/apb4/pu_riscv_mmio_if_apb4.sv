@@ -1,19 +1,20 @@
 ////////////////////////////////////////////////////////////////////////////////
-//                                           __ _      _     _                //
-//                                          / _(_)    | |   | |               //
-//               __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |               //
-//              / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |               //
-//             | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |               //
-//              \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|               //
-//                 | |                                                        //
-//                 |_|                                                        //
+//                                            __ _      _     _               //
+//                                           / _(_)    | |   | |              //
+//                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              //
+//               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              //
+//              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              //
+//               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              //
+//                  | |                                                       //
+//                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//             MPSoC-RISCV CPU                                                //
-//             Debug Controller Simulation Model                              //
-//             AMBA4 APB4     Bus Interface                                   //
+//              MPSoC-RISCV CPU                                               //
+//              MMIO interface                                                //
+//              Class-based verification for APB4                             //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -67,12 +68,19 @@ module pu_riscv_mmio_if_apb4 #(
   // The first complete status is terminal, even while debug checks drain.
   wire         host_pending = observed_status == 0;
 `else
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   wire host_pending = 1'b1;
 `endif
 
 
   // Timeout counter for the active workload.
   integer watchdog;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   // Only successful writes to the low word can signal completion.
   always @(posedge hclk or negedge hreset_n) begin : p_monitor_completion
     if (!hreset_n) begin

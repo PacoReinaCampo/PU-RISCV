@@ -10,10 +10,11 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Core - Core                                                   //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              Register file unit testbench                                  //
+//              Task-based verification                                       //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,19 +39,23 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
-
-
 // Exercise the rf component in isolation using the tasks methodology.
 module pu_riscv_rf_unit_testbench #(
   // Architectural width selected at elaboration.
   parameter integer XLEN = 32
 );
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // Match the native port widths and feature configuration.
   localparam AR_BITS = 5;
   localparam RDPORTS = 2;
   localparam WRPORTS = 1;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Drive every request and control input from the directed sequence.
   logic                            rstn;
   logic                            clk;
@@ -72,6 +77,9 @@ module pu_riscv_rf_unit_testbench #(
   // Count successful comparisons in execution order.
   integer samples;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // Bind all pins explicitly so interface changes fail during elaboration.
   pu_riscv_rf #(
     .XLEN   (XLEN),
@@ -95,6 +103,9 @@ module pu_riscv_rf_unit_testbench #(
     .du_addr   (du_addr)
   );
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Tasks
+  //////////////////////////////////////////////////////////////////////////////
   // Settle responses away from the rising edge, including combinational units.
   task automatic tick;
     #4;
@@ -104,6 +115,9 @@ module pu_riscv_rf_unit_testbench #(
     #1;
   endtask
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   // Detect a stalled sequence independently of the scoreboard.
   initial begin : p_timeout
     #100000;

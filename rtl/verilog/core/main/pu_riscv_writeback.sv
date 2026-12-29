@@ -10,10 +10,10 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Core - Data Memory Access (Write Back)                        //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              Writeback                                                     //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -215,6 +215,9 @@ module pu_riscv_writeback #(
     endcase
   end
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Generate
+  //////////////////////////////////////////////////////////////////////////////
   // The byte sequencer returns unaligned values in the low lanes.
   generate
     // Handle doubleword and narrower loads.
@@ -329,7 +332,11 @@ module pu_riscv_writeback #(
         OPC_STORE: begin
           wb_we_o <= 'b0;
         end
-        OPC_STORE_FP: begin
+        OPC_OP_FP: begin
+          wb_we_o <= !mem_bubble_i && |dst &&
+            (mem_instr_i[31:27] == 20 || mem_instr_i[31:27] == 24 || mem_instr_i[31:27] == 28);
+        end
+        OPC_LOAD_FP, OPC_MADD, OPC_MSUB, OPC_NMSUB, OPC_NMADD, OPC_STORE_FP: begin
           wb_we_o <= 'b0;
         end
         OPC_BRANCH: begin

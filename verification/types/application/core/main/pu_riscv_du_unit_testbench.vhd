@@ -10,10 +10,11 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              Core - Core                                                   --
---              AMBA4 AHB-Lite Bus Interface                                  --
+--              pu_riscv_du unit testbench                                    --
+--              VHDL types                                                    --
 --                                                                            --
 --------------------------------------------------------------------------------
+
 -- Copyright (c) 2017-2018 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,7 +39,6 @@
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -48,63 +48,72 @@ use work.pu_riscv_du_unit_types_pkg.all;
 entity pu_riscv_du_unit_testbench is
   generic (
     -- Select a physical DUT interface at elaboration.
-    XLEN : positive := 32;
-    RTL_VHDL : boolean := true
+    XLEN     : positive := 32;
+    RTL_VHDL : boolean  := true
   );
 end entity pu_riscv_du_unit_testbench;
 
 -- Keep the component oracle independent of the stimulus and observed pins.
 architecture test of pu_riscv_du_unit_testbench is
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- Freeze the directed scenario configuration.
-  constant PLEN : integer := XLEN;
-  constant ILEN : integer := 64;
-  constant EXCEPTION_SIZE : integer := 16;
-  constant DU_ADDR_SIZE : integer := 12;
+  constant PLEN            : integer := XLEN;
+  constant ILEN            : integer := 64;
+  constant EXCEPTION_SIZE  : integer := 16;
+  constant DU_ADDR_SIZE    : integer := 12;
   constant MAX_BREAKPOINTS : integer := 8;
-  constant BREAKPOINTS : integer := 8;
+  constant BREAKPOINTS     : integer := 8;
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Only the stimulus process drives input pins.
-  signal rstn : std_logic;
-  signal clk : std_logic;
-  signal dbg_stall : std_logic;
-  signal dbg_strb : std_logic;
-  signal dbg_we : std_logic;
-  signal dbg_addr : std_logic_vector(PLEN-1 downto 0);
-  signal dbg_dati : std_logic_vector(XLEN-1 downto 0);
-  signal du_dati_rf : std_logic_vector(XLEN-1 downto 0);
-  signal du_dati_frf : std_logic_vector(XLEN-1 downto 0);
-  signal st_csr_rval : std_logic_vector(XLEN-1 downto 0);
-  signal if_pc : std_logic_vector(XLEN-1 downto 0);
-  signal id_pc : std_logic_vector(XLEN-1 downto 0);
-  signal ex_pc : std_logic_vector(XLEN-1 downto 0);
-  signal bu_nxt_pc : std_logic_vector(XLEN-1 downto 0);
-  signal bu_flush : std_logic;
-  signal st_flush : std_logic;
-  signal if_instr : std_logic_vector(ILEN-1 downto 0);
-  signal mem_instr : std_logic_vector(ILEN-1 downto 0);
-  signal if_bubble : std_logic;
-  signal mem_bubble : std_logic;
+  signal rstn          : std_logic;
+  signal clk           : std_logic;
+  signal dbg_stall     : std_logic;
+  signal dbg_strb      : std_logic;
+  signal dbg_we        : std_logic;
+  signal dbg_addr      : std_logic_vector(PLEN-1 downto 0);
+  signal dbg_dati      : std_logic_vector(XLEN-1 downto 0);
+  signal du_dati_rf    : std_logic_vector(XLEN-1 downto 0);
+  signal du_dati_frf   : std_logic_vector(XLEN-1 downto 0);
+  signal st_csr_rval   : std_logic_vector(XLEN-1 downto 0);
+  signal if_pc         : std_logic_vector(XLEN-1 downto 0);
+  signal id_pc         : std_logic_vector(XLEN-1 downto 0);
+  signal ex_pc         : std_logic_vector(XLEN-1 downto 0);
+  signal bu_nxt_pc     : std_logic_vector(XLEN-1 downto 0);
+  signal bu_flush      : std_logic;
+  signal st_flush      : std_logic;
+  signal if_instr      : std_logic_vector(ILEN-1 downto 0);
+  signal mem_instr     : std_logic_vector(ILEN-1 downto 0);
+  signal if_bubble     : std_logic;
+  signal mem_bubble    : std_logic;
   signal mem_exception : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-  signal mem_memadr : std_logic_vector(XLEN-1 downto 0);
-  signal dmem_ack : std_logic;
-  signal ex_stall : std_logic;
+  signal mem_memadr    : std_logic_vector(XLEN-1 downto 0);
+  signal dmem_ack      : std_logic;
+  signal ex_stall      : std_logic;
   signal du_exceptions : std_logic_vector(31 downto 0);
 
   -- Sample only the component outputs.
-  signal dbg_dato : std_logic_vector(XLEN-1 downto 0);
-  signal dbg_ack : std_logic;
-  signal dbg_bp : std_logic;
-  signal du_stall : std_logic;
+  signal dbg_dato     : std_logic_vector(XLEN-1 downto 0);
+  signal dbg_ack      : std_logic;
+  signal dbg_bp       : std_logic;
+  signal du_stall     : std_logic;
   signal du_stall_dly : std_logic;
-  signal du_flush : std_logic;
-  signal du_we_rf : std_logic;
-  signal du_we_frf : std_logic;
-  signal du_we_csr : std_logic;
-  signal du_we_pc : std_logic;
-  signal du_addr : std_logic_vector(DU_ADDR_SIZE-1 downto 0);
-  signal du_dato : std_logic_vector(XLEN-1 downto 0);
-  signal du_ie : std_logic_vector(31 downto 0);
+  signal du_flush     : std_logic;
+  signal du_we_rf     : std_logic;
+  signal du_we_frf    : std_logic;
+  signal du_we_csr    : std_logic;
+  signal du_we_pc     : std_logic;
+  signal du_addr      : std_logic_vector(DU_ADDR_SIZE-1 downto 0);
+  signal du_dato      : std_logic_vector(XLEN-1 downto 0);
+  signal du_ie        : std_logic_vector(31 downto 0);
 
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
   -- Ordered reference responses for RV32, independent of the sampled pins.
   function expected_rv32 return expected_array_t is
   begin
@@ -131,59 +140,62 @@ architecture test of pu_riscv_du_unit_testbench is
     );
   end function expected_rv32;
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   assert XLEN = 32 or XLEN = 64 report "Unsupported architectural width" severity failure;
 
   -- All controls and observed pins connect directly to this component.
   u_binding : entity work.pu_riscv_du_unit_dut
     generic map (
-      RTL_VHDL => RTL_VHDL,
-      XLEN => XLEN,
-      PLEN => PLEN,
-      ILEN => ILEN,
-      EXCEPTION_SIZE => EXCEPTION_SIZE,
-      DU_ADDR_SIZE => DU_ADDR_SIZE,
+      RTL_VHDL        => RTL_VHDL,
+      XLEN            => XLEN,
+      PLEN            => PLEN,
+      ILEN            => ILEN,
+      EXCEPTION_SIZE  => EXCEPTION_SIZE,
+      DU_ADDR_SIZE    => DU_ADDR_SIZE,
       MAX_BREAKPOINTS => MAX_BREAKPOINTS,
-      BREAKPOINTS => BREAKPOINTS
+      BREAKPOINTS     => BREAKPOINTS
     )
     port map (
-      rstn => rstn,
-      clk => clk,
-      dbg_stall => dbg_stall,
-      dbg_strb => dbg_strb,
-      dbg_we => dbg_we,
-      dbg_addr => dbg_addr,
-      dbg_dati => dbg_dati,
-      du_dati_rf => du_dati_rf,
-      du_dati_frf => du_dati_frf,
-      st_csr_rval => st_csr_rval,
-      if_pc => if_pc,
-      id_pc => id_pc,
-      ex_pc => ex_pc,
-      bu_nxt_pc => bu_nxt_pc,
-      bu_flush => bu_flush,
-      st_flush => st_flush,
-      if_instr => if_instr,
-      mem_instr => mem_instr,
-      if_bubble => if_bubble,
-      mem_bubble => mem_bubble,
+      rstn          => rstn,
+      clk           => clk,
+      dbg_stall     => dbg_stall,
+      dbg_strb      => dbg_strb,
+      dbg_we        => dbg_we,
+      dbg_addr      => dbg_addr,
+      dbg_dati      => dbg_dati,
+      du_dati_rf    => du_dati_rf,
+      du_dati_frf   => du_dati_frf,
+      st_csr_rval   => st_csr_rval,
+      if_pc         => if_pc,
+      id_pc         => id_pc,
+      ex_pc         => ex_pc,
+      bu_nxt_pc     => bu_nxt_pc,
+      bu_flush      => bu_flush,
+      st_flush      => st_flush,
+      if_instr      => if_instr,
+      mem_instr     => mem_instr,
+      if_bubble     => if_bubble,
+      mem_bubble    => mem_bubble,
       mem_exception => mem_exception,
-      mem_memadr => mem_memadr,
-      dmem_ack => dmem_ack,
-      ex_stall => ex_stall,
+      mem_memadr    => mem_memadr,
+      dmem_ack      => dmem_ack,
+      ex_stall      => ex_stall,
       du_exceptions => du_exceptions,
-      dbg_dato => dbg_dato,
-      dbg_ack => dbg_ack,
-      dbg_bp => dbg_bp,
-      du_stall => du_stall,
-      du_stall_dly => du_stall_dly,
-      du_flush => du_flush,
-      du_we_rf => du_we_rf,
-      du_we_frf => du_we_frf,
-      du_we_csr => du_we_csr,
-      du_we_pc => du_we_pc,
-      du_addr => du_addr,
-      du_dato => du_dato,
-      du_ie => du_ie
+      dbg_dato      => dbg_dato,
+      dbg_ack       => dbg_ack,
+      dbg_bp        => dbg_bp,
+      du_stall      => du_stall,
+      du_stall_dly  => du_stall_dly,
+      du_flush      => du_flush,
+      du_we_rf      => du_we_rf,
+      du_we_frf     => du_we_frf,
+      du_we_csr     => du_we_csr,
+      du_we_pc      => du_we_pc,
+      du_addr       => du_addr,
+      du_dato       => du_dato,
+      du_ie         => du_ie
     );
 
   -- A missing completion cannot leave the simulator running indefinitely.
@@ -196,10 +208,17 @@ begin
 
   -- Own the stimulus, completed samples and expected sequence selection.
   p_verify : process
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- The monitor must supply exactly one value for every oracle entry.
     variable observed : expected_array_t(1 to 19);
-    variable count : natural := 0;
+    variable count    : natural                   := 0;
 
+    ----------------------------------------------------------------------------
+    -- Procedures
+    ----------------------------------------------------------------------------
     -- Drive edges explicitly. Sample one nanosecond after the falling edge.
     procedure tick is
     begin

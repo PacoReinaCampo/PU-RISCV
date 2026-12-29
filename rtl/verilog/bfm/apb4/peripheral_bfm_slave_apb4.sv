@@ -9,10 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-RISCV CPU                                               //
+//              BFM slave                                                     //
+//              APB4 bus interface                                            //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -59,6 +61,10 @@ module peripheral_bfm_slave_apb4 #(
   output logic                  pready,
   output logic                  pslverr
 );
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // Each target owns its storage and transfer state.
   peripheral_bfm_slave_generic_apb4 #(
     .XLEN        (XLEN),

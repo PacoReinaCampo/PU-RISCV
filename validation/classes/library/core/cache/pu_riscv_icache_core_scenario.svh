@@ -10,10 +10,11 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Core - Core                                                   //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              Instruction cache core scenario                               //
+//              Class-based verification                                      //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,7 +39,9 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
+////////////////////////////////////////////////////////////////////////////////
+// Tasks
+////////////////////////////////////////////////////////////////////////////////
 // Directed classes transactions for the icache_core interface.
 task automatic run_component_scenario;
   // A cold fetch starts a wrapping read burst at the requested word.

@@ -9,10 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              PU-RISCV                                                      //
-//              Processor verification                                        //
+//              MPSoC-RISCV CPU                                               //
+//              Module scoreboard                                             //
+//              Class-based verification for AXI4                             //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -39,18 +41,23 @@
 
 // Observe the debug interface independently from instruction retirement.
 class module_scoreboard;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Variables
+  //////////////////////////////////////////////////////////////////////////////
   // Track accepted transactions within the current reset epoch.
   int unsigned acknowledgements;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
   // Discard earlier debug traffic when the processor is reset.
   function void clear();
     acknowledgements = 0;
   endfunction
 
   // The harness qualifies each acknowledgement with the debug request.
-  function void sample (
-  // Acknowledgement qualified by the current debug request.
-                        input logic ack);
+  function void sample (input logic ack);  // Acknowledgement qualified by the current debug request.
     if (ack === 1'b1) begin
       acknowledgements = acknowledgements + 1;
     end else if (ack !== 1'b0) begin

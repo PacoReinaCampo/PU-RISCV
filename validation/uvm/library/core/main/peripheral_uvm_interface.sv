@@ -9,8 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
+//              MPSoC-RISCV CPU                                               //
+//              Interface                                                     //
+//              UVM verification                                              //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy

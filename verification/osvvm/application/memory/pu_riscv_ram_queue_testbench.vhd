@@ -1,3 +1,20 @@
+--------------------------------------------------------------------------------
+--                                            __ _      _     _               --
+--                                           / _(_)    | |   | |              --
+--                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              --
+--               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              --
+--              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              --
+--               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              --
+--                  | |                                                       --
+--                  |_|                                                       --
+--                                                                            --
+--                                                                            --
+--              MPSoC-RISCV CPU                                               --
+--              pu_riscv_ram_queue testbench                                  --
+--              OSVVM                                                         --
+--                                                                            --
+--------------------------------------------------------------------------------
+
 -- Copyright (c) 2020-2021 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -19,6 +36,8 @@
 -- THE SOFTWARE.
 --
 --------------------------------------------------------------------------------
+-- Author(s):
+--   Individual attribution not specified in the original source.
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -44,6 +63,9 @@ end entity pu_riscv_ram_queue_testbench;
 
 -- Drive the typed replay and compare registered responses.
 architecture test of pu_riscv_ram_queue_testbench is
+  ------------------------------------------------------------------------------
+  -- Components
+  ------------------------------------------------------------------------------
   -- Bind the same public interface to either language in the selected RTL library.
   component pu_riscv_ram_queue is
     generic (
@@ -55,14 +77,14 @@ architecture test of pu_riscv_ram_queue_testbench is
     );
     port (
       -- Clock, reset and component signals used by the directed scenario.
-      rst_ni : in std_logic;
-      clk_i  : in std_logic;
-      clr_i : in std_logic;
-      ena_i : in std_logic;
-      we_i : in std_logic;
-      d_i  : in std_logic_vector(DBITS-1 downto 0);
-      re_i : in  std_logic;
-      q_o  : out std_logic_vector(DBITS-1 downto 0);
+      rst_ni         : in  std_logic;
+      clk_i          : in  std_logic;
+      clr_i          : in  std_logic;
+      ena_i          : in  std_logic;
+      we_i           : in  std_logic;
+      d_i            : in  std_logic_vector(DBITS-1 downto 0);
+      re_i           : in  std_logic;
+      q_o            : out std_logic_vector(DBITS-1 downto 0);
       empty_o        : out std_logic;
       full_o         : out std_logic;
       almost_empty_o : out std_logic;
@@ -70,6 +92,9 @@ architecture test of pu_riscv_ram_queue_testbench is
     );
   end component pu_riscv_ram_queue;
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Observe settled values one nanosecond after each rising edge.
   signal clk : std_logic := '0';
   -- Active-low device reset.
@@ -79,49 +104,62 @@ architecture test of pu_riscv_ram_queue_testbench is
   -- Registered data response.
   signal dout : std_logic_vector(XLEN-1 downto 0);
   -- Synchronous queue controls.
-  signal enable : std_logic := '0';
-  signal clear : std_logic := '0';
+  signal enable   : std_logic := '0';
+  signal clear    : std_logic := '0';
   signal push_req : std_logic := '0';
-  signal pop_req : std_logic := '0';
+  signal pop_req  : std_logic := '0';
   -- Empty, full, almost empty and almost full in descending significance.
   signal flags : std_logic_vector(3 downto 0);
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   drive_clock : clk <= not clk after 5 ns;
   -- Instantiate only the selected memory with the active data width.
   u_dut : pu_riscv_ram_queue
     generic map (
-      DEPTH => 4,
-      DBITS => XLEN,
+      DEPTH                 => 4,
+      DBITS                 => XLEN,
       ALMOST_FULL_THRESHOLD => 4
     )
     port map (
-      rst_ni => rst_n,
-      clk_i => clk,
-      ena_i => enable,
-      clr_i => clear,
-      we_i => push_req,
-      re_i => pop_req,
-      d_i => din,
-      q_o => dout,
-      empty_o => flags(3),
-      full_o => flags(2),
+      rst_ni         => rst_n,
+      clk_i          => clk,
+      ena_i          => enable,
+      clr_i          => clear,
+      we_i           => push_req,
+      re_i           => pop_req,
+      d_i            => din,
+      q_o            => dout,
+      empty_o        => flags(3),
+      full_o         => flags(2),
       almost_empty_o => flags(1),
-      almost_full_o => flags(0)
+      almost_full_o  => flags(0)
     );
 
   -- The ordered response stream includes disabled requests and a simultaneous swap.
   p_scenario : process is
+    ----------------------------------------------------------------------------
+    -- Constants
+    ----------------------------------------------------------------------------
     -- Cleared entries must return zero data.
     constant ZERO_WORD : std_logic_vector(XLEN-1 downto 0) := (others => '0');
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Independent expected data queue and operation coverage.
     variable model : monitor_t;
     -- Generate distinct payloads using a fixed seed.
     variable random_data : RandomPType;
-    variable first : std_logic_vector(XLEN-1 downto 0);
-    variable second : std_logic_vector(XLEN-1 downto 0);
-    variable third : std_logic_vector(XLEN-1 downto 0);
-    variable fourth : std_logic_vector(XLEN-1 downto 0);
+    variable first       : std_logic_vector(XLEN-1 downto 0);
+    variable second      : std_logic_vector(XLEN-1 downto 0);
+    variable third       : std_logic_vector(XLEN-1 downto 0);
+    variable fourth      : std_logic_vector(XLEN-1 downto 0);
 
+    ----------------------------------------------------------------------------
+    -- Procedures
+    ----------------------------------------------------------------------------
     -- Control bits encode enable, clear, push and pop respectively.
     procedure step (
       -- Operation credited after checking the response.

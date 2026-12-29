@@ -9,8 +9,9 @@
 --                  |_|                                                       --
 --                                                                            --
 --                                                                            --
---              Peripheral-NTM for MPSoC                                      --
---              Neural Turing Machine for MPSoC                               --
+--              MPSoC-RISCV CPU                                               --
+--              Bus interface - Verification model                            --
+--              OSVVM / TileLink                                              --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -52,7 +53,9 @@ end entity peripheral_osvvm_model;
 architecture test of peripheral_osvvm_model is
 
 begin
-
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   -- Validate the full trace before reporting success.
   p_check : process
   begin

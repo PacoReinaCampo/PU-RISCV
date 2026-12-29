@@ -1,3 +1,20 @@
+--------------------------------------------------------------------------------
+--                                            __ _      _     _               --
+--                                           / _(_)    | |   | |              --
+--                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              --
+--               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              --
+--              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              --
+--               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              --
+--                  | |                                                       --
+--                  |_|                                                       --
+--                                                                            --
+--                                                                            --
+--              MPSoC-RISCV CPU                                               --
+--              Bus interface - Testbench                                     --
+--              VHDL procedures / TileLink                                    --
+--                                                                            --
+--------------------------------------------------------------------------------
+
 -- Copyright (c) 2020-2021 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -19,6 +36,8 @@
 -- THE SOFTWARE.
 --
 --------------------------------------------------------------------------------
+-- Author(s):
+--   Individual attribution not specified in the original source.
 
 use work.pu_riscv_module_procedures_pkg.all;
 
@@ -35,6 +54,9 @@ end entity pu_riscv_module_replay;
 -- Each replay owns one set of files and terminates after all checks.
 architecture test of pu_riscv_module_replay is
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   -- Assertion failures prevent the final success marker.
   p_run_replay : process
   begin

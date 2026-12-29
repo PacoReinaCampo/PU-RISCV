@@ -11,7 +11,6 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Core - Register File                                          --
---              AMBA4 AHB-Lite Bus Interface                                  --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -71,9 +70,9 @@ entity pu_riscv_rf is
     rf_we   : in std_logic_vector(WRPORTS-1 downto 0);
 
     -- Debug Interface
-    du_stall   : in  std_logic;
-    du_we_rf   : in  std_logic;
-    du_dato    : in  std_logic_vector(XLEN-1 downto 0);  -- output from debug unit
+    du_stall : in std_logic;
+    du_we_rf : in std_logic;
+    du_dato  : in std_logic_vector(XLEN-1 downto 0);     -- output from debug unit
     du_dati_rf : out std_logic_vector(XLEN-1 downto 0);
     du_addr    : in  std_logic_vector(11 downto 0)
     );
@@ -82,10 +81,10 @@ end pu_riscv_rf;
 -- Track zero-register reads independently of writes to the register array.
 architecture rtl of pu_riscv_rf is
   -- ////////////////////////////////////////////////////////////--
-  ------------------------------------------------------------------------------
-  -- Variables
-  ------------------------------------------------------------------------------
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Actual register file
   signal rf : std_logic_matrix(2**AR_BITS-1 downto 0)(XLEN-1 downto 0);
 
@@ -97,17 +96,22 @@ architecture rtl of pu_riscv_rf is
 
 begin
   -- ////////////////////////////////////////////////////////////--
-  ------------------------------------------------------------------------------
-  -- Module Body
-  ------------------------------------------------------------------------------
 
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   -- Register both source addresses synchronously and enforce the x0 read rule.
   gen_read_ports : for i in 0 to RDPORTS - 1 generate
     -- per Altera's recommendations. Prevents bypass logic
     p_read_source_a : process (clk)
     begin
       if (rising_edge(clk)) then
-        dout1(i) <= rf(to_integer(unsigned(rf_src1(i))));
+        -- An unresolved source before reset does not select register zero.
+        if is_x(rf_src1(i)) then
+          dout1(i) <= (others => 'X');
+        else
+          dout1(i) <= rf(to_integer(unsigned(rf_src1(i))));
+        end if;
       end if;
     end process p_read_source_a;
 
@@ -115,7 +119,12 @@ begin
     p_read_source_b : process (clk)
     begin
       if (rising_edge(clk)) then
-        dout2(i) <= rf(to_integer(unsigned(rf_src2(i))));
+        -- An unresolved source before reset does not select register zero.
+        if is_x(rf_src2(i)) then
+          dout2(i) <= (others => 'X');
+        else
+          dout2(i) <= rf(to_integer(unsigned(rf_src2(i))));
+        end if;
       end if;
     end process p_read_source_b;
 

@@ -10,10 +10,11 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              Core - Core                                                   --
---              AMBA4 AHB-Lite Bus Interface                                  --
+--              pu_riscv_pmpchk Verilog binding                               --
+--              OSVVM                                                         --
 --                                                                            --
 --------------------------------------------------------------------------------
+
 -- Copyright (c) 2017-2018 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,7 +39,6 @@
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -46,30 +46,40 @@ use work.vhdl_pkg.std_logic_matrix;
 
 -- Bind the VERILOG implementation and verify the build selection.
 architecture verilog_target of pu_riscv_pmpchk_unit_dut is
+    ----------------------------------------------------------------------------
+    -- Components
+    ----------------------------------------------------------------------------
     component pu_riscv_pmpchk is
       generic (
         -- Match the word width and implementation parameters to the selected DUT.
-        XLEN : integer;
-        PLEN : integer;
+        XLEN    : integer;
+        PLEN    : integer;
         PMP_CNT : integer
       );
       port (
         -- Protection settings, access attributes and fault indication.
-        st_pmpcfg_i : in std_logic_vector(PMP_CNT * 8 - 1 downto 0);
-        st_pmpaddr_i : in std_logic_vector(PMP_CNT * XLEN - 1 downto 0);
-        st_prv_i : in std_logic_vector(1 downto 0);
-        instruction_i : in std_logic;
-        req_i : in std_logic;
-        adr_i : in std_logic_vector(PLEN-1 downto 0);
-        size_i : in std_logic_vector(2 downto 0);
-        we_i : in std_logic;
-        exception_o : out std_logic
+        st_pmpcfg_i   : in  std_logic_vector(PMP_CNT * 8 - 1 downto 0);
+        st_pmpaddr_i  : in  std_logic_vector(PMP_CNT * XLEN - 1 downto 0);
+        st_prv_i      : in  std_logic_vector(1 downto 0);
+        instruction_i : in  std_logic;
+        req_i         : in  std_logic;
+        adr_i         : in  std_logic_vector(PLEN-1 downto 0);
+        size_i        : in  std_logic_vector(2 downto 0);
+        we_i          : in  std_logic;
+        exception_o   : out std_logic
       );
     end component pu_riscv_pmpchk;
+
+    ----------------------------------------------------------------------------
+    -- Signals
+    ----------------------------------------------------------------------------
     -- The interface adapter preserves the component pin order.
-    signal packed_st_pmpcfg_i : std_logic_vector(PMP_CNT * 8 - 1 downto 0);
+    signal packed_st_pmpcfg_i  : std_logic_vector(PMP_CNT * 8 - 1 downto 0);
     signal packed_st_pmpaddr_i : std_logic_vector(PMP_CNT * XLEN - 1 downto 0);
 begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     assert not RTL_VHDL report "Wrong RTL selected" severity failure;
     -- Preserve the least significant lane at array index zero.
     gen_st_pmpcfg_i : for lane in st_pmpcfg_i'range generate
@@ -84,19 +94,19 @@ begin
     -- Connect the selected RTL implementation to the test interface.
     u_dut : pu_riscv_pmpchk
       generic map (
-        XLEN => XLEN,
-        PLEN => PLEN,
+        XLEN    => XLEN,
+        PLEN    => PLEN,
         PMP_CNT => PMP_CNT
       )
       port map (
-        st_pmpcfg_i => packed_st_pmpcfg_i,
-        st_pmpaddr_i => packed_st_pmpaddr_i,
-        st_prv_i => st_prv_i,
+        st_pmpcfg_i   => packed_st_pmpcfg_i,
+        st_pmpaddr_i  => packed_st_pmpaddr_i,
+        st_prv_i      => st_prv_i,
         instruction_i => instruction_i,
-        req_i => req_i,
-        adr_i => adr_i,
-        size_i => size_i,
-        we_i => we_i,
-        exception_o => exception_o
+        req_i         => req_i,
+        adr_i         => adr_i,
+        size_i        => size_i,
+        we_i          => we_i,
+        exception_o   => exception_o
       );
 end architecture verilog_target;

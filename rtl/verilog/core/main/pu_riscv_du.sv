@@ -10,10 +10,10 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Core - Debug Unit                                             //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              Debug unit                                                    //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -369,6 +369,9 @@ module pu_riscv_du #(
     end
   end
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Generate
+  //////////////////////////////////////////////////////////////////////////////
   generate
     // Track hits for each available breakpoint slot.
     for (n = 0; n < MAX_BREAKPOINTS; n = n + 1) begin : gen_bp_hits

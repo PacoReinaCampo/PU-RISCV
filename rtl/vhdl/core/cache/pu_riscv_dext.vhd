@@ -11,7 +11,6 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Core - Data External Access Logic                             --
---              AMBA4 AHB-Lite Bus Interface                                  --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -50,8 +49,8 @@ use work.vhdl_pkg.all;
 entity pu_riscv_dext is
   generic (
     -- Processor word size and interface dimensions.
-    XLEN  : integer := 64;
-    PLEN  : integer := 64;              -- Physical address bus size
+    XLEN : integer := 64;
+    PLEN : integer := 64;               -- Physical address bus size
     DEPTH : integer := 2                -- number of instructions in flight
     );
   port (
@@ -70,10 +69,10 @@ entity pu_riscv_dext is
     mem_we_i      : in  std_logic;
     mem_d_i       : in  std_logic_vector(XLEN-1 downto 0);
     mem_adr_ack_o : out std_logic;      -- acknowledge address phase
-    mem_adr_o     : out std_logic_vector(PLEN-1 downto 0);
-    mem_q_o       : out std_logic_vector(XLEN-1 downto 0);
-    mem_ack_o     : out std_logic;      -- acknowledge data transfer
-    mem_err_o     : out std_logic;      -- data transfer error
+    mem_adr_o : out std_logic_vector(PLEN-1 downto 0);
+    mem_q_o   : out std_logic_vector(XLEN-1 downto 0);
+    mem_ack_o : out std_logic;          -- acknowledge data transfer
+    mem_err_o : out std_logic;          -- data transfer error
 
     -- To BIU
     biu_stb_o     : out std_logic;
@@ -81,14 +80,14 @@ entity pu_riscv_dext is
     biu_adri_o    : out std_logic_vector(PLEN-1 downto 0);
     biu_adro_i    : in  std_logic_vector(PLEN-1 downto 0);
     biu_size_o    : out std_logic_vector(2 downto 0);  -- transfer size
-    biu_type_o    : out std_logic_vector(2 downto 0);  -- burst type
-    biu_lock_o    : out std_logic;
-    biu_prot_o    : out std_logic_vector(2 downto 0);
-    biu_we_o      : out std_logic;
-    biu_d_o       : out std_logic_vector(XLEN-1 downto 0);
-    biu_q_i       : in  std_logic_vector(XLEN-1 downto 0);
-    biu_ack_i     : in  std_logic;      -- data acknowledge, 1 per data
-    biu_err_i     : in  std_logic       -- data error
+    biu_type_o : out std_logic_vector(2 downto 0);     -- burst type
+    biu_lock_o : out std_logic;
+    biu_prot_o : out std_logic_vector(2 downto 0);
+    biu_we_o   : out std_logic;
+    biu_d_o    : out std_logic_vector(XLEN-1 downto 0);
+    biu_q_i    : in  std_logic_vector(XLEN-1 downto 0);
+    biu_ack_i  : in  std_logic;         -- data acknowledge, 1 per data
+    biu_err_i : in std_logic            -- data error
     );
 end pu_riscv_dext;
 
@@ -96,7 +95,7 @@ end pu_riscv_dext;
 architecture rtl of pu_riscv_dext is
 
   ------------------------------------------------------------------------------
-  -- Variables
+  -- Signals
   ------------------------------------------------------------------------------
   -- Request retained across bus stalls.
   signal hold_mem_req  : std_logic;
@@ -117,9 +116,8 @@ architecture rtl of pu_riscv_dext is
 
 begin
   ------------------------------------------------------------------------------
-  -- Module Body
+  -- Body
   ------------------------------------------------------------------------------
-
   -- State Machine
   p_hold_request_fields : process (clk_i)
   begin
@@ -152,12 +150,16 @@ begin
 
   -- On the rising edge of clk_i, track transfer.
   p_track_transfer : process (clk_i, rst_ni)
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Bus command fields for the current request.
     variable biu : std_logic_vector(1 downto 0);
   begin
     if (rst_ni = '0') then
       inflight <= (others => '0');
-    elsif (rising_edge(clk_i) or falling_edge(rst_ni)) then
+    elsif rising_edge(clk_i) then
       biu := biu_stb_ack_i & (biu_ack_i or biu_err_i);
       case (biu) is
         when "01" =>
@@ -176,7 +178,7 @@ begin
   begin
     if (rst_ni = '0') then
       discard <= (others => '0');
-    elsif (rising_edge(clk_i) or falling_edge(rst_ni)) then
+    elsif rising_edge(clk_i) then
       if (clr_i = '1') then
         if (reduce_or(inflight) = '1' and (biu_ack_i or biu_err_i) = '1') then
           discard <= std_logic_vector(unsigned(inflight)-(inflight'range => '1'));

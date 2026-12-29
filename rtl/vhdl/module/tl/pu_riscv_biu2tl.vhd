@@ -10,8 +10,8 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              Bus Interface Unit                                            --
---              TileLink Uncached Lightweight                                  --
+--              Bus interface unit                                            --
+--              TileLink interface                                            --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -61,47 +61,47 @@ entity pu_riscv_biu2tl is
   );
   port (
     -- Active-low reset for the bus interface.
-    hresetn : in    std_logic;
+    hresetn : in std_logic;
     -- Clock for the processor and memory links.
-    hclk : in    std_logic;
+    hclk : in std_logic;
 
     -- TL-UL with a single outstanding source on this link.
-    tl_a_valid   : out   std_logic;
-    tl_a_ready   : in    std_logic;
-    tl_a_opcode  : out   std_logic_vector(2 downto 0);
-    tl_a_param   : out   std_logic_vector(2 downto 0);
-    tl_a_size    : out   std_logic_vector(2 downto 0);
-    tl_a_source  : out   std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-    tl_a_address : out   std_logic_vector(PLEN - 1 downto 0);
-    tl_a_mask    : out   std_logic_vector(XLEN / 8 - 1 downto 0);
-    tl_a_data    : out   std_logic_vector(XLEN - 1 downto 0);
-    tl_a_corrupt : out   std_logic;
-    tl_d_valid   : in    std_logic;
-    tl_d_ready   : out   std_logic;
-    tl_d_opcode  : in    std_logic_vector(2 downto 0);
-    tl_d_param   : in    std_logic_vector(1 downto 0);
-    tl_d_size    : in    std_logic_vector(2 downto 0);
-    tl_d_source  : in    std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-    tl_d_sink    : in    std_logic;
-    tl_d_denied  : in    std_logic;
-    tl_d_data    : in    std_logic_vector(XLEN - 1 downto 0);
-    tl_d_corrupt : in    std_logic;
+    tl_a_valid   : out std_logic;
+    tl_a_ready   : in  std_logic;
+    tl_a_opcode  : out std_logic_vector(2 downto 0);
+    tl_a_param   : out std_logic_vector(2 downto 0);
+    tl_a_size    : out std_logic_vector(2 downto 0);
+    tl_a_source  : out std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    tl_a_address : out std_logic_vector(PLEN - 1 downto 0);
+    tl_a_mask    : out std_logic_vector(XLEN / 8 - 1 downto 0);
+    tl_a_data    : out std_logic_vector(XLEN - 1 downto 0);
+    tl_a_corrupt : out std_logic;
+    tl_d_valid   : in  std_logic;
+    tl_d_ready   : out std_logic;
+    tl_d_opcode  : in  std_logic_vector(2 downto 0);
+    tl_d_param   : in  std_logic_vector(1 downto 0);
+    tl_d_size    : in  std_logic_vector(2 downto 0);
+    tl_d_source  : in  std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    tl_d_sink    : in  std_logic;
+    tl_d_denied  : in  std_logic;
+    tl_d_data    : in  std_logic_vector(XLEN - 1 downto 0);
+    tl_d_corrupt : in  std_logic;
     -- BIU Bus (Core ports)
-    biu_stb_i     : in    std_logic;                    -- strobe
-    biu_stb_ack_o : out   std_logic;                    -- strobe acknowledge; can send new strobe
-    biu_d_ack_o   : out   std_logic;                    -- data acknowledge (send new biu_d_i); for pipelined buses
-    biu_adri_i    : in    std_logic_vector(PLEN - 1 downto 0);
-    biu_adro_o    : out   std_logic_vector(PLEN - 1 downto 0);
-    biu_size_i    : in    std_logic_vector(2 downto 0); -- transfer size
-    biu_type_i    : in    std_logic_vector(2 downto 0); -- burst type
-    biu_prot_i    : in    std_logic_vector(2 downto 0); -- protection
+    biu_stb_i : in std_logic;                           -- strobe
+    biu_stb_ack_o : out std_logic;                      -- strobe acknowledge; can send new strobe
+    biu_d_ack_o : out std_logic;                        -- data acknowledge (send new biu_d_i); for pipelined buses
+    biu_adri_i : in  std_logic_vector(PLEN - 1 downto 0);
+    biu_adro_o : out std_logic_vector(PLEN - 1 downto 0);
+    biu_size_i : in  std_logic_vector(2 downto 0);      -- transfer size
+    biu_type_i : in std_logic_vector(2 downto 0);       -- burst type
+    biu_prot_i : in std_logic_vector(2 downto 0);       -- protection
     -- Bus transfer attributes.
-    biu_lock_i    : in    std_logic;
-    biu_we_i      : in    std_logic;
-    biu_d_i       : in    std_logic_vector(XLEN - 1 downto 0);
-    biu_q_o       : out   std_logic_vector(XLEN - 1 downto 0);
-    biu_ack_o     : out   std_logic;                    -- transfer acknowledge
-    biu_err_o     : out   std_logic                     -- transfer error
+    biu_lock_i : in  std_logic;
+    biu_we_i   : in  std_logic;
+    biu_d_i    : in  std_logic_vector(XLEN - 1 downto 0);
+    biu_q_o    : out std_logic_vector(XLEN - 1 downto 0);
+    biu_ack_o  : out std_logic;                         -- transfer acknowledge
+    biu_err_o : out std_logic                           -- transfer error
   );
 end entity pu_riscv_biu2tl;
 
@@ -109,12 +109,21 @@ end entity pu_riscv_biu2tl;
 
 architecture rtl of pu_riscv_biu2tl is
 
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- Byte lanes per processor word.
   constant LANES : positive := XLEN / 8;
 
+  ------------------------------------------------------------------------------
+  -- Types
+  ------------------------------------------------------------------------------
   -- Control states for this transaction.
   type state_t is (STATE_IDLE, STATE_REQUEST, STATE_RESPONSE, STATE_REJECT_ACCESS);
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Current transfer phase and captured request fields.
   signal state : state_t;
 
@@ -133,6 +142,9 @@ architecture rtl of pu_riscv_biu2tl is
 
   -- Convert the encoded transfer size to a byte count.
 
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
   -- Convert the encoded size into a byte count.
   function byte_count (
     -- Logarithm of the transfer size in bytes.
@@ -159,7 +171,9 @@ architecture rtl of pu_riscv_biu2tl is
   end function;
 
 begin
-
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   tl_a_valid   <= '1' when state = STATE_REQUEST else '0';
   tl_a_opcode  <= "000" when writing = '1' else "100";
   tl_a_param   <= (others => '0');
@@ -187,6 +201,9 @@ begin
   -- Hold the active beat until the bus returns its response.
   p_transfer : process (hclk, hresetn)
 
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Transfer length in bytes.
     variable bytes     : positive;
     variable increment : unsigned(PLEN - 1 downto 0);

@@ -9,11 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-BFM for MPSoC                                      //
-//              Bus Functional Model for MPSoC                                //
-//              AMBA4 AXI4 Bus Interface                                      //
+//              MPSoC-RISCV CPU                                               //
+//              Generic BFM slave                                             //
+//              AXI4 bus interface                                            //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2018-2019 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -95,6 +96,10 @@ module peripheral_bfm_slave_generic_axi4 #(
   output logic                        axi4_b_valid,
   input  wire                         axi4_b_ready
 );
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // Convert byte addresses to words only after checking the entire physical address.
   localparam integer LANES = XLEN / 8;
   localparam integer OFFSET_BITS = $clog2(LANES);  // Byte offset width for a single data word.
@@ -106,6 +111,9 @@ module peripheral_bfm_slave_generic_axi4 #(
   localparam [1:0] SLVERR = 2'b10;
   localparam [1:0] DECERR = 2'b11;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Each half of a write stays in its own slot until both have arrived.
   logic                    address_full;
   logic                    data_full;
@@ -121,10 +129,11 @@ module peripheral_bfm_slave_generic_axi4 #(
   // Permit writes only for a complete and valid transaction.
   wire                     write_enable;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
   // Return a sentinel for invalid addresses to prevent truncated address aliases.
-  function automatic [INDEX_BITS-1:0] decode(
-  // Full address in bytes before any truncation.
-                                             input [PLEN-1:0] address);
+  function automatic [INDEX_BITS-1:0] decode(input [PLEN-1:0] address);  // Full address in bytes before any truncation.
     // Check the complete word address before narrowing the index.
     reg [PLEN+INDEX_BITS-1:0] word_address;
     word_address = {{INDEX_BITS{1'b0}}, address} >> OFFSET_BITS;
@@ -153,6 +162,9 @@ module peripheral_bfm_slave_generic_axi4 #(
     end
   endfunction
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   assign write_enable = address_full && data_full && write_last && !write_rejected &&
     write_index != MEMORY_DEPTH[INDEX_BITS-1:0] && write_mask != '0 && (write_strobe & ~write_mask) == '0;
   // Decode the read address independently of any pending write.
@@ -167,6 +179,10 @@ module peripheral_bfm_slave_generic_axi4 #(
 
   // Each word has a local write enable. A reset clears all byte lanes.
   genvar slot;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Generate
+  //////////////////////////////////////////////////////////////////////////////
   generate
     // Decode the selected word before applying byte strobes.
     for (slot = 0; slot < MEMORY_DEPTH; slot++) begin : gen_words

@@ -10,10 +10,11 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Core - Fall-through Queue                                     //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              RAM queue tasks                                               //
+//              Task-based verification                                       //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,6 +39,9 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+////////////////////////////////////////////////////////////////////////////////
+// Tasks
+////////////////////////////////////////////////////////////////////////////////
 // Drive clock edges and check memory responses for ram_queue in the testbench scope.
 // Separate stimulus, active edge and sampled response.
 task automatic tick;
@@ -48,11 +52,8 @@ task automatic tick;
 endtask
 
 // Only compare data when the queue has a valid head.
-task automatic check_queue(
-// Occupied entries after the sampled edge.
-                           input integer count,
-                           // Expected payload when at least one entry remains.
-                           input integer head);
+task automatic check_queue(input integer count,  // Occupied entries after the sampled edge.
+                           input integer head);  // Expected payload when at least one entry remains.
   if (empty_o !== (count == 0) || full_o !== (count == DEPTH - 1)) begin
     $fatal(1, "Queue count %0d, empty=%b full=%b", count, empty_o, full_o);
   end

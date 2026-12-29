@@ -9,11 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-BFM for MPSoC                                      //
-//              Bus Functional Model for MPSoC                                //
-//              AMBA4 AXI4 Bus Interface                                      //
+//              MPSoC-RISCV CPU                                               //
+//              BFM slave                                                     //
+//              AXI4 bus interface                                            //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2018-2019 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -95,6 +96,10 @@ module peripheral_bfm_slave_axi4 #(
   output wire                        axi4_b_valid,
   input  wire                        axi4_b_ready
 );
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // Keep the responder interface identical to the configurable model.
   peripheral_bfm_slave_generic_axi4 #(
     .XLEN          (XLEN),

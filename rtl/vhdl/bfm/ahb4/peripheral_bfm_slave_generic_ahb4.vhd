@@ -1,18 +1,20 @@
---//////////////////////////////////////////////////////////////////////////////
---                                            __ _      _     _               //
---                                           / _(_)    | |   | |              //
---                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              //
---               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              //
---              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              //
---               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              //
---                  | |                                                       //
---                  |_|                                                       //
---                                                                            //
---                                                                            //
---              Peripheral-NTM for MPSoC                                      //
---              Neural Turing Machine for MPSoC                               //
---                                                                            //
---//////////////////////////////////////////////////////////////////////////////
+--------------------------------------------------------------------------------
+--                                            __ _      _     _               --
+--                                           / _(_)    | |   | |              --
+--                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              --
+--               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              --
+--              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              --
+--               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              --
+--                  | |                                                       --
+--                  |_|                                                       --
+--                                                                            --
+--                                                                            --
+--              MPSoC-RISCV CPU                                               --
+--              Bus functional model for the generic slave                    --
+--              AHB4 interface                                                --
+--                                                                            --
+--------------------------------------------------------------------------------
+
 -- Copyright (c) 2022-2025 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -33,7 +35,7 @@
 -- OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 -- THE SOFTWARE.
 --
---//////////////////////////////////////////////////////////////////////////////
+--------------------------------------------------------------------------------
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
@@ -45,12 +47,12 @@ use ieee.numeric_std.all;
 entity peripheral_design_ahb4 is
   generic (
     -- Storage geometry and interface configuration.
-    MEMORY_SIZE : natural := 0;
-    MEMORY_DEPTH : natural := 256;
-    HADDR_SIZE : positive := 8;
-    HDATA_SIZE : positive := 32;
-    TECHNOLOGY : string := "GENERIC";
-    REGISTERED_OUTPUT : string := "NO"
+    MEMORY_SIZE       : natural  := 0;
+    MEMORY_DEPTH      : natural  := 256;
+    HADDR_SIZE        : positive := 8;
+    HDATA_SIZE        : positive := 32;
+    TECHNOLOGY        : string   := "GENERIC";
+    REGISTERED_OUTPUT : string   := "NO"
   );
   port (
     -- Clock, reset and bus signals.
@@ -75,8 +77,14 @@ end entity peripheral_design_ahb4;
 -- Latch qualified addresses and commit byte writes in the following AHB data phase.
 architecture rtl of peripheral_design_ahb4 is
 
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
   -- A byte-sized configuration may increase the minimum number of words.
   function depth return positive is
+    ----------------------------------------------------------------------------
+    -- Constants
+    ----------------------------------------------------------------------------
     -- Convert the configured storage capacity to a word count.
     constant SIZE_IN_WORDS : natural := MEMORY_SIZE / (HDATA_SIZE / 8);
   begin
@@ -86,34 +94,55 @@ architecture rtl of peripheral_design_ahb4 is
     return MEMORY_DEPTH;
   end function depth;
 
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- Use a depth large enough for both capacity specifications.
   constant WORDS : positive := depth;
 
   -- Storage is bounded independently of the physical address width.
   constant LANES : positive := HDATA_SIZE / 8;
+
+  ------------------------------------------------------------------------------
+  -- Types
+  ------------------------------------------------------------------------------
   -- Derive the word width from the data port.
   subtype word_t is std_logic_vector(HDATA_SIZE - 1 downto 0);
   -- Index memory by word after removing the byte offset.
   type memory_t is array (0 to WORDS - 1) of word_t;
   -- Generate the little-endian lanes for a naturally aligned transfer.
   subtype mask_t is std_logic_vector(LANES - 1 downto 0);
+
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- The address phase selects a word and a lane mask for the next data phase.
   constant EMPTY_MASK : mask_t := (others => '0');
+
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Store words locally and update only the selected byte lanes.
   signal memory : memory_t;
   -- Retain the decoded word and pending data phase controls.
-  signal word_index : natural range 0 to WORDS - 1;
-  signal byte_enable : mask_t;
-  signal writing : std_logic;
-  signal error_phase : std_logic;
-  signal wait_cycle : std_logic;
+  signal word_index   : natural range 0 to WORDS - 1;
+  signal byte_enable  : mask_t;
+  signal writing      : std_logic;
+  signal error_phase  : std_logic;
+  signal wait_cycle   : std_logic;
   signal delayed_read : word_t;
 
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
   -- Return a sentinel for invalid addresses before any integer conversion.
   function decode(
     -- Byte address of the transfer.
     address : std_logic_vector
   ) return natural is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Keep the offset in bytes until after the bounds check.
     variable byte_index : natural;
   begin
@@ -131,12 +160,15 @@ architecture rtl of peripheral_design_ahb4 is
   function byte_mask(
     -- Byte address and encoded transfer size.
     address : std_logic_vector;
-    size : std_logic_vector
+    size    : std_logic_vector
   ) return mask_t is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Select the bytes covered by the current transfer.
-    variable enables : mask_t := (others => '0');
-    variable offset : natural;
-    variable count : positive;
+    variable enables : mask_t   := (others => '0');
+    variable offset  : natural;
+    variable count   : positive;
   begin
     if decode(address) = WORDS or is_x(size) then
       return enables;
@@ -153,6 +185,9 @@ architecture rtl of peripheral_design_ahb4 is
     return enables;
   end function byte_mask;
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   assert HDATA_SIZE = 8 or HDATA_SIZE = 16 or HDATA_SIZE = 32 or HDATA_SIZE = 64 or
          HDATA_SIZE = 128 or HDATA_SIZE = 256 or HDATA_SIZE = 512 or HDATA_SIZE = 1024
     report "Unsupported HSIZE encoding for the selected bus width" severity failure;
@@ -163,6 +198,10 @@ begin
   -- HPROT and HMASTLOCK do not restrict access to this single-initiator target.
   -- Each beat of HBURST supplies its own address. IDLE and BUSY create no data phase.
   p_pipeline : process (hclk, hresetn)
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Select the bytes covered by the current transfer.
     variable enables : mask_t;
   begin
@@ -216,8 +255,8 @@ use ieee.numeric_std.all;
 entity peripheral_bfm_slave_generic_ahb4 is
   generic (
     -- Storage geometry and interface configuration.
-    XLEN : positive := 64;
-    PLEN : positive := 64;
+    XLEN         : positive := 64;
+    PLEN         : positive := 64;
     MEMORY_DEPTH : positive := 256
   );
   port (
@@ -239,10 +278,16 @@ end entity peripheral_bfm_slave_generic_ahb4;
 -- Feed the single responder's ready signal back to its address acceptance logic.
 architecture rtl of peripheral_bfm_slave_generic_ahb4 is
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- A single target drives both the master and the local HREADY feedback.
   signal ready : std_logic;
 
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   hready <= ready;
 
   -- Connect the compatibility ports to the local target.

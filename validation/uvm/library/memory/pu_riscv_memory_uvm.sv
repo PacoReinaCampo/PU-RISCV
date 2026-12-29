@@ -9,8 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
+//              MPSoC-RISCV CPU                                               //
+//              Memory UVM                                                    //
+//              UVM verification                                              //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -37,6 +41,10 @@
 
 // Pin adapter for a single RAM or FIFO. Samples are taken after the clock edge.
 interface pu_riscv_memory_if;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // The driver alone advances the clock after applying each request.
   bit                 clk;
   // Low during the first transfer.
@@ -80,10 +88,16 @@ package pu_riscv_memory_uvm_pkg;
   import uvm_pkg::*;
   `include "uvm_macros.svh"
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Classes
+  //////////////////////////////////////////////////////////////////////////////
   // A single item describes the inputs sampled on one rising edge.
   class memory_command extends uvm_sequence_item;
     `uvm_object_utils(memory_command)
 
+    ////////////////////////////////////////////////////////////////////////////
+    // Variables
+    ////////////////////////////////////////////////////////////////////////////
     // Reset and transfer control fields.
     bit rst_n;
     bit clear;
@@ -96,9 +110,10 @@ package pu_riscv_memory_uvm_pkg;
     bit [7:0] strobes;
     bit [63:0] payload;
 
-    function new(
-    // Name used by the UVM factory.
-                 input string name = "memory_command");
+    ////////////////////////////////////////////////////////////////////////////
+    // Functions
+    ////////////////////////////////////////////////////////////////////////////
+    function new(input string name = "memory_command");  // Name used by the UVM factory.
       super.new(name);
     endfunction
   endclass
@@ -113,9 +128,7 @@ package pu_riscv_memory_uvm_pkg;
     logic [63:0] response;
     logic [3:0] flags;
 
-    function new(
-    // Name used by the UVM factory.
-                 input string name = "memory_sample");
+    function new(input string name = "memory_sample");  // Name used by the UVM factory.
       super.new(name);
     endfunction
   endclass
@@ -129,32 +142,23 @@ package pu_riscv_memory_uvm_pkg;
     // Choose split or shared RAM addresses.
     bit is_dual;
 
-    function new(
-    // Name used by the UVM factory.
-                 input string name = "memory_sequence");
+    function new(input string name = "memory_sequence");  // Name used by the UVM factory.
       super.new(name);
     endfunction
 
+    ////////////////////////////////////////////////////////////////////////////
+    // Tasks
+    ////////////////////////////////////////////////////////////////////////////
     // Send exactly one transfer and wait for its completion.
-    task send_cycle(
-    // Active-low reset request.
-                    input bit rst_n,
-                    // Flush the queue synchronously.
-                    input bit clear,
-                    // Allow a data transfer.
-                    input bit enable,
-                    // Write or enqueue this word.
-                    input bit push,
-                    // Remove the FIFO head.
-                    input bit pop,
-                    // Memory location to sample.
-                    input bit [9:0] read_addr,
-                    // Memory location to update.
-                    input bit [9:0] write_addr,
-                    // Enabled byte lanes.
-                    input bit [7:0] strobes,
-                    // Word to write or enqueue.
-                    input bit [63:0] payload);
+    task send_cycle(input bit rst_n,  // Active-low reset request.
+                    input bit clear,  // Flush the queue synchronously.
+                    input bit enable,  // Allow a data transfer.
+                    input bit push,  // Write or enqueue this word.
+                    input bit pop,  // Remove the FIFO head.
+                    input bit [9:0] read_addr,  // Memory location to sample.
+                    input bit [9:0] write_addr,  // Memory location to update.
+                    input bit [7:0] strobes,  // Enabled byte lanes.
+                    input bit [63:0] payload);  // Word to write or enqueue.
       // Allocate a fresh item so that outstanding observations cannot alias it.
       memory_command request;
       request = memory_command::type_id::create("request");
@@ -209,18 +213,13 @@ package pu_riscv_memory_uvm_pkg;
     // Interface supplied by the active agent.
     virtual pu_riscv_memory_if vif;
 
-    function new(
-    // Name used by the UVM factory.
-                 input string name,
-                 // Parent in the component hierarchy.
-                 input uvm_component parent);
+    function new(input string name,  // Name used by the UVM factory.
+                 input uvm_component parent);  // Parent in the component hierarchy.
       super.new(name, parent);
     endfunction
 
     // Acknowledge only after the monitor has sampled the response.
-    task run_phase(
-    // Scheduled UVM phase.
-                   uvm_phase phase);
+    task run_phase(uvm_phase phase);  // Scheduled UVM phase.
       // One transfer is outstanding at any time.
       memory_command request;
       forever begin
@@ -253,19 +252,14 @@ package pu_riscv_memory_uvm_pkg;
     // Count observed rising edges.
     int unsigned observed;
 
-    function new(
-    // Name used by the UVM factory.
-                 input string name,
-                 // Parent in the component hierarchy.
-                 input uvm_component parent);
+    function new(input string name,  // Name used by the UVM factory.
+                 input uvm_component parent);  // Parent in the component hierarchy.
       super.new(name, parent);
       samples = new("samples", this);
     endfunction
 
     // Capture inputs on the edge and responses after nonblocking assignments.
-    task run_phase(
-    // Scheduled UVM phase.
-                   uvm_phase phase);
+    task run_phase(uvm_phase phase);  // Scheduled UVM phase.
       // Publish a fresh snapshot on each clock.
       memory_sample item;
       forever begin
@@ -310,21 +304,15 @@ package pu_riscv_memory_uvm_pkg;
     // FIFO model stores accepted payloads in arrival order.
     bit [63:0] pending[$];
 
-    function new(
-    // Name used by the UVM factory.
-                 input string name,
-                 // Parent in the component hierarchy.
-                 input uvm_component parent);
+    function new(input string name,  // Name used by the UVM factory.
+                 input uvm_component parent);  // Parent in the component hierarchy.
       super.new(name, parent);
       sink = new("sink", this);
     endfunction
 
     // Reject unknowns and mismatches before counting the response.
-    function void check_data(
-    // Observation from the memory monitor.
-                             input memory_sample item,
-                             // Reference payload after masking.
-                             input bit [63:0] expected);
+    function void check_data(input memory_sample item,  // Observation from the memory monitor.
+                             input bit [63:0] expected);  // Reference payload after masking.
       if (item.response !== (expected & word_mask)) begin
         `uvm_fatal("VALUE", $sformatf("Edge %0d observed %h expected %h", item.sample_id, item.response,
                                       expected & word_mask))
@@ -333,9 +321,7 @@ package pu_riscv_memory_uvm_pkg;
     endfunction
 
     // Check flag transitions, suppressed pops, FIFO order and flush priority.
-    function void check_fifo(
-    // Observation from the memory monitor.
-                             input memory_sample item);
+    function void check_fifo(input memory_sample item);  // Observation from the memory monitor.
       if (!item.rst_n || item.clear) begin
         pending.delete();
       end else if (item.enable) begin
@@ -365,9 +351,7 @@ package pu_riscv_memory_uvm_pkg;
     endfunction
 
     // Only the dual-port wrapper forwards data on same-address writes.
-    function void check_ram(
-    // Observation from the memory monitor.
-                            input memory_sample item);
+    function void check_ram(input memory_sample item);  // Observation from the memory monitor.
       if (item.push && forward_data && item.write_addr == item.read_addr) begin
         check_data(item, item.payload);
       end else if (written[item.read_addr]) begin
@@ -384,9 +368,7 @@ package pu_riscv_memory_uvm_pkg;
     endfunction
 
     // Consume every registered transaction exactly once and in issue order.
-    function void write(
-    // Observation from the memory monitor.
-                        input memory_sample item);
+    function void write(input memory_sample item);  // Observation from the memory monitor.
       if (item.sample_id != checked + 1 || checked >= target_count) begin
         `uvm_fatal("ORDER", $sformatf("Sample %0d after %0d", item.sample_id, checked))
       end
@@ -399,9 +381,7 @@ package pu_riscv_memory_uvm_pkg;
     endfunction
 
     // Require full drain and actual response coverage before reporting success.
-    function void check_phase(
-    // Scheduled UVM phase.
-                              uvm_phase phase);
+    function void check_phase(uvm_phase phase);  // Scheduled UVM phase.
       super.check_phase(phase);
       if (target_count == 0 || checked != target_count || words == 0 || pending.size() != 0) begin
         `uvm_error("DRAIN", $sformatf("Checked %0d of %0d samples, %0d words", checked, target_count, words))
@@ -421,18 +401,13 @@ package pu_riscv_memory_uvm_pkg;
     uvm_sequencer #(memory_command) sequencer;
     memory_driver driver;
 
-    function new(
-    // Component name in the factory.
-                 input string name,
-                 // Owning environment.
-                 input uvm_component parent);
+    function new(input string name,  // Component name in the factory.
+                 input uvm_component parent);  // Owning environment.
       super.new(name, parent);
     endfunction
 
     // Construct the sequencer, driver and monitor and supply the virtual interface.
-    function void build_phase(
-    // Current phase supplied by the UVM scheduler.
-                              uvm_phase phase);
+    function void build_phase(uvm_phase phase);  // Current phase supplied by the UVM scheduler.
       super.build_phase(phase);
       if (!uvm_config_db#(virtual pu_riscv_memory_if)::get(this, "", "memory_vif", vif)) begin
         `uvm_fatal("CONFIG", "Missing component interface")
@@ -447,9 +422,7 @@ package pu_riscv_memory_uvm_pkg;
     endfunction
 
     // Connect the driver to the request stream.
-    function void connect_phase(
-    // Current phase supplied by the UVM scheduler.
-                                uvm_phase phase);
+    function void connect_phase(uvm_phase phase);  // Current phase supplied by the UVM scheduler.
       super.connect_phase(phase);
       if (get_is_active() == UVM_ACTIVE) begin
         driver.seq_item_port.connect(sequencer.seq_item_export);
@@ -465,27 +438,20 @@ package pu_riscv_memory_uvm_pkg;
     memory_agent agent;
     memory_scoreboard scoreboard;
 
-    function new(
-    // Component name in the factory.
-                 input string name,
-                 // Owning test.
-                 input uvm_component parent);
+    function new(input string name,  // Component name in the factory.
+                 input uvm_component parent);  // Owning test.
       super.new(name, parent);
     endfunction
 
     // Create the active agent and its independent scoreboard.
-    function void build_phase(
-    // Current phase supplied by the UVM scheduler.
-                              uvm_phase phase);
+    function void build_phase(uvm_phase phase);  // Current phase supplied by the UVM scheduler.
       super.build_phase(phase);
       agent      = memory_agent::type_id::create("agent", this);
       scoreboard = memory_scoreboard::type_id::create("scoreboard", this);
     endfunction
 
     // Subscribe the scoreboard to monitor observations.
-    function void connect_phase(
-    // Current phase supplied by the UVM scheduler.
-                                uvm_phase phase);
+    function void connect_phase(uvm_phase phase);  // Current phase supplied by the UVM scheduler.
       super.connect_phase(phase);
       scoreboard.target_count = agent.vif.target_count;
       scoreboard.is_fifo      = agent.vif.is_fifo;
@@ -502,26 +468,19 @@ package pu_riscv_memory_uvm_pkg;
     // Unit-specific signal binding is provided by the elaborated harness.
     memory_environment environment;
 
-    function new(
-    // Component name in the factory.
-                 input string name,
-                 // UVM test parent.
-                 input uvm_component parent);
+    function new(input string name,  // Component name in the factory.
+                 input uvm_component parent);  // UVM test parent.
       super.new(name, parent);
     endfunction
 
     // Create a fresh environment for this test.
-    function void build_phase(
-    // Current phase supplied by the UVM scheduler.
-                              uvm_phase phase);
+    function void build_phase(uvm_phase phase);  // Current phase supplied by the UVM scheduler.
       super.build_phase(phase);
       environment = memory_environment::type_id::create("environment", this);
     endfunction
 
     // Hold the objection until the directed sequence drains.
-    task run_phase(
-    // Current phase supplied by the UVM scheduler.
-                   uvm_phase phase);
+    task run_phase(uvm_phase phase);  // Current phase supplied by the UVM scheduler.
       // Completion of this sequence implies that the driver drained its request.
       memory_sequence scenario;
       phase.raise_objection(this);
@@ -536,9 +495,7 @@ package pu_riscv_memory_uvm_pkg;
     endtask
 
     // Publish success only when the report server records no failures.
-    function void report_phase(
-    // Current phase supplied by the UVM scheduler.
-                               uvm_phase phase);
+    function void report_phase(uvm_phase phase);  // Current phase supplied by the UVM scheduler.
       // Any UVM failure suppresses the build system's success marker.
       uvm_report_server reports;
       super.report_phase(phase);

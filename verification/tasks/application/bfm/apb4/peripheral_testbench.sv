@@ -9,11 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-BFM for MPSoC                                      //
-//              Bus Functional Model for MPSoC                                //
-//              RISC-V bus functional model                                  //
+//              MPSoC-RISCV CPU                                               //
+//              Testbench                                                     //
+//              Task-based verification for APB4                              //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2018-2019 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,7 +39,6 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
 `include "pu_riscv_bfm_driver.svh"
 
 // Exercise the real APB4 adapter and its memory responder without the processor.
@@ -48,6 +48,10 @@ module pu_riscv_bfm_apb4 #(
   parameter integer PLEN        = XLEN,
   parameter integer MEM_LATENCY = 1
 );
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Single outstanding, full-width processor transactions.
   wire            clk;
   wire            rst_n;
@@ -64,15 +68,18 @@ module pu_riscv_bfm_apb4 #(
   // Index one carries data responses. The instruction port is unused.
   wire                        psel;
   wire                        penable;
-  wire [  PLEN-1:0]           paddr;
-  wire [       2:0]           pprot;
   wire                        pwrite;
-  wire [XLEN/8-1:0]           pstrb;
+  wire [       2:0]           pprot;
+  wire [  PLEN-1:0]           paddr;
   wire [  XLEN-1:0]           pwdata;
+  wire [XLEN/8-1:0]           pstrb;
   wire [       1:0][XLEN-1:0] prdata;
   wire [       1:0]           pready;
   wire [       1:0]           pslverr;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // Keep the stimulus and scoreboard identical across all six protocols.
   pu_riscv_bfm_driver #(
     .XLEN       (XLEN),

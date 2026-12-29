@@ -10,10 +10,11 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Core - Core                                                   //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              State scenario                                                //
+//              UVM verification                                              //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,7 +39,9 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
+////////////////////////////////////////////////////////////////////////////////
+// Tasks
+////////////////////////////////////////////////////////////////////////////////
 // Directed uvm transactions for the state interface.
 task automatic run_component_scenario;
   // Machine mode begins with a clear MSCRATCH register.
@@ -90,4 +93,42 @@ task automatic run_component_scenario;
   ex_csr_reg = 12'h340;
   #1;
   check_value(st_csr_rval, 32'h1234_5678);
+
+  // The enabled floating-point profile advertises both precisions on both XLENs.
+  ex_csr_reg = 12'h301;
+  #1;
+  check_value(st_csr_rval[5], 1);
+  check_value(st_csr_rval[3], 1);
+  check_value(fp_control[4], 1);
+
+  // Check independent FCSR fields and sticky exception accumulation.
+  ex_csr_reg = 12'h003;
+  #1;
+  check_value(st_csr_rval, 0);
+  ex_csr_we   = 1'b1;
+  ex_csr_wval = 8'h61;
+  tick();
+  check_value(st_csr_rval, 8'h61);
+  check_value(fp_control[3:0], 4'b1011);
+  ex_csr_we = 1'b0;
+  fp_dirty  = 1'b1;
+  fp_flags  = 5'b01000;
+  tick();
+  check_value(st_csr_rval, 8'h69);
+  fp_dirty   = 1'b0;
+  fp_flags   = 5'b00000;
+  ex_csr_reg = 12'h001;
+  #1;
+  check_value(st_csr_rval, 9);
+  ex_csr_we   = 1'b1;
+  ex_csr_wval = 0;
+  tick();
+  check_value(st_csr_rval, 0);
+  ex_csr_we  = 1'b0;
+  ex_csr_reg = 12'h002;
+  #1;
+  check_value(st_csr_rval, 3);
+  ex_csr_reg = 12'h300;
+  #1;
+  check_value(st_csr_rval[14:13], 3);
 endtask

@@ -10,8 +10,8 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              VHDL testbench interface                                      --
---              Verilog component binding                                     --
+--              pu_riscv_rf unit test matrix                                  --
+--              OSVVM                                                         --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -45,6 +45,9 @@ use ieee.std_logic_1164.all;
 -- Private osvvm interface for the pu_riscv_rf Verilog binding.
 -- Analyze this declaration before the unit package in the isolated work library.
 package vhdl_pkg is
+  ------------------------------------------------------------------------------
+  -- Types
+  ------------------------------------------------------------------------------
   -- Let the testbench constrain the word count and the width of each word.
   type std_logic_matrix is array (natural range <>) of std_logic_vector;
 end package vhdl_pkg;

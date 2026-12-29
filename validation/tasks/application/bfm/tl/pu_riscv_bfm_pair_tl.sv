@@ -9,11 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-BFM for MPSoC                                      //
-//              Bus Functional Model for MPSoC                                //
-//              RISC-V bus functional model                                  //
+//              MPSoC-RISCV CPU                                               //
+//              BFM pair                                                      //
+//              Task-based verification for TileLink                          //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2018-2019 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,16 +39,23 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
 // End-to-end test of the command initiator, bus responder and storage model.
 module pu_riscv_bfm_pair_tl #(
   // Select a 32-bit or 64-bit command interface.
   parameter integer XLEN = 32
 );
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // The address width follows the selected data width for this replay.
   localparam integer PLEN = XLEN;
   localparam integer AXI_ID_WIDTH = 10;
   localparam integer MEMORY_DEPTH = 16;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Sample transfers on the rising clock edge.
   logic        hclk = 0;
   logic        hreset_n = 0;
@@ -92,6 +100,9 @@ module pu_riscv_bfm_pair_tl #(
   integer errors_seen = 0;
   integer stalled = 0;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Tasks
+  //////////////////////////////////////////////////////////////////////////////
   // Reset only between completed commands. A stale response must never survive.
   task automatic reset_bus;
     @(negedge hclk);
@@ -156,6 +167,9 @@ module pu_riscv_bfm_pair_tl #(
     end
   endtask
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // Convert local command handshakes into bus transactions.
   peripheral_bfm_master_tl #(
     .XLEN        (XLEN),
@@ -227,6 +241,9 @@ module pu_riscv_bfm_pair_tl #(
     .tl_d_corrupt(tl_d_corrupt)
   );
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   // Toggle the clock every five simulation time units.
   always begin : p_clock
     #5 hclk = !hclk;

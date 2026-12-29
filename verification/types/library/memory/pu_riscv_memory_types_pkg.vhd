@@ -1,3 +1,20 @@
+--------------------------------------------------------------------------------
+--                                            __ _      _     _               --
+--                                           / _(_)    | |   | |              --
+--                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              --
+--               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              --
+--              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              --
+--               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              --
+--                  | |                                                       --
+--                  |_|                                                       --
+--                                                                            --
+--                                                                            --
+--              MPSoC-RISCV CPU                                               --
+--              pu riscv memory types pkg                                     --
+--              VHDL types                                                    --
+--                                                                            --
+--------------------------------------------------------------------------------
+
 -- Copyright (c) 2020-2021 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -19,6 +36,8 @@
 -- THE SOFTWARE.
 --
 --------------------------------------------------------------------------------
+-- Author(s):
+--   Individual attribution not specified in the original source.
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -26,6 +45,9 @@ use ieee.numeric_std.all;
 
 -- Keep replay, reference state, and response contracts independent of the pins.
 package pu_riscv_memory_types_pkg is
+  ------------------------------------------------------------------------------
+  -- Types
+  ------------------------------------------------------------------------------
   -- The same stimulus supports both processor widths.
   subtype word_t is std_logic_vector(63 downto 0);
   -- Bound all requests to the modeled locations.
@@ -87,10 +109,17 @@ package pu_riscv_memory_types_pkg is
     -- Operation counts accumulated during replay.
     hits : events_t;
   end record;
+
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- The sequence tables are defined after the package types are complete.
-  constant RAM_REPLAY : requests_t;
+  constant RAM_REPLAY  : requests_t;
   constant FIFO_REPLAY : actions_t;
 
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
   -- Combine the enabled bytes with the existing contents.
   function merge_word (
     -- Contents retained by disabled byte lanes.
@@ -98,6 +127,10 @@ package pu_riscv_memory_types_pkg is
     -- Operation and byte enables for this transfer.
     constant ITEM : request_t
   ) return word_t;
+
+  ------------------------------------------------------------------------------
+  -- Procedures
+  ------------------------------------------------------------------------------
   -- Validate the transaction identity and returned payload.
   procedure compare_response (
     -- Reference response from the model.
@@ -111,9 +144,15 @@ package pu_riscv_memory_types_pkg is
 end package pu_riscv_memory_types_pkg;
 
 package body pu_riscv_memory_types_pkg is
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
   -- Two boundaries, changing lane masks, a blocked write, and a full collision.
   function ram_sequence return requests_t is
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     return (
       (STORE_WORD, 0, x"FF", x"102030408090A0B0"),
       (STORE_WORD, 7, x"FF", x"557799BB22446688"),
@@ -132,16 +171,25 @@ package body pu_riscv_memory_types_pkg is
   -- Exercise inhibited transfer, replacement at full capacity, wrap and flush.
   function fifo_sequence return actions_t is
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     return (
       NO_CHANGE, BLOCKED_PUSH, ENQUEUE, ENQUEUE, ENQUEUE, REPLACE_HEAD, DEQUEUE,
       NO_CHANGE, DEQUEUE, DEQUEUE, ENQUEUE, FLUSH, ENQUEUE, DEQUEUE
     );
   end function fifo_sequence;
 
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- Preserve the one-based transaction ranges of the reference vectors.
-  constant RAM_REPLAY : requests_t := ram_sequence;
-  constant FIFO_REPLAY : actions_t := fifo_sequence;
+  constant RAM_REPLAY  : requests_t := ram_sequence;
+  constant FIFO_REPLAY : actions_t  := fifo_sequence;
 
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
   -- Byte-level composition is independent of the implementation's write logic.
   function merge_word (
     -- Contents retained by disabled byte lanes.
@@ -149,9 +197,15 @@ package body pu_riscv_memory_types_pkg is
     -- Operation and byte enables for this transfer.
     constant ITEM : request_t
   ) return word_t is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Start with the unmodified word and update selected lanes.
     variable result_word : word_t := PREVIOUS;
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     for lane in ITEM.mask'range loop
       if ITEM.mask(lane) = '1' then
         result_word(8*lane+7 downto 8*lane) := ITEM.data(8*lane+7 downto 8*lane);
@@ -160,6 +214,9 @@ package body pu_riscv_memory_types_pkg is
     return result_word;
   end function merge_word;
 
+  ------------------------------------------------------------------------------
+  -- Procedures
+  ------------------------------------------------------------------------------
   -- Exact logic equality also rejects all nonbinary samples.
   procedure compare_response (
     -- Reference response from the model.
@@ -170,6 +227,9 @@ package body pu_riscv_memory_types_pkg is
     constant WIDTH : in positive
   ) is
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     -- Match transaction indices before comparing their data.
     a_identity : assert PREDICTED.ordinal = OBSERVED.ordinal
       report "Out-of-order memory response" severity failure;

@@ -9,7 +9,7 @@
 ##                  |_|                                                          ##
 ##                                                                               ##
 ##                                                                               ##
-##              MPSoC-SPRAM CPU                                                  ##
+##              PU-RISCV CPU                                                     ##
 ##              Synthesis Test Makefile                                          ##
 ##                                                                               ##
 ###################################################################################
@@ -44,8 +44,25 @@
 
 all: synthesize
 
-synthesize:
-	yosys -s system.ys
+# Keep the source order identical to the direct Yosys script.
+XLEN ?= 32
+CACHE ?= 0
+TOP := pu_riscv_tl
+RTL := $(shell awk 'index($$1, "../../../../rtl/") == 1 {print $$1}' system.ys)
+
+.PHONY: all synthesize rtl clean
+synthesize rtl:
+	@set -eu; \
+	case "$(XLEN)" in 32|64) ;; *) echo "Invalid XLEN"; exit 2 ;; esac; \
+	case "$(CACHE)" in 0|1|2|4|8|16|32|64) ;; *) echo "Invalid CACHE"; exit 2 ;; esac; \
+	tmp=$$(mktemp -d); trap 'rm -f "$$tmp/core.v"; rmdir "$$tmp"' EXIT; \
+	sv2v --top=$(TOP) $(RTL) > "$$tmp/core.v"; \
+	yosys -p "read_verilog -defer -sv $$tmp/core.v; \
+	  hierarchy -check -top $(TOP) -chparam XLEN $(XLEN) -chparam PLEN $(XLEN) \
+	    -chparam PARCEL_SIZE 32 -chparam ICACHE_SIZE $(CACHE) -chparam ICACHE_WAYS 1 \
+	    -chparam DCACHE_SIZE $(CACHE) -chparam WRITEBUFFER_SIZE 0; \
+	  proc; opt; check -assert; stat; write_json $(TOP)_rv$(XLEN).json$(if $(filter synthesize,$@),; script system.ys map)"
 
 clean:
+	rm -f $(TOP)_sv2v.v $(TOP)_rv32.json $(TOP)_rv64.json
 	rm -rf *.edif

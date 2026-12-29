@@ -10,10 +10,11 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              Core - Core                                                   --
---              AMBA4 AHB-Lite Bus Interface                                  --
+--              pu_riscv_icache_core Verilog binding                          --
+--              VHDL procedures                                               --
 --                                                                            --
 --------------------------------------------------------------------------------
+
 -- Copyright (c) 2017-2018 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,101 +39,106 @@
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
 -- Bind the VERILOG implementation and verify the build selection.
 architecture verilog_target of pu_riscv_icache_core_unit_dut is
+    ----------------------------------------------------------------------------
+    -- Components
+    ----------------------------------------------------------------------------
     component pu_riscv_icache_core is
       generic (
         -- Match the word width and implementation parameters to the selected DUT.
-        XLEN : integer;
-        PLEN : integer;
-        PARCEL_SIZE : integer;
-        ICACHE_SIZE : integer;
-        ICACHE_BLOCK_SIZE : integer;
-        ICACHE_WAYS : integer;
+        XLEN               : integer;
+        PLEN               : integer;
+        PARCEL_SIZE        : integer;
+        ICACHE_SIZE        : integer;
+        ICACHE_BLOCK_SIZE  : integer;
+        ICACHE_WAYS        : integer;
         ICACHE_REPLACE_ALG : integer;
-        TECHNOLOGY : string
+        TECHNOLOGY         : string
       );
       port (
         -- Clock, reset and component signals used by the directed scenario.
-        rst_ni : in std_logic;
-        clk_i : in std_logic;
-        clr_i : in std_logic;
-        mem_vreq_i : in std_logic;
-        mem_preq_i : in std_logic;
-        mem_vadr_i : in std_logic_vector(XLEN-1 downto 0);
-        mem_padr_i : in std_logic_vector(PLEN-1 downto 0);
-        mem_size_i : in std_logic_vector(2 downto 0);
-        mem_lock_i : in std_logic;
-        mem_prot_i : in std_logic_vector(2 downto 0);
-        mem_q_o : out std_logic_vector(PARCEL_SIZE-1 downto 0);
-        mem_ack_o : out std_logic;
-        mem_err_o : out std_logic;
-        flush_i : in std_logic;
-        flushrdy_i : in std_logic;
-        biu_stb_o : out std_logic;
-        biu_stb_ack_i : in std_logic;
-        biu_d_ack_i : in std_logic;
-        biu_adri_o : out std_logic_vector(PLEN-1 downto 0);
-        biu_adro_i : in std_logic_vector(PLEN-1 downto 0);
-        biu_size_o : out std_logic_vector(2 downto 0);
-        biu_type_o : out std_logic_vector(2 downto 0);
-        biu_lock_o : out std_logic;
-        biu_prot_o : out std_logic_vector(2 downto 0);
-        biu_we_o : out std_logic;
-        biu_d_o : out std_logic_vector(XLEN-1 downto 0);
-        biu_q_i : in std_logic_vector(XLEN-1 downto 0);
-        biu_ack_i : in std_logic;
-        biu_err_i : in std_logic
+        rst_ni        : in  std_logic;
+        clk_i         : in  std_logic;
+        clr_i         : in  std_logic;
+        mem_vreq_i    : in  std_logic;
+        mem_preq_i    : in  std_logic;
+        mem_vadr_i    : in  std_logic_vector(XLEN-1 downto 0);
+        mem_padr_i    : in  std_logic_vector(PLEN-1 downto 0);
+        mem_size_i    : in  std_logic_vector(2 downto 0);
+        mem_lock_i    : in  std_logic;
+        mem_prot_i    : in  std_logic_vector(2 downto 0);
+        mem_q_o       : out std_logic_vector(PARCEL_SIZE-1 downto 0);
+        mem_ack_o     : out std_logic;
+        mem_err_o     : out std_logic;
+        flush_i       : in  std_logic;
+        flushrdy_i    : in  std_logic;
+        biu_stb_o     : out std_logic;
+        biu_stb_ack_i : in  std_logic;
+        biu_d_ack_i   : in  std_logic;
+        biu_adri_o    : out std_logic_vector(PLEN-1 downto 0);
+        biu_adro_i    : in  std_logic_vector(PLEN-1 downto 0);
+        biu_size_o    : out std_logic_vector(2 downto 0);
+        biu_type_o    : out std_logic_vector(2 downto 0);
+        biu_lock_o    : out std_logic;
+        biu_prot_o    : out std_logic_vector(2 downto 0);
+        biu_we_o      : out std_logic;
+        biu_d_o       : out std_logic_vector(XLEN-1 downto 0);
+        biu_q_i       : in  std_logic_vector(XLEN-1 downto 0);
+        biu_ack_i     : in  std_logic;
+        biu_err_i     : in  std_logic
       );
     end component pu_riscv_icache_core;
 begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     assert not RTL_VHDL report "Wrong RTL selected" severity failure;
     -- Connect the selected RTL implementation to the test interface.
     u_dut : pu_riscv_icache_core
       generic map (
-        XLEN => XLEN,
-        PLEN => PLEN,
-        PARCEL_SIZE => PARCEL_SIZE,
-        ICACHE_SIZE => ICACHE_SIZE,
-        ICACHE_BLOCK_SIZE => ICACHE_BLOCK_SIZE,
-        ICACHE_WAYS => ICACHE_WAYS,
+        XLEN               => XLEN,
+        PLEN               => PLEN,
+        PARCEL_SIZE        => PARCEL_SIZE,
+        ICACHE_SIZE        => ICACHE_SIZE,
+        ICACHE_BLOCK_SIZE  => ICACHE_BLOCK_SIZE,
+        ICACHE_WAYS        => ICACHE_WAYS,
         ICACHE_REPLACE_ALG => ICACHE_REPLACE_ALG,
-        TECHNOLOGY => TECHNOLOGY
+        TECHNOLOGY         => TECHNOLOGY
       )
       port map (
-        rst_ni => rst_ni,
-        clk_i => clk_i,
-        clr_i => clr_i,
-        mem_vreq_i => mem_vreq_i,
-        mem_preq_i => mem_preq_i,
-        mem_vadr_i => mem_vadr_i,
-        mem_padr_i => mem_padr_i,
-        mem_size_i => mem_size_i,
-        mem_lock_i => mem_lock_i,
-        mem_prot_i => mem_prot_i,
-        mem_q_o => mem_q_o,
-        mem_ack_o => mem_ack_o,
-        mem_err_o => mem_err_o,
-        flush_i => flush_i,
-        flushrdy_i => flushrdy_i,
-        biu_stb_o => biu_stb_o,
+        rst_ni        => rst_ni,
+        clk_i         => clk_i,
+        clr_i         => clr_i,
+        mem_vreq_i    => mem_vreq_i,
+        mem_preq_i    => mem_preq_i,
+        mem_vadr_i    => mem_vadr_i,
+        mem_padr_i    => mem_padr_i,
+        mem_size_i    => mem_size_i,
+        mem_lock_i    => mem_lock_i,
+        mem_prot_i    => mem_prot_i,
+        mem_q_o       => mem_q_o,
+        mem_ack_o     => mem_ack_o,
+        mem_err_o     => mem_err_o,
+        flush_i       => flush_i,
+        flushrdy_i    => flushrdy_i,
+        biu_stb_o     => biu_stb_o,
         biu_stb_ack_i => biu_stb_ack_i,
-        biu_d_ack_i => biu_d_ack_i,
-        biu_adri_o => biu_adri_o,
-        biu_adro_i => biu_adro_i,
-        biu_size_o => biu_size_o,
-        biu_type_o => biu_type_o,
-        biu_lock_o => biu_lock_o,
-        biu_prot_o => biu_prot_o,
-        biu_we_o => biu_we_o,
-        biu_d_o => biu_d_o,
-        biu_q_i => biu_q_i,
-        biu_ack_i => biu_ack_i,
-        biu_err_i => biu_err_i
+        biu_d_ack_i   => biu_d_ack_i,
+        biu_adri_o    => biu_adri_o,
+        biu_adro_i    => biu_adro_i,
+        biu_size_o    => biu_size_o,
+        biu_type_o    => biu_type_o,
+        biu_lock_o    => biu_lock_o,
+        biu_prot_o    => biu_prot_o,
+        biu_we_o      => biu_we_o,
+        biu_d_o       => biu_d_o,
+        biu_q_i       => biu_q_i,
+        biu_ack_i     => biu_ack_i,
+        biu_err_i     => biu_err_i
       );
 end architecture verilog_target;

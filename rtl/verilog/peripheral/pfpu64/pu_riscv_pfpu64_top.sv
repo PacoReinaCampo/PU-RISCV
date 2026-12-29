@@ -9,11 +9,11 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              MPSoC-OR1K CPU                                                //
-//              Processing Unit                                               //
-//              Wishbone Bus Interface                                        //
+//              MPSoC-RISCV CPU                                               //
+//              PFPU64 instruction execution                                  //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2015-2016 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,435 +38,371 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-`include "pu_riscv_defines.sv"
-
-// Connect floating-point arithmetic, conversion and rounding stages.
-module pu_riscv_pfpu64_top #(
-  // Arithmetic operand and result widths.
-  parameter OPTION_OPERAND_WIDTH = 64,
-  parameter OPTION_FTOI_ROUNDING = "CPP"  // "CPP" / "IEEE"
-) (
-  // Clock, reset and interface controls.
-  input clk,
-  input rst,
-  input flush_i,
-  input padv_decode_i,
-  input padv_execute_i,
-
-  // Floating-point operation and operand inputs.
-  input  [`OR1K_FPUOP_WIDTH   -1:0] op_fpu_i,
-  input  [`OR1K_FPCSR_RM_SIZE -1:0] round_mode_i,
-  input  [OPTION_OPERAND_WIDTH-1:0] rfa_i,
-  input  [OPTION_OPERAND_WIDTH-1:0] rfb_i,
-  output [OPTION_OPERAND_WIDTH-1:0] fpu_result_o,
-  output                            fpu_arith_valid_o,
-  output                            fpu_cmp_flag_o,
-  output                            fpu_cmp_valid_o,
-  output [`OR1K_FPCSR_WIDTH   -1:0] fpcsr_o
+// Decode binary64 and share the widened arithmetic and rounding stages with PFPU32.
+module pu_riscv_pfpu64_top (
+  // Capture operands and dynamic rounding mode on issue. Busy delays retirement.
+  input         clk,
+  input         rstn,
+  input         issue_i,
+  input  [31:0] instruction_i,
+  input  [63:0] a_i,
+  input  [63:0] b_i,
+  input  [63:0] c_i,
+  input  [63:0] integer_i,
+  input  [ 2:0] frm_i,
+  output        busy_o,
+  output [68:0] result_o
 );
+  import pu_riscv_pfpu32_rnd_pkg::*;
+  import pu_riscv_pfpu32_f2i_pkg::*;
+  import pu_riscv_pfpu32_i2f_pkg::*;
+  import pu_riscv_pfpu64_rnd_pkg::*;
+  import pu_riscv_pfpu64_f2i_pkg::*;
+  import pu_riscv_pfpu64_i2f_pkg::*;
+  import pu_riscv_pfpu64_cmp_pkg::*;
+  import pu_riscv_pfpu64_addsub_pkg::*;
 
-  // MSB (set by decode stage) indicates FPU instruction
-  // Get rid of top bit - is FPU op valid bit
-  wire                         is_op_fpu = op_fpu_i[`OR1K_FPUOP_WIDTH-1];
-  wire [`OR1K_FPUOP_WIDTH-1:0] op_fpu = {1'b0, op_fpu_i[`OR1K_FPUOP_WIDTH-2:0]};
-  wire [                  2:0] op_arith_conv = op_fpu_i[2:0];  // alias
-  wire                         a_cmp = op_fpu_i[3];  // alias for compare bit of fpu's opcode
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
+  // Accept one serialized operation and retain all controls until completion.
+  wire         [  4:0] operation = instruction_i[31:27];
+  wire         [  1:0] fmt = instruction_i[26:25];
+  wire                 arithmetic = instruction_i[6:0] == 7'h53;
+  wire         [  1:0] source_fmt = arithmetic && operation == 8 ? instruction_i[21:20] : fmt;
+  wire                 iterative = arithmetic && (operation == 3 || operation == 11);
+  wire         [ 63:0] unboxed_a;
+  wire         [ 63:0] unboxed_b;
+  wire         [ 63:0] unboxed_c;
+  wire         [ 61:0] digits;
+  wire         [127:0] magnitude;
+  wire         [ 68:0] rounded;
+  fp_parts_t           operand_a;
+  fp_parts_t           operand_b;
+  fp_parts_t           operand_c;
+  fp_pending_t         pending;
+  // Retain the format and rounding controls until the iterative digits are ready.
+  logic        [  1:0] result_fmt;
+  logic        [  2:0] result_mode;
+  logic                use_digits;
 
-  // advance FPU units
-  wire padv_fpu_units = padv_execute_i | ((~fpu_arith_valid_o) & (~fpu_cmp_valid_o));
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
+  // Normalize all three encodings with a common hidden bit at position 52.
+  function automatic fp_parts_t fp_decode(
+  // Read the encoded value at the instruction precision.
+                                          input logic [63:0] raw,  // Register contents before NaN-box validation.
+                                          input logic [1:0] fmt);
+    // Normalize subnormal inputs before arithmetic.
+    fp_parts_t        decoded;
+    logic      [63:0] value;
+    logic      [51:0] fraction;
+    logic      [52:0] mantissa;
+    integer           encoded_exp;
+    integer           bias;
+    integer           offset;
+    integer           pos;
+    begin
+      value = raw;
+      case (fmt)
+        2'b01: begin
+          decoded.sign_bit = value[63];
+          fraction         = value[51:0];
+          encoded_exp      = {21'b0, value[62:52]};
+          bias             = 1023;
+        end
+        2'b10: begin
+          decoded.sign_bit = value[15];
+          fraction         = {value[9:0], 42'b0};
+          encoded_exp      = {27'b0, value[14:10]};
+          bias             = 15;
+        end
+        default: begin
+          decoded.sign_bit = value[31];
+          fraction         = {value[22:0], 29'b0};
+          encoded_exp      = {24'b0, value[30:23]};
+          bias             = 127;
+        end
+      endcase
+      decoded.bits      = value;
+      decoded.zero      = (encoded_exp == 0) && (fraction == 0);
+      decoded.subnormal = (encoded_exp == 0) && (fraction != 0);
+      decoded.infinity  = (encoded_exp == 2 * bias + 1) && (fraction == 0);
+      decoded.nan       = (encoded_exp == 2 * bias + 1) && (fraction != 0);
+      decoded.signaling = decoded.nan && !fraction[51];
+      mantissa          = {encoded_exp != 0, fraction};
+      offset            = 0;
+      if (decoded.subnormal) begin
+        for (pos = 0; pos < 52; pos = pos + 1) begin
+          if (fraction[pos]) begin
+            offset = 52 - pos;
+          end
+        end
+      end
+      decoded.exponent    = 13'((encoded_exp == 0 ? 1 : encoded_exp) - bias - offset);
+      decoded.significand = mantissa << offset;
+      fp_decode           = decoded;
+    end
+  endfunction
 
-  // start logic
-  reg new_data;
-  // Qualify incoming floating-point operations.
-  always @(posedge clk or posedge rst) begin : p_new_data
-    if (rst) begin
-      new_data <= 1'b0;
-    end else if (flush_i) begin
-      new_data <= 1'b0;
-    end else if (padv_decode_i) begin
-      new_data <= 1'b1;
-    end else if (padv_fpu_units) begin
-      new_data <= 1'b0;
+
+  // Forward exact bit patterns or an unrounded magnitude into the EX register.
+  // Decode rejects reserved formats, modes and register widths before issue.
+  function automatic fp_pending_t fp_compute(
+    // The instruction selects the operand classes and the source of the rounding mode.
+    input logic [31:0] insn,  // Instruction encoding including the static rounding field.
+    input logic [63:0] a,  // First floating-point register value.
+    input fp_parts_t x,  // First decoded source.
+    input fp_parts_t y,  // Second decoded source.
+    input fp_parts_t z,  // Third source for fused multiply-add.
+    input logic [63:0] int_a,  // Integer source for moves and conversions.
+    input logic [2:0] frm);
+    // Track format, sign, exceptional classes and comparison results.
+    logic   [ 1:0] fmt;
+    logic   [ 4:0] op;
+    logic   [ 2:0] mode;
+    logic   [63:0] canonical;
+    logic   [63:0] sign_mask;
+    logic   [63:0] signed_zero;
+    logic   [63:0] signed_inf;
+    logic   [63:0] int_value;
+    logic   [63:0] selected;
+    logic          negative;
+    logic          fused;
+    logic          equal;
+    logic          less;
+    logic          unordered;
+    logic          invalid;
+    integer        exponent;
+    begin
+      fmt   = insn[26:25];
+      op    = insn[31:27];
+      mode  = insn[14:12] == 3'd7 ? frm : insn[14:12];
+      fused = insn[6:0] != 7'h53;
+      case (fmt)
+        2'b01: begin
+          canonical = 64'h7ff8000000000000;
+          sign_mask = 64'h8000000000000000;
+        end
+        2'b10: begin
+          canonical = 64'hffffffffffff7e00;
+          sign_mask = 64'h0000000000008000;
+        end
+        default: begin
+          canonical = 64'hffffffff7fc00000;
+          sign_mask = 64'h0000000080000000;
+        end
+      endcase
+      negative    = x.sign_bit ^ y.sign_bit;
+      signed_zero = fp_box(negative ? sign_mask : 64'b0, fmt);
+      signed_inf  = signed_zero | fp_infinity(fmt);
+      equal       = (x.bits == y.bits) || (x.zero && y.zero);
+      less        = fp_less(x, y, fmt);
+      unordered   = x.nan || y.nan;
+      invalid     = x.signaling || y.signaling;
+      fp_compute  = '0;
+      if (fused || op <= 2) begin
+        fp_compute = fp_multiply_add(
+          x,
+          y,
+          fused ? z : y,
+          fused || op == 2,
+          fused || op != 2,
+          fused && insn[3],
+          fused ? insn[2] : op == 1,
+          fmt,
+          mode,
+          canonical,
+          sign_mask
+        );
+      end else begin
+        case (op)
+          5'd3: begin
+            // FDIV retains the remainder to disambiguate exact halfway cases.
+            invalid = invalid || (x.zero && y.zero) || (x.infinity && y.infinity);
+            if (invalid || unordered) begin
+              fp_compute = fp_exact({invalid, 4'b0, canonical});
+            end else if (x.infinity || y.zero) begin
+              fp_compute = fp_exact({1'b0, y.zero && !x.infinity, 3'b0, signed_inf});
+            end else if (x.zero || y.infinity) begin
+              fp_compute = fp_exact({5'b0, signed_zero});
+            end else begin
+              exponent   = 32'($signed(x.exponent)) - 32'($signed(y.exponent)) - 61;
+              fp_compute = fp_pending('0, exponent, negative);
+            end
+          end
+          5'd4: begin
+            // Sign injection is a bitwise operation after NaN-box validation.
+            case (insn[14:12])
+              3'd0: begin
+                negative = y.sign_bit;
+              end
+              3'd1: begin
+                negative = !y.sign_bit;
+              end
+              default: begin
+                negative = x.sign_bit ^ y.sign_bit;
+              end
+            endcase
+            selected   = (x.bits & ~sign_mask) | (negative ? sign_mask : 64'b0);
+            fp_compute = fp_exact({5'b0, fp_box(selected, fmt)});
+          end
+          5'd5: begin
+            // FMIN and FMAX order negative zero below positive zero.
+            if (x.nan && y.nan) begin
+              selected = canonical;
+            end else if (x.nan) begin
+              selected = y.bits;
+            end else if (y.nan) begin
+              selected = x.bits;
+            end else begin
+              selected = (less ^ insn[12]) ? x.bits : y.bits;
+            end
+            fp_compute = fp_exact({invalid, 4'b0, fp_box(selected, fmt)});
+          end
+          5'd8: begin
+            // Convert between floating formats without an intermediate rounding.
+            if (x.nan) begin
+              fp_compute = fp_exact({x.signaling, 4'b0, canonical});
+            end else if (x.infinity) begin
+              selected   = fp_infinity(fmt) | (x.sign_bit ? sign_mask : 64'b0);
+              fp_compute = fp_exact({5'b0, fp_box(selected, fmt)});
+            end else begin
+              fp_compute = fp_pending({75'b0, x.significand}, 32'($signed(x.exponent)) - 52, x.sign_bit);
+            end
+          end
+          5'd11: begin
+            // Both signs of zero are preserved by FSQRT.
+            invalid = x.signaling || (x.sign_bit && !x.zero && !x.nan);
+            if (invalid || x.nan) begin
+              fp_compute = fp_exact({invalid, 4'b0, canonical});
+            end else if (x.zero || x.infinity) begin
+              fp_compute = fp_exact({5'b0, fp_box(x.bits, fmt)});
+            end else begin
+              exponent   = (32'($signed(x.exponent)) >>> 1) - 61;
+              fp_compute = fp_pending('0, exponent, 1'b0);
+            end
+          end
+          5'd20: begin
+            fp_compute = fp_exact(fp_compare(insn[14:12], less, equal, unordered, invalid));
+          end
+          5'd24: begin
+            fp_compute = fp_exact(fp_to_int(x, insn[21:20], mode));
+          end
+          5'd26: begin
+            // Normalize an unsigned magnitude even for the most negative integer.
+            int_value = '0;
+            if (insn[21]) begin
+              {negative, int_value} = fp_int64(int_a, insn[20]);
+            end else begin
+              {negative, int_value[31:0]} = fp_int32(int_a[31:0], insn[20]);
+            end
+            fp_compute = fp_pending({64'b0, int_value}, 0, negative);
+          end
+          5'd28: begin
+            if (insn[12]) begin
+              fp_compute = fp_exact(
+                {
+                  59'b0,
+                  x.nan && !x.signaling,
+                  x.signaling,
+                  x.infinity && !x.sign_bit,
+                  !x.sign_bit && !(x.infinity || x.nan || x.zero || x.subnormal),
+                  x.subnormal && !x.sign_bit,
+                  x.zero && !x.sign_bit,
+                  x.zero && x.sign_bit,
+                  x.subnormal && x.sign_bit,
+                  x.sign_bit && !(x.infinity || x.nan || x.zero || x.subnormal),
+                  x.infinity && x.sign_bit
+                }
+              );
+            end else begin
+              // Raw moves preserve all payload bits, even for an invalid box.
+              case (fmt)
+                2'd1: begin
+                  fp_compute = fp_exact({5'b0, a});
+                end
+                default: begin
+                  fp_compute = fp_exact({5'b0, fp_move_narrow(a[31:0], fmt == 2)});
+                end
+              endcase
+            end
+          end
+          5'd30: begin
+            fp_compute = fp_exact({5'b0, fp_box(int_a, fmt)});
+          end
+          default: begin
+            fp_compute = fp_exact({5'b10000, canonical});
+          end
+        endcase
+      end
+    end
+  endfunction
+
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
+  // Narrow values pass through the PFPU32 boxing stage. The raw first source
+  // is retained separately for FMV.X operations on noncanonical NaN payloads.
+  pu_riscv_pfpu32_top u_narrow (
+    .a_i         (a_i),
+    .b_i         (b_i),
+    .c_i         (c_i),
+    .source_fmt_i(source_fmt),
+    .fmt_i       (fmt),
+    .a_o         (unboxed_a),
+    .b_o         (unboxed_b),
+    .c_o         (unboxed_c)
+  );
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
+  // Isolate normalization logic from instructions that do not access the FPU.
+  always @(*) begin : p_sources
+    operand_a = '0;
+    operand_b = '0;
+    operand_c = '0;
+    if (issue_i) begin
+      operand_a = fp_decode(unboxed_a, source_fmt);
+      operand_b = fp_decode(unboxed_b, fmt);
+      operand_c = fp_decode(unboxed_c, fmt);
     end
   end
 
-  // Qualify a new floating-point operation.
-  wire new_fpu_data = new_data & is_op_fpu;
-
-  // analysis of input values
-  //   split input a
-  wire        in_signa = rfa_i[63];
-  wire [ 7:0] in_expa = rfa_i[30:23];
-  wire [22:0] in_fracta = rfa_i[22:0];
-
-  //   detect infinity a
-  wire in_expa_ff = &in_expa;
-  wire in_infa = in_expa_ff & (~(|in_fracta));
-
-  //   signaling NaN: exponent is 8hff, [22] is zero,
-  //                  rest of fract is non-zero
-  //   quiet NaN: exponent is 8hff, [22] is 1
-  wire in_snan_a = in_expa_ff & (~in_fracta[22]) & (|in_fracta[21:0]);
-  wire in_qnan_a = in_expa_ff & in_fracta[22];
-
-  //   denormalized/zero of a
-  wire in_opa_0 = ~(|rfa_i[30:0]);
-  wire in_opa_dn = (~(|in_expa)) & (|in_fracta);
-
-  //   split input b
-  wire        in_signb = rfb_i[63];
-  wire [ 7:0] in_expb = rfb_i[30:23];
-  wire [22:0] in_fractb = rfb_i[22:0];
-
-  //   detect infinity b
-  wire in_expb_ff = &in_expb;
-  wire in_infb = in_expb_ff & (~(|in_fractb));
-
-  //   detect NaNs in b
-  wire in_snan_b = in_expb_ff & (~in_fractb[22]) & (|in_fractb[21:0]);
-  wire in_qnan_b = in_expb_ff & in_fractb[22];
-
-  //   denormalized/zero of a
-  wire in_opb_0 = ~(|rfb_i[30:0]);
-  wire in_opb_dn = (~(|in_expb)) & (|in_fractb);
-
-  // detection of some exceptions
-  //   a nan input -> qnan output
-  wire in_snan = in_snan_a | in_snan_b;
-  wire in_qnan = in_qnan_a | in_qnan_b;
-
-  //   sign of output nan
-  wire in_anan_sign = (in_snan_a | in_qnan_a) ? in_signa : in_signb;
-
-  // restored exponents
-  wire [9:0] in_exp10a = {2'd0, in_expa[7:1], (in_expa[0] | in_opa_dn)};
-  wire [9:0] in_exp10b = {2'd0, in_expb[7:1], (in_expb[0] | in_opb_dn)};
-
-  // restored fractionals
-  wire [23:0] in_fract24a = {((~in_opa_dn) & (~in_opa_0)), in_fracta};
-  wire [23:0] in_fract24b = {((~in_opb_dn) & (~in_opb_0)), in_fractb};
-
-  // comparator
-  //   inputs & outputs
-  wire op_cmp;
-  assign op_cmp = a_cmp & new_fpu_data;
-  // Magnitude comparison flags.
-  wire addsub_agtb_o;
-  wire addsub_aeqb_o;
-  wire cmp_result;
-  wire cmp_ready;
-  wire cmp_inv;
-  wire cmp_inf;
-
-  //   module istance
-  pfpu64_fcmp u_f64_cmp (
-    .fpu_op_is_comp_i   (op_cmp),
-    .generic_cmp_opc_i  (op_fpu[`OR1K_FPUOP_GENERIC_CMP_SELECT]),
-    .unordered_cmp_bit_i(op_fpu[`OR1K_FPUOP_UNORDERED_CMP_BIT]),
-
-    // operand 'a' related inputs
-    .signa_i   (in_signa),
-    .exp10a_i  (in_exp10a),
-    .fract24a_i(in_fract24a),
-    .snana_i   (in_snan_a),
-    .qnana_i   (in_qnan_a),
-    .infa_i    (in_infa),
-    .zeroa_i   (in_opa_0),
-
-    // operand 'b' related inputs
-    .signb_i   (in_signb),
-    .exp10b_i  (in_exp10b),
-    .fract24b_i(in_fract24b),
-    .snanb_i   (in_snan_b),
-    .qnanb_i   (in_qnan_b),
-    .infb_i    (in_infb),
-    .zerob_i   (in_opb_0),
-
-    // support addsub
-    .addsub_agtb_o(addsub_agtb_o),
-    .addsub_aeqb_o(addsub_aeqb_o),
-
-    // outputs
-    .cmp_flag_o(cmp_result),
-    .inv_o     (cmp_inv),
-    .inf_o     (cmp_inf),
-    .ready_o   (cmp_ready)
-  );
-
-  // addition / substraction
-  //   inputs & outputs
-  wire        the_sub = (op_arith_conv == 3'd1);
-  wire        op_add = (~a_cmp) & ((op_arith_conv == 3'd0) | the_sub);
-  wire        add_start = op_add & new_fpu_data;
-  wire        add_rdy_o;  // add/sub is ready
-  wire        add_sign_o;  // add/sub signum
-  wire        add_sub_0_o;  // flag that actual substruction is performed and result is zero
-  wire [ 4:0] add_shl_o;  // do left shift in align stage
-  wire [ 9:0] add_exp10shl_o;  // exponent for left shift align
-  wire [ 9:0] add_exp10sh0_o;  // exponent for no shift in align
-  wire [27:0] add_fract28_o;  // fractional with appended {r,s} bits
-  wire        add_inv_o;  // add/sub invalid operation flag
-  wire        add_inf_o;  // add/sub infinity output reg
-  wire        add_snan_o;  // add/sub signaling NaN output reg
-  wire        add_qnan_o;  // add/sub quiet NaN output reg
-  wire        add_anan_sign_o;  // add/sub signum for output nan
-
-  //   module istance
-  pu_riscv_pfpu64_addsub u_f64_addsub (
-    .clk     (clk),
-    .rst     (rst),
-    .flush_i (flush_i),         // flushe pipe
-    .adv_i   (padv_fpu_units),  // advance pipe
-    .start_i (add_start),
-    .is_sub_i(the_sub),         // 1: substruction, 0: addition
-
-    // input 'a' related values
-    .signa_i   (in_signa),
-    .exp10a_i  (in_exp10a),
-    .fract24a_i(in_fract24a),
-    .infa_i    (in_infa),
-
-    // input 'b' related values
-    .signb_i   (in_signb),
-    .exp10b_i  (in_exp10b),
-    .fract24b_i(in_fract24b),
-    .infb_i    (in_infb),
-
-    // 'a'/'b' related
-    .snan_i       (in_snan),
-    .qnan_i       (in_qnan),
-    .anan_sign_i  (in_anan_sign),
-    .addsub_agtb_i(addsub_agtb_o),
-    .addsub_aeqb_i(addsub_aeqb_o),
-
-    // outputs
-    .add_rdy_o      (add_rdy_o),       // add/sub is ready
-    .add_sign_o     (add_sign_o),      // add/sub signum
-    .add_sub_0_o    (add_sub_0_o),     // flag that actual substruction is performed and result is zero
-    .add_shl_o      (add_shl_o),       // do left shift in align stage
-    .add_exp10shl_o (add_exp10shl_o),  // exponent for left shift align
-    .add_exp10sh0_o (add_exp10sh0_o),  // exponent for no shift in align
-    .add_fract28_o  (add_fract28_o),   // fractional with appended {r,s} bits
-    .add_inv_o      (add_inv_o),       // add/sub invalid operation flag
-    .add_inf_o      (add_inf_o),       // add/sub infinity output reg
-    .add_snan_o     (add_snan_o),      // add/sub signaling NaN output reg
-    .add_qnan_o     (add_qnan_o),      // add/sub quiet NaN output reg
-    .add_anan_sign_o(add_anan_sign_o)  // add/sub signum for output nan
-  );
-
-  // MUL/DIV combined pipeline
-  //   inputs & outputs
-  wire op_mul = (~a_cmp) & (op_arith_conv == 3'd2);
-  wire op_div = (~a_cmp) & (op_arith_conv == 3'd3);
-  wire mul_start = (op_mul | op_div) & new_fpu_data;
-
-  // MUL/DIV common outputs
-  wire        mul_rdy_o;  // mul is ready
-  wire        mul_sign_o;  // mul signum
-  wire [ 4:0] mul_shr_o;  // do right shift in align stage
-  wire [ 9:0] mul_exp10shr_o;  // exponent for right shift align
-  wire        mul_shl_o;  // do left shift in align stage
-  wire [ 9:0] mul_exp10shl_o;  // exponent for left shift align
-  wire [ 9:0] mul_exp10sh0_o;  // exponent for no shift in align
-  wire [27:0] mul_fract28_o;  // fractional with appended {r,s} bits
-  wire        mul_inv_o;  // mul invalid operation flag
-  wire        mul_inf_o;  // mul infinity output reg
-  wire        mul_snan_o;  // mul signaling NaN output reg
-  wire        mul_qnan_o;  // mul quiet NaN output reg
-  wire        mul_anan_sign_o;  // mul signum for output nan
-
-  // DIV additional outputs
-  wire div_op_o;  // operation is division
-  wire div_sign_rmnd_o;  // signum or reminder for IEEE compliant rounding
-  wire div_dbz_o;  // division by zero flag
-
-  //   module istance
-  pu_riscv_pfpu64_muldiv u_f64_muldiv (
-    .clk     (clk),
-    .rst     (rst),
-    .flush_i (flush_i),         // flushe pipe
-    .adv_i   (padv_fpu_units),  // advance pipe
-    .start_i (mul_start),
-    .is_div_i(op_div),
-
-    // input 'a' related values
-    .signa_i   (in_signa),
-    .exp10a_i  (in_exp10a),
-    .fract24a_i(in_fract24a),
-    .infa_i    (in_infa),
-    .zeroa_i   (in_opa_0),
-
-    // input 'b' related values
-    .signb_i   (in_signb),
-    .exp10b_i  (in_exp10b),
-    .fract24b_i(in_fract24b),
-    .infb_i    (in_infb),
-    .zerob_i   (in_opb_0),
-
-    // 'a'/'b' related
-    .snan_i     (in_snan),
-    .qnan_i     (in_qnan),
-    .anan_sign_i(in_anan_sign),
-
-    // MUL/DIV common outputs
-    .muldiv_rdy_o      (mul_rdy_o),       // mul is ready
-    .muldiv_sign_o     (mul_sign_o),      // mul signum
-    .muldiv_shr_o      (mul_shr_o),       // do right shift in align stage
-    .muldiv_exp10shr_o (mul_exp10shr_o),  // exponent for right shift align
-    .muldiv_shl_o      (mul_shl_o),       // do left shift in align stage
-    .muldiv_exp10shl_o (mul_exp10shl_o),  // exponent for left shift align
-    .muldiv_exp10sh0_o (mul_exp10sh0_o),  // exponent for no shift in align
-    .muldiv_fract28_o  (mul_fract28_o),   // fractional with appended {r,s} bits
-    .muldiv_inv_o      (mul_inv_o),       // mul invalid operation flag
-    .muldiv_inf_o      (mul_inf_o),       // mul infinity output reg
-    .muldiv_snan_o     (mul_snan_o),      // mul signaling NaN output reg
-    .muldiv_qnan_o     (mul_qnan_o),      // mul quiet NaN output reg
-    .muldiv_anan_sign_o(mul_anan_sign_o), // mul signum for output nan
-
-    // DIV additional outputs
-    .div_op_o       (div_op_o),         // operation is division
-    .div_sign_rmnd_o(div_sign_rmnd_o),  // signum of reminder for IEEE compliant rounding
-    .div_dbz_o      (div_dbz_o)         // division by zero flag
-  );
-
-  // convertor
-  //   i2f signals
-  // Select integer to floating-point conversion.
-  wire        op_i2f_cnv = (~a_cmp) & (op_arith_conv == 3'd4);
-  wire        i2f_start = op_i2f_cnv & new_fpu_data;
-  wire        i2f_rdy_o;  // i2f is ready
-  wire        i2f_sign_o;  // i2f signum
-  wire [ 3:0] i2f_shr_o;  // Input alignment shifts and exponent candidates
-  wire [ 7:0] i2f_exp8shr_o;
-  wire [ 4:0] i2f_shl_o;
-  wire [ 7:0] i2f_exp8shl_o;
-  wire [ 7:0] i2f_exp8sh0_o;
-  wire [63:0] i2f_fract64_o;
-
-  //   i2f module instance
-  pu_riscv_pfpu64_i2f u_i2f_cnv (
-    .clk          (clk),
-    .rst          (rst),
-    .flush_i      (flush_i),         // flush pipe
-    .adv_i        (padv_fpu_units),  // advance pipe
-    .start_i      (i2f_start),       // start conversion
-    .opa_i        (rfa_i),
-    .i2f_rdy_o    (i2f_rdy_o),       // i2f is ready
-    .i2f_sign_o   (i2f_sign_o),      // i2f signum
-    .i2f_shr_o    (i2f_shr_o),
-    .i2f_exp8shr_o(i2f_exp8shr_o),
-    .i2f_shl_o    (i2f_shl_o),
-    .i2f_exp8shl_o(i2f_exp8shl_o),
-    .i2f_exp8sh0_o(i2f_exp8sh0_o),
-    .i2f_fract64_o(i2f_fract64_o)
-  );
-
-  //   f2i signals
-  // Select floating-point to integer conversion.
-  wire        op_f2i_cnv = (~a_cmp) & (op_arith_conv == 3'd5);
-  wire        f2i_start = op_f2i_cnv & new_fpu_data;
-  wire        f2i_rdy_o;  // f2i is ready
-  wire        f2i_sign_o;  // f2i signum
-  wire [23:0] f2i_int24_o;  // Significand bits retained for integer conversion
-  wire [ 4:0] f2i_shr_o;  // f2i required shift right value
-  wire [ 3:0] f2i_shl_o;  // f2i required shift left value
-  wire        f2i_ovf_o;  // f2i overflow flag
-  wire        f2i_snan_o;  // f2i signaling NaN output reg
-
-  //    f2i module instance
-  pu_riscv_pfpu64_f2i u_f2i_cnv (
+  // The restoring engine consumes operands only at issue and holds the last digits.
+  pu_riscv_pfpu64_muldiv u_restore (
     .clk        (clk),
-    .rst        (rst),
-    .flush_i    (flush_i),         // flush pipe
-    .adv_i      (padv_fpu_units),  // advance pipe
-    .start_i    (f2i_start),       // start conversion
-    .signa_i    (in_signa),        // input 'a' related values
-    .exp10a_i   (in_exp10a),
-    .fract24a_i (in_fract24a),
-    .snan_i     (in_snan),         // 'a'/'b' related
-    .qnan_i     (in_qnan),
-    .f2i_rdy_o  (f2i_rdy_o),       // f2i is ready
-    .f2i_sign_o (f2i_sign_o),      // f2i signum
-    .f2i_int24_o(f2i_int24_o),     // f2i fractional
-    .f2i_shr_o  (f2i_shr_o),       // f2i required shift right value
-    .f2i_shl_o  (f2i_shl_o),       // f2i required shift left value
-    .f2i_ovf_o  (f2i_ovf_o),       // f2i overflow flag
-    .f2i_snan_o (f2i_snan_o)       // f2i signaling NaN output reg
+    .rstn       (rstn),
+    .start_i    (issue_i && iterative),
+    .root_i     (operation == 11),
+    .odd_i      (operand_a.exponent[0]),
+    .numerator_i(operand_a.significand),
+    .divisor_i  (operand_b.significand),
+    .busy_o     (busy_o),
+    .result_o   (digits)
   );
 
-  // multiplexing and rounding
-  pu_riscv_pfpu64_rnd #(
-    .OPTION_FTOI_ROUNDING(OPTION_FTOI_ROUNDING)  // rounding instance
-  ) u_f64_rnd (
-    // clocks, resets and other controls
-    .clk    (clk),
-    .rst    (rst),
-    .flush_i(flush_i),         // flush pipe
-    .adv_i  (padv_fpu_units),  // advance pipe
-    .rmode_i(round_mode_i),    // rounding mode
+  // Split arithmetic from rounding to avoid a second full-width normalization path.
+  always @(posedge clk or negedge rstn) begin : p_accept
+    if (!rstn) begin
+      pending     <= '0;
+      result_fmt  <= '0;
+      result_mode <= '0;
+      use_digits  <= 1'b0;
+    end else if (issue_i) begin
+      pending     <= fp_compute(instruction_i, a_i, operand_a, operand_b, operand_c, integer_i, frm_i);
+      result_fmt  <= fmt;
+      result_mode <= instruction_i[14:12] == 7 ? frm_i : instruction_i[14:12];
+      use_digits  <= iterative;
+    end
+  end
 
-    // from add/sub
-    .add_rdy_i      (add_rdy_o),       // add/sub is ready
-    .add_sign_i     (add_sign_o),      // add/sub signum
-    .add_sub_0_i    (add_sub_0_o),     // flag that actual substruction is performed and result is zero
-    .add_shl_i      (add_shl_o),       // do left shift in align stage
-    .add_exp10shl_i (add_exp10shl_o),  // exponent for left shift align
-    .add_exp10sh0_i (add_exp10sh0_o),  // exponent for no shift in align
-    .add_fract28_i  (add_fract28_o),   // fractional with appended {r,s} bits
-    .add_inv_i      (add_inv_o),       // add/sub invalid operation flag
-    .add_inf_i      (add_inf_o),       // add/sub infinity
-    .add_snan_i     (add_snan_o),      // add/sub signaling NaN
-    .add_qnan_i     (add_qnan_o),      // add/sub quiet NaN
-    .add_anan_sign_i(add_anan_sign_o), // add/sub signum for output nan
-
-    // from mul
-    .mul_rdy_i      (mul_rdy_o),        // mul is ready
-    .mul_sign_i     (mul_sign_o),       // mul signum
-    .mul_shr_i      (mul_shr_o),        // do right shift in align stage
-    .mul_exp10shr_i (mul_exp10shr_o),   // exponent for right shift align
-    .mul_shl_i      (mul_shl_o),        // do left shift in align stage
-    .mul_exp10shl_i (mul_exp10shl_o),   // exponent for left shift align
-    .mul_exp10sh0_i (mul_exp10sh0_o),   // exponent for no shift in align
-    .mul_fract28_i  (mul_fract28_o),    // fractional with appended {r,s} bits
-    .mul_inv_i      (mul_inv_o),        // mul invalid operation flag
-    .mul_inf_i      (mul_inf_o),        // mul infinity
-    .mul_snan_i     (mul_snan_o),       // mul signaling NaN
-    .mul_qnan_i     (mul_qnan_o),       // mul quiet NaN
-    .mul_anan_sign_i(mul_anan_sign_o),  // mul signum for output nan
-    .div_op_i       (div_op_o),         // MUL/DIV output is division
-    .div_sign_rmnd_i(div_sign_rmnd_o),  // signum or reminder for IEEE compliant rounding
-    .div_dbz_i      (div_dbz_o),        // division by zero flag
-
-    // from i2f
-    .i2f_rdy_i    (i2f_rdy_o),      // i2f is ready
-    .i2f_sign_i   (i2f_sign_o),     // i2f signum
-    .i2f_shr_i    (i2f_shr_o),
-    .i2f_exp8shr_i(i2f_exp8shr_o),
-    .i2f_shl_i    (i2f_shl_o),
-    .i2f_exp8shl_i(i2f_exp8shl_o),
-    .i2f_exp8sh0_i(i2f_exp8sh0_o),
-    .i2f_fract64_i(i2f_fract64_o),
-
-    // from f2i
-    .f2i_rdy_i  (f2i_rdy_o),    // f2i is ready
-    .f2i_sign_i (f2i_sign_o),   // f2i signum
-    .f2i_int24_i(f2i_int24_o),  // f2i fractional
-    .f2i_shr_i  (f2i_shr_o),    // f2i required shift right value
-    .f2i_shl_i  (f2i_shl_o),    // f2i required shift left value
-    .f2i_ovf_i  (f2i_ovf_o),    // f2i overflow flag
-    .f2i_snan_i (f2i_snan_o),   // f2i signaling NaN
-
-    // from cmp
-    .cmp_rdy_i(cmp_ready),   // cmp is ready
-    .cmp_res_i(cmp_result),  // cmp result
-    .cmp_inv_i(cmp_inv),     // cmp invalid flag
-    .cmp_inf_i(cmp_inf),     // cmp infinity flag
-
-    // outputs
-    .fpu_result_o     (fpu_result_o),
-    .fpu_arith_valid_o(fpu_arith_valid_o),
-    .fpu_cmp_flag_o   (fpu_cmp_flag_o),
-    .fpu_cmp_valid_o  (fpu_cmp_valid_o),
-    .fpcsr_o          (fpcsr_o)
-  );
+  // Bypass rounding for NaNs, signed zero, infinities, exact transfers and integer results.
+  // Hold the packer input quiet while the digit recurrence is incomplete.
+  assign magnitude = use_digits ? {66'b0, busy_o ? 62'b0 : digits} : pending.magnitude;
+  assign rounded   = fp_pack(magnitude, 32'($signed(pending.scale)), pending.negative, result_fmt, result_mode);
+  assign result_o  = busy_o ? 69'b0 : (pending.round_result ? rounded : pending.magnitude[68:0]);
 endmodule

@@ -9,10 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-RISCV CPU                                               //
+//              BFM slave                                                     //
+//              Wishbone bus interface                                        //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -61,6 +63,9 @@ module peripheral_bfm_slave_wb #(
   output logic [           2:0] wb_rty_o
 );
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // Forward the complete geometry and external handshake to a single target.
   peripheral_bfm_slave_generic_wb #(
     .XLEN        (XLEN),

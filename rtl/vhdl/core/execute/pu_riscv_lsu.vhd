@@ -11,7 +11,6 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Core - Load Store Unit                                        --
---              AMBA4 AHB-Lite Bus Interface                                  --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -98,7 +97,11 @@ entity pu_riscv_lsu is
     dmem_q          : in std_logic_vector(XLEN-1 downto 0);
     dmem_misaligned : in std_logic;
     dmem_page_fault : in std_logic;
-    dmem_err        : in std_logic := '0'
+    dmem_err        : in std_logic                         := '0';
+
+    -- Floating-point register payloads are independent of integer register width.
+    fp_store_data : in  std_logic_vector(63 downto 0) := (others => '0');
+    fp_load_data  : out std_logic_vector(63 downto 0)
     );
 end pu_riscv_lsu;
 
@@ -107,13 +110,20 @@ architecture rtl of pu_riscv_lsu is
   ------------------------------------------------------------------------------
   -- Constants
   ------------------------------------------------------------------------------
-  -- State machine encodings.
-  type state_t is (STATE_IDLE, STATE_READ_ATOMIC, STATE_WRITE_ATOMIC);
-  constant LR_OP : std_logic_vector(4 downto 0) := "00010";
-  constant SC_OP : std_logic_vector(4 downto 0) := "00011";
+  -- The bus width determines the lane selection and beat count per 64-byte block.
+  constant LANE_BITS   : positive                     := 2 + XLEN / 64;
+  constant BLOCK_BEATS : positive                     := 64 / (XLEN / 8);
+  constant LR_OP       : std_logic_vector(4 downto 0) := "00010";
+  constant SC_OP       : std_logic_vector(4 downto 0) := "00011";
 
   ------------------------------------------------------------------------------
-  -- Variables
+  -- Types
+  ------------------------------------------------------------------------------
+  -- State machine encodings.
+  type state_t is (STATE_IDLE, STATE_READ_ATOMIC, STATE_WRITE_ATOMIC, STATE_TRANSFER);
+
+  ------------------------------------------------------------------------------
+  -- Signals
   ------------------------------------------------------------------------------
   -- Instruction fields used for operation selection.
   signal opcode : std_logic_vector(6 downto 2);
@@ -136,23 +146,38 @@ architecture rtl of pu_riscv_lsu is
   -- Load and store pipeline control.
   -- A single hart owns this port. Keep the reservation until an intervening
   -- store, trap or atomic instruction invalidates it.
-  signal atomic_op : std_logic_vector(4 downto 0);
-  signal operation : std_logic_vector(4 downto 0);
-  signal atomic_operand : std_logic_vector(XLEN-1 downto 0);
+  signal atomic_op           : std_logic_vector(4 downto 0);
+  signal operation           : std_logic_vector(4 downto 0);
+  signal atomic_operand      : std_logic_vector(XLEN-1 downto 0);
   signal reservation_address : std_logic_vector(XLEN-1 downto 0);
-  signal reservation_size : std_logic_vector(2 downto 0);
-  signal reservation_valid : std_logic;
-  signal original : std_logic_vector(XLEN-1 downto 0);
-  signal modified : std_logic_vector(XLEN-1 downto 0);
-  signal misaligned : boolean;
-  signal sc_valid : boolean;
+  signal reservation_size    : std_logic_vector(2 downto 0);
+  signal reservation_valid   : std_logic;
+  signal original            : std_logic_vector(XLEN-1 downto 0);
+  signal modified            : std_logic_vector(XLEN-1 downto 0);
+  signal misaligned          : boolean;
+  signal sc_valid            : boolean;
 
+  -- Serial transfers retain their payload and remaining beat count across stalls.
+  signal beats_left      : natural range 0 to BLOCK_BEATS-1;
+  signal paired_word     : std_logic_vector(31 downto 0);
+  signal paired_transfer : boolean;
+  signal fp_offset       : std_logic_vector(XLEN-1 downto 0);
+  signal fp_address      : std_logic_vector(XLEN-1 downto 0);
+
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
   -- Word transfers use only the selected half of the RV64 data bus.
   function store_lanes(
-    data : std_logic_vector;
-    width : std_logic_vector;
+    -- The access width and word address determine the destination byte lanes.
+    data      : std_logic_vector;
+    width     : std_logic_vector;
     high_word : std_logic
   ) return std_logic_vector is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
+    -- Position the unshifted write data in the selected half of the bus.
     variable result : unsigned(XLEN-1 downto 0);
   begin
     result := unsigned(data);
@@ -165,12 +190,10 @@ architecture rtl of pu_riscv_lsu is
     return std_logic_vector(result);
   end function store_lanes;
 
-
 begin
   ------------------------------------------------------------------------------
-  -- Module Body
+  -- Body
   ------------------------------------------------------------------------------
-
   -- Instruction
   func7  <= id_instr(31 downto 25);
   func3  <= id_instr(14 downto 12);
@@ -184,6 +207,11 @@ begin
 
   -- Sign extending both word operands preserves their unsigned ordering too.
   p_atomic_read : process (all)
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
+    -- Select a word before extending an atomic operand.
     variable aligned : unsigned(XLEN-1 downto 0);
   begin
     aligned := unsigned(dmem_q);
@@ -217,9 +245,20 @@ begin
   -- Decode Immediates
   imms <= ((XLEN-1 downto 11 => id_instr(31)) & id_instr(30 downto 25) & id_instr(11 downto 8) & id_instr(7));
 
+  -- Floating-point addresses use the integer base and an I or S displacement.
+  fp_offset <= imms when opcode = OPC_STORE_FP else std_logic_vector(resize(signed(id_instr(31 downto 20)), XLEN));
+  fp_address <= std_logic_vector(unsigned(opa) + unsigned(fp_offset));
+
   -- Keep EX occupied through all memory responses, serializing both acquire
   -- and release variants. A failed SC neither writes nor retains a reservation.
   p_memory_handshake : process (clk, rstn)
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
+    -- Byte offsets in aligned transfers and the shifted read payload.
+    variable lane_shift : natural range 0 to XLEN-8;
+    variable fp_read    : unsigned(XLEN-1 downto 0);
   begin
     if rstn = '0' then
       state <= STATE_IDLE;
@@ -230,6 +269,10 @@ begin
       dmem_we <= '0';
       reservation_valid <= '0';
       lsu_r <= (others => '0');
+      fp_load_data <= (others => '0');
+      paired_transfer <= false;
+      paired_word <= (others => '0');
+      beats_left <= 0;
     elsif rising_edge(clk) then
       dmem_req <= '0';
       if reduce_or(wb_exception) = '1' then
@@ -259,6 +302,55 @@ begin
                   lsu_bubble <= '0';
                   if opcode = OPC_STORE then
                     reservation_valid <= '0';
+                  end if;
+                when OPC_LOAD_FP | OPC_STORE_FP =>
+                  -- RV32 uses two consecutive words for one aligned doubleword.
+                  dmem_adr <= fp_address;
+                  dmem_we <= to_stdlogic(opcode = OPC_STORE_FP);
+                  paired_word <= fp_store_data(63 downto 32);
+                  paired_transfer <= XLEN = 32 and func3 = DWORD;
+                  if XLEN = 32 and func3 = DWORD then
+                    dmem_size <= WORD;
+                    beats_left <= 1;
+                  else
+                    dmem_size <= func3;
+                    beats_left <= 0;
+                  end if;
+                  lane_shift := 8 * to_integer(unsigned(fp_address(LANE_BITS-1 downto 0)));
+                  if func3 = HWORD and fp_address(0) = '0' then
+                    dmem_d <= std_logic_vector(shift_left(resize(unsigned(fp_store_data(15 downto 0)), XLEN), lane_shift));
+                  elsif func3 = WORD and fp_address(1 downto 0) = "00" then
+                    dmem_d <= std_logic_vector(shift_left(resize(unsigned(fp_store_data(31 downto 0)), XLEN), lane_shift));
+                  else
+                    dmem_d <= fp_store_data(XLEN-1 downto 0);
+                  end if;
+                  if opcode = OPC_STORE_FP then
+                    reservation_valid <= '0';
+                  end if;
+                  if XLEN = 32 and func3 = DWORD and fp_address(2 downto 0) /= "000" then
+                    if opcode = OPC_LOAD_FP then
+                      lsu_exception(CAUSE_MISALIGNED_LOAD) <= '1';
+                    else
+                      lsu_exception(CAUSE_MISALIGNED_STORE) <= '1';
+                    end if;
+                  elsif func3 = HWORD or func3 = WORD or func3 = DWORD then
+                    state <= STATE_TRANSFER;
+                    dmem_req <= '1';
+                    lsu_stall <= '1';
+                  end if;
+                when OPC_MISC_MEM =>
+                  -- CBO.ZERO serializes an aligned 64-byte block on the normal store path.
+                  if id_instr(31 downto 20) = x"004" and id_instr(14 downto 0) = "010000000001111" then
+                    state <= STATE_TRANSFER;
+                    beats_left <= BLOCK_BEATS - 1;
+                    paired_transfer <= false;
+                    reservation_valid <= '0';
+                    dmem_adr <= opa(XLEN-1 downto 6) & "000000";
+                    dmem_d <= (others => '0');
+                    dmem_size <= DWORD when XLEN = 64 else WORD;
+                    dmem_we <= '1';
+                    dmem_req <= '1';
+                    lsu_stall <= '1';
                   end if;
                 when OPC_AMO =>
                   atomic_op <= operation;
@@ -295,9 +387,9 @@ begin
               end case;
             end if;
           end if;
-        when STATE_READ_ATOMIC | STATE_WRITE_ATOMIC =>
+        when STATE_READ_ATOMIC | STATE_WRITE_ATOMIC | STATE_TRANSFER =>
           if dmem_page_fault = '1' or dmem_misaligned = '1' or dmem_err = '1' then
-            if atomic_op = LR_OP then
+            if (state = STATE_TRANSFER and dmem_we = '0') or (state /= STATE_TRANSFER and atomic_op = LR_OP) then
               if dmem_page_fault = '1' then
                 lsu_exception(CAUSE_LOAD_PAGE_FAULT) <= '1';
               elsif dmem_misaligned = '1' then
@@ -316,6 +408,39 @@ begin
             end if;
             state <= STATE_IDLE;
             lsu_stall <= '0';
+          elsif dmem_ack = '1' and state = STATE_TRANSFER then
+            if beats_left /= 0 then
+              -- Preserve the first read privately until both words have succeeded.
+              if dmem_we = '0' then
+                paired_word <= dmem_q(31 downto 0);
+              end if;
+              dmem_adr <= std_logic_vector(unsigned(dmem_adr) + XLEN / 8);
+              dmem_d <= std_logic_vector(resize(unsigned(paired_word), XLEN)) when paired_transfer else (others => '0');
+              beats_left <= beats_left - 1;
+              dmem_req <= '1';
+            else
+              if dmem_we = '0' then
+                -- The memory controller assembles misaligned accesses in the low lanes.
+                lane_shift := 8 * to_integer(unsigned(dmem_adr(LANE_BITS-1 downto 0)));
+                if (dmem_size = HWORD and dmem_adr(0) = '1') or (dmem_size = WORD and dmem_adr(1 downto 0) /= "00") then
+                  lane_shift := 0;
+                end if;
+                fp_read := shift_right(unsigned(dmem_q), lane_shift);
+                -- Loads transfer raw bits and NaN-box narrow formats.
+                if paired_transfer then
+                  fp_load_data <= dmem_q(31 downto 0) & paired_word;
+                elsif dmem_size = HWORD then
+                  fp_load_data <= x"ffffffffffff" & std_logic_vector(fp_read(15 downto 0));
+                elsif dmem_size = WORD then
+                  fp_load_data <= x"ffffffff" & std_logic_vector(fp_read(31 downto 0));
+                else
+                  fp_load_data <= std_logic_vector(resize(unsigned(dmem_q), 64));
+                end if;
+              end if;
+              state <= STATE_IDLE;
+              lsu_stall <= '0';
+              lsu_bubble <= '0';
+            end if;
           elsif dmem_ack = '1' then
             if state = STATE_READ_ATOMIC then
               lsu_r <= original;
@@ -342,6 +467,10 @@ begin
 
   -- memory address
   p_compute_address : process (func3, func7, imms, opa, opb, opcode, xlen32)
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Effective address operands.
     variable memory_address : std_logic_vector(15 downto 0);
   begin

@@ -11,7 +11,6 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Core - Memory Access Buffer                                   --
---              AMBA4 AHB-Lite Bus Interface                                  --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -78,6 +77,9 @@ end pu_riscv_membuf;
 
 -- Track acknowledged requests separately from outstanding accesses.
 architecture rtl of pu_riscv_membuf is
+  ------------------------------------------------------------------------------
+  -- Components
+  ------------------------------------------------------------------------------
   component pu_riscv_ram_queue
     generic (
       -- Storage depth and queue dimensions.
@@ -88,26 +90,26 @@ architecture rtl of pu_riscv_membuf is
       );
     port (
       rst_ni : in std_logic;            -- asynchronous, active low reset
-      clk_i  : in std_logic;            -- rising edge triggered clock
+      clk_i : in std_logic;             -- rising edge triggered clock
 
       clr_i : in std_logic;  -- clear all queue entries (synchronous reset)
       ena_i : in std_logic;             -- clock enable
 
       we_i : in std_logic;                           -- Queue write enable
-      d_i  : in std_logic_vector(DBITS-1 downto 0);  -- Queue write data
+      d_i : in std_logic_vector(DBITS-1 downto 0);   -- Queue write data
 
-      re_i : in  std_logic;                           -- Queue read enable
-      q_o  : out std_logic_vector(DBITS-1 downto 0);  -- Queue read data
+      re_i : in std_logic;                            -- Queue read enable
+      q_o : out std_logic_vector(DBITS-1 downto 0);   -- Queue read data
 
-      empty_o        : out std_logic;   -- Queue is empty
-      full_o         : out std_logic;   -- Queue is full
+      empty_o : out std_logic;          -- Queue is empty
+      full_o : out std_logic;           -- Queue is full
       almost_empty_o : out std_logic;   -- Programmable almost empty
-      almost_full_o  : out std_logic    -- Programmable almost full
+      almost_full_o : out std_logic     -- Programmable almost full
       );
   end component;
 
   ------------------------------------------------------------------------------
-  -- Variables
+  -- Signals
   ------------------------------------------------------------------------------
   -- Payload returned by the queue.
   signal queue_q  : std_logic_vector(DBITS-1 downto 0);
@@ -122,9 +124,8 @@ architecture rtl of pu_riscv_membuf is
 
 begin
   ------------------------------------------------------------------------------
-  -- Module Body
+  -- Body
   ------------------------------------------------------------------------------
-
   -- Instantiate Queue
   u_ram_queue : pu_riscv_ram_queue
     generic map (
@@ -150,12 +151,16 @@ begin
 
   -- control signals
   p_track_pending_access : process (clk_i, rst_ni)
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Memory handshake state.
     variable req_ack : std_logic_vector(1 downto 0);
   begin
     if (rst_ni = '0') then
       access_pending <= (others => '0');
-    elsif (rising_edge(clk_i) or falling_edge(rst_ni)) then
+    elsif rising_edge(clk_i) then
       if (clr_i = '1') then
         access_pending <= (others => '0');
       elsif (ena_i = '1') then

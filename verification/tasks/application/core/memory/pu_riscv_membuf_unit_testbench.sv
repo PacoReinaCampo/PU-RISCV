@@ -10,10 +10,11 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Core - Core                                                   //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              Memory buffer unit testbench                                  //
+//              Task-based verification                                       //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,18 +39,22 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
-
-
 // Exercise the membuf component in isolation using the tasks methodology.
 module pu_riscv_membuf_unit_testbench #(
   // Architectural width selected at elaboration.
   parameter integer XLEN = 32
 );
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // Match the native port widths and feature configuration.
   localparam DEPTH = 2;
   localparam DBITS = XLEN;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Drive every request and control input from the directed sequence.
   logic             rst_ni;
   logic             clk_i;
@@ -68,6 +73,9 @@ module pu_riscv_membuf_unit_testbench #(
   // Count successful comparisons in execution order.
   integer samples;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // Bind all pins explicitly so interface changes fail during elaboration.
   pu_riscv_membuf #(
     .DEPTH(DEPTH),
@@ -86,6 +94,9 @@ module pu_riscv_membuf_unit_testbench #(
     .full_o (full_o)
   );
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Tasks
+  //////////////////////////////////////////////////////////////////////////////
   // Settle responses away from the rising edge, including combinational units.
   task automatic tick;
     #4;
@@ -95,6 +106,9 @@ module pu_riscv_membuf_unit_testbench #(
     #1;
   endtask
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   // Detect a stalled sequence independently of the scoreboard.
   initial begin : p_timeout
     #100000;

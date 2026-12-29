@@ -10,10 +10,10 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Core - Core                                                   //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              Processor core                                                //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -245,6 +245,9 @@ module pu_riscv_core #(
 
   // CPU state
   logic [                1:0] st_xlen;
+  logic [                4:0] fp_control;
+  logic [                4:0] fp_flags;
+  logic                       fp_dirty;
   logic                       st_tvm;
   logic                       st_tw;
   logic                       st_tsr;
@@ -271,6 +274,23 @@ module pu_riscv_core #(
   logic [XLEN           -1:0] du_dato;
   logic [XLEN           -1:0] du_dati_rf;
   logic [XLEN           -1:0] du_dati_frf;
+
+  // No floating register debug read port is exposed by this implementation.
+  assign du_dati_frf = '0;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Generate
+  //////////////////////////////////////////////////////////////////////////////
+  // Single issue uses only the first integer register read pair.
+  generate
+    // Prevent unconnected address bits on unused read ports.
+    for (genvar port_index = 1; port_index < RDPORTS; port_index = port_index + 1) begin : gen_spare_read_ports
+      assign rf_src1[port_index] = '0;
+      assign rf_src2[port_index] = '0;
+    end
+  endgenerate
+
+  // Return CSR data, interrupt enables and exception status to the debugger.
   logic [XLEN           -1:0] du_dati_csr;
   logic [               31:0] du_ie;
   logic [               31:0] du_exceptions;
@@ -284,6 +304,7 @@ module pu_riscv_core #(
   logic [          XLEN-1:0] trigger_address;
   logic [          XLEN-1:0] trigger_config;
   logic [          XLEN-1:0] trigger_control;
+  // Observe requests and exceptions before applying debug trigger overrides.
   wire  [          XLEN-1:0] state_value;
   wire  [EXCEPTION_SIZE-1:0] fetch_exception;
   wire  [EXCEPTION_SIZE-1:0] execute_exception;
@@ -292,6 +313,7 @@ module pu_riscv_core #(
   wire                       fetch_match;
   assign
     fetch_match = trigger_active && trigger_config[2] && !if_bubble && if_pc == trigger_address && !(|fetch_exception);
+  // Match the selected load or store access at its effective address.
   wire data_match;
   assign data_match = trigger_active && memory_request && dmem_adr == trigger_address &&
     (dmem_we ? trigger_config[1] : trigger_config[0]) && (ex_instr[6:0] == 7'h03 || ex_instr[6:0] == 7'h23);
@@ -301,6 +323,7 @@ module pu_riscv_core #(
   assign st_csr_rval = du_stall ? state_value : ex_csr_reg == 12'h7a0 ? '0 : ex_csr_reg == 12'h7a1 ? trigger_config :
     ex_csr_reg == 12'h7a2 ? trigger_address : ex_csr_reg == 12'h7a5 ? trigger_control : state_value;
 
+  // Update address-trigger configuration on machine-mode CSR writes.
   always @(posedge clk or negedge rstn) begin : p_address_trigger
     if (!rstn) begin
       trigger_address <= '0;
@@ -329,6 +352,9 @@ module pu_riscv_core #(
   // Calculate next Program Counter
   // Fetch next instruction
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   pu_riscv_if #(
     .XLEN(XLEN),
     .ILEN(ILEN),
@@ -428,6 +454,7 @@ module pu_riscv_core #(
     .id_bypwb_opA (id_bypwb_op_a),
     .id_bypwb_opB (id_bypwb_op_b),
     .mem_r        (mem_r),
+    .fp_control   (fp_control),
     .wb_r         (wb_r)
   );
 
@@ -448,6 +475,9 @@ module pu_riscv_core #(
     .PC_INIT(PC_INIT)
 
   ) u_execution_unit (
+    .fp_rm        (fp_control[2:0]),
+    .fp_flags     (fp_flags),
+    .fp_dirty     (fp_dirty),
     .dmem_err     (dmem_err),
     .rstn         (rstn),
     .clk          (clk),
@@ -644,6 +674,9 @@ module pu_riscv_core #(
     .du_dato      (du_dato),
     .du_addr      (du_addr),
     .du_ie        (du_ie),
+    .fp_control   (fp_control),
+    .fp_flags     (fp_flags),
+    .fp_dirty     (fp_dirty),
     .du_exceptions(du_exceptions)
   );
 

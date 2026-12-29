@@ -10,10 +10,11 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              Core - Core                                                   --
---              AMBA4 AHB-Lite Bus Interface                                  --
+--              pu riscv memory procedures pkg                                --
+--              VHDL procedures                                               --
 --                                                                            --
 --------------------------------------------------------------------------------
+
 -- Copyright (c) 2017-2018 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,13 +39,15 @@
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
 -- Independent directed scenarios for the RAM and FIFO interfaces.
 package pu_riscv_memory_procedures_pkg is
+  ------------------------------------------------------------------------------
+  -- Procedures
+  ------------------------------------------------------------------------------
   -- Check read latency, collisions, byte selection and address isolation.
   procedure exercise_ram (
     -- The single-port devices use active-low write and lane strobes.
@@ -54,14 +57,14 @@ package pu_riscv_memory_procedures_pkg is
     -- SystemVerilog forwards the entire write bus during a collision.
     constant FULL_BYPASS : in boolean;
     -- Clock and reset used by this instance.
-    signal clk : in std_logic;
+    signal clk   : in  std_logic;
     signal rst_n : out std_logic;
     -- Independent write and read addresses for the dual-port configuration.
-    signal addr : out std_logic_vector(2 downto 0);
+    signal addr      : out std_logic_vector(2 downto 0);
     signal read_addr : out std_logic_vector(2 downto 0);
     -- Controls and input data sampled on the next rising edge.
-    signal we : out std_logic;
-    signal be : out std_logic_vector;
+    signal we  : out std_logic;
+    signal be  : out std_logic_vector;
     signal din : out std_logic_vector;
     -- Registered memory response.
     signal dout : in std_logic_vector
@@ -70,31 +73,37 @@ package pu_riscv_memory_procedures_pkg is
   -- Check ordering, occupancy, disabled transfers, replacement and flush.
   procedure exercise_queue (
     -- Clock and asynchronous reset.
-    signal clk : in std_logic;
+    signal clk   : in  std_logic;
     signal rst_n : out std_logic;
     -- Transaction controls sampled on each rising edge.
-    signal clear : out std_logic;
+    signal clear  : out std_logic;
     signal enable : out std_logic;
-    signal push : out std_logic;
-    signal pop : out std_logic;
+    signal push   : out std_logic;
+    signal pop    : out std_logic;
     -- Word to enqueue and head of the queue.
     signal payload : out std_logic_vector;
-    signal head : in std_logic_vector;
+    signal head    : in  std_logic_vector;
     -- Occupancy flags for the four-slot configuration.
-    signal empty : in std_logic;
-    signal full : in std_logic;
+    signal empty        : in std_logic;
+    signal full         : in std_logic;
     signal almost_empty : in std_logic;
-    signal almost_full : in std_logic
+    signal almost_full  : in std_logic
   );
 end package pu_riscv_memory_procedures_pkg;
 
 package body pu_riscv_memory_procedures_pkg is
+  ------------------------------------------------------------------------------
+  -- Procedures
+  ------------------------------------------------------------------------------
   -- Sample after the synchronous storage and any forwarding mux settle.
   procedure monitor_edge (
     -- Clock for the active interface.
     signal clk : in std_logic
   ) is
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     wait until rising_edge(clk) for 20 ns;
     -- Read data becomes valid after the rising edge.
     a_sample_edge : assert rising_edge(clk) report "Missing memory sampling edge" severity failure;
@@ -111,6 +120,9 @@ package body pu_riscv_memory_procedures_pkg is
     constant ACTUAL : in std_logic_vector
   ) is
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     -- Reject unknown levels before comparing the data.
     a_payload : assert not is_x(ACTUAL) and ACTUAL = EXPECTED
       report TEST_NAME & " expected " & to_hstring(EXPECTED) & " observed " & to_hstring(ACTUAL)
@@ -126,31 +138,42 @@ package body pu_riscv_memory_procedures_pkg is
     -- SystemVerilog forwards the entire write bus during a collision.
     constant FULL_BYPASS : in boolean;
     -- Clock and reset used by this instance.
-    signal clk : in std_logic;
+    signal clk   : in  std_logic;
     signal rst_n : out std_logic;
     -- Independent write and read addresses for the dual-port configuration.
-    signal addr : out std_logic_vector(2 downto 0);
+    signal addr      : out std_logic_vector(2 downto 0);
     signal read_addr : out std_logic_vector(2 downto 0);
     -- Controls and input data sampled on the next rising edge.
-    signal we : out std_logic;
-    signal be : out std_logic_vector;
+    signal we  : out std_logic;
+    signal be  : out std_logic_vector;
     signal din : out std_logic_vector;
     -- Registered memory response.
     signal dout : in std_logic_vector
   ) is
+    ----------------------------------------------------------------------------
+    -- Constants
+    ----------------------------------------------------------------------------
     -- Addresses at the lower and upper bounds of the test RAM.
-    constant LOW_ADDR : std_logic_vector(2 downto 0) := "000";
+    constant LOW_ADDR  : std_logic_vector(2 downto 0) := "000";
     constant HIGH_ADDR : std_logic_vector(2 downto 0) := "111";
+
+    ----------------------------------------------------------------------------
+    -- Types
+    ----------------------------------------------------------------------------
     -- Restrict the reference values to the active word and byte ranges.
     subtype word_t is std_logic_vector(dout'length-1 downto 0);
     -- Each bit represents a byte lane in the selected word.
     subtype mask_t is std_logic_vector(dout'length/8-1 downto 0);
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Local variables keep dynamically sized patterns stable across waits in XSim 2022.2.
     -- Patterns differ in every lane to expose misplaced or dropped enables.
     variable first_word : word_t := (others => '0');
-    variable last_word : word_t := (others => '1');
-    variable all_bytes : mask_t := (others => '1');
-    variable no_bytes : mask_t := (others => '0');
+    variable last_word  : word_t := (others => '1');
+    variable all_bytes  : mask_t := (others => '1');
+    variable no_bytes   : mask_t := (others => '0');
     -- Golden contents of address zero, initially written in full.
     variable reference : word_t := first_word;
     -- One selected byte lane per mask test.
@@ -158,6 +181,9 @@ package body pu_riscv_memory_procedures_pkg is
     -- Number of responses checked, excluding uninitialized reads.
     variable checks : natural := 0;
 
+    ----------------------------------------------------------------------------
+    -- Procedures
+    ----------------------------------------------------------------------------
     -- Convert logical write intent to the physical control polarity.
     procedure drive_ram (
       -- Address of the target word.
@@ -198,6 +224,9 @@ package body pu_riscv_memory_procedures_pkg is
       checks := checks + 1;
     end procedure expect_ram;
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     monitor_edge(clk);
     rst_n <= '1';
     drive_ram(LOW_ADDR, LOW_ADDR, '1', all_bytes, first_word);
@@ -254,32 +283,46 @@ package body pu_riscv_memory_procedures_pkg is
   -- The fourth entry is reserved, leaving capacity for three data words.
   procedure exercise_queue (
     -- Clock and asynchronous reset.
-    signal clk : in std_logic;
+    signal clk   : in  std_logic;
     signal rst_n : out std_logic;
     -- Transaction controls sampled on each rising edge.
-    signal clear : out std_logic;
+    signal clear  : out std_logic;
     signal enable : out std_logic;
-    signal push : out std_logic;
-    signal pop : out std_logic;
+    signal push   : out std_logic;
+    signal pop    : out std_logic;
     -- Word to enqueue and head of the queue.
     signal payload : out std_logic_vector;
-    signal head : in std_logic_vector;
+    signal head    : in  std_logic_vector;
     -- Occupancy flags for the four-slot configuration.
-    signal empty : in std_logic;
-    signal full : in std_logic;
+    signal empty        : in std_logic;
+    signal full         : in std_logic;
     signal almost_empty : in std_logic;
-    signal almost_full : in std_logic
+    signal almost_full  : in std_logic
   ) is
+    ----------------------------------------------------------------------------
+    -- Types
+    ----------------------------------------------------------------------------
     -- Full-width payloads with distinguishable heads.
     subtype word_t is std_logic_vector(head'length-1 downto 0);
+
+    ----------------------------------------------------------------------------
+    -- Constants
+    ----------------------------------------------------------------------------
     -- The four reference words distinguish FIFO ordering and clearing.
-    constant FIRST_WORD : word_t := (others => '1');
+    constant FIRST_WORD  : word_t := (others => '1');
     constant SECOND_WORD : word_t := std_logic_vector(to_unsigned(1, word_t'length));
-    constant THIRD_WORD : word_t := std_logic_vector(to_unsigned(128, word_t'length));
-    constant ZERO_WORD : word_t := (others => '0');
+    constant THIRD_WORD  : word_t := std_logic_vector(to_unsigned(128, word_t'length));
+    constant ZERO_WORD   : word_t := (others => '0');
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Check one response at reset and one after every driven request.
     variable checks : natural := 0;
 
+    ----------------------------------------------------------------------------
+    -- Procedures
+    ----------------------------------------------------------------------------
     -- Apply one operation to the FIFO without sampling during a delta cycle.
     procedure drive_queue (
       -- Synchronous flush takes priority over admission.
@@ -330,6 +373,9 @@ package body pu_riscv_memory_procedures_pkg is
       checks := checks + 1;
     end procedure expect_queue;
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     monitor_edge(clk);
     expect_queue(0, ZERO_WORD);
     rst_n <= '1';

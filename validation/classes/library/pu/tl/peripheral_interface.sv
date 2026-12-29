@@ -9,10 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              PU-RISCV                                                      //
-//              Processor verification                                        //
+//              MPSoC-RISCV CPU                                               //
+//              Interface                                                     //
+//              Class-based verification for TileLink                         //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -37,12 +39,12 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-// Explicit four-state writeback adapter shared by the task harness and class monitor.
+// Four-state retirement signals connect the processor harness to the class monitor.
   // Sample retirement and host completion on the rising edge.
-  input wire clk_i,
-  input wire rst_ni,
-  input wire valid_i,
+  input wire        clk_i,
+  input wire        rst_ni,
+  input wire        valid_i,
   input wire [63:0] pc_i,
   input wire [31:0] instr_i,
-  input wire done_i,
+  input wire        done_i,
   input wire [31:0] status_i

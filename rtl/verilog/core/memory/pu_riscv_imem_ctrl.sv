@@ -10,10 +10,10 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Core - Instruction Memory Access Block                        //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              Instruction memory controller                                 //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -282,6 +282,9 @@ module pu_riscv_imem_ctrl #(
   //    end
   //  end
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // Hookup Access Buffer
   pu_riscv_membuf #(
     .DEPTH(2),
@@ -317,6 +320,7 @@ module pu_riscv_imem_ctrl #(
   assign buf_adr     = translated_data[2*XLEN+4:XLEN+5];
   assign access_mode = st_prv_i;
 
+  // Resolve the instruction address with execute permission checks.
   pu_riscv_page_walk #(
     .XLEN       (XLEN),
     .PLEN       (PLEN),
@@ -366,6 +370,7 @@ module pu_riscv_imem_ctrl #(
     .we_i         (1'b0),
     .exception_o  (walk_pmp_error)
   );
+  // Check physical access attributes for the page table read.
   pu_riscv_pmachk #(
     .XLEN   (XLEN),
     .PLEN   (PLEN),
@@ -486,6 +491,9 @@ module pu_riscv_imem_ctrl #(
     .exception_o(pmp_exception)
   );
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Generate
+  //////////////////////////////////////////////////////////////////////////////
   // Hookup Cache, TCM, external-interface
   generate
     // Route eligible memory accesses through the cache.
@@ -541,15 +549,22 @@ module pu_riscv_imem_ctrl #(
       );
     end else begin : gen_no_cache  // Use the uncached memory path.
       // No cache
-      assign cache_q        = 'h0;
-      assign cache_ack      = 1'b0;
-      assign biu_stb[CACHE] = 1'b0;
-      assign cache_err      = 1'b0;
+      assign cache_q         = 'h0;
+      assign cache_ack       = 1'b0;
+      // Drive every input of the disabled cache port of the BIU multiplexer.
+      assign biu_stb[CACHE]  = 1'b0;
+      assign biu_adri[CACHE] = '0;
+      assign biu_size[CACHE] = '0;
+      assign biu_type[CACHE] = '0;
+      assign biu_we[CACHE]   = 1'b0;
+      assign biu_lock[CACHE] = 1'b0;
+      assign biu_prot[CACHE] = '0;
+      assign biu_d[CACHE]    = '0;
+      assign cache_err       = 1'b0;
     end
 
     // Instantiate TCM block
-    if (ITCM_SIZE > 0) begin : gen_tcm
-    end else begin : gen_no_tcm  // Route accesses without tightly coupled memory.
+    if (ITCM_SIZE <= 0) begin : gen_no_tcm  // Route accesses without tightly coupled memory.
       // No TCM
       assign tcm_q   = 'h0;
       assign tcm_ack = 1'b0;

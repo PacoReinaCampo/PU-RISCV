@@ -10,8 +10,8 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              TestBench                                                     --
---              TL native memory checks                                       --
+--              Bus functional model package                                  --
+--              VHDL procedures / TileLink                                    --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -53,54 +53,72 @@ end entity pu_riscv_bfm_native_tl;
 
 -- Exercise the TL target through reset, normal transfers and rejected addresses.
 architecture test of pu_riscv_bfm_native_tl is
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- Byte addresses cover the first word, last word and first invalid word.
   constant LANES : positive := XLEN / 8;
   constant WORDS : positive := 16;
+
+  ------------------------------------------------------------------------------
+  -- Types
+  ------------------------------------------------------------------------------
   -- Match the active data width for reads, full writes and lane updates.
   subtype word_t is std_logic_vector(XLEN - 1 downto 0);
   -- Select a read, a full-width write or a single byte update.
   type operation_t is (READ_WORD, WRITE_WORD, WRITE_LANE);
+
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- Three-bit transfer size for four or eight bytes.
   constant WORD_SIZE : std_logic_vector(2 downto 0) := std_logic_vector(to_unsigned(1 + XLEN / 32, 3));
 
   -- Independent expected data, including the result of replacing byte one.
-  constant FIRST_PATTERN : std_logic_vector(63 downto 0) := x"0123456789ABCDEF";
+  constant FIRST_PATTERN  : std_logic_vector(63 downto 0) := x"0123456789ABCDEF";
   constant SECOND_PATTERN : std_logic_vector(63 downto 0) := x"FEDCBA9876543210";
   constant MERGED_PATTERN : std_logic_vector(63 downto 0) := x"0123456789AB32EF";
-  constant FIRST_WORD : word_t := FIRST_PATTERN(XLEN - 1 downto 0);
-  constant SECOND_WORD : word_t := SECOND_PATTERN(XLEN - 1 downto 0);
-  constant MERGED_WORD : word_t := MERGED_PATTERN(XLEN - 1 downto 0);
-  constant ZERO_WORD : word_t := (others => '0');
+  constant FIRST_WORD     : word_t                        := FIRST_PATTERN(XLEN - 1 downto 0);
+  constant SECOND_WORD    : word_t                        := SECOND_PATTERN(XLEN - 1 downto 0);
+  constant MERGED_WORD    : word_t                        := MERGED_PATTERN(XLEN - 1 downto 0);
+  constant ZERO_WORD      : word_t                        := (others => '0');
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Keep every input defined from time zero.
-  signal hclk : std_logic := '0';
-  signal hreset_n : std_logic := '0';
-  signal tl_a_valid : std_logic := '0';
-  signal tl_a_ready : std_logic;
-  signal tl_a_opcode : std_logic_vector(2 downto 0) := (others => '0');
-  signal tl_a_param : std_logic_vector(2 downto 0) := (others => '0');
-  signal tl_a_size : std_logic_vector(2 downto 0) := (others => '0');
-  signal tl_a_source : std_logic_vector(10 - 1 downto 0) := (others => '0');
-  signal tl_a_address : std_logic_vector(XLEN - 1 downto 0) := (others => '0');
-  signal tl_a_mask : std_logic_vector(XLEN / 8 - 1 downto 0) := (others => '0');
-  signal tl_a_data : std_logic_vector(XLEN - 1 downto 0) := (others => '0');
-  signal tl_a_corrupt : std_logic := '0';
-  signal tl_d_valid : std_logic;
-  signal tl_d_ready : std_logic := '0';
-  signal tl_d_opcode : std_logic_vector(2 downto 0);
-  signal tl_d_param : std_logic_vector(1 downto 0);
-  signal tl_d_size : std_logic_vector(2 downto 0);
-  signal tl_d_source : std_logic_vector(10 - 1 downto 0);
-  signal tl_d_sink : std_logic;
-  signal tl_d_denied : std_logic;
-  signal tl_d_data : std_logic_vector(XLEN - 1 downto 0);
+  signal hclk         : std_logic                               := '0';
+  signal hreset_n     : std_logic                               := '0';
+  signal tl_a_valid   : std_logic                               := '0';
+  signal tl_a_ready   : std_logic;
+  signal tl_a_opcode  : std_logic_vector(2 downto 0)            := (others => '0');
+  signal tl_a_param   : std_logic_vector(2 downto 0)            := (others => '0');
+  signal tl_a_size    : std_logic_vector(2 downto 0)            := (others => '0');
+  signal tl_a_source  : std_logic_vector(10 - 1 downto 0)       := (others => '0');
+  signal tl_a_address : std_logic_vector(XLEN - 1 downto 0)     := (others => '0');
+  signal tl_a_mask    : std_logic_vector(XLEN / 8 - 1 downto 0) := (others => '0');
+  signal tl_a_data    : std_logic_vector(XLEN - 1 downto 0)     := (others => '0');
+  signal tl_a_corrupt : std_logic                               := '0';
+  signal tl_d_valid   : std_logic;
+  signal tl_d_ready   : std_logic                               := '0';
+  signal tl_d_opcode  : std_logic_vector(2 downto 0);
+  signal tl_d_param   : std_logic_vector(1 downto 0);
+  signal tl_d_size    : std_logic_vector(2 downto 0);
+  signal tl_d_source  : std_logic_vector(10 - 1 downto 0);
+  signal tl_d_sink    : std_logic;
+  signal tl_d_denied  : std_logic;
+  signal tl_d_data    : std_logic_vector(XLEN - 1 downto 0);
   signal tl_d_corrupt : std_logic;
+
+  ------------------------------------------------------------------------------
+  -- Components
+  ------------------------------------------------------------------------------
   -- Bind the responder from either the VHDL or the SystemVerilog RTL library.
   component peripheral_bfm_slave_tl is
     generic (
       -- Storage geometry and interface configuration.
-      XLEN : positive := 64;
-      PLEN : positive := 64;
+      XLEN         : positive := 64;
+      PLEN         : positive := 64;
       MEMORY_DEPTH : positive := 256;
       AXI_ID_WIDTH : positive := 10
     );
@@ -131,38 +149,41 @@ architecture test of pu_riscv_bfm_native_tl is
     );
   end component;
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   assert XLEN = 32 or XLEN = 64 report "Unsupported BFM width" severity failure;
   hclk <= not hclk after 5 ns;
 
   -- Use the real target with a small memory so boundary checks are explicit.
   u_target : peripheral_bfm_slave_tl
     generic map (
-      XLEN => XLEN,
-      PLEN => XLEN,
+      XLEN         => XLEN,
+      PLEN         => XLEN,
       MEMORY_DEPTH => WORDS
     )
     port map (
-      hclk => hclk,
-      hreset_n => hreset_n,
-      tl_a_valid => tl_a_valid,
-      tl_a_ready => tl_a_ready,
-      tl_a_opcode => tl_a_opcode,
-      tl_a_param => tl_a_param,
-      tl_a_size => tl_a_size,
-      tl_a_source => tl_a_source,
+      hclk         => hclk,
+      hreset_n     => hreset_n,
+      tl_a_valid   => tl_a_valid,
+      tl_a_ready   => tl_a_ready,
+      tl_a_opcode  => tl_a_opcode,
+      tl_a_param   => tl_a_param,
+      tl_a_size    => tl_a_size,
+      tl_a_source  => tl_a_source,
       tl_a_address => tl_a_address,
-      tl_a_mask => tl_a_mask,
-      tl_a_data => tl_a_data,
+      tl_a_mask    => tl_a_mask,
+      tl_a_data    => tl_a_data,
       tl_a_corrupt => tl_a_corrupt,
-      tl_d_valid => tl_d_valid,
-      tl_d_ready => tl_d_ready,
-      tl_d_opcode => tl_d_opcode,
-      tl_d_param => tl_d_param,
-      tl_d_size => tl_d_size,
-      tl_d_source => tl_d_source,
-      tl_d_sink => tl_d_sink,
-      tl_d_denied => tl_d_denied,
-      tl_d_data => tl_d_data,
+      tl_d_valid   => tl_d_valid,
+      tl_d_ready   => tl_d_ready,
+      tl_d_opcode  => tl_d_opcode,
+      tl_d_param   => tl_d_param,
+      tl_d_size    => tl_d_size,
+      tl_d_source  => tl_d_source,
+      tl_d_sink    => tl_d_sink,
+      tl_d_denied  => tl_d_denied,
+      tl_d_data    => tl_d_data,
       tl_d_corrupt => tl_d_corrupt
     );
 
@@ -176,25 +197,35 @@ begin
 
   -- Change inputs on falling edges and inspect handshakes on rising edges.
   p_scenarios : process
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Count successful checks separately from rejected addresses.
-    variable completed : natural := 0;
-    variable readbacks : natural := 0;
+    variable completed   : natural := 0;
+    variable readbacks   : natural := 0;
     variable errors_seen : natural := 0;
 
+    ----------------------------------------------------------------------------
+    -- Procedures
+    ----------------------------------------------------------------------------
     -- The supplied word is write data or the independently predicted read value.
     procedure transfer (
       -- Operation, word index, expected payload and expected error indication.
-      constant ACTION : in operation_t;
+      constant ACTION     : in operation_t;
       constant INDEX_WORD : in natural;
-      constant PAYLOAD : in word_t;
-      constant REJECTED : in std_logic := '0'
+      constant PAYLOAD    : in word_t;
+      constant REJECTED   : in std_logic   := '0'
     ) is
+      --------------------------------------------------------------------------
+      -- Variables
+      --------------------------------------------------------------------------
       -- Retain the request throughout the handshake.
       variable address : word_t;
       -- Distinguish a stale response from the current transaction.
-      variable tag : std_logic_vector(9 downto 0);
+      variable tag           : std_logic_vector(9 downto 0);
       variable lanes_enabled : std_logic_vector(LANES - 1 downto 0) := (others => '1');
-      variable sample : word_t;
+      variable sample        : word_t;
     begin
       -- Compute transaction fields on each call, before driving the bus.
       address := std_logic_vector(to_unsigned(INDEX_WORD * LANES, XLEN));

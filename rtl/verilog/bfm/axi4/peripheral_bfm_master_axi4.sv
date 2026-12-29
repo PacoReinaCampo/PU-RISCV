@@ -9,11 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-BFM for MPSoC                                      //
-//              Bus Functional Model for MPSoC                                //
-//              AMBA4 AXI4 Bus Interface                                      //
+//              MPSoC-RISCV CPU                                               //
+//              BFM master                                                    //
+//              AXI4 bus interface                                            //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2018-2019 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -104,8 +105,16 @@ module peripheral_bfm_master_axi4 #(
   input  wire                         axi4_b_valid,
   output logic                        axi4_b_ready
 );
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // Commands use aligned 32-bit or 64-bit words. Write strobes select individual bytes.
   localparam [2:0] WORD_SIZE = XLEN == 32 ? 3'd2 : 3'd3;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   // A single outstanding command uses transaction ID zero on both address channels.
   assign axi4_aw_id     = '0;
   assign axi4_aw_len    = '0;

@@ -10,10 +10,11 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              Core - Core                                                   --
---              AMBA4 AHB-Lite Bus Interface                                  --
+--              pu_riscv_ram_1rw_generic testbench                            --
+--              VHDL procedures                                               --
 --                                                                            --
 --------------------------------------------------------------------------------
+
 -- Copyright (c) 2017-2018 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,7 +39,6 @@
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
 library ieee;
 use ieee.std_logic_1164.all;
 use work.pu_riscv_memory_procedures_pkg.all;
@@ -55,6 +55,9 @@ end entity pu_riscv_ram_1rw_generic_testbench;
 
 -- The procedure package owns stimulus timing and the independent checker.
 architecture test of pu_riscv_ram_1rw_generic_testbench is
+  ------------------------------------------------------------------------------
+  -- Components
+  ------------------------------------------------------------------------------
   -- Bind the same public interface to either language in the selected RTL library.
   component pu_riscv_ram_1rw_generic is
     generic (
@@ -64,8 +67,8 @@ architecture test of pu_riscv_ram_1rw_generic_testbench is
     );
     port (
       -- Clock, reset and component signals used by the directed scenario.
-      rst_ni : in std_logic;
-      clk_i  : in std_logic;
+      rst_ni : in  std_logic;
+      clk_i  : in  std_logic;
       addr_i : in  std_logic_vector(ABITS-1 downto 0);
       we_i   : in  std_logic;
       be_i   : in  std_logic_vector((DBITS+7)/8-1 downto 0);
@@ -74,23 +77,29 @@ architecture test of pu_riscv_ram_1rw_generic_testbench is
     );
   end component pu_riscv_ram_1rw_generic;
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Ten-nanosecond clock with requests launched at falling edges.
   signal clk : std_logic := '0';
   -- Active-low reset asserted through the initial rising edge.
   signal rst_n : std_logic := '0';
   -- The RAM contains eight words with separate address pins on dual-port devices.
-  signal addr : std_logic_vector(2 downto 0) := (others => '0');
+  signal addr      : std_logic_vector(2 downto 0) := (others => '0');
   signal read_addr : std_logic_vector(2 downto 0) := (others => '0');
   -- Inactive write controls at reset.
-  signal we : std_logic := '1';
+  signal we : std_logic                           := '1';
   signal be : std_logic_vector(XLEN/8-1 downto 0) := (others => '1');
   -- Write data and registered response.
-  signal din : std_logic_vector(XLEN-1 downto 0) := (others => '0');
+  signal din  : std_logic_vector(XLEN-1 downto 0) := (others => '0');
   signal dout : std_logic_vector(XLEN-1 downto 0);
   -- Convert the active-low stimulus at the DUT boundary only.
   signal dut_we : std_logic;
   signal dut_be : std_logic_vector(XLEN / 8 - 1 downto 0);
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   dut_we <= not we when RTL_VERILOG = 1 else we;
   dut_be <= not be when RTL_VERILOG = 1 else be;
   -- Reject an unsupported architectural width before issuing any requests.
@@ -105,12 +114,12 @@ begin
       DBITS => XLEN
     )
     port map (
-      clk_i => clk,
+      clk_i  => clk,
       rst_ni => rst_n,
       addr_i => addr,
-      we_i => dut_we,
-      be_i => dut_be,
-      din_i => din,
+      we_i   => dut_we,
+      be_i   => dut_be,
+      din_i  => din,
       dout_o => dout
     );
 

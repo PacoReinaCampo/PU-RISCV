@@ -10,8 +10,7 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              AMBA4 AHB-Lite Bus Interface                                  --
---              AMBA4 AXI-Lite Bus Interface                                  --
+--              AXI4 to AHB-Lite bridge                                       --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -51,7 +50,7 @@ use ieee.numeric_std.all;
 entity riscv_axi2ahb is
   generic (
     -- Address and data widths are in bits. Each byte has one strobe.
-    AXI_ID_WIDTH : positive := 10;
+    AXI_ID_WIDTH   : positive := 10;
     AXI_ADDR_WIDTH : positive := 64;
     AXI_DATA_WIDTH : positive := 64;
     AXI_STRB_WIDTH : positive := 10;
@@ -61,97 +60,103 @@ entity riscv_axi2ahb is
   );
   port (
     -- Shared rising clock and asynchronous active-low reset.
-    clk : in std_logic;
-    rst_l : in std_logic;
-    scan_mode : in std_logic;
-    bus_clk_en : in std_logic;
+    clk          : in std_logic;
+    rst_l        : in std_logic;
+    scan_mode    : in std_logic;
+    bus_clk_en   : in std_logic;
     clk_override : in std_logic;
     -- AXI write and read addresses with independent handshakes.
-    axi4_aw_id : in std_logic_vector(AXI_ID_WIDTH-1 downto 0);
-    axi4_aw_addr : in std_logic_vector(AXI_ADDR_WIDTH-1 downto 0);
-    axi4_aw_len : in std_logic_vector(8-1 downto 0);
-    axi4_aw_size : in std_logic_vector(3-1 downto 0);
-    axi4_aw_burst : in std_logic_vector(2-1 downto 0);
-    axi4_aw_lock : in std_logic;
-    axi4_aw_cache : in std_logic_vector(4-1 downto 0);
-    axi4_aw_prot : in std_logic_vector(3-1 downto 0);
-    axi4_aw_qos : in std_logic_vector(4-1 downto 0);
-    axi4_aw_region : in std_logic_vector(4-1 downto 0);
-    axi4_aw_user : in std_logic_vector(AXI_USER_WIDTH-1 downto 0);
-    axi4_aw_valid : in std_logic;
-    axi4_aw_ready : out std_logic;
-    axi4_ar_id : in std_logic_vector(AXI_ID_WIDTH-1 downto 0);
-    axi4_ar_addr : in std_logic_vector(AXI_ADDR_WIDTH-1 downto 0);
-    axi4_ar_len : in std_logic_vector(8-1 downto 0);
-    axi4_ar_size : in std_logic_vector(3-1 downto 0);
-    axi4_ar_burst : in std_logic_vector(2-1 downto 0);
-    axi4_ar_lock : in std_logic;
-    axi4_ar_cache : in std_logic_vector(4-1 downto 0);
-    axi4_ar_prot : in std_logic_vector(3-1 downto 0);
-    axi4_ar_qos : in std_logic_vector(4-1 downto 0);
-    axi4_ar_region : in std_logic_vector(4-1 downto 0);
-    axi4_ar_user : in std_logic_vector(AXI_USER_WIDTH-1 downto 0);
-    axi4_ar_valid : in std_logic;
-    axi4_ar_ready : out std_logic;
+    axi4_aw_id     : in  std_logic_vector(AXI_ID_WIDTH-1 downto 0);
+    axi4_aw_addr   : in  std_logic_vector(AXI_ADDR_WIDTH-1 downto 0);
+    axi4_aw_len    : in  std_logic_vector(8-1 downto 0);
+    axi4_aw_size   : in  std_logic_vector(3-1 downto 0);
+    axi4_aw_burst  : in  std_logic_vector(2-1 downto 0);
+    axi4_aw_lock   : in  std_logic;
+    axi4_aw_cache  : in  std_logic_vector(4-1 downto 0);
+    axi4_aw_prot   : in  std_logic_vector(3-1 downto 0);
+    axi4_aw_qos    : in  std_logic_vector(4-1 downto 0);
+    axi4_aw_region : in  std_logic_vector(4-1 downto 0);
+    axi4_aw_user   : in  std_logic_vector(AXI_USER_WIDTH-1 downto 0);
+    axi4_aw_valid  : in  std_logic;
+    axi4_aw_ready  : out std_logic;
+    axi4_ar_id     : in  std_logic_vector(AXI_ID_WIDTH-1 downto 0);
+    axi4_ar_addr   : in  std_logic_vector(AXI_ADDR_WIDTH-1 downto 0);
+    axi4_ar_len    : in  std_logic_vector(8-1 downto 0);
+    axi4_ar_size   : in  std_logic_vector(3-1 downto 0);
+    axi4_ar_burst  : in  std_logic_vector(2-1 downto 0);
+    axi4_ar_lock   : in  std_logic;
+    axi4_ar_cache  : in  std_logic_vector(4-1 downto 0);
+    axi4_ar_prot   : in  std_logic_vector(3-1 downto 0);
+    axi4_ar_qos    : in  std_logic_vector(4-1 downto 0);
+    axi4_ar_region : in  std_logic_vector(4-1 downto 0);
+    axi4_ar_user   : in  std_logic_vector(AXI_USER_WIDTH-1 downto 0);
+    axi4_ar_valid  : in  std_logic;
+    axi4_ar_ready  : out std_logic;
     -- AXI write data and per-byte write strobes.
-    axi4_w_data : in std_logic_vector(AXI_DATA_WIDTH-1 downto 0);
-    axi4_w_strb : in std_logic_vector(AXI_STRB_WIDTH-1 downto 0);
-    axi4_w_last : in std_logic;
-    axi4_w_user : in std_logic_vector(AXI_USER_WIDTH-1 downto 0);
-    axi4_w_valid : in std_logic;
+    axi4_w_data  : in  std_logic_vector(AXI_DATA_WIDTH-1 downto 0);
+    axi4_w_strb  : in  std_logic_vector(AXI_STRB_WIDTH-1 downto 0);
+    axi4_w_last  : in  std_logic;
+    axi4_w_user  : in  std_logic_vector(AXI_USER_WIDTH-1 downto 0);
+    axi4_w_valid : in  std_logic;
     axi4_w_ready : out std_logic;
     -- AXI read data and write completion channels.
-    axi4_r_id : out std_logic_vector(AXI_ID_WIDTH-1 downto 0);
-    axi4_r_data : out std_logic_vector(AXI_DATA_WIDTH-1 downto 0);
-    axi4_r_resp : out std_logic_vector(2-1 downto 0);
-    axi4_r_last : out std_logic;
-    axi4_r_user : out std_logic_vector(AXI_USER_WIDTH-1 downto 0);
+    axi4_r_id    : out std_logic_vector(AXI_ID_WIDTH-1 downto 0);
+    axi4_r_data  : out std_logic_vector(AXI_DATA_WIDTH-1 downto 0);
+    axi4_r_resp  : out std_logic_vector(2-1 downto 0);
+    axi4_r_last  : out std_logic;
+    axi4_r_user  : out std_logic_vector(AXI_USER_WIDTH-1 downto 0);
     axi4_r_valid : out std_logic;
-    axi4_r_ready : in std_logic;
-    axi4_b_id : out std_logic_vector(AXI_ID_WIDTH-1 downto 0);
-    axi4_b_resp : out std_logic_vector(2-1 downto 0);
-    axi4_b_user : out std_logic_vector(AXI_USER_WIDTH-1 downto 0);
+    axi4_r_ready : in  std_logic;
+    axi4_b_id    : out std_logic_vector(AXI_ID_WIDTH-1 downto 0);
+    axi4_b_resp  : out std_logic_vector(2-1 downto 0);
+    axi4_b_user  : out std_logic_vector(AXI_USER_WIDTH-1 downto 0);
     axi4_b_valid : out std_logic;
-    axi4_b_ready : in std_logic;
+    axi4_b_ready : in  std_logic;
     -- AHB address phase and pipelined data phase.
-    ahb4_hsel : out std_logic;
-    ahb4_haddr : out std_logic_vector(AHB_ADDR_WIDTH-1 downto 0);
-    ahb4_hwdata : out std_logic_vector(AHB_DATA_WIDTH-1 downto 0);
-    ahb4_hrdata : in std_logic_vector(AHB_DATA_WIDTH-1 downto 0);
-    ahb4_hwrite : out std_logic;
-    ahb4_hsize : out std_logic_vector(3-1 downto 0);
-    ahb4_hburst : out std_logic_vector(3-1 downto 0);
-    ahb4_hprot : out std_logic_vector(4-1 downto 0);
-    ahb4_htrans : out std_logic_vector(2-1 downto 0);
+    ahb4_hsel      : out std_logic;
+    ahb4_haddr     : out std_logic_vector(AHB_ADDR_WIDTH-1 downto 0);
+    ahb4_hwdata    : out std_logic_vector(AHB_DATA_WIDTH-1 downto 0);
+    ahb4_hrdata    : in  std_logic_vector(AHB_DATA_WIDTH-1 downto 0);
+    ahb4_hwrite    : out std_logic;
+    ahb4_hsize     : out std_logic_vector(3-1 downto 0);
+    ahb4_hburst    : out std_logic_vector(3-1 downto 0);
+    ahb4_hprot     : out std_logic_vector(4-1 downto 0);
+    ahb4_htrans    : out std_logic_vector(2-1 downto 0);
     ahb4_hmastlock : out std_logic;
-    ahb4_hreadyin : out std_logic;
-    ahb4_hreadyout : in std_logic;
-    ahb4_hresp : in std_logic
+    ahb4_hreadyin  : out std_logic;
+    ahb4_hreadyout : in  std_logic;
+    ahb4_hresp     : in  std_logic
   );
 end entity riscv_axi2ahb;
 
 -- The registered command retains ownership until the target reports completion.
 architecture rtl of riscv_axi2ahb is
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- The legacy interfaces use independent generic names for equal widths.
   constant PLEN : positive := AXI_ADDR_WIDTH;
   constant XLEN : positive := AXI_DATA_WIDTH;
   -- Lane geometry for a naturally aligned, single-beat command.
-  constant LANES : positive := XLEN / 8;
-  constant LSB : positive := 2 + XLEN / 64;
-  constant FULL_SIZE : std_logic_vector(2 downto 0) := std_logic_vector(to_unsigned(LSB, 3));
+  constant LANES     : positive                           := XLEN / 8;
+  constant LSB       : positive                           := 2 + XLEN / 64;
+  constant FULL_SIZE : std_logic_vector(2 downto 0)       := std_logic_vector(to_unsigned(LSB, 3));
   constant ALL_LANES : std_logic_vector(LANES-1 downto 0) := (others => '1');
-  constant NO_LANES : std_logic_vector(LANES-1 downto 0) := (others => '0');
+  constant NO_LANES  : std_logic_vector(LANES-1 downto 0) := (others => '0');
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- The source holds all command fields through the completion edge.
   signal accept_en : std_logic;
   signal cmd_valid : std_logic;
   signal cmd_write : std_logic;
-  signal cmd_addr : std_logic_vector(PLEN-1 downto 0);
+  signal cmd_addr  : std_logic_vector(PLEN-1 downto 0);
   signal cmd_wdata : std_logic_vector(XLEN-1 downto 0);
-  signal cmd_mask : std_logic_vector(LANES-1 downto 0);
-  signal cmd_size : std_logic_vector(2 downto 0);
-  signal cmd_prot : std_logic_vector(2 downto 0);
-  signal cmd_done : std_logic;
+  signal cmd_mask  : std_logic_vector(LANES-1 downto 0);
+  signal cmd_size  : std_logic_vector(2 downto 0);
+  signal cmd_prot  : std_logic_vector(2 downto 0);
+  signal cmd_done  : std_logic;
   signal cmd_error : std_logic;
   signal cmd_rdata : std_logic_vector(XLEN-1 downto 0);
 
@@ -179,14 +184,20 @@ architecture rtl of riscv_axi2ahb is
 
   -- Only an aligned power-of-two group of lanes fits a single AHB transfer.
   signal dst_data_phase : std_logic;
-  signal dst_supported : std_logic;
+  signal dst_supported  : std_logic;
 
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
   -- Compare encoded offsets directly, including before the first reset edge.
   function lane_mask(
     -- Byte address and log2 of the transfer size in bytes.
     addr : std_logic_vector(PLEN-1 downto 0);
     size : std_logic_vector(2 downto 0)
   ) return std_logic_vector is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Selected lanes remain empty for unsupported transfers.
     variable mask : std_logic_vector(LANES-1 downto 0) := NO_LANES;
   begin
@@ -202,6 +213,9 @@ architecture rtl of riscv_axi2ahb is
     return mask;
   end function lane_mask;
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   -- Check word size and address geometry before accepting traffic.
   a_geometry : assert (XLEN = 32 or XLEN = 64) and PLEN >= LSB and
     AHB_DATA_WIDTH = XLEN and AHB_ADDR_WIDTH = PLEN and AXI_STRB_WIDTH >= LANES

@@ -10,10 +10,10 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Core - Memory Management Unit                                 //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              MMU                                                           //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -146,6 +146,10 @@ module pu_riscv_page_walk #(
   input  wire              error_i,
   input  wire [  XLEN-1:0] entry_i
 );
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // Select the VPN and PTE widths for Sv32 and Sv39.
   localparam VPN_BITS = XLEN == 32 ? 10 : 9;
   localparam ROOT_LEVEL = XLEN == 32 ? 1 : 2;

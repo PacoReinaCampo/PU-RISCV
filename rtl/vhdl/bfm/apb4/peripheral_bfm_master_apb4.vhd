@@ -1,18 +1,20 @@
---//////////////////////////////////////////////////////////////////////////////
---                                            __ _      _     _               //
---                                           / _(_)    | |   | |              //
---                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              //
---               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              //
---              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              //
---               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              //
---                  | |                                                       //
---                  |_|                                                       //
---                                                                            //
---                                                                            //
---              Peripheral-NTM for MPSoC                                      //
---              Neural Turing Machine for MPSoC                               //
---                                                                            //
---//////////////////////////////////////////////////////////////////////////////
+--------------------------------------------------------------------------------
+--                                            __ _      _     _               --
+--                                           / _(_)    | |   | |              --
+--                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              --
+--               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              --
+--              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              --
+--               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              --
+--                  | |                                                       --
+--                  |_|                                                       --
+--                                                                            --
+--                                                                            --
+--              MPSoC-RISCV CPU                                               --
+--              Bus functional model for the master                           --
+--              APB4 interface                                                --
+--                                                                            --
+--------------------------------------------------------------------------------
+
 -- Copyright (c) 2022-2025 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -33,7 +35,7 @@
 -- OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 -- THE SOFTWARE.
 --
---//////////////////////////////////////////////////////////////////////////////
+--------------------------------------------------------------------------------
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
@@ -50,8 +52,8 @@ entity peripheral_bfm_master_apb4 is
   );
   port (
     -- Rising-edge clock and active-low asynchronous reset.
-    hclk         : in  std_logic;
-    hreset_n     : in  std_logic;
+    hclk     : in std_logic;
+    hreset_n : in std_logic;
     -- Hold the request or response until both valid and ready are asserted.
     cmd_valid    : in  std_logic;
     cmd_ready    : out std_logic;
@@ -64,27 +66,37 @@ entity peripheral_bfm_master_apb4 is
     result_rdata : out std_logic_vector(XLEN - 1 downto 0);
     result_error : out std_logic;
     -- APB4 transfer and response pins.
-    psel         : out std_logic;
-    penable      : out std_logic;
-    paddr        : out std_logic_vector(PLEN - 1 downto 0);
-    pprot        : out std_logic_vector(3 - 1 downto 0);
-    pwrite       : out std_logic;
-    pstrb        : out std_logic_vector(XLEN / 8 - 1 downto 0);
-    pwdata       : out std_logic_vector(XLEN - 1 downto 0);
-    prdata       : in  std_logic_vector(XLEN - 1 downto 0);
-    pready       : in  std_logic;
-    pslverr      : in  std_logic
+    psel    : out std_logic;
+    penable : out std_logic;
+    paddr   : out std_logic_vector(PLEN - 1 downto 0);
+    pprot   : out std_logic_vector(3 - 1 downto 0);
+    pwrite  : out std_logic;
+    pstrb   : out std_logic_vector(XLEN / 8 - 1 downto 0);
+    pwdata  : out std_logic_vector(XLEN - 1 downto 0);
+    prdata  : in  std_logic_vector(XLEN - 1 downto 0);
+    pready  : in  std_logic;
+    pslverr : in  std_logic
   );
 end entity peripheral_bfm_master_apb4;
 
 -- Single outstanding command initiator.
 architecture rtl of peripheral_bfm_master_apb4 is
+  ------------------------------------------------------------------------------
+  -- Types
+  ------------------------------------------------------------------------------
   -- One transaction occupies the initiator through result acceptance.
   type state_t is (STATE_IDLE, STATE_SETUP_PHASE, STATE_ACCESS_PHASE, STATE_RESPONSE);
+
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Retain the current phase until its handshake completes.
   signal state : state_t;
 
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   assert XLEN = 32 or XLEN = 64 report "Expected a 32-bit or 64-bit data bus" severity failure;
   -- Peripheral access is unprivileged data. PSEL remains asserted during wait states.
   pprot <= "000";

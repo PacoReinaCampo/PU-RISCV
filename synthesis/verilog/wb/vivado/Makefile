@@ -9,7 +9,7 @@
 ##                  |_|                                                          ##
 ##                                                                               ##
 ##                                                                               ##
-##              MPSoC-SPRAM CPU                                                  ##
+##              PU-RISCV CPU                                                     ##
 ##              Synthesis Test Makefile                                          ##
 ##                                                                               ##
 ###################################################################################
@@ -44,8 +44,21 @@
 
 all: synthesize
 
-synthesize:
-	vivado -nojournal -log system.log -mode batch -source system.tcl
+# Independent processor synthesis. PERIOD is in ns and CACHE is in KiB per cache.
+XLEN ?= 32
+# Use the larger device for the standalone RV64 core.
+PART ?= $(if $(filter 64,$(XLEN)),xc7a200tsbg484-1,xc7z020clg484-1)
+PERIOD ?= 200
+CACHE ?= 0
+IMPLEMENT ?= 0
+
+.PHONY: all synthesize rtl clean
+synthesize: rtl
+
+rtl:
+	vivado -nojournal -log rtl_rv$(XLEN).log -mode batch -source system.tcl \
+	  -tclargs rtl $(XLEN) $(PART) $(PERIOD) $(CACHE) $(IMPLEMENT)
 
 clean:
+	rm -f pu_riscv_wb_rv*_*.rpt pu_riscv_wb_rv*_*.dcp
 	rm -rf *.vcd .Xil usage_statistics_webtalk.* *.log *.bit *.edif

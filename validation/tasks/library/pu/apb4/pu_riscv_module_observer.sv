@@ -1,19 +1,20 @@
 ////////////////////////////////////////////////////////////////////////////////
-//                                           __ _      _     _                //
-//                                          / _(_)    | |   | |               //
-//               __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |               //
-//              / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |               //
-//             | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |               //
-//              \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|               //
-//                 | |                                                        //
-//                 |_|                                                        //
+//                                            __ _      _     _               //
+//                                           / _(_)    | |   | |              //
+//                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              //
+//               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              //
+//              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              //
+//               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              //
+//                  | |                                                       //
+//                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//             MPSoC-RISCV CPU                                                //
-//             Debug Controller Simulation Model                              //
-//             AMBA4 AHB-Lite Bus Interface                                   //
+//              MPSoC-RISCV CPU                                               //
+//              Module observer                                               //
+//              Task-based verification for APB4                              //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -51,10 +52,17 @@ module pu_riscv_observer (
   input wire        done_i,
   input wire [31:0] status_i
 );
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Maintain separate counts for the CPU and wrapper interfaces.
   integer retired;
   integer acknowledged;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Tasks
+  //////////////////////////////////////////////////////////////////////////////
   // Require both debug activity and retirement before accepting success.
   task automatic check_completion;
     if (status_i !== 1 || retired == 0 || acknowledged == 0) begin
@@ -65,6 +73,9 @@ module pu_riscv_observer (
     $finish;
   endtask
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   // Reset the activity counters asynchronously and check each rising-edge event.
   always @(posedge clk_i or negedge rst_ni) begin : p_wrapper_activity
     if (!rst_ni) begin

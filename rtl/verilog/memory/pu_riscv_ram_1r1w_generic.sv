@@ -10,10 +10,10 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Memory - Technology Independent (Inferrable) Memory Wrapper   //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              RAM 1r1w generic                                              //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -71,6 +71,9 @@ module pu_riscv_ram_1r1w_generic #(
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Generate
+  //////////////////////////////////////////////////////////////////////////////
   // write side
   generate
     // Partition writes into independently enabled lanes.

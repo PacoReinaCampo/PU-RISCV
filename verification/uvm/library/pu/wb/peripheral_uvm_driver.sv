@@ -9,8 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
+//              MPSoC-RISCV CPU                                               //
+//              Driver                                                        //
+//              UVM verification for Wishbone                                 //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,14 +42,17 @@
 // Run a bounded observation window. Only the tasks harness drives the processor.
 class peripheral_uvm_driver extends uvm_driver #(peripheral_uvm_sequence_item);
   `uvm_component_utils(peripheral_uvm_driver)
+  //////////////////////////////////////////////////////////////////////////////
+  // Variables
+  //////////////////////////////////////////////////////////////////////////////
   // The processor harness provides the observation interface.
   virtual pu_riscv_retire_if vif;
 
-  function new(
-  // Instance name for the UVM hierarchy.
-               input string name,
-               // Owning component in the UVM hierarchy.
-               input uvm_component parent);
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
+  function new(input string name,  // Instance name for the UVM hierarchy.
+               input uvm_component parent);  // Owning component in the UVM hierarchy.
     super.new(name, parent);
   endfunction
 
@@ -57,6 +64,9 @@ class peripheral_uvm_driver extends uvm_driver #(peripheral_uvm_sequence_item);
     end
   endfunction
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Tasks
+  //////////////////////////////////////////////////////////////////////////////
   // Observe execution during the active simulation phase.
   task run_phase(uvm_phase phase);  // Current UVM phase.
     forever begin

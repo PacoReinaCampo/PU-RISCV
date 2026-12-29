@@ -9,8 +9,9 @@
 --                  |_|                                                       --
 --                                                                            --
 --                                                                            --
---              Peripheral-NTM for MPSoC                                      --
---              Neural Turing Machine for MPSoC                               --
+--              MPSoC-RISCV CPU                                               --
+--              Bus interface - Testbench                                     --
+--              VHDL types / TileLink                                         --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -52,7 +53,9 @@ end entity pu_riscv_replay;
 architecture test of pu_riscv_replay is
 
 begin
-
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   -- Pass the selected trace to the type-oriented monitor.
   u_scoreboard : entity work.peripheral_types_model
     generic map (
@@ -75,7 +78,9 @@ end entity peripheral_types_testbench;
 architecture test of peripheral_types_testbench is
 
 begin
-
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   -- Keep the same replay entry point for each processor bus.
   u_replay : entity work.pu_riscv_replay
     generic map (

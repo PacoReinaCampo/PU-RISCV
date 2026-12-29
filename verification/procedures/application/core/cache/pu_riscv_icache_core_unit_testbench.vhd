@@ -10,10 +10,11 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              Core - Core                                                   --
---              AMBA4 AHB-Lite Bus Interface                                  --
+--              pu_riscv_icache_core unit testbench                           --
+--              VHDL procedures                                               --
 --                                                                            --
 --------------------------------------------------------------------------------
+
 -- Copyright (c) 2017-2018 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,7 +39,6 @@
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -48,55 +48,64 @@ use work.pu_riscv_icache_core_unit_procedures_pkg.all;
 entity pu_riscv_icache_core_unit_testbench is
   generic (
     -- Select a physical DUT interface at elaboration.
-    XLEN : positive := 32;
-    RTL_VHDL : boolean := true
+    XLEN     : positive := 32;
+    RTL_VHDL : boolean  := true
   );
 end entity pu_riscv_icache_core_unit_testbench;
 
 -- Keep the component oracle independent of the stimulus and observed pins.
 architecture test of pu_riscv_icache_core_unit_testbench is
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- Freeze the directed scenario configuration.
-  constant PLEN : integer := XLEN;
-  constant PARCEL_SIZE : integer := 64;
-  constant ICACHE_SIZE : integer := 64;
-  constant ICACHE_BLOCK_SIZE : integer := 64;
-  constant ICACHE_WAYS : integer := 2;
+  constant PLEN               : integer := XLEN;
+  constant PARCEL_SIZE        : integer := 64;
+  constant ICACHE_SIZE        : integer := 64;
+  constant ICACHE_BLOCK_SIZE  : integer := 64;
+  constant ICACHE_WAYS        : integer := 2;
   constant ICACHE_REPLACE_ALG : integer := 0;
-  constant TECHNOLOGY : string := "GENERIC";
+  constant TECHNOLOGY         : string  := "GENERIC";
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Only the stimulus process drives input pins.
-  signal rst_ni : std_logic;
-  signal clk_i : std_logic;
-  signal clr_i : std_logic;
-  signal mem_vreq_i : std_logic;
-  signal mem_preq_i : std_logic;
-  signal mem_vadr_i : std_logic_vector(XLEN-1 downto 0);
-  signal mem_padr_i : std_logic_vector(PLEN-1 downto 0);
-  signal mem_size_i : std_logic_vector(2 downto 0);
-  signal mem_lock_i : std_logic;
-  signal mem_prot_i : std_logic_vector(2 downto 0);
-  signal flush_i : std_logic;
-  signal flushrdy_i : std_logic;
+  signal rst_ni        : std_logic;
+  signal clk_i         : std_logic;
+  signal clr_i         : std_logic;
+  signal mem_vreq_i    : std_logic;
+  signal mem_preq_i    : std_logic;
+  signal mem_vadr_i    : std_logic_vector(XLEN-1 downto 0);
+  signal mem_padr_i    : std_logic_vector(PLEN-1 downto 0);
+  signal mem_size_i    : std_logic_vector(2 downto 0);
+  signal mem_lock_i    : std_logic;
+  signal mem_prot_i    : std_logic_vector(2 downto 0);
+  signal flush_i       : std_logic;
+  signal flushrdy_i    : std_logic;
   signal biu_stb_ack_i : std_logic;
-  signal biu_d_ack_i : std_logic;
-  signal biu_adro_i : std_logic_vector(PLEN-1 downto 0);
-  signal biu_q_i : std_logic_vector(XLEN-1 downto 0);
-  signal biu_ack_i : std_logic;
-  signal biu_err_i : std_logic;
+  signal biu_d_ack_i   : std_logic;
+  signal biu_adro_i    : std_logic_vector(PLEN-1 downto 0);
+  signal biu_q_i       : std_logic_vector(XLEN-1 downto 0);
+  signal biu_ack_i     : std_logic;
+  signal biu_err_i     : std_logic;
 
   -- Sample only the component outputs.
-  signal mem_q_o : std_logic_vector(PARCEL_SIZE-1 downto 0);
-  signal mem_ack_o : std_logic;
-  signal mem_err_o : std_logic;
-  signal biu_stb_o : std_logic;
+  signal mem_q_o    : std_logic_vector(PARCEL_SIZE-1 downto 0);
+  signal mem_ack_o  : std_logic;
+  signal mem_err_o  : std_logic;
+  signal biu_stb_o  : std_logic;
   signal biu_adri_o : std_logic_vector(PLEN-1 downto 0);
   signal biu_size_o : std_logic_vector(2 downto 0);
   signal biu_type_o : std_logic_vector(2 downto 0);
   signal biu_lock_o : std_logic;
   signal biu_prot_o : std_logic_vector(2 downto 0);
-  signal biu_we_o : std_logic;
-  signal biu_d_o : std_logic_vector(XLEN-1 downto 0);
+  signal biu_we_o   : std_logic;
+  signal biu_d_o    : std_logic_vector(XLEN-1 downto 0);
 
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
   -- Ordered reference responses for RV32, independent of the sampled pins.
   function expected_rv32 return expected_array_t is
   begin
@@ -136,51 +145,54 @@ architecture test of pu_riscv_icache_core_unit_testbench is
     );
   end function expected_rv64;
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   assert XLEN = 32 or XLEN = 64 report "Unsupported architectural width" severity failure;
 
   -- All controls and observed pins connect directly to this component.
   u_binding : entity work.pu_riscv_icache_core_unit_dut
     generic map (
-      RTL_VHDL => RTL_VHDL,
-      XLEN => XLEN,
-      PLEN => PLEN,
-      PARCEL_SIZE => PARCEL_SIZE,
-      ICACHE_SIZE => ICACHE_SIZE,
-      ICACHE_BLOCK_SIZE => ICACHE_BLOCK_SIZE,
-      ICACHE_WAYS => ICACHE_WAYS,
+      RTL_VHDL           => RTL_VHDL,
+      XLEN               => XLEN,
+      PLEN               => PLEN,
+      PARCEL_SIZE        => PARCEL_SIZE,
+      ICACHE_SIZE        => ICACHE_SIZE,
+      ICACHE_BLOCK_SIZE  => ICACHE_BLOCK_SIZE,
+      ICACHE_WAYS        => ICACHE_WAYS,
       ICACHE_REPLACE_ALG => ICACHE_REPLACE_ALG,
-      TECHNOLOGY => TECHNOLOGY
+      TECHNOLOGY         => TECHNOLOGY
     )
     port map (
-      rst_ni => rst_ni,
-      clk_i => clk_i,
-      clr_i => clr_i,
-      mem_vreq_i => mem_vreq_i,
-      mem_preq_i => mem_preq_i,
-      mem_vadr_i => mem_vadr_i,
-      mem_padr_i => mem_padr_i,
-      mem_size_i => mem_size_i,
-      mem_lock_i => mem_lock_i,
-      mem_prot_i => mem_prot_i,
-      flush_i => flush_i,
-      flushrdy_i => flushrdy_i,
+      rst_ni        => rst_ni,
+      clk_i         => clk_i,
+      clr_i         => clr_i,
+      mem_vreq_i    => mem_vreq_i,
+      mem_preq_i    => mem_preq_i,
+      mem_vadr_i    => mem_vadr_i,
+      mem_padr_i    => mem_padr_i,
+      mem_size_i    => mem_size_i,
+      mem_lock_i    => mem_lock_i,
+      mem_prot_i    => mem_prot_i,
+      flush_i       => flush_i,
+      flushrdy_i    => flushrdy_i,
       biu_stb_ack_i => biu_stb_ack_i,
-      biu_d_ack_i => biu_d_ack_i,
-      biu_adro_i => biu_adro_i,
-      biu_q_i => biu_q_i,
-      biu_ack_i => biu_ack_i,
-      biu_err_i => biu_err_i,
-      mem_q_o => mem_q_o,
-      mem_ack_o => mem_ack_o,
-      mem_err_o => mem_err_o,
-      biu_stb_o => biu_stb_o,
-      biu_adri_o => biu_adri_o,
-      biu_size_o => biu_size_o,
-      biu_type_o => biu_type_o,
-      biu_lock_o => biu_lock_o,
-      biu_prot_o => biu_prot_o,
-      biu_we_o => biu_we_o,
-      biu_d_o => biu_d_o
+      biu_d_ack_i   => biu_d_ack_i,
+      biu_adro_i    => biu_adro_i,
+      biu_q_i       => biu_q_i,
+      biu_ack_i     => biu_ack_i,
+      biu_err_i     => biu_err_i,
+      mem_q_o       => mem_q_o,
+      mem_ack_o     => mem_ack_o,
+      mem_err_o     => mem_err_o,
+      biu_stb_o     => biu_stb_o,
+      biu_adri_o    => biu_adri_o,
+      biu_size_o    => biu_size_o,
+      biu_type_o    => biu_type_o,
+      biu_lock_o    => biu_lock_o,
+      biu_prot_o    => biu_prot_o,
+      biu_we_o      => biu_we_o,
+      biu_d_o       => biu_d_o
     );
 
   -- A missing completion cannot leave the simulator running indefinitely.
@@ -193,10 +205,17 @@ begin
 
   -- Own the stimulus, completed samples and expected sequence selection.
   p_verify : process
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- The monitor must supply exactly one value for every oracle entry.
     variable observed : expected_array_t(1 to 13);
-    variable count : natural := 0;
+    variable count    : natural                   := 0;
 
+    ----------------------------------------------------------------------------
+    -- Procedures
+    ----------------------------------------------------------------------------
     -- Drive edges explicitly. Sample one nanosecond after the falling edge.
     procedure tick is
     begin

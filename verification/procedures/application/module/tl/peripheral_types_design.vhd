@@ -9,6 +9,9 @@
 --                  |_|                                                       --
 --                                                                            --
 --                                                                            --
+--              MPSoC-RISCV CPU                                               --
+--              Bus interface - Design wrapper                                --
+--              VHDL procedures / TileLink                                    --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -50,7 +53,9 @@ end entity peripheral_types_design;
 architecture replay of peripheral_types_design is
 
 begin
-
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   -- Forward the configured trace to the shared replay entry point.
   u_replay : entity work.pu_riscv_replay
     generic map (

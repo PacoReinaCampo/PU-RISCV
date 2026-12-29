@@ -10,8 +10,7 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              RISC-V Package                                                --
---              AMBA4 AHB-Lite Bus Interface                                  --
+--              VHDL types and conversion functions                           --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -51,7 +50,6 @@ package vhdl_pkg is
   -- Types
   ------------------------------------------------------------------------------
   -- Nested vectors with independent bounds at each level.
-
   type std_logic_matrix is array (natural range <>) of std_logic_vector;
   -- Single index for elements of type std_logic_matrix.
   type std_logic_3array is array (natural range <>) of std_logic_matrix;
@@ -114,9 +112,13 @@ package vhdl_pkg is
 
   -- Convert Boolean predicates and reduce vectors to one logic bit.
 
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
   -- Decode only known instruction bits, treating X in the pattern as a wildcard.
   function instruction_matches (
-    actual : std_logic_vector;
+    -- Compare the candidate instruction against the masked opcode pattern.
+    actual  : std_logic_vector;
     pattern : std_logic_vector
   ) return boolean;
 
@@ -165,15 +167,18 @@ package body vhdl_pkg is
   ------------------------------------------------------------------------------
   -- Functions
   ------------------------------------------------------------------------------
-
   -- Decode only known instruction bits, treating X in the pattern as a wildcard.
   function instruction_matches (
-    actual : std_logic_vector;
+    -- Compare the candidate instruction against the masked opcode pattern.
+    actual  : std_logic_vector;
     pattern : std_logic_vector
   ) return boolean is
     alias bits : std_logic_vector(1 to actual'length) is actual;
     alias mask : std_logic_vector(1 to pattern'length) is pattern;
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     if bits'length /= mask'length then
       return false;
     end if;
@@ -191,6 +196,9 @@ package body vhdl_pkg is
     input : boolean
   ) return std_logic is
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     if input then
       return('1');
     else
@@ -204,10 +212,16 @@ package body vhdl_pkg is
     reduce_and_in : std_logic_vector
   ) return std_logic is
 
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Accumulate the AND reduction.
     variable reduce_and_out : std_logic := '1';
 
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     for i in reduce_and_in'range loop
       reduce_and_out := reduce_and_out and reduce_and_in(i);
     end loop;
@@ -222,10 +236,16 @@ package body vhdl_pkg is
     reduce_nand_in : std_logic_vector
   ) return std_logic is
 
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Accumulate the NAND reduction.
     variable reduce_nand_out : std_logic := '1';
 
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     for i in reduce_nand_in'range loop
       reduce_nand_out := reduce_nand_out and reduce_nand_in(i);
     end loop;
@@ -241,10 +261,16 @@ package body vhdl_pkg is
     reduce_nor_in : std_logic_vector
   ) return std_logic is
 
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Accumulate the NOR reduction.
     variable reduce_nor_out : std_logic := '0';
 
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     for i in reduce_nor_in'range loop
       reduce_nor_out := reduce_nor_out or reduce_nor_in(i);
     end loop;
@@ -260,10 +286,16 @@ package body vhdl_pkg is
     reduce_or_in : std_logic_vector
   ) return std_logic is
 
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Accumulate the OR reduction.
     variable reduce_or_out : std_logic := '0';
 
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     for i in reduce_or_in'range loop
       reduce_or_out := reduce_or_out or reduce_or_in(i);
     end loop;
@@ -279,10 +311,16 @@ package body vhdl_pkg is
     reduce_xor_in : std_logic_vector
   ) return std_logic is
 
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Accumulate the XOR reduction.
     variable reduce_xor_out : std_logic := '0';
 
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     for i in reduce_xor_in'range loop
       reduce_xor_out := reduce_xor_out xor reduce_xor_in(i);
     end loop;

@@ -10,8 +10,8 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              TestBench                                                     --
---              APB4 native memory checks                                     --
+--              Bus functional model package                                  --
+--              VHDL types / APB4                                             --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -53,22 +53,35 @@ end entity pu_riscv_bfm_native_apb4;
 
 -- Exercise the APB4 target through reset, normal transfers and rejected addresses.
 architecture test of pu_riscv_bfm_native_apb4 is
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- Byte addresses cover the first word, last word and first invalid word.
   constant LANES : positive := XLEN / 8;
   constant WORDS : positive := 16;
   -- Independent expected data, including the result of replacing byte one.
-  constant FIRST_PATTERN : std_logic_vector(63 downto 0) := x"0123456789ABCDEF";
+  constant FIRST_PATTERN  : std_logic_vector(63 downto 0) := x"0123456789ABCDEF";
   constant SECOND_PATTERN : std_logic_vector(63 downto 0) := x"FEDCBA9876543210";
   constant MERGED_PATTERN : std_logic_vector(63 downto 0) := x"0123456789AB32EF";
 
+  ------------------------------------------------------------------------------
+  -- Types
+  ------------------------------------------------------------------------------
   -- Match the active data width for reads, full writes and lane updates.
   subtype word_t is std_logic_vector(XLEN - 1 downto 0);
+
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- Truncate the oracle to the configured transfer width.
-  constant FIRST_WORD : word_t := FIRST_PATTERN(XLEN - 1 downto 0);
+  constant FIRST_WORD  : word_t := FIRST_PATTERN(XLEN - 1 downto 0);
   constant SECOND_WORD : word_t := SECOND_PATTERN(XLEN - 1 downto 0);
   constant MERGED_WORD : word_t := MERGED_PATTERN(XLEN - 1 downto 0);
-  constant ZERO_WORD : word_t := (others => '0');
+  constant ZERO_WORD   : word_t := (others => '0');
 
+  ------------------------------------------------------------------------------
+  -- Types
+  ------------------------------------------------------------------------------
   -- Select a read, a full-width write or a single byte update.
   type operation_t is (READ_WORD, WRITE_WORD, WRITE_LANE);
   -- Bind the expected response to the command that owns the bus handshake.
@@ -90,68 +103,78 @@ architecture test of pu_riscv_bfm_native_apb4 is
     rejected : std_logic;
   end record response_t;
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Keep every input defined from time zero.
-  signal hclk : std_logic := '0';
-  signal hreset_n : std_logic := '0';
-  signal psel : std_logic := '0';
-  signal penable : std_logic := '0';
-  signal paddr : std_logic_vector(XLEN - 1 downto 0) := (others => '0');
-  signal pprot : std_logic_vector(2 downto 0) := (others => '0');
-  signal pwrite : std_logic := '0';
-  signal pstrb : std_logic_vector(XLEN / 8 - 1 downto 0) := (others => '0');
-  signal pwdata : std_logic_vector(XLEN - 1 downto 0) := (others => '0');
-  signal prdata : std_logic_vector(XLEN - 1 downto 0);
-  signal pready : std_logic;
-  signal pslverr : std_logic;
+  signal hclk     : std_logic                               := '0';
+  signal hreset_n : std_logic                               := '0';
+  signal psel     : std_logic                               := '0';
+  signal penable  : std_logic                               := '0';
+  signal paddr    : std_logic_vector(XLEN - 1 downto 0)     := (others => '0');
+  signal pprot    : std_logic_vector(2 downto 0)            := (others => '0');
+  signal pwrite   : std_logic                               := '0';
+  signal pstrb    : std_logic_vector(XLEN / 8 - 1 downto 0) := (others => '0');
+  signal pwdata   : std_logic_vector(XLEN - 1 downto 0)     := (others => '0');
+  signal prdata   : std_logic_vector(XLEN - 1 downto 0);
+  signal pready   : std_logic;
+  signal pslverr  : std_logic;
+
+  ------------------------------------------------------------------------------
+  -- Components
+  ------------------------------------------------------------------------------
   -- Bind the responder from either the VHDL or the SystemVerilog RTL library.
   component peripheral_bfm_slave_apb4 is
     generic (
       -- Widths in bits and depth in words.
-      XLEN : positive := 64;
-      PLEN : positive := 64;
+      XLEN         : positive := 64;
+      PLEN         : positive := 64;
       MEMORY_DEPTH : positive := 256
     );
     port (
       -- Rising-edge clock and active-low asynchronous reset.
-      hclk         : in  std_logic;
-      hreset_n     : in  std_logic;
+      hclk     : in std_logic;
+      hreset_n : in std_logic;
       -- APB4 transfer and response pins.
-      psel         : in  std_logic;
-      penable      : in  std_logic;
-      paddr        : in  std_logic_vector(PLEN - 1 downto 0);
-      pprot        : in  std_logic_vector(3 - 1 downto 0);
-      pwrite       : in  std_logic;
-      pstrb        : in  std_logic_vector(XLEN / 8 - 1 downto 0);
-      pwdata       : in  std_logic_vector(XLEN - 1 downto 0);
-      prdata       : out std_logic_vector(XLEN - 1 downto 0);
-      pready       : out std_logic;
-      pslverr      : out std_logic
+      psel    : in  std_logic;
+      penable : in  std_logic;
+      paddr   : in  std_logic_vector(PLEN - 1 downto 0);
+      pprot   : in  std_logic_vector(3 - 1 downto 0);
+      pwrite  : in  std_logic;
+      pstrb   : in  std_logic_vector(XLEN / 8 - 1 downto 0);
+      pwdata  : in  std_logic_vector(XLEN - 1 downto 0);
+      prdata  : out std_logic_vector(XLEN - 1 downto 0);
+      pready  : out std_logic;
+      pslverr : out std_logic
     );
   end component;
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   assert XLEN = 32 or XLEN = 64 report "Unsupported BFM width" severity failure;
   hclk <= not hclk after 5 ns;
 
   -- Use the real target with a small memory so boundary checks are explicit.
   u_target : peripheral_bfm_slave_apb4
     generic map (
-      XLEN => XLEN,
-      PLEN => XLEN,
+      XLEN         => XLEN,
+      PLEN         => XLEN,
       MEMORY_DEPTH => WORDS
     )
     port map (
-      hclk => hclk,
+      hclk     => hclk,
       hreset_n => hreset_n,
-      psel => psel,
-      penable => penable,
-      paddr => paddr,
-      pprot => pprot,
-      pwrite => pwrite,
-      pstrb => pstrb,
-      pwdata => pwdata,
-      prdata => prdata,
-      pready => pready,
-      pslverr => pslverr
+      psel     => psel,
+      penable  => penable,
+      paddr    => paddr,
+      pprot    => pprot,
+      pwrite   => pwrite,
+      pstrb    => pstrb,
+      pwdata   => pwdata,
+      prdata   => prdata,
+      pready   => pready,
+      pslverr  => pslverr
     );
 
   -- A missing event cannot leave the simulator waiting indefinitely.
@@ -164,19 +187,29 @@ begin
 
   -- Change inputs on falling edges and inspect handshakes on rising edges.
   p_scenarios : process
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Count successful checks separately from rejected addresses.
-    variable completed : natural := 0;
-    variable readbacks : natural := 0;
+    variable completed   : natural := 0;
+    variable readbacks   : natural := 0;
     variable errors_seen : natural := 0;
 
+    ----------------------------------------------------------------------------
+    -- Procedures
+    ----------------------------------------------------------------------------
     -- The supplied word is write data or the independently predicted read value.
     procedure transfer (
       -- A complete request with its independent readback oracle.
       constant REQUEST : in transaction_t
     ) is
+      --------------------------------------------------------------------------
+      -- Variables
+      --------------------------------------------------------------------------
       -- Retain the request throughout the handshake.
-      variable address : word_t;
-      variable writing : std_logic := '0';
+      variable address       : word_t;
+      variable writing       : std_logic                            := '0';
       variable lanes_enabled : std_logic_vector(LANES - 1 downto 0) := (others => '1');
       -- The data field is only compared on successful reads.
       variable captured : response_t := (ZERO_WORD, 'X');

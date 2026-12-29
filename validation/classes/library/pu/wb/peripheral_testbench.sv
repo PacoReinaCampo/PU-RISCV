@@ -9,10 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              PU-RISCV                                                      //
-//              Processor verification                                        //
+//              MPSoC-RISCV CPU                                               //
+//              Testbench                                                     //
+//              Class-based verification for Wishbone                         //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -37,7 +39,7 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-// The bus-specific tasks bench owns the CPU, RAM, debug stimulus and clock.
+// The bus testbench owns the CPU, RAM, debug stimulus and clock.
 `include "peripheral_package.sv"
 
 // Check processor writebacks and accepted host completions.

@@ -10,8 +10,8 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              RISC-V Package                                                --
---              AMBA4 AHB-Lite Bus Interface                                  --
+--              Interface package                                             --
+--              APB4 interface                                                --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -47,6 +47,9 @@ use ieee.math_real.all;
 -- Shared definitions for APB4.
 package peripheral_apb4_vhdl_pkg is
 
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- APB signal widths.
   constant PADDR_SIZE : integer := 64;
   constant PDATA_SIZE : integer := 64;

@@ -11,7 +11,6 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Core - Instruction Cache (Write Back)                         --
---              AMBA4 AHB-Lite Bus Interface                                  --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -87,25 +86,28 @@ entity pu_riscv_icache_core is
     flushrdy_i : in  std_logic;
 
     -- To BIU
-    biu_stb_o     : out std_logic;      -- access request
-    biu_stb_ack_i : in  std_logic;      -- access acknowledge
-    biu_d_ack_i   : in  std_logic;      -- BIU needs new data (biu_d_o)
-    biu_adri_o    : out std_logic_vector(PLEN-1 downto 0);  -- access start address
-    biu_adro_i    : in  std_logic_vector(PLEN-1 downto 0);
-    biu_size_o    : out std_logic_vector(2 downto 0);       -- transfer size
-    biu_type_o    : out std_logic_vector(2 downto 0);       -- burst type
-    biu_lock_o    : out std_logic;      -- locked transfer
-    biu_prot_o    : out std_logic_vector(2 downto 0);       -- protection bits
-    biu_we_o      : out std_logic;      -- write enable
-    biu_d_o       : out std_logic_vector(XLEN-1 downto 0);  -- write data
-    biu_q_i       : in  std_logic_vector(XLEN-1 downto 0);  -- read data
-    biu_ack_i     : in  std_logic;      -- transfer acknowledge
-    biu_err_i     : in  std_logic       -- transfer error
+    biu_stb_o : out std_logic;          -- access request
+    biu_stb_ack_i : in std_logic;       -- access acknowledge
+    biu_d_ack_i : in std_logic;         -- BIU needs new data (biu_d_o)
+    biu_adri_o : out std_logic_vector(PLEN-1 downto 0);     -- access start address
+    biu_adro_i : in  std_logic_vector(PLEN-1 downto 0);
+    biu_size_o : out std_logic_vector(2 downto 0);          -- transfer size
+    biu_type_o : out std_logic_vector(2 downto 0);          -- burst type
+    biu_lock_o : out std_logic;         -- locked transfer
+    biu_prot_o : out std_logic_vector(2 downto 0);          -- protection bits
+    biu_we_o : out std_logic;           -- write enable
+    biu_d_o : out std_logic_vector(XLEN-1 downto 0);        -- write data
+    biu_q_i : in std_logic_vector(XLEN-1 downto 0);         -- read data
+    biu_ack_i : in std_logic;           -- transfer acknowledge
+    biu_err_i : in std_logic            -- transfer error
     );
 end pu_riscv_icache_core;
 
 -- Compare tags in parallel and refill instruction data through the bus interface.
 architecture rtl of pu_riscv_icache_core is
+  ------------------------------------------------------------------------------
+  -- Components
+  ------------------------------------------------------------------------------
   component pu_riscv_ram_1rw
     generic (
       -- Address and data widths.
@@ -128,32 +130,29 @@ architecture rtl of pu_riscv_icache_core is
   end component;
 
   ------------------------------------------------------------------------------
-  -- Constants
-  ------------------------------------------------------------------------------
-
-  ------------------------------------------------------------------------------
   -- Cache
   ------------------------------------------------------------------------------
-  constant PAGE_SIZE    : integer := 4*1024;  -- 4KB pages
-  constant MAX_IDX_BITS : integer := integer(log2(real(PAGE_SIZE)))-integer(log2(real(ICACHE_BLOCK_SIZE)));  -- Maximum IDX_BITS
-
-  constant SETS         : integer := (ICACHE_SIZE*1024)/ICACHE_BLOCK_SIZE/ICACHE_WAYS;  -- Number of sets TO-DO:SETS=1 doesn't work
-  constant BLK_OFF_BITS : integer := integer(log2(real(ICACHE_BLOCK_SIZE)));  -- Number of BlockOffset bits
-  constant IDX_BITS     : integer := integer(log2(real(SETS)));  -- Number of Index-bits
-  constant TAG_BITS     : integer := XLEN-IDX_BITS-BLK_OFF_BITS;  -- Number of TAG-bits
-  constant BLK_BITS     : integer := 8*ICACHE_BLOCK_SIZE;  -- Total number of bits in a Block
-  constant BURST_SIZE   : integer := BLK_BITS/XLEN;  -- Number of transfers to load 1 Block
-  constant BURST_BITS   : integer := integer(log2(real(BURST_SIZE)));
-  constant BURST_OFF    : integer := XLEN/8;
-  constant BURST_LSB    : integer := integer(log2(real(BURST_OFF)));
-
-  -- BLOCK decoding
-  constant DAT_OFF_BITS    : integer := integer(log2(real(BLK_BITS/XLEN)));  -- Offset in block
-  constant PARCEL_OFF_BITS : integer := integer(log2(real(XLEN/16)));  -- Addressable halfwords per beat
 
   ------------------------------------------------------------------------------
   -- Constants
   ------------------------------------------------------------------------------
+  constant PAGE_SIZE : integer := 4*1024;     -- 4KB pages
+  constant MAX_IDX_BITS : integer := integer(log2(real(PAGE_SIZE)))-integer(log2(real(ICACHE_BLOCK_SIZE)));  -- Maximum IDX_BITS
+
+  constant SETS : integer := (ICACHE_SIZE*1024)/ICACHE_BLOCK_SIZE/ICACHE_WAYS;          -- Number of sets TO-DO:SETS=1 doesn't work
+  constant BLK_OFF_BITS : integer := integer(log2(real(ICACHE_BLOCK_SIZE)));  -- Number of BlockOffset bits
+  constant IDX_BITS : integer := integer(log2(real(SETS)));      -- Number of Index-bits
+  constant TAG_BITS : integer := XLEN-IDX_BITS-BLK_OFF_BITS;      -- Number of TAG-bits
+  constant BLK_BITS : integer := 8*ICACHE_BLOCK_SIZE;      -- Total number of bits in a Block
+  constant BURST_SIZE : integer := BLK_BITS/XLEN;    -- Number of transfers to load 1 Block
+  constant BURST_BITS : integer := integer(log2(real(BURST_SIZE)));
+  constant BURST_OFF  : integer := XLEN/8;
+  constant BURST_LSB  : integer := integer(log2(real(BURST_OFF)));
+
+  -- BLOCK decoding
+  constant DAT_OFF_BITS : integer := integer(log2(real(BLK_BITS/XLEN)));     -- Offset in block
+  constant PARCEL_OFF_BITS : integer := integer(log2(real(XLEN/16)));  -- Addressable halfwords per beat
+
   -- Transfer tracking states.
   constant ARMED        : std_logic_vector(2 downto 0) := "000";
   constant FLUSH        : std_logic_vector(2 downto 0) := "001";
@@ -179,6 +178,9 @@ architecture rtl of pu_riscv_icache_core is
     size : std_logic_vector(2 downto 0);
     adr  : std_logic_vector(XLEN-1 downto 0)
     ) return std_logic_vector is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Low address bits for byte lane selection.
     variable adr_lsbs       : std_logic_vector(integer(log2(real(XLEN/8)))-1 downto 0);
     variable size2be_return : std_logic_vector (XLEN/8-1 downto 0);
@@ -202,9 +204,8 @@ architecture rtl of pu_riscv_icache_core is
   end size2be;
 
   ------------------------------------------------------------------------------
-  -- Variables
+  -- Signals
   ------------------------------------------------------------------------------
-
   -- Memory Interface State Machine Section
   signal mem_vreq_dly : std_logic;
   signal mem_preq_dly : std_logic;
@@ -222,10 +223,10 @@ architecture rtl of pu_riscv_icache_core is
   signal memfsm_state : std_logic_vector(2 downto 0);
 
   -- Cache Section
-  signal tag_idx      : std_logic_vector(IDX_BITS-1 downto 0);
-  signal tag_idx_dly  : std_logic_vector(IDX_BITS-1 downto 0);  -- delayed version for writing valid/dirty
+  signal tag_idx     : std_logic_vector(IDX_BITS-1 downto 0);
+  signal tag_idx_dly : std_logic_vector(IDX_BITS-1 downto 0);   -- delayed version for writing valid/dirty
   signal tag_idx_hold : std_logic_vector(IDX_BITS-1 downto 0);  -- stretched version for writing TAG during fill
-  signal vadr_idx     : std_logic_vector(IDX_BITS-1 downto 0);  -- index bits extracted from vadr_i
+  signal vadr_idx : std_logic_vector(IDX_BITS-1 downto 0);      -- index bits extracted from vadr_i
   signal vadr_dly_idx : std_logic_vector(IDX_BITS-1 downto 0);  -- index bits extracted from vadr_dly
   signal padr_idx     : std_logic_vector(IDX_BITS-1 downto 0);
   signal padr_dly_idx : std_logic_vector(IDX_BITS-1 downto 0);
@@ -268,7 +269,7 @@ architecture rtl of pu_riscv_icache_core is
   signal cache_q   : std_logic_vector(XLEN-1 downto 0);
 
   -- Replacement way selection.
-  signal way_random           : std_logic_vector(19 downto 0) := (others => '0');
+  signal way_random           : std_logic_vector(19 downto 0)            := (others => '0');
   signal fill_way_select      : std_logic_vector(ICACHE_WAYS-1 downto 0);
   signal fill_way_select_hold : std_logic_vector(ICACHE_WAYS-1 downto 0);
 
@@ -287,9 +288,9 @@ architecture rtl of pu_riscv_icache_core is
   signal biufsm_ack           : std_logic;
   signal biufsm_err           : std_logic;
   signal biufsm_ack_write_way : std_logic;  -- BIU FSM should generate biufsm_ack on WRITE_WAY
-  signal biu_buffer           : std_logic_vector(BLK_BITS-1 downto 0);
-  signal biu_buffer_valid     : std_logic_vector(BURST_SIZE-1 downto 0);
-  signal in_biubuffer         : std_logic;
+  signal biu_buffer       : std_logic_vector(BLK_BITS-1 downto 0);
+  signal biu_buffer_valid : std_logic_vector(BURST_SIZE-1 downto 0);
+  signal in_biubuffer     : std_logic;
 
   -- Stored bus request fields.
   signal biu_adri_hold : std_logic_vector(PLEN-1 downto 0);
@@ -306,24 +307,23 @@ architecture rtl of pu_riscv_icache_core is
 
   -- To BIU
   signal biu_adri : std_logic_vector(PLEN-1 downto 0);  -- access start address
-  signal biu_d    : std_logic_vector(XLEN-1 downto 0);  -- write data
+  signal biu_d : std_logic_vector(XLEN-1 downto 0);     -- write data
 
   -- Adapt active-high cache writes to the active-low VHDL single-port RAM.
   signal tag_we_n : std_logic_vector(tag_we'range);
   signal dat_we_n : std_logic_vector(dat_we'range);
   signal dat_be_n : std_logic_vector(dat_be'range);
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   tag_we_n <= not tag_we;
   dat_we_n <= not dat_we;
   dat_be_n <= not dat_be;
-  ------------------------------------------------------------------------------
-  -- Module Body
-  ------------------------------------------------------------------------------
 
   ------------------------------------------------------------------------------
   -- Memory Interface State Machine
   ------------------------------------------------------------------------------
-
   -- generate cache_* signals
   mem_be <= size2be(mem_size_i, mem_vadr_i) when mem_vreq_i = '1' else (others => '0');
 
@@ -491,11 +491,9 @@ begin
   ------------------------------------------------------------------------------
   -- End Memory Interface State Machine
   ------------------------------------------------------------------------------
-
   ------------------------------------------------------------------------------
   -- TAG and Data memory
   ------------------------------------------------------------------------------
-
   -- TAG
   -- Replicate tag ways across the selected range.
   gen_tag_ways : for way in 0 to ICACHE_WAYS - 1 generate
@@ -604,11 +602,9 @@ begin
   ------------------------------------------------------------------------------
   -- END TAG and Data memory
   ------------------------------------------------------------------------------
-
   ------------------------------------------------------------------------------
   -- TAG and Data memory control signals
   ------------------------------------------------------------------------------
-
   -- Random generator for RANDOM replacement algorithm
   p_choose_replacement : process (clk_i, rst_ni)
   begin
@@ -623,7 +619,8 @@ begin
 
   -- select which way to fill
   fill_way_select <= std_logic_vector(to_unsigned(1, ICACHE_WAYS))
-                     when (ICACHE_WAYS = 1) else std_logic_vector(to_unsigned(2**(to_integer(unsigned(way_random)) mod ICACHE_WAYS), ICACHE_WAYS));
+                     when (ICACHE_WAYS = 1) else std_logic_vector(
+                       shift_left(to_unsigned(1, ICACHE_WAYS), to_integer(unsigned(way_random)) mod ICACHE_WAYS));
 
   -- Remember the replacement way until both arrays accept the refill.
   p_hold_way : process(clk_i)
@@ -762,6 +759,10 @@ begin
 
   -- DAT Write Data
   p_select_data_input : process (biu_adro_i, biu_buffer, biu_q_i, biufsm_ack)
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Starting bit of the acknowledged beat within the cache line.
     variable bit_offset : natural;
   begin
@@ -775,7 +776,6 @@ begin
   ------------------------------------------------------------------------------
   -- TAG and Data memory control signals
   ------------------------------------------------------------------------------
-
   ------------------------------------------------------------------------------
   -- Bus Interface State Machine
   ------------------------------------------------------------------------------

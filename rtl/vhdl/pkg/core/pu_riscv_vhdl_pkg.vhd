@@ -10,8 +10,7 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              RISC-V Package                                                --
---              AMBA4 AHB-Lite Bus Interface                                  --
+--              Instruction and processor definitions                         --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -51,13 +50,16 @@ package pu_riscv_vhdl_pkg is
   -- Execution Unit
   ------------------------------------------------------------------------------
 
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- Core Parameters
   constant XLEN : integer := 64;
   constant PLEN : integer := 64;
   constant FLEN : integer := 64;
 
   constant PC_INIT : std_logic_vector(XLEN-1 downto 0) := X"0000000080000000";  -- Start here after reset
-  constant BASE    : std_logic_vector(XLEN-1 downto 0) := PC_INIT;  -- offset where to load program in memory
+  constant BASE : std_logic_vector(XLEN-1 downto 0) := PC_INIT;     -- offset where to load program in memory
 
   constant INIT_FILE : string := "test.hex";
 
@@ -98,17 +100,17 @@ package pu_riscv_vhdl_pkg is
   constant BP_LOCAL_BITS     : integer := 10;
   constant BP_LOCAL_BITS_LSB : integer := 2;
 
-  constant ICACHE_SIZE       : integer := 64;  -- in KBytes
+  constant ICACHE_SIZE : integer := 64;        -- in KBytes
   constant ICACHE_BLOCK_SIZE : integer := 64;  -- in Bytes
-  constant ICACHE_WAYS       : integer := 2;   -- 'n'-way set associative
+  constant ICACHE_WAYS : integer := 2;         -- 'n'-way set associative
 
   constant ICACHE_REPLACE_ALG : std_logic := '0';
   constant ITCM_SIZE          : integer   := 0;
 
-  constant DCACHE_SIZE       : integer := 64;  -- in KBytes
+  constant DCACHE_SIZE : integer := 64;        -- in KBytes
   constant DCACHE_BLOCK_SIZE : integer := 64;  -- in Bytes
-  constant DCACHE_WAYS       : integer := 2;   -- 'n'-way set associative
-  constant WRITEBUFFER_SIZE  : integer := 8;
+  constant DCACHE_WAYS : integer := 2;         -- 'n'-way set associative
+  constant WRITEBUFFER_SIZE : integer := 8;
 
   -- Data cache replacement policy.
   constant DCACHE_REPLACE_ALG : std_logic := '0';
@@ -166,7 +168,6 @@ package pu_riscv_vhdl_pkg is
   ------------------------------------------------------------------------------
   -- Execution Unit
   ------------------------------------------------------------------------------
-
   -- RISCV Opcodes Package
   constant ILEN      : integer                           := 64;
   constant INSTR_NOP : std_logic_vector(ILEN-1 downto 0) := X"0000000000000013";
@@ -256,7 +257,7 @@ package pu_riscv_vhdl_pkg is
   constant SRAW  : std_logic_vector(15 downto 0) := "X010000010101110";
 
   -- pseudo instructions
-  constant SYSTEM  : std_logic_vector(15 downto 0) := "0XXXXXXX00011100";  -- excludes RDxxx instructions
+  constant SYSTEM : std_logic_vector(15 downto 0) := "0XXXXXXX00011100";   -- excludes RDxxx instructions
   constant MISCMEM : std_logic_vector(15 downto 0) := "0XXXXXXXXXX00011";
 
   -- SYSTEM/MISC_MEM opcodes
@@ -328,7 +329,6 @@ package pu_riscv_vhdl_pkg is
   ------------------------------------------------------------------------------
   -- Memory Unit
   ------------------------------------------------------------------------------
-
   -- Memory region attribute encodings.
   constant MEM_TYPE_EMPTY : std_logic_vector(1 downto 0) := "00";
   constant MEM_TYPE_MAIN  : std_logic_vector(1 downto 0) := "01";
@@ -344,7 +344,6 @@ package pu_riscv_vhdl_pkg is
   ------------------------------------------------------------------------------
   -- State Unit
   ------------------------------------------------------------------------------
-
   -- Per Supervisor Spec draft 1.10
 
   -- PMP-CFG Register
@@ -359,25 +358,25 @@ package pu_riscv_vhdl_pkg is
   -- CSR mapping
   -- User
   -- User Trap Setup
-  constant USTATUS      : std_logic_vector(11 downto 0) := X"000";
-  constant UIE          : std_logic_vector(11 downto 0) := X"004";
-  constant UTVEC        : std_logic_vector(11 downto 0) := X"005";
+  constant USTATUS : std_logic_vector(11 downto 0) := X"000";
+  constant UIE     : std_logic_vector(11 downto 0) := X"004";
+  constant UTVEC   : std_logic_vector(11 downto 0) := X"005";
   -- User Trap Handling
-  constant USCRATCH     : std_logic_vector(11 downto 0) := X"040";
-  constant UEPC         : std_logic_vector(11 downto 0) := X"041";
-  constant UCAUSE       : std_logic_vector(11 downto 0) := X"042";
-  constant UBADADDR     : std_logic_vector(11 downto 0) := X"043";
-  constant UTVAL        : std_logic_vector(11 downto 0) := X"043";
-  constant UIP          : std_logic_vector(11 downto 0) := X"044";
+  constant USCRATCH : std_logic_vector(11 downto 0) := X"040";
+  constant UEPC     : std_logic_vector(11 downto 0) := X"041";
+  constant UCAUSE   : std_logic_vector(11 downto 0) := X"042";
+  constant UBADADDR : std_logic_vector(11 downto 0) := X"043";
+  constant UTVAL    : std_logic_vector(11 downto 0) := X"043";
+  constant UIP      : std_logic_vector(11 downto 0) := X"044";
   -- User Floating-Point CSRs
-  constant FFLAGS       : std_logic_vector(11 downto 0) := X"001";
-  constant FRM          : std_logic_vector(11 downto 0) := X"002";
-  constant FCSR         : std_logic_vector(11 downto 0) := X"003";
+  constant FFLAGS : std_logic_vector(11 downto 0) := X"001";
+  constant FRM    : std_logic_vector(11 downto 0) := X"002";
+  constant FCSR   : std_logic_vector(11 downto 0) := X"003";
   -- User Counters/Timers
-  constant CYCLE        : std_logic_vector(11 downto 0) := X"C00";
-  constant TIMEX        : std_logic_vector(11 downto 0) := X"C01";
-  constant INSTRET      : std_logic_vector(11 downto 0) := X"C02";
-  constant HPMCOUNTER3  : std_logic_vector(11 downto 0) := X"C03";  -- until HPMCOUNTER31='hC1F
+  constant CYCLE       : std_logic_vector(11 downto 0) := X"C00";
+  constant TIMEX       : std_logic_vector(11 downto 0) := X"C01";
+  constant INSTRET     : std_logic_vector(11 downto 0) := X"C02";
+  constant HPMCOUNTER3 : std_logic_vector(11 downto 0) := X"C03";   -- until HPMCOUNTER31='hC1F
   constant CYCLEH       : std_logic_vector(11 downto 0) := X"C80";
   constant TIMEH        : std_logic_vector(11 downto 0) := X"C81";
   constant INSTRETH     : std_logic_vector(11 downto 0) := X"C82";
@@ -392,21 +391,21 @@ package pu_riscv_vhdl_pkg is
   constant STVEC      : std_logic_vector(11 downto 0) := X"105";
   constant SCOUNTEREN : std_logic_vector(11 downto 0) := X"106";
   -- Supervisor Trap Handling
-  constant SSCRATCH   : std_logic_vector(11 downto 0) := X"140";
-  constant SEPC       : std_logic_vector(11 downto 0) := X"141";
-  constant SCAUSE     : std_logic_vector(11 downto 0) := X"142";
-  constant STVAL      : std_logic_vector(11 downto 0) := X"143";
-  constant SIP        : std_logic_vector(11 downto 0) := X"144";
+  constant SSCRATCH : std_logic_vector(11 downto 0) := X"140";
+  constant SEPC     : std_logic_vector(11 downto 0) := X"141";
+  constant SCAUSE   : std_logic_vector(11 downto 0) := X"142";
+  constant STVAL    : std_logic_vector(11 downto 0) := X"143";
+  constant SIP      : std_logic_vector(11 downto 0) := X"144";
   -- Supervisor Protection and Translation
-  constant SATP       : std_logic_vector(11 downto 0) := X"180";
+  constant SATP : std_logic_vector(11 downto 0) := X"180";
 
   -- Hypervisor
   -- Hypervisor trap setup
-  constant HSTATUS  : std_logic_vector(11 downto 0) := X"200";
-  constant HEDELEG  : std_logic_vector(11 downto 0) := X"202";
-  constant HIDELEG  : std_logic_vector(11 downto 0) := X"203";
-  constant HIE      : std_logic_vector(11 downto 0) := X"204";
-  constant HTVEC    : std_logic_vector(11 downto 0) := X"205";
+  constant HSTATUS : std_logic_vector(11 downto 0) := X"200";
+  constant HEDELEG : std_logic_vector(11 downto 0) := X"202";
+  constant HIDELEG : std_logic_vector(11 downto 0) := X"203";
+  constant HIE     : std_logic_vector(11 downto 0) := X"204";
+  constant HTVEC   : std_logic_vector(11 downto 0) := X"205";
   -- Hypervisor Trap Handling
   constant HSCRATCH : std_logic_vector(11 downto 0) := X"240";
   constant HEPC     : std_logic_vector(11 downto 0) := X"241";
@@ -416,51 +415,51 @@ package pu_riscv_vhdl_pkg is
 
   -- Machine
   -- Machine Information
-  constant MVENDORID  : std_logic_vector(11 downto 0) := X"F11";
-  constant MARCHID    : std_logic_vector(11 downto 0) := X"F12";
-  constant MIMPID     : std_logic_vector(11 downto 0) := X"F13";
-  constant MHARTID    : std_logic_vector(11 downto 0) := X"F14";
+  constant MVENDORID : std_logic_vector(11 downto 0) := X"F11";
+  constant MARCHID   : std_logic_vector(11 downto 0) := X"F12";
+  constant MIMPID    : std_logic_vector(11 downto 0) := X"F13";
+  constant MHARTID   : std_logic_vector(11 downto 0) := X"F14";
   -- Machine Trap Setup
-  constant MSTATUS    : std_logic_vector(11 downto 0) := X"300";
-  constant MISA       : std_logic_vector(11 downto 0) := X"301";
-  constant MEDELEG    : std_logic_vector(11 downto 0) := X"302";
-  constant MIDELEG    : std_logic_vector(11 downto 0) := X"303";
-  constant MIE        : std_logic_vector(11 downto 0) := X"304";
-  constant MNMIVEC    : std_logic_vector(11 downto 0) := X"7C0";  -- ROALOGIC NMI Vector
+  constant MSTATUS : std_logic_vector(11 downto 0) := X"300";
+  constant MISA    : std_logic_vector(11 downto 0) := X"301";
+  constant MEDELEG : std_logic_vector(11 downto 0) := X"302";
+  constant MIDELEG : std_logic_vector(11 downto 0) := X"303";
+  constant MIE     : std_logic_vector(11 downto 0) := X"304";
+  constant MNMIVEC : std_logic_vector(11 downto 0) := X"7C0";     -- ROALOGIC NMI Vector
   constant MTVEC      : std_logic_vector(11 downto 0) := X"305";
   constant MCOUNTEREN : std_logic_vector(11 downto 0) := X"306";
   -- Machine Trap Handling
-  constant MSCRATCH   : std_logic_vector(11 downto 0) := X"340";
-  constant MEPC       : std_logic_vector(11 downto 0) := X"341";
-  constant MCAUSE     : std_logic_vector(11 downto 0) := X"342";
-  constant MTVAL      : std_logic_vector(11 downto 0) := X"343";
-  constant MIP        : std_logic_vector(11 downto 0) := X"344";
+  constant MSCRATCH : std_logic_vector(11 downto 0) := X"340";
+  constant MEPC     : std_logic_vector(11 downto 0) := X"341";
+  constant MCAUSE   : std_logic_vector(11 downto 0) := X"342";
+  constant MTVAL    : std_logic_vector(11 downto 0) := X"343";
+  constant MIP      : std_logic_vector(11 downto 0) := X"344";
   -- Machine Protection and Translation
-  constant PMPCFG0    : std_logic_vector(11 downto 0) := X"3A0";
-  constant PMPCFG1    : std_logic_vector(11 downto 0) := X"3A1";  -- RV32 only
-  constant PMPCFG2    : std_logic_vector(11 downto 0) := X"3A2";
-  constant PMPCFG3    : std_logic_vector(11 downto 0) := X"3A3";  -- RV32 only
-  constant PMPADDR0   : std_logic_vector(11 downto 0) := X"3B0";
-  constant PMPADDR1   : std_logic_vector(11 downto 0) := X"3B1";
-  constant PMPADDR2   : std_logic_vector(11 downto 0) := X"3B2";
-  constant PMPADDR3   : std_logic_vector(11 downto 0) := X"3B3";
-  constant PMPADDR4   : std_logic_vector(11 downto 0) := X"3B4";
-  constant PMPADDR5   : std_logic_vector(11 downto 0) := X"3B5";
-  constant PMPADDR6   : std_logic_vector(11 downto 0) := X"3B6";
-  constant PMPADDR7   : std_logic_vector(11 downto 0) := X"3B7";
-  constant PMPADDR8   : std_logic_vector(11 downto 0) := X"3B8";
-  constant PMPADDR9   : std_logic_vector(11 downto 0) := X"3B9";
-  constant PMPADDR10  : std_logic_vector(11 downto 0) := X"3BA";
-  constant PMPADDR11  : std_logic_vector(11 downto 0) := X"3BB";
-  constant PMPADDR12  : std_logic_vector(11 downto 0) := X"3BC";
-  constant PMPADDR13  : std_logic_vector(11 downto 0) := X"3BD";
-  constant PMPADDR14  : std_logic_vector(11 downto 0) := X"3BE";
-  constant PMPADDR15  : std_logic_vector(11 downto 0) := X"3BF";
+  constant PMPCFG0 : std_logic_vector(11 downto 0) := X"3A0";
+  constant PMPCFG1 : std_logic_vector(11 downto 0) := X"3A1";     -- RV32 only
+  constant PMPCFG2 : std_logic_vector(11 downto 0) := X"3A2";
+  constant PMPCFG3 : std_logic_vector(11 downto 0) := X"3A3";     -- RV32 only
+  constant PMPADDR0  : std_logic_vector(11 downto 0) := X"3B0";
+  constant PMPADDR1  : std_logic_vector(11 downto 0) := X"3B1";
+  constant PMPADDR2  : std_logic_vector(11 downto 0) := X"3B2";
+  constant PMPADDR3  : std_logic_vector(11 downto 0) := X"3B3";
+  constant PMPADDR4  : std_logic_vector(11 downto 0) := X"3B4";
+  constant PMPADDR5  : std_logic_vector(11 downto 0) := X"3B5";
+  constant PMPADDR6  : std_logic_vector(11 downto 0) := X"3B6";
+  constant PMPADDR7  : std_logic_vector(11 downto 0) := X"3B7";
+  constant PMPADDR8  : std_logic_vector(11 downto 0) := X"3B8";
+  constant PMPADDR9  : std_logic_vector(11 downto 0) := X"3B9";
+  constant PMPADDR10 : std_logic_vector(11 downto 0) := X"3BA";
+  constant PMPADDR11 : std_logic_vector(11 downto 0) := X"3BB";
+  constant PMPADDR12 : std_logic_vector(11 downto 0) := X"3BC";
+  constant PMPADDR13 : std_logic_vector(11 downto 0) := X"3BD";
+  constant PMPADDR14 : std_logic_vector(11 downto 0) := X"3BE";
+  constant PMPADDR15 : std_logic_vector(11 downto 0) := X"3BF";
 
   -- Machine Counters/Timers
-  constant MCYCLE        : std_logic_vector(11 downto 0) := X"B00";
-  constant MINSTRET      : std_logic_vector(11 downto 0) := X"B02";
-  constant MHPMCOUNTER3  : std_logic_vector(11 downto 0) := X"B03";  -- until MHPMCOUNTER31='hB1F
+  constant MCYCLE       : std_logic_vector(11 downto 0) := X"B00";
+  constant MINSTRET     : std_logic_vector(11 downto 0) := X"B02";
+  constant MHPMCOUNTER3 : std_logic_vector(11 downto 0) := X"B03";   -- until MHPMCOUNTER31='hB1F
   constant MCYCLEH       : std_logic_vector(11 downto 0) := X"B80";
   constant MINSTRETH     : std_logic_vector(11 downto 0) := X"B82";
   constant MHPMCOUNTER3H : std_logic_vector(11 downto 0) := X"B83";  -- until MHPMCOUNTER31H='hB9F
@@ -555,16 +554,15 @@ package pu_riscv_vhdl_pkg is
   ------------------------------------------------------------------------------
   -- Debug Unit
   ------------------------------------------------------------------------------
-
   -- One Debug Unit per Hardware Thread (hart)
   constant DU_ADDR_SIZE : integer := 12;  -- 12bit internal address bus
 
   constant MAX_BREAKPOINTS : integer := 8;
 
   -- Debug Unit Memory Map
-  ------------------------------------------------------------------------------
+  -- Debug address fields
   -- addr_bits  Description
-  --------------------------------
+  -- Bit positions are numbered from zero.
   -- 15-12      Debug bank
   -- 11- 0      Address inside bank
 
@@ -583,7 +581,6 @@ package pu_riscv_vhdl_pkg is
   -- 0 00 10 ie
   -- 0 00 11 cause
   --  reserved
-  ------------------------------------------------------------------------------
   -- 1 0000 BP0 Ctrl
   -- 1 0001 BP0 Data
   -- 1 0010 BP1 Ctrl
@@ -592,10 +589,10 @@ package pu_riscv_vhdl_pkg is
   -- 1 1110 BP7 Ctrl
   -- 1 1111 BP7 Data
 
-  constant DBG_CTRL    : std_logic_vector(DU_ADDR_SIZE-1 downto 0) := X"000";  -- debug control
-  constant DBG_HIT     : std_logic_vector(DU_ADDR_SIZE-1 downto 0) := X"001";  -- debug HIT register
-  constant DBG_IE      : std_logic_vector(DU_ADDR_SIZE-1 downto 0) := X"002";  -- debug interrupt enable (which exception halts the CPU?)
-  constant DBG_CAUSE   : std_logic_vector(DU_ADDR_SIZE-1 downto 0) := X"003";  -- debug cause (which exception halted the CPU?)
+  constant DBG_CTRL : std_logic_vector(DU_ADDR_SIZE-1 downto 0) := X"000";     -- debug control
+  constant DBG_HIT : std_logic_vector(DU_ADDR_SIZE-1 downto 0) := X"001";      -- debug HIT register
+  constant DBG_IE : std_logic_vector(DU_ADDR_SIZE-1 downto 0) := X"002";       -- debug interrupt enable (which exception halts the CPU?)
+  constant DBG_CAUSE : std_logic_vector(DU_ADDR_SIZE-1 downto 0) := X"003";    -- debug cause (which exception halted the CPU?)
   constant DBG_BPCTRL0 : std_logic_vector(DU_ADDR_SIZE-1 downto 0) := X"010";  -- hardware breakpoint0 control
   constant DBG_BPDATA0 : std_logic_vector(DU_ADDR_SIZE-1 downto 0) := X"011";  -- hardware breakpoint0 data
   constant DBG_BPCTRL1 : std_logic_vector(DU_ADDR_SIZE-1 downto 0) := X"012";  -- hardware breakpoint1 control
@@ -638,10 +635,11 @@ package pu_riscv_vhdl_pkg is
   constant DBG_PPC : std_logic_vector(11 downto 0) := X"201";
 
   -- Bank2 - CSRs
-  ------------------------------------------------------------------------------
   -- Direct mapping to the 12bit CSR address space
 
-
+  ------------------------------------------------------------------------------
+  -- Types
+  ------------------------------------------------------------------------------
   -- Zba, Zbb, Zbs and Zbc share a single decode in ID and EX.
   -- Register and immediate forms use the same operation after operand selection.
   type bit_operation_t is (
@@ -685,20 +683,32 @@ package pu_riscv_vhdl_pkg is
     BM_CLMULR
   );
 
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
+  -- Decode the supported bit manipulation operations for the current XLEN.
   function decode_bit_operation (
+    -- Instruction word and RV32 mode selection.
     insn : std_logic_vector(31 downto 0);
     rv32 : std_logic
   ) return bit_operation_t;
 end pu_riscv_vhdl_pkg;
 
 package body pu_riscv_vhdl_pkg is
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
   -- Match all fixed fields, including rs2 for unary operations.
   -- RV32 rejects a sixth immediate shift bit. Word forms require RV64.
   function decode_bit_operation (
+    -- Instruction word and RV32 mode selection.
     insn : std_logic_vector(31 downto 0);
     rv32 : std_logic
   ) return bit_operation_t is
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     if HAS_RVB = '0' then
       return BM_NONE;
     elsif (insn and x"FE00707F") = x"20002033" then

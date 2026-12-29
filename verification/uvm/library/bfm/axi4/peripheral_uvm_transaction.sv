@@ -1,5 +1,32 @@
+////////////////////////////////////////////////////////////////////////////////
+//                                            __ _      _     _               //
+//                                           / _(_)    | |   | |              //
+//                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              //
+//               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              //
+//              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              //
+//               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              //
+//                  | |                                                       //
+//                  |_|                                                       //
+//                                                                            //
+//                                                                            //
+//              MPSoC-RISCV CPU                                               //
+//              Transaction                                                   //
+//              UVM verification for AXI4                                     //
+//                                                                            //
+////////////////////////////////////////////////////////////////////////////////
+
+// SPDX-License-Identifier: MIT
+// See the project LICENSE for the copyright and permission notice.
+////////////////////////////////////////////////////////////////////////////////
+// Author(s):
+//   Individual attribution not specified in the original source.
+
 // Represent an AXI transaction across the read and write channels.
 class peripheral_uvm_transaction extends uvm_sequence_item;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Variables
+  //////////////////////////////////////////////////////////////////////////////
   // Declaration of peripheral_design transaction fields
   // Global Signals
   bit aresetn;  // Active LOW
@@ -95,6 +122,9 @@ class peripheral_uvm_transaction extends uvm_sequence_item;
 
   `uvm_object_utils_end
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
   // Constructor
   function new(string name = "peripheral_uvm_transaction");
     super.new(name);

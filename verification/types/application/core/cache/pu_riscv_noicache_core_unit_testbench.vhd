@@ -10,10 +10,11 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              Core - Core                                                   --
---              AMBA4 AHB-Lite Bus Interface                                  --
+--              pu_riscv_noicache_core unit testbench                         --
+--              VHDL types                                                    --
 --                                                                            --
 --------------------------------------------------------------------------------
+
 -- Copyright (c) 2017-2018 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,7 +39,6 @@
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -48,49 +48,58 @@ use work.pu_riscv_noicache_core_unit_types_pkg.all;
 entity pu_riscv_noicache_core_unit_testbench is
   generic (
     -- Select a physical DUT interface at elaboration.
-    XLEN : positive := 32;
-    RTL_VHDL : boolean := true
+    XLEN     : positive := 32;
+    RTL_VHDL : boolean  := true
   );
 end entity pu_riscv_noicache_core_unit_testbench;
 
 -- Keep the component oracle independent of the stimulus and observed pins.
 architecture test of pu_riscv_noicache_core_unit_testbench is
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- Freeze the directed scenario configuration.
-  constant PLEN : integer := XLEN;
+  constant PLEN        : integer := XLEN;
   constant PARCEL_SIZE : integer := 64;
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Only the stimulus process drives input pins.
-  signal rstn : std_logic;
-  signal clk : std_logic;
-  signal if_stall : std_logic;
-  signal if_flush : std_logic;
-  signal if_nxt_pc : std_logic_vector(XLEN-1 downto 0);
+  signal rstn          : std_logic;
+  signal clk           : std_logic;
+  signal if_stall      : std_logic;
+  signal if_flush      : std_logic;
+  signal if_nxt_pc     : std_logic_vector(XLEN-1 downto 0);
   signal bu_cacheflush : std_logic;
-  signal dcflush_rdy : std_logic;
-  signal st_prv : std_logic_vector(1 downto 0);
-  signal biu_stb_ack : std_logic;
-  signal biu_adro : std_logic_vector(PLEN-1 downto 0);
-  signal biu_do : std_logic_vector(XLEN-1 downto 0);
-  signal biu_ack : std_logic;
-  signal biu_err : std_logic;
+  signal dcflush_rdy   : std_logic;
+  signal st_prv        : std_logic_vector(1 downto 0);
+  signal biu_stb_ack   : std_logic;
+  signal biu_adro      : std_logic_vector(PLEN-1 downto 0);
+  signal biu_do        : std_logic_vector(XLEN-1 downto 0);
+  signal biu_ack       : std_logic;
+  signal biu_err       : std_logic;
 
   -- Sample only the component outputs.
-  signal if_stall_nxt_pc : std_logic;
-  signal if_parcel_pc : std_logic_vector(XLEN-1 downto 0);
-  signal if_parcel : std_logic_vector(PARCEL_SIZE-1 downto 0);
-  signal if_parcel_valid : std_logic;
+  signal if_stall_nxt_pc      : std_logic;
+  signal if_parcel_pc         : std_logic_vector(XLEN-1 downto 0);
+  signal if_parcel            : std_logic_vector(PARCEL_SIZE-1 downto 0);
+  signal if_parcel_valid      : std_logic;
   signal if_parcel_misaligned : std_logic;
-  signal biu_stb : std_logic;
-  signal biu_adri : std_logic_vector(PLEN-1 downto 0);
-  signal biu_size : std_logic_vector(2 downto 0);
-  signal biu_type : std_logic_vector(2 downto 0);
-  signal biu_lock : std_logic;
-  signal biu_we : std_logic;
-  signal biu_di : std_logic_vector(XLEN-1 downto 0);
-  signal biu_is_cacheable : std_logic;
-  signal biu_is_instruction : std_logic;
-  signal biu_prv : std_logic_vector(1 downto 0);
+  signal biu_stb              : std_logic;
+  signal biu_adri             : std_logic_vector(PLEN-1 downto 0);
+  signal biu_size             : std_logic_vector(2 downto 0);
+  signal biu_type             : std_logic_vector(2 downto 0);
+  signal biu_lock             : std_logic;
+  signal biu_we               : std_logic;
+  signal biu_di               : std_logic_vector(XLEN-1 downto 0);
+  signal biu_is_cacheable     : std_logic;
+  signal biu_is_instruction   : std_logic;
+  signal biu_prv              : std_logic_vector(1 downto 0);
 
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
   -- Ordered reference responses for RV32, independent of the sampled pins.
   function expected_rv32 return expected_array_t is
   begin
@@ -140,45 +149,48 @@ architecture test of pu_riscv_noicache_core_unit_testbench is
     );
   end function expected_rv64;
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   assert XLEN = 32 or XLEN = 64 report "Unsupported architectural width" severity failure;
 
   -- All controls and observed pins connect directly to this component.
   u_binding : entity work.pu_riscv_noicache_core_unit_dut
     generic map (
-      RTL_VHDL => RTL_VHDL,
-      XLEN => XLEN,
-      PLEN => PLEN,
+      RTL_VHDL    => RTL_VHDL,
+      XLEN        => XLEN,
+      PLEN        => PLEN,
       PARCEL_SIZE => PARCEL_SIZE
     )
     port map (
-      rstn => rstn,
-      clk => clk,
-      if_stall => if_stall,
-      if_flush => if_flush,
-      if_nxt_pc => if_nxt_pc,
-      bu_cacheflush => bu_cacheflush,
-      dcflush_rdy => dcflush_rdy,
-      st_prv => st_prv,
-      biu_stb_ack => biu_stb_ack,
-      biu_adro => biu_adro,
-      biu_do => biu_do,
-      biu_ack => biu_ack,
-      biu_err => biu_err,
-      if_stall_nxt_pc => if_stall_nxt_pc,
-      if_parcel_pc => if_parcel_pc,
-      if_parcel => if_parcel,
-      if_parcel_valid => if_parcel_valid,
+      rstn                 => rstn,
+      clk                  => clk,
+      if_stall             => if_stall,
+      if_flush             => if_flush,
+      if_nxt_pc            => if_nxt_pc,
+      bu_cacheflush        => bu_cacheflush,
+      dcflush_rdy          => dcflush_rdy,
+      st_prv               => st_prv,
+      biu_stb_ack          => biu_stb_ack,
+      biu_adro             => biu_adro,
+      biu_do               => biu_do,
+      biu_ack              => biu_ack,
+      biu_err              => biu_err,
+      if_stall_nxt_pc      => if_stall_nxt_pc,
+      if_parcel_pc         => if_parcel_pc,
+      if_parcel            => if_parcel,
+      if_parcel_valid      => if_parcel_valid,
       if_parcel_misaligned => if_parcel_misaligned,
-      biu_stb => biu_stb,
-      biu_adri => biu_adri,
-      biu_size => biu_size,
-      biu_type => biu_type,
-      biu_lock => biu_lock,
-      biu_we => biu_we,
-      biu_di => biu_di,
-      biu_is_cacheable => biu_is_cacheable,
-      biu_is_instruction => biu_is_instruction,
-      biu_prv => biu_prv
+      biu_stb              => biu_stb,
+      biu_adri             => biu_adri,
+      biu_size             => biu_size,
+      biu_type             => biu_type,
+      biu_lock             => biu_lock,
+      biu_we               => biu_we,
+      biu_di               => biu_di,
+      biu_is_cacheable     => biu_is_cacheable,
+      biu_is_instruction   => biu_is_instruction,
+      biu_prv              => biu_prv
     );
 
   -- A missing completion cannot leave the simulator running indefinitely.
@@ -191,10 +203,17 @@ begin
 
   -- Own the stimulus, completed samples and expected sequence selection.
   p_verify : process
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- The monitor must supply exactly one value for every oracle entry.
     variable observed : expected_array_t(1 to 18);
-    variable count : natural := 0;
+    variable count    : natural                   := 0;
 
+    ----------------------------------------------------------------------------
+    -- Procedures
+    ----------------------------------------------------------------------------
     -- Drive edges explicitly. Sample one nanosecond after the falling edge.
     procedure tick is
     begin

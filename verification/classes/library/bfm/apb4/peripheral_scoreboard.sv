@@ -9,10 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              PU-RISCV                                                      //
-//              Processor verification                                        //
+//              MPSoC-RISCV CPU                                               //
+//              Scoreboard                                                    //
+//              Class-based verification for APB4                             //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -39,10 +41,17 @@
 
 // Reconstruct each response independently of the procedural bus driver.
 class bfm_readback;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Variables
+  //////////////////////////////////////////////////////////////////////////////
   logic [63:0] address;
   logic [63:0] expected;
   logic [63:0] actual;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
   // Preserve all four-state bits for the comparison.
   function void capture(input logic [63:0] location,  // Expected byte address.
                         input logic [63:0] prediction,  // Expected bus payload.

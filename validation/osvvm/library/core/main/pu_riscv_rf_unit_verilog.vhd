@@ -10,10 +10,11 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              Core - Core                                                   --
---              AMBA4 AHB-Lite Bus Interface                                  --
+--              pu_riscv_rf Verilog binding                                   --
+--              OSVVM                                                         --
 --                                                                            --
 --------------------------------------------------------------------------------
+
 -- Copyright (c) 2017-2018 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,7 +39,6 @@
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -46,40 +46,50 @@ use work.vhdl_pkg.std_logic_matrix;
 
 -- Bind the VERILOG implementation and verify the build selection.
 architecture verilog_target of pu_riscv_rf_unit_dut is
+    ----------------------------------------------------------------------------
+    -- Components
+    ----------------------------------------------------------------------------
     component pu_riscv_rf is
       generic (
         -- Match the word width and implementation parameters to the selected DUT.
-        XLEN : integer;
+        XLEN    : integer;
         AR_BITS : integer;
         RDPORTS : integer;
         WRPORTS : integer
       );
       port (
         -- The selected DUT and the stimulus process share these reset, clock and data pins.
-        rstn : in std_logic;
-        clk : in std_logic;
-        rf_src1 : in std_logic_vector(RDPORTS * AR_BITS - 1 downto 0);
-        rf_src2 : in std_logic_vector(RDPORTS * AR_BITS - 1 downto 0);
-        rf_srcv1 : out std_logic_vector(RDPORTS * XLEN - 1 downto 0);
-        rf_srcv2 : out std_logic_vector(RDPORTS * XLEN - 1 downto 0);
-        rf_dst : in std_logic_vector(WRPORTS * AR_BITS - 1 downto 0);
-        rf_dstv : in std_logic_vector(WRPORTS * XLEN - 1 downto 0);
-        rf_we : in std_logic_vector(WRPORTS-1 downto 0);
-        du_stall : in std_logic;
-        du_we_rf : in std_logic;
-        du_dato : in std_logic_vector(XLEN-1 downto 0);
+        rstn       : in  std_logic;
+        clk        : in  std_logic;
+        rf_src1    : in  std_logic_vector(RDPORTS * AR_BITS - 1 downto 0);
+        rf_src2    : in  std_logic_vector(RDPORTS * AR_BITS - 1 downto 0);
+        rf_srcv1   : out std_logic_vector(RDPORTS * XLEN - 1 downto 0);
+        rf_srcv2   : out std_logic_vector(RDPORTS * XLEN - 1 downto 0);
+        rf_dst     : in  std_logic_vector(WRPORTS * AR_BITS - 1 downto 0);
+        rf_dstv    : in  std_logic_vector(WRPORTS * XLEN - 1 downto 0);
+        rf_we      : in  std_logic_vector(WRPORTS-1 downto 0);
+        du_stall   : in  std_logic;
+        du_we_rf   : in  std_logic;
+        du_dato    : in  std_logic_vector(XLEN-1 downto 0);
         du_dati_rf : out std_logic_vector(XLEN-1 downto 0);
-        du_addr : in std_logic_vector(11 downto 0)
+        du_addr    : in  std_logic_vector(11 downto 0)
       );
     end component pu_riscv_rf;
+
+    ----------------------------------------------------------------------------
+    -- Signals
+    ----------------------------------------------------------------------------
     -- The interface adapter preserves the component pin order.
-    signal packed_rf_src1 : std_logic_vector(RDPORTS * AR_BITS - 1 downto 0);
-    signal packed_rf_src2 : std_logic_vector(RDPORTS * AR_BITS - 1 downto 0);
+    signal packed_rf_src1  : std_logic_vector(RDPORTS * AR_BITS - 1 downto 0);
+    signal packed_rf_src2  : std_logic_vector(RDPORTS * AR_BITS - 1 downto 0);
     signal packed_rf_srcv1 : std_logic_vector(RDPORTS * XLEN - 1 downto 0);
     signal packed_rf_srcv2 : std_logic_vector(RDPORTS * XLEN - 1 downto 0);
-    signal packed_rf_dst : std_logic_vector(WRPORTS * AR_BITS - 1 downto 0);
-    signal packed_rf_dstv : std_logic_vector(WRPORTS * XLEN - 1 downto 0);
+    signal packed_rf_dst   : std_logic_vector(WRPORTS * AR_BITS - 1 downto 0);
+    signal packed_rf_dstv  : std_logic_vector(WRPORTS * XLEN - 1 downto 0);
 begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     assert not RTL_VHDL report "Wrong RTL selected" severity failure;
     -- Preserve the least significant lane at array index zero.
     gen_rf_src1 : for lane in rf_src1'range generate
@@ -114,25 +124,25 @@ begin
     -- Connect the selected RTL implementation to the test interface.
     u_dut : pu_riscv_rf
       generic map (
-        XLEN => XLEN,
+        XLEN    => XLEN,
         AR_BITS => AR_BITS,
         RDPORTS => RDPORTS,
         WRPORTS => WRPORTS
       )
       port map (
-        rstn => rstn,
-        clk => clk,
-        rf_src1 => packed_rf_src1,
-        rf_src2 => packed_rf_src2,
-        rf_srcv1 => packed_rf_srcv1,
-        rf_srcv2 => packed_rf_srcv2,
-        rf_dst => packed_rf_dst,
-        rf_dstv => packed_rf_dstv,
-        rf_we => rf_we,
-        du_stall => du_stall,
-        du_we_rf => du_we_rf,
-        du_dato => du_dato,
+        rstn       => rstn,
+        clk        => clk,
+        rf_src1    => packed_rf_src1,
+        rf_src2    => packed_rf_src2,
+        rf_srcv1   => packed_rf_srcv1,
+        rf_srcv2   => packed_rf_srcv2,
+        rf_dst     => packed_rf_dst,
+        rf_dstv    => packed_rf_dstv,
+        rf_we      => rf_we,
+        du_stall   => du_stall,
+        du_we_rf   => du_we_rf,
+        du_dato    => du_dato,
         du_dati_rf => du_dati_rf,
-        du_addr => du_addr
+        du_addr    => du_addr
       );
 end architecture verilog_target;

@@ -11,7 +11,6 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Memory - 1R1W RAM Block                                       --
---              AMBA4 AHB-Lite Bus Interface                                  --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -71,6 +70,9 @@ end pu_riscv_ram_1r1w;
 
 -- Select the storage implementation and track simultaneous accesses to the same address.
 architecture rtl of pu_riscv_ram_1r1w is
+  ------------------------------------------------------------------------------
+  -- Components
+  ------------------------------------------------------------------------------
   component pu_riscv_ram_1r1w_generic
     generic (
       -- Address and data widths.
@@ -95,7 +97,7 @@ architecture rtl of pu_riscv_ram_1r1w is
   end component;
 
   ------------------------------------------------------------------------------
-  -- Variables
+  -- Signals
   ------------------------------------------------------------------------------
   -- Read and write collision handling.
   -- Only selected byte lanes bypass the registered old word on a collision.
@@ -105,7 +107,7 @@ architecture rtl of pu_riscv_ram_1r1w is
 
 begin
   ------------------------------------------------------------------------------
-  -- Module Body
+  -- Body
   ------------------------------------------------------------------------------
   -- Select inferred storage for the generic technology.
   gen_generic_memory : if (TECHNOLOGY = "GENERIC") generate

@@ -11,7 +11,6 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Core - Execution Unit                                         --
---              AMBA4 AHB-Lite Bus Interface                                  --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -140,18 +139,24 @@ entity pu_riscv_execution is
     dmem_page_fault : in  std_logic;
 
     -- Debug Unit
-    du_stall     : in std_logic;
-    du_stall_dly : in std_logic;
-    du_flush     : in std_logic;
-    du_we_pc     : in std_logic;
-    du_dato      : in std_logic_vector(XLEN-1 downto 0);
-    du_ie        : in std_logic_vector(31 downto 0);
-    dmem_err     : in std_logic := '0'
+    du_stall     : in  std_logic;
+    du_stall_dly : in  std_logic;
+    du_flush     : in  std_logic;
+    du_we_pc     : in  std_logic;
+    du_dato      : in  std_logic_vector(XLEN-1 downto 0);
+    du_ie        : in  std_logic_vector(31 downto 0);
+    dmem_err     : in  std_logic                         := '0';
+    fp_rm        : in  std_logic_vector(2 downto 0)      := (others => '0');
+    fp_flags     : out std_logic_vector(4 downto 0);
+    fp_dirty     : out std_logic
     );
 end pu_riscv_execution;
 
 -- Forward operands to the enabled functional units and select their outputs.
 architecture rtl of pu_riscv_execution is
+  ------------------------------------------------------------------------------
+  -- Components
+  ------------------------------------------------------------------------------
   component pu_riscv_alu
     generic (
       -- Processor word size and interface dimensions.
@@ -232,18 +237,20 @@ architecture rtl of pu_riscv_execution is
       st_xlen : in std_logic_vector(1 downto 0);
 
       -- To Memory
-      dmem_adr          : out std_logic_vector(XLEN-1 downto 0);
-      dmem_d            : out std_logic_vector(XLEN-1 downto 0);
-      dmem_req          : out std_logic;
-      dmem_we           : out std_logic;
-      dmem_size         : out std_logic_vector(2 downto 0);
+      dmem_adr  : out std_logic_vector(XLEN-1 downto 0);
+      dmem_d    : out std_logic_vector(XLEN-1 downto 0);
+      dmem_req  : out std_logic;
+      dmem_we   : out std_logic;
+      dmem_size : out std_logic_vector(2 downto 0);
 
       -- From Memory (for AMO)
-      dmem_ack        : in std_logic;
-      dmem_q          : in std_logic_vector(XLEN-1 downto 0);
-      dmem_misaligned : in std_logic;
-      dmem_page_fault : in std_logic;
-      dmem_err        : in std_logic := '0'
+      dmem_ack        : in  std_logic;
+      dmem_q          : in  std_logic_vector(XLEN-1 downto 0);
+      dmem_misaligned : in  std_logic;
+      dmem_page_fault : in  std_logic;
+      dmem_err        : in  std_logic                         := '0';
+      fp_store_data   : in  std_logic_vector(63 downto 0)     := (others => '0');
+      fp_load_data    : out std_logic_vector(63 downto 0)
       );
   end component;
 
@@ -368,9 +375,14 @@ architecture rtl of pu_riscv_execution is
   end component;
 
   ------------------------------------------------------------------------------
-  -- Variables
+  -- Types
   ------------------------------------------------------------------------------
+  -- FLEN stays at 64 bits for both RV32 and RV64, including boxed narrow values.
+  type fp_bank_t is array (0 to 31) of std_logic_vector(63 downto 0);
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Operand generation
   signal opa : std_logic_vector(XLEN-1 downto 0);
   signal opb : std_logic_vector(XLEN-1 downto 0);
@@ -394,19 +406,92 @@ architecture rtl of pu_riscv_execution is
 
   -- Exceptions
   -- Branch and execution exceptions.
-  signal bu_exception  : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
+  signal bu_exception     : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
   signal branch_exception : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-  signal lsu_exception : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
+  signal lsu_exception    : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
 
   -- Execution backpressure.
   signal ex_stall_sgn     : std_logic;
   signal ex_r_sgn         : std_logic_vector(XLEN-1 downto 0);
   signal ex_exception_sgn : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
 
+  -- Separate arithmetic retirement from register updates after a completed load.
+  signal fp_registers  : fp_bank_t;
+  signal fp_result     : std_logic_vector(68 downto 0);
+  signal fp_valid      : std_logic;
+  signal fp_load_data  : std_logic_vector(63 downto 0);
+  signal fp_store_data : std_logic_vector(63 downto 0);
+  signal fp_load       : std_logic;
+  signal fp_integer    : std_logic;
+  -- F/D/Zfh format descriptors and register-file NaN boxing.
+
+  -- Issue one request per decoded FP operation and hold EX until its result is ready.
+  signal fp_busy  : std_logic;
+  signal fp_issue : std_logic;
+  signal fp_a     : std_logic_vector(63 downto 0);
+  signal fp_b     : std_logic_vector(63 downto 0);
+  signal fp_c     : std_logic_vector(63 downto 0);
 begin
   ------------------------------------------------------------------------------
-  -- Module Body
+  -- Body
   ------------------------------------------------------------------------------
+  fp_issue <= '1' when ex_stall_sgn = '0' and id_bubble = '0' and
+              (id_instr(6 downto 0) = "1010011" or id_instr(6 downto 0) = "1000011" or
+               id_instr(6 downto 0) = "1000111" or id_instr(6 downto 0) = "1001011" or
+               id_instr(6 downto 0) = "1001111") else '0';
+
+  -- Guard the asynchronous register reads until their addresses are valid.
+  fp_a <= fp_registers(to_integer(unsigned(id_instr(19 downto 15))))
+          when fp_issue = '1' and not is_x(id_instr(19 downto 15)) else (others => '0');
+  fp_b <= fp_registers(to_integer(unsigned(id_instr(24 downto 20))))
+          when fp_issue = '1' and not is_x(id_instr(24 downto 20)) else (others => '0');
+  fp_c <= fp_registers(to_integer(unsigned(id_instr(31 downto 27))))
+          when fp_issue = '1' and not is_x(id_instr(31 downto 27)) else (others => '0');
+
+  -- Keep the architectural floating-point register file outside the arithmetic unit.
+  u_pfpu : entity work.pu_riscv_pfpu64_top
+    port map (
+      clk       => clk,
+      rstn      => rstn,
+      issue_i   => fp_issue,
+      insn_i    => id_instr(31 downto 0),
+      rfa_i     => fp_a,
+      rfb_i     => fp_b,
+      rfc_i     => fp_c,
+      integer_i => std_logic_vector(resize(unsigned(opa), 64)),
+      frm_i     => fp_rm,
+      busy_o    => fp_busy,
+      result_o  => fp_result
+    );
+
+  fp_store_data <= fp_registers(to_integer(unsigned(id_instr(24 downto 20))))
+                   when not is_x(id_instr(24 downto 20)) and id_bubble = '0' and id_instr(6 downto 0) = "0100111" else (others => '0');
+  fp_integer <= '1' when ex_instr(6 downto 0) = "1010011" and (ex_instr(31 downto 27) = "10100" or
+                ex_instr(31 downto 27) = "11000" or ex_instr(31 downto 27) = "11100") else '0';
+  fp_load <= '1' when lsu_bubble = '0' and ex_instr(6 downto 0) = "0000111" else '0';
+  fp_flags <= fp_result(68 downto 64) when fp_valid = '1' else "00000";
+  fp_dirty <= '1' when ex_stall_sgn = '0' and (ex_exception_sgn or mem_exception or wb_exception) = (EXCEPTION_SIZE-1 downto 0 => '0')
+              and (fp_load = '1' or (fp_valid = '1' and (fp_integer = '0' or fp_flags /= "00000"))) else '0';
+
+  -- The decode interlock drains older instructions before any floating-point update.
+  p_floating_execute : process (clk, rstn)
+  begin
+    if rstn = '0' then
+      fp_valid <= '0';
+      fp_registers <= (others => (others => '0'));
+    elsif rising_edge(clk) then
+      if ex_stall_sgn = '0' then
+        fp_valid <= fp_issue;
+        if fp_dirty = '1' and (fp_load = '1' or fp_integer = '0') then
+          if fp_load = '1' then
+            fp_registers(to_integer(unsigned(ex_instr(11 downto 7)))) <= fp_load_data;
+          else
+            fp_registers(to_integer(unsigned(ex_instr(11 downto 7)))) <= fp_result(63 downto 0);
+          end if;
+        end if;
+      end if;
+    end if;
+  end process p_floating_execute;
 
   -- Program Counter
   p_pipeline_pc : process (clk, rstn)
@@ -436,6 +521,10 @@ begin
   -- use du_stall_dly, because this is combinatorial
   -- When the pipeline is longer than the time for the debugger to access the system, this fails
   p_select_operand_a : process (du_stall_dly, ex_r_sgn, id_bypex_opa, id_bypmem_opa, id_bypwb_opa, id_opa, id_userf_opa, mem_r, rf_srcv1, wb_r)
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Local selection and decode state.
     variable state : std_logic_vector(3 downto 0);
   begin
@@ -467,6 +556,10 @@ begin
 
   -- Select operand b.
   p_select_operand_b : process (du_stall_dly, ex_r_sgn, id_bypex_opb, id_bypmem_opb, id_bypwb_opb, id_opb, id_userf_opb, mem_r, rf_srcv2, wb_r)
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Local selection and decode state.
     variable state : std_logic_vector(3 downto 0);
   begin
@@ -554,6 +647,8 @@ begin
       dmem_q          => dmem_q,
       dmem_misaligned => dmem_misaligned,
       dmem_page_fault => dmem_page_fault,
+      fp_store_data   => fp_store_data,
+      fp_load_data    => fp_load_data,
       dmem_err        => dmem_err
       );
 
@@ -653,14 +748,18 @@ begin
   end generate gen_multiply_divide;
 
   -- Combine outputs into 1 single EX output
-  ex_bubble    <= alu_bubble and lsu_bubble and mul_bubble and div_bubble;
-  ex_stall_sgn <= wb_stall or lsu_stall or mul_stall or div_stall;
+  ex_bubble    <= (not fp_valid or fp_busy) and alu_bubble and lsu_bubble and mul_bubble and div_bubble;
+  ex_stall_sgn <= wb_stall or lsu_stall or mul_stall or div_stall or fp_busy;
 
   ex_stall <= ex_stall_sgn;
 
   -- result
   -- Select result.
-  p_select_result : process (alu_r, div_bubble, div_r, lsu_bubble, lsu_r, mul_bubble, mul_r)
+  p_select_result : process (fp_result, fp_valid, alu_r, div_bubble, div_r, lsu_bubble, lsu_r, mul_bubble, mul_r)
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Local selection and decode state.
     variable state : std_logic_vector(2 downto 0);
   begin
@@ -672,7 +771,11 @@ begin
     elsif instruction_matches(state, "011") then
         ex_r_sgn <= mul_r;
     else
-        ex_r_sgn <= alu_r;
+        if fp_valid = '1' then
+          ex_r_sgn <= fp_result(XLEN-1 downto 0);
+        else
+          ex_r_sgn <= alu_r;
+        end if;
     end if;
   end process p_select_result;
 

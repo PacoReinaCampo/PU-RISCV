@@ -9,10 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-RISCV CPU                                               //
+//              Generic BFM slave                                             //
+//              AHB4 bus interface                                            //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -59,6 +61,9 @@ module peripheral_bfm_slave_generic_ahb4 #(
   output logic [XLEN - 1:0] hrdata
 );
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // The target is always selected and supplies its own HREADY feedback.
   peripheral_design_ahb4 #(
     .MEMORY_DEPTH(MEMORY_DEPTH),
@@ -112,6 +117,10 @@ module peripheral_design_ahb4 #(
   input                        hready,
   output                       hresp
 );
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // Word index, minimum depth and byte lanes all follow the data width.
   localparam integer LANES = HDATA_SIZE / 8;
   localparam integer OFF_BITS = $clog2(LANES);  // Byte offset width for a single data word.
@@ -119,6 +128,9 @@ module peripheral_design_ahb4 #(
   localparam integer WORDS = MEMORY_SIZE / LANES > MEMORY_DEPTH ? MEMORY_SIZE / LANES : MEMORY_DEPTH;
   localparam integer INDEX_BITS = WORDS > 1 ? $clog2(WORDS) : 1;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Latched data-phase context. Protection and burst metadata do not restrict access.
   logic [HDATA_SIZE-1:0] memory       [0:WORDS-1];
   logic [INDEX_BITS-1:0] word_index;
@@ -128,6 +140,9 @@ module peripheral_design_ahb4 #(
   logic                  error_phase;
   logic                  wait_cycle;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
   // An empty mask denotes an invalid size, alignment or decoded address.
   function automatic logic [LANES-1:0] byte_mask(input logic [HADDR_SIZE-1:0] address,  // Byte address on the bus.
                                                  input logic [2:0] size  // Encoded byte count.
@@ -151,10 +166,17 @@ module peripheral_design_ahb4 #(
 
   // Check HTRANS before capturing an address. The data phase uses the prior address.
   wire [LANES-1:0] enables = byte_mask(haddr, hsize);
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   assign hrdata    = REGISTERED_OUTPUT == "NO" ? memory[word_index] : delayed_read;
   assign hresp     = error_phase;
   assign hreadyout = !wait_cycle;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Generate
+  //////////////////////////////////////////////////////////////////////////////
   // Give each word a single writer. A failed transfer never enables a byte.
   generate
     // Give each addressed word its own write enable.

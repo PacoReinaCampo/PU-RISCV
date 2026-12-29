@@ -11,7 +11,6 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Core - Instruction Fetch                                      --
---              AMBA4 AHB-Lite Bus Interface                                  --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -57,12 +56,12 @@ entity pu_riscv_if is
 
     -- Startup addresses and processor configuration.
     PC_INIT : std_logic_vector(63 downto 0) := X"0000000080000000";
-    HAS_RVC : std_logic := '1'
+    HAS_RVC : std_logic                     := '1'
     );
   port (
     -- Reset and clock connections.
-    rstn     : in std_logic;            -- Reset
-    clk      : in std_logic;            -- Pipeline clock
+    rstn : in std_logic;                -- Reset
+    clk : in std_logic;                 -- Pipeline clock
     -- Decode backpressure.
     id_stall : in std_logic;
 
@@ -74,12 +73,11 @@ entity pu_riscv_if is
     if_parcel_misaligned : in std_logic;
     if_parcel_page_fault : in std_logic;
 
-    if_instr     : out std_logic_vector(ILEN-1 downto 0);  -- Instruction out
-    if_bubble    : out std_logic;  -- Insert bubble in the pipe (NOP instruction)
+    if_instr : out std_logic_vector(ILEN-1 downto 0);      -- Instruction out
+    if_bubble : out std_logic;     -- Insert bubble in the pipe (NOP instruction)
     if_exception : out std_logic_vector(EXCEPTION_SIZE-1 downto 0);  -- Exceptions
 
-
-    bp_bp_predict : in  std_logic_vector(1 downto 0);  -- Branch Prediction bits
+    bp_bp_predict : in std_logic_vector(1 downto 0);   -- Branch Prediction bits
     if_bp_predict : out std_logic_vector(1 downto 0);  -- push down the pipe
 
     bu_flush : in std_logic;            -- flush pipe & load new program counter
@@ -90,10 +88,10 @@ entity pu_riscv_if is
     st_nxt_pc : in std_logic_vector(XLEN-1 downto 0);  -- State Next Program Counter
 
     if_nxt_pc : out std_logic_vector(XLEN-1 downto 0);  -- next Program Counter
-    if_stall  : out std_logic;  -- stall instruction fetch BIU (cache/bus-interface)
-    if_flush  : out std_logic;  -- flush instruction fetch BIU (cache/bus-interface)
-    if_pc     : out std_logic_vector(XLEN-1 downto 0);
-    if_parcel_error : in std_logic := '0'
+    if_stall : out std_logic;   -- stall instruction fetch BIU (cache/bus-interface)
+    if_flush : out std_logic;   -- flush instruction fetch BIU (cache/bus-interface)
+    if_pc           : out std_logic_vector(XLEN-1 downto 0);
+    if_parcel_error : in  std_logic                         := '0'
     );
 end pu_riscv_if;
 
@@ -101,20 +99,60 @@ end pu_riscv_if;
 architecture rtl of pu_riscv_if is
 
   ------------------------------------------------------------------------------
-  -- Variables
+  -- Signals
   ------------------------------------------------------------------------------
+  -- Three halfwords accommodate a carried halfword and a full response.
+  signal parcels      : std_logic_vector(47 downto 0);
+  signal faults       : std_logic_vector(2 downto 0);
+  signal misaligned   : std_logic_vector(2 downto 0);
+  signal bus_errors   : std_logic_vector(2 downto 0);
+  signal count        : natural range 0 to 3;
+  signal used         : natural range 0 to 2;
+  signal skip_lower   : std_logic;
+  signal pd_pc        : std_logic_vector(XLEN-1 downto 0);
+  signal branch_pc    : std_logic_vector(XLEN-1 downto 0);
+  signal target       : std_logic_vector(XLEN-1 downto 0);
+  signal immb         : std_logic_vector(XLEN-1 downto 0);
+  signal immj         : std_logic_vector(XLEN-1 downto 0);
+  signal pd_instr     : std_logic_vector(31 downto 0);
+  signal branch_taken : std_logic;
+  signal flushes      : std_logic;
+  -- Expose predecode fields for the mixed-language observation interface.
+  signal active_parcel        : std_logic_vector(31 downto 0);
+  signal parcel_sr_valid      : std_logic_vector(2 downto 0);
+  signal is_32bit_instruction : std_logic;
+  signal first_fault          : std_logic;
+  signal short_op             : std_logic;
+  signal pd_bubble            : std_logic;
+  signal page_fault           : std_logic;
+  signal address_fault        : std_logic;
+  signal access_fault         : std_logic;
+  signal opcode               : std_logic_vector(6 downto 2);
+  signal next_address         : std_logic_vector(XLEN-1 downto 0);
+  signal clear_queue          : std_logic;
+  signal stall_queue          : std_logic;
 
-  -- Expand RV32C/RV64C into the integer pipeline. Reserved encodings remain illegal.
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
+  -- Expand RV32C/RV64C for the execution pipeline. Reserved encodings remain illegal.
   -- Only control transfers use internal suffix 01 to retain their two-byte link or fall-through.
-  function expand_c(c : std_logic_vector(15 downto 0)) return std_logic_vector is
-    variable result : std_logic_vector(31 downto 0);
-    variable rd : std_logic_vector(4 downto 0);
-    variable rs : std_logic_vector(4 downto 0);
-    variable base : std_logic_vector(4 downto 0);
+  function expand_c(
+    -- The input parcel holds a compressed instruction.
+    c : std_logic_vector(15 downto 0)
+  ) return std_logic_vector is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
+    -- Recover the register fields and sign-extended immediates of the expanded instruction.
+    variable result   : std_logic_vector(31 downto 0);
+    variable rd       : std_logic_vector(4 downto 0);
+    variable rs       : std_logic_vector(4 downto 0);
+    variable base     : std_logic_vector(4 downto 0);
     variable data_reg : std_logic_vector(4 downto 0);
-    variable ci : std_logic_vector(11 downto 0);
-    variable cj : std_logic_vector(11 downto 0);
-    variable cb : std_logic_vector(8 downto 0);
+    variable ci       : std_logic_vector(11 downto 0);
+    variable cj       : std_logic_vector(11 downto 0);
+    variable cb       : std_logic_vector(8 downto 0);
     variable selector : std_logic_vector(4 downto 0);
   begin
     result := "11111111111111111111111111111111";
@@ -132,6 +170,9 @@ architecture rtl of pu_riscv_if is
         if c(12 downto 5) /= "00000000" then
           result := "00" & c(10 downto 7) & c(12 downto 11) & c(5) & c(6) & "00" & "00010" & "000" & data_reg & "0010011";
         end if;
+      when "00001" =>
+        -- C.FLD uses the doubleword offset on RV32 and RV64.
+        result := "0000" & c(6 downto 5) & c(12 downto 10) & "000" & base & "011" & data_reg & "0000111";
       when "00010" =>
         -- C.LW
         result := "00000" & c(5) & c(12 downto 10) & c(6) & "00" & base & "010" & data_reg & "0000011";
@@ -139,7 +180,13 @@ architecture rtl of pu_riscv_if is
         -- C.LD
         if XLEN = 64 then
           result := "0000" & c(6 downto 5) & c(12 downto 10) & "000" & base & "011" & data_reg & "0000011";
+        elsif XLEN = 32 then
+          -- C.FLW selects the single-precision register file.
+          result := "00000" & c(5) & c(12 downto 10) & c(6) & "00" & base & "010" & data_reg & "0000111";
         end if;
+      when "00101" =>
+        -- C.FSD uses the doubleword offset on RV32 and RV64.
+        result := "0000" & c(6 downto 5) & c(12) & data_reg & base & "011" & c(11 downto 10) & "000" & "0100111";
       when "00110" =>
         -- C.SW
         result := "00000" & c(5) & c(12) & data_reg & base & "010" & c(11 downto 10) & c(6) & "00" & "0100011";
@@ -147,6 +194,9 @@ architecture rtl of pu_riscv_if is
         -- C.SD
         if XLEN = 64 then
           result := "0000" & c(6 downto 5) & c(12) & data_reg & base & "011" & c(11 downto 10) & "000" & "0100011";
+        elsif XLEN = 32 then
+          -- C.FSW selects the single-precision register file.
+          result := "00000" & c(5) & c(12) & data_reg & base & "010" & c(11 downto 10) & c(6) & "00" & "0100111";
         end if;
       when "01000" =>
         -- C.ADDI and C.NOP
@@ -235,6 +285,9 @@ architecture rtl of pu_riscv_if is
         if c(12) = '1' and XLEN = 64 then
           result := "000000" & c(12) & rs & rd & "001" & rd & "0010011";
         end if;
+      when "10001" =>
+        -- C.FLDSP uses the doubleword offset on RV32 and RV64.
+        result := "000" & c(4 downto 2) & c(12) & c(6 downto 5) & "000" & "00010" & "011" & rd & "0000111";
       when "10010" =>
         -- C.LWSP
         if rd /= "00000" then
@@ -244,6 +297,9 @@ architecture rtl of pu_riscv_if is
         -- C.LDSP
         if XLEN = 64 and rd /= "00000" then
           result := "000" & c(4 downto 2) & c(12) & c(6 downto 5) & "000" & "00010" & "011" & rd & "0000011";
+        elsif XLEN = 32 then
+          -- C.FLWSP selects the single-precision register file.
+          result := "0000" & c(3 downto 2) & c(12) & c(6 downto 4) & "00" & "00010" & "010" & rd & "0000111";
         end if;
       when "10100" =>
         -- C.JR and C.JALR
@@ -262,6 +318,9 @@ architecture rtl of pu_riscv_if is
         if rs = "00000" and rd = "00000" and c(12) = '1' then
           result := "00000000000100000000000001110011";
         end if;
+      when "10101" =>
+        -- C.FSDSP uses the doubleword offset on RV32 and RV64.
+        result := "000" & c(9 downto 7) & c(12) & rs & "00010" & "011" & c(11 downto 10) & "000" & "0100111";
       when "10110" =>
         -- C.SWSP
         result := "0000" & c(8 downto 7) & c(12) & rs & "00010" & "010" & c(11 downto 9) & "00" & "0100011";
@@ -269,44 +328,19 @@ architecture rtl of pu_riscv_if is
         -- C.SDSP
         if XLEN = 64 then
           result := "000" & c(9 downto 7) & c(12) & rs & "00010" & "011" & c(11 downto 10) & "000" & "0100011";
+        elsif XLEN = 32 then
+          -- C.FSWSP selects the single-precision register file.
+          result := "0000" & c(8 downto 7) & c(12) & rs & "00010" & "010" & c(11 downto 9) & "00" & "0100111";
         end if;
       when others => null;
     end case;
     return result;
   end function expand_c;
 
-  -- Three halfwords accommodate a carried halfword and a full response.
-  signal parcels : std_logic_vector(47 downto 0);
-  signal faults : std_logic_vector(2 downto 0);
-  signal misaligned : std_logic_vector(2 downto 0);
-  signal bus_errors : std_logic_vector(2 downto 0);
-  signal count : natural range 0 to 3;
-  signal used : natural range 0 to 2;
-  signal skip_lower : std_logic;
-  signal pd_pc : std_logic_vector(XLEN-1 downto 0);
-  signal branch_pc : std_logic_vector(XLEN-1 downto 0);
-  signal target : std_logic_vector(XLEN-1 downto 0);
-  signal immb : std_logic_vector(XLEN-1 downto 0);
-  signal immj : std_logic_vector(XLEN-1 downto 0);
-  signal pd_instr : std_logic_vector(31 downto 0);
-  signal branch_taken : std_logic;
-  signal flushes : std_logic;
-  -- Expose predecode fields for the mixed-language observation interface.
-  signal active_parcel : std_logic_vector(31 downto 0);
-  signal parcel_sr_valid : std_logic_vector(2 downto 0);
-  signal is_32bit_instruction : std_logic;
-  signal first_fault : std_logic;
-  signal short_op : std_logic;
-  signal pd_bubble : std_logic;
-  signal page_fault : std_logic;
-  signal address_fault : std_logic;
-  signal access_fault : std_logic;
-  signal opcode : std_logic_vector(6 downto 2);
-  signal next_address : std_logic_vector(XLEN-1 downto 0);
-  signal clear_queue : std_logic;
-  signal stall_queue : std_logic;
-
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   flushes <= bu_flush or st_flush or du_flush;
   target <= st_nxt_pc when st_flush = '1' else bu_nxt_pc when flushes = '1' else branch_pc;
   active_parcel <= parcels(31 downto 0);
@@ -329,6 +363,11 @@ begin
   -- Bus requests stay word aligned. A redirect to the upper halfword skips
   -- the lower half once, including at the end of a cache line or a page.
   p_fetch_queue : process(clk, rstn)
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
+    -- Count the buffered halfwords left after this instruction.
     variable remaining : natural range 0 to 3;
   begin
     if rstn = '0' then
@@ -430,6 +469,10 @@ begin
 
   -- Branch and Jump prediction
   p_predict_branch : process (bp_bp_predict(1), immb, immj, opcode, pd_bubble, pd_pc)
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Predicted branch state.
     variable prediction : std_logic_vector(5 downto 0);
   begin

@@ -9,11 +9,11 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              MPSoC-OR1K CPU                                                //
-//              Processing Unit                                               //
-//              Wishbone Bus Interface                                        //
+//              MPSoC-RISCV CPU                                               //
+//              PFPU64 floating-point to integer conversion                   //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2015-2016 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,79 +38,55 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-`include "pu_riscv_defines.sv"
+// Convert a normalized significand to an integer, saturating before truncation.
+package pu_riscv_pfpu64_f2i_pkg;
+  import pu_riscv_pfpu32_rnd_pkg::*;
+  import pu_riscv_pfpu32_f2i_pkg::*;
+  import pu_riscv_pfpu32_addsub_pkg::*;
 
-// Prepare the floating-point significand for conversion to an integer.
-module pu_riscv_pfpu64_f2i (
-  // Clock, reset and interface controls.
-  input             clk,
-  input             rst,
-  input             flush_i,      // flush pipe
-  input             adv_i,        // advance pipe
-  input             start_i,      // start conversion
-  input             signa_i,      // input 'a' related values
-  input      [ 9:0] exp10a_i,
-  input      [23:0] fract24a_i,
-  input             snan_i,       // 'a'/'b' related
-  input             qnan_i,       // Quiet NaN indication
-  output reg        f2i_rdy_o,    // f2i is ready
-  output reg        f2i_sign_o,   // f2i signum
-  output reg [23:0] f2i_int24_o,  // Significand bits retained for integer conversion
-  output reg [ 4:0] f2i_shr_o,    // f2i required shift right value
-  output reg [ 3:0] f2i_shl_o,    // f2i required shift left value
-  output reg        f2i_ovf_o,    // f2i overflow flag
-  output reg        f2i_snan_o    // f2i signaling NaN output reg
-);
-
-  // Any stage's output is registered.
-  // Definitions:
-  //  s??o_name - "S"tage number "??", "O"utput
-  //  s??t_name - "S"tage number "??", "T"emporary (internally)
-
-  // exponent after moving binary point at the end of mantissa
-  // bias is also removed
-  wire [9:0] s1t_exp10m = exp10a_i - 10'd150;  // (- 127 - 23)
-
-  // detect if now shift right is required
-  wire [9:0] s1t_shr_t = {10{s1t_exp10m[9]}} & (10'd150 - exp10a_i);
-
-  // limit right shift by 63
-  wire [4:0] s1t_shr = s1t_shr_t[4:0] | {5{|s1t_shr_t[9:5]}};
-
-  // detect if left shift required for mantissa
-  // (limited by 15)
-  wire [3:0] s1t_shl = {4{~s1t_exp10m[9]}} & (s1t_exp10m[3:0] | {4{|s1t_exp10m[9:4]}});
-
-  // check overflow
-  wire s1t_is_shl_gt8 = s1t_shl[3] & (|s1t_shl[2:0]);
-  wire s1t_is_shl_eq8 = s1t_shl[3] & (~(|s1t_shl[2:0]));
-  wire s1t_is_shl_ovf;
-  assign
-    s1t_is_shl_ovf = s1t_is_shl_gt8 | (s1t_is_shl_eq8 & (~signa_i)) | (s1t_is_shl_eq8 & signa_i & (|fract24a_i[22:0]));
-
-  // registering output
-  always @(posedge clk) begin : p_f2i_snan_o
-    if (adv_i) begin
-      // input related
-      f2i_snan_o <= snan_i;
-
-      // computation related
-      f2i_sign_o  <= signa_i & (!(qnan_i | snan_i));  // if 'a' is a NaN than ouput is max. positive
-      f2i_int24_o <= fract24a_i;
-      f2i_shr_o   <= s1t_shr;
-      f2i_shl_o   <= s1t_shl;
-      f2i_ovf_o   <= s1t_is_shl_ovf;
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
+  // Saturate invalid integer conversions. Invalid supersedes the inexact flag.
+  function automatic [68:0] fp_to_int(
+  // The conversion kind selects signedness and integer width.
+                                      input fp_parts_t operand,  // Decoded floating-point operand.
+                                      input logic [1:0] kind,  // Signedness and width of the integer result.
+                                      input logic [2:0] mode);
+    // Track overflow separately from the final integer bit pattern.
+    logic   [127:0] aligned;
+    logic   [ 64:0] rounded;
+    logic   [ 64:0] maximum;
+    logic   [ 63:0] result_bits;
+    logic           invalid;
+    logic           negative;
+    integer         shift_count;
+    begin
+      negative    = operand.sign_bit && !operand.nan;
+      shift_count = 50 - 32'($signed(operand.exponent));
+      aligned     = {75'b0, operand.significand};
+      aligned     = shift_count < 0 ? (aligned << (-shift_count)) : fp_shift_jam(aligned, shift_count);
+      rounded     = aligned[66:2] + {64'b0, fp_increment(mode, negative, aligned[2], aligned[1], aligned[0])};
+      case (kind)
+        2'b00, 2'b01: begin
+          maximum = {33'b0, fp_word_limit(negative, kind[0])};
+        end
+        2'b10: begin
+          maximum = negative ? 65'h8000000000000000 : 65'h7fffffffffffffff;
+        end
+        default: begin
+          maximum = negative ? 65'h0 : 65'hffffffffffffffff;
+        end
+      endcase
+      invalid     = operand.nan || operand.infinity || (32'($signed(operand.exponent)) > 63) || (rounded > maximum);
+      result_bits = invalid ? maximum[63:0] : rounded[63:0];
+      if (negative) begin
+        result_bits = -result_bits;
+      end
+      if (!kind[1]) begin
+        result_bits = {{32{result_bits[31]}}, result_bits[31:0]};
+      end
+      fp_to_int = {invalid, 3'b000, (!invalid && (|aligned[1:0])), result_bits};
     end
-  end
-
-  // ready is special case
-  always @(posedge clk or posedge rst) begin : p_f2i_rdy_o
-    if (rst) begin
-      f2i_rdy_o <= 1'b0;
-    end else if (flush_i) begin
-      f2i_rdy_o <= 1'b0;
-    end else if (adv_i) begin
-      f2i_rdy_o <= start_i;
-    end
-  end
-endmodule
+  endfunction
+endpackage

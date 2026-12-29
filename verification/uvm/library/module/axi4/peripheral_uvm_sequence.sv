@@ -9,8 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
+//              MPSoC-RISCV CPU                                               //
+//              Sequence                                                      //
+//              UVM verification for AXI4                                     //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -39,10 +43,16 @@
 class peripheral_uvm_sequence extends uvm_sequence #(peripheral_uvm_sequence_item);
   `uvm_object_utils(peripheral_uvm_sequence)
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
   function new(string name = "observe_program");  // Instance name for the UVM hierarchy.
     super.new(name);
   endfunction
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Tasks
+  //////////////////////////////////////////////////////////////////////////////
   // Request a bounded observation window.
   task body();
     // The request carries the cycle budget.

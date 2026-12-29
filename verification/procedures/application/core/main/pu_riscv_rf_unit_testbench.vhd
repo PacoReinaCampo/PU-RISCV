@@ -10,10 +10,11 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              Core - Core                                                   --
---              AMBA4 AHB-Lite Bus Interface                                  --
+--              pu_riscv_rf unit testbench                                    --
+--              VHDL procedures                                               --
 --                                                                            --
 --------------------------------------------------------------------------------
+
 -- Copyright (c) 2017-2018 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,7 +39,6 @@
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -49,36 +49,45 @@ use work.vhdl_pkg.std_logic_matrix;
 entity pu_riscv_rf_unit_testbench is
   generic (
     -- Select a physical DUT interface at elaboration.
-    XLEN : positive := 32;
-    RTL_VHDL : boolean := true
+    XLEN     : positive := 32;
+    RTL_VHDL : boolean  := true
   );
 end entity pu_riscv_rf_unit_testbench;
 
 -- Keep the component oracle independent of the stimulus and observed pins.
 architecture test of pu_riscv_rf_unit_testbench is
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- Freeze the directed scenario configuration.
   constant AR_BITS : integer := 5;
   constant RDPORTS : integer := 2;
   constant WRPORTS : integer := 1;
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Only the stimulus process drives input pins.
-  signal rstn : std_logic;
-  signal clk : std_logic;
-  signal rf_src1 : std_logic_matrix(RDPORTS-1 downto 0)(AR_BITS-1 downto 0);
-  signal rf_src2 : std_logic_matrix(RDPORTS-1 downto 0)(AR_BITS-1 downto 0);
-  signal rf_dst : std_logic_matrix(WRPORTS-1 downto 0)(AR_BITS-1 downto 0);
-  signal rf_dstv : std_logic_matrix(WRPORTS-1 downto 0)(XLEN-1 downto 0);
-  signal rf_we : std_logic_vector(WRPORTS-1 downto 0);
+  signal rstn     : std_logic;
+  signal clk      : std_logic;
+  signal rf_src1  : std_logic_matrix(RDPORTS-1 downto 0)(AR_BITS-1 downto 0);
+  signal rf_src2  : std_logic_matrix(RDPORTS-1 downto 0)(AR_BITS-1 downto 0);
+  signal rf_dst   : std_logic_matrix(WRPORTS-1 downto 0)(AR_BITS-1 downto 0);
+  signal rf_dstv  : std_logic_matrix(WRPORTS-1 downto 0)(XLEN-1 downto 0);
+  signal rf_we    : std_logic_vector(WRPORTS-1 downto 0);
   signal du_stall : std_logic;
   signal du_we_rf : std_logic;
-  signal du_dato : std_logic_vector(XLEN-1 downto 0);
-  signal du_addr : std_logic_vector(11 downto 0);
+  signal du_dato  : std_logic_vector(XLEN-1 downto 0);
+  signal du_addr  : std_logic_vector(11 downto 0);
 
   -- Sample only the component outputs.
-  signal rf_srcv1 : std_logic_matrix(RDPORTS-1 downto 0)(XLEN-1 downto 0);
-  signal rf_srcv2 : std_logic_matrix(RDPORTS-1 downto 0)(XLEN-1 downto 0);
+  signal rf_srcv1   : std_logic_matrix(RDPORTS-1 downto 0)(XLEN-1 downto 0);
+  signal rf_srcv2   : std_logic_matrix(RDPORTS-1 downto 0)(XLEN-1 downto 0);
   signal du_dati_rf : std_logic_vector(XLEN-1 downto 0);
 
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
   -- Ordered reference responses for RV32, independent of the sampled pins.
   function expected_rv32 return expected_array_t is
   begin
@@ -93,31 +102,34 @@ architecture test of pu_riscv_rf_unit_testbench is
     );
   end function expected_rv32;
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   assert XLEN = 32 or XLEN = 64 report "Unsupported architectural width" severity failure;
 
   -- All controls and observed pins connect directly to this component.
   u_binding : entity work.pu_riscv_rf_unit_dut
     generic map (
       RTL_VHDL => RTL_VHDL,
-      XLEN => XLEN,
-      AR_BITS => AR_BITS,
-      RDPORTS => RDPORTS,
-      WRPORTS => WRPORTS
+      XLEN     => XLEN,
+      AR_BITS  => AR_BITS,
+      RDPORTS  => RDPORTS,
+      WRPORTS  => WRPORTS
     )
     port map (
-      rstn => rstn,
-      clk => clk,
-      rf_src1 => rf_src1,
-      rf_src2 => rf_src2,
-      rf_dst => rf_dst,
-      rf_dstv => rf_dstv,
-      rf_we => rf_we,
-      du_stall => du_stall,
-      du_we_rf => du_we_rf,
-      du_dato => du_dato,
-      du_addr => du_addr,
-      rf_srcv1 => rf_srcv1,
-      rf_srcv2 => rf_srcv2,
+      rstn       => rstn,
+      clk        => clk,
+      rf_src1    => rf_src1,
+      rf_src2    => rf_src2,
+      rf_dst     => rf_dst,
+      rf_dstv    => rf_dstv,
+      rf_we      => rf_we,
+      du_stall   => du_stall,
+      du_we_rf   => du_we_rf,
+      du_dato    => du_dato,
+      du_addr    => du_addr,
+      rf_srcv1   => rf_srcv1,
+      rf_srcv2   => rf_srcv2,
       du_dati_rf => du_dati_rf
     );
 
@@ -131,10 +143,17 @@ begin
 
   -- Own the stimulus, completed samples and expected sequence selection.
   p_verify : process
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- The monitor must supply exactly one value for every oracle entry.
     variable observed : expected_array_t(1 to 7);
-    variable count : natural := 0;
+    variable count    : natural                  := 0;
 
+    ----------------------------------------------------------------------------
+    -- Procedures
+    ----------------------------------------------------------------------------
     -- Drive edges explicitly. Sample one nanosecond after the falling edge.
     procedure tick is
     begin

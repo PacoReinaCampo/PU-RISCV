@@ -9,8 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
+//              MPSoC-RISCV CPU                                               //
+//              Monitor                                                       //
+//              UVM verification for APB4                                     //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,15 +42,18 @@
 // Ignore the initial high reset level until the harness has actually asserted reset.
 class peripheral_uvm_monitor extends uvm_monitor;
   `uvm_component_utils(peripheral_uvm_monitor)
+  //////////////////////////////////////////////////////////////////////////////
+  // Variables
+  //////////////////////////////////////////////////////////////////////////////
   // The processor harness provides the observation interface.
   virtual pu_riscv_retire_if vif;
   uvm_analysis_port #(peripheral_uvm_sequence_item) observed;
 
-  function new(
-  // Instance name for the UVM hierarchy.
-               input string name,
-               // Owning component in the UVM hierarchy.
-               input uvm_component parent);
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
+  function new(input string name,  // Instance name for the UVM hierarchy.
+               input uvm_component parent);  // Owning component in the UVM hierarchy.
     super.new(name, parent);
     observed = new("observed", this);
   endfunction
@@ -59,6 +66,9 @@ class peripheral_uvm_monitor extends uvm_monitor;
     end
   endfunction
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Tasks
+  //////////////////////////////////////////////////////////////////////////////
   // Observe execution during the active simulation phase.
   task run_phase(uvm_phase phase);  // Current UVM phase.
     // Simulation cycle relative to reset release.

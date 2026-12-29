@@ -10,10 +10,11 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Processing Unit                                               //
-//              AMBA4 APB4     Bus Interface                                  //
+//              Processor bus wrapper                                         //
+//              APB4 bus interface                                            //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -227,6 +228,9 @@ module pu_riscv_apb4 #(
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // Instantiate RISC-V core
   pu_riscv_core #(
     .XLEN     (XLEN),

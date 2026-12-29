@@ -184,6 +184,14 @@ endif
 
 DEPS_dcache_core := ram_1rw
 DEPS_icache_core := ram_1rw
+# Both precisions share the iterative arithmetic path. Keep package order.
+PFPU_STAGES := rnd cmp f2i i2f addsub muldiv top
+pfpu_file = $(RTL_DIR)/peripheral/pfpu$(1)/pu_riscv_pfpu$(1)_$(2).$(EXT)
+ifneq ($(VHDL_RTL),)
+PFPU_FILES := $(foreach s,$(PFPU_STAGES),$(foreach n,32 64,$(call pfpu_file,$(n),$(s))))
+else
+PFPU_FILES := $(foreach n,32 64,$(foreach s,$(PFPU_STAGES),$(call pfpu_file,$(n),$(s))))
+endif
 DEPS_execution := alu bu divider lsu multiplier
 DEPS_biu := core dmem_ctrl imem_ctrl
 DEPS_bp := ram_1r1w
@@ -195,7 +203,7 @@ DEPS_ram_1r1w := ram_1r1w_generic
 DEPS_ram_1rw := ram_1rw_generic
 
 # Keep dependency order during VHDL analysis.
-deps = $(foreach u,$(1),$(call deps,$(DEPS_$(u))) $(wildcard $(RTL_DIR)/core/*/pu_riscv_$(u).$(EXT) $(RTL_DIR)/memory/pu_riscv_$(u).$(EXT)))
+deps = $(foreach u,$(1),$(call deps,$(DEPS_$(u))) $(if $(filter execution,$(u)),$(PFPU_FILES)) $(wildcard $(RTL_DIR)/core/*/pu_riscv_$(u).$(EXT) $(RTL_DIR)/memory/pu_riscv_$(u).$(EXT)))
 unique = $(if $(strip $(1)),$(firstword $(1)) $(call unique,$(filter-out $(firstword $(1)),$(1))))
 RAM := $(or $(filter $(MEMORIES),$(COMPONENT)),$(if $(MEMORY_PATH),$(word 1,$(subst /, ,$(lastword $(subst /memory/, ,$(CURDIR)))))))
 IS_UNIT := $(strip $(filter-out $(MEMORIES),$(COMPONENT)) $(AREA) $(filter units,$(MAKECMDGOALS)))

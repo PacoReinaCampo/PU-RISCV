@@ -10,10 +10,11 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              Core - Core                                                   --
---              AMBA4 AHB-Lite Bus Interface                                  --
+--              pu_riscv_dmem_ctrl unit testbench                             --
+--              VHDL types                                                    --
 --                                                                            --
 --------------------------------------------------------------------------------
+
 -- Copyright (c) 2017-2018 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,7 +39,6 @@
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -49,63 +49,72 @@ use work.vhdl_pkg.std_logic_matrix;
 entity pu_riscv_dmem_ctrl_unit_testbench is
   generic (
     -- Select a physical DUT interface at elaboration.
-    XLEN : positive := 32;
-    RTL_VHDL : boolean := true
+    XLEN     : positive := 32;
+    RTL_VHDL : boolean  := true
   );
 end entity pu_riscv_dmem_ctrl_unit_testbench;
 
 -- Keep the component oracle independent of the stimulus and observed pins.
 architecture test of pu_riscv_dmem_ctrl_unit_testbench is
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- Freeze the directed scenario configuration.
-  constant PLEN : integer := XLEN;
-  constant HAS_RVC : std_logic := '1';
-  constant PMA_CNT : integer := 4;
-  constant PMP_CNT : integer := 16;
-  constant DCACHE_SIZE : integer := 64;
-  constant DCACHE_BLOCK_SIZE : integer := 64;
-  constant DCACHE_WAYS : integer := 2;
-  constant DCACHE_REPLACE_ALG : integer := 2;
-  constant DTCM_SIZE : integer := 0;
-  constant TECHNOLOGY : string := "GENERIC";
+  constant PLEN               : integer   := XLEN;
+  constant HAS_RVC            : std_logic := '1';
+  constant PMA_CNT            : integer   := 4;
+  constant PMP_CNT            : integer   := 16;
+  constant DCACHE_SIZE        : integer   := 64;
+  constant DCACHE_BLOCK_SIZE  : integer   := 64;
+  constant DCACHE_WAYS        : integer   := 2;
+  constant DCACHE_REPLACE_ALG : integer   := 2;
+  constant DTCM_SIZE          : integer   := 0;
+  constant TECHNOLOGY         : string    := "GENERIC";
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Only the stimulus process drives input pins.
-  signal rst_ni : std_logic;
-  signal clk_i : std_logic;
-  signal pma_cfg_i : std_logic_matrix(PMA_CNT-1 downto 0)(13 downto 0);
-  signal pma_adr_i : std_logic_matrix(PMA_CNT-1 downto 0)(XLEN-1 downto 0);
-  signal mem_req_i : std_logic;
-  signal mem_adr_i : std_logic_vector(XLEN-1 downto 0);
-  signal mem_size_i : std_logic_vector(2 downto 0);
-  signal mem_lock_i : std_logic;
-  signal mem_we_i : std_logic;
-  signal mem_d_i : std_logic_vector(XLEN-1 downto 0);
+  signal rst_ni        : std_logic;
+  signal clk_i         : std_logic;
+  signal pma_cfg_i     : std_logic_matrix(PMA_CNT-1 downto 0)(13 downto 0);
+  signal pma_adr_i     : std_logic_matrix(PMA_CNT-1 downto 0)(XLEN-1 downto 0);
+  signal mem_req_i     : std_logic;
+  signal mem_adr_i     : std_logic_vector(XLEN-1 downto 0);
+  signal mem_size_i    : std_logic_vector(2 downto 0);
+  signal mem_lock_i    : std_logic;
+  signal mem_we_i      : std_logic;
+  signal mem_d_i       : std_logic_vector(XLEN-1 downto 0);
   signal cache_flush_i : std_logic;
-  signal st_pmpcfg_i : std_logic_matrix(PMP_CNT-1 downto 0)(7 downto 0);
-  signal st_pmpaddr_i : std_logic_matrix(PMP_CNT-1 downto 0)(XLEN-1 downto 0);
-  signal st_prv_i : std_logic_vector(1 downto 0);
+  signal st_pmpcfg_i   : std_logic_matrix(PMP_CNT-1 downto 0)(7 downto 0);
+  signal st_pmpaddr_i  : std_logic_matrix(PMP_CNT-1 downto 0)(XLEN-1 downto 0);
+  signal st_prv_i      : std_logic_vector(1 downto 0);
   signal biu_stb_ack_i : std_logic;
-  signal biu_d_ack_i : std_logic;
-  signal biu_adro_i : std_logic_vector(PLEN-1 downto 0);
-  signal biu_q_i : std_logic_vector(XLEN-1 downto 0);
-  signal biu_ack_i : std_logic;
-  signal biu_err_i : std_logic;
+  signal biu_d_ack_i   : std_logic;
+  signal biu_adro_i    : std_logic_vector(PLEN-1 downto 0);
+  signal biu_q_i       : std_logic_vector(XLEN-1 downto 0);
+  signal biu_ack_i     : std_logic;
+  signal biu_err_i     : std_logic;
 
   -- Sample only the component outputs.
-  signal mem_q_o : std_logic_vector(XLEN-1 downto 0);
-  signal mem_ack_o : std_logic;
-  signal mem_err_o : std_logic;
+  signal mem_q_o          : std_logic_vector(XLEN-1 downto 0);
+  signal mem_ack_o        : std_logic;
+  signal mem_err_o        : std_logic;
   signal mem_misaligned_o : std_logic;
   signal mem_page_fault_o : std_logic;
-  signal dcflush_rdy_o : std_logic;
-  signal biu_stb_o : std_logic;
-  signal biu_adri_o : std_logic_vector(PLEN-1 downto 0);
-  signal biu_size_o : std_logic_vector(2 downto 0);
-  signal biu_type_o : std_logic_vector(2 downto 0);
-  signal biu_we_o : std_logic;
-  signal biu_lock_o : std_logic;
-  signal biu_prot_o : std_logic_vector(2 downto 0);
-  signal biu_d_o : std_logic_vector(XLEN-1 downto 0);
+  signal dcflush_rdy_o    : std_logic;
+  signal biu_stb_o        : std_logic;
+  signal biu_adri_o       : std_logic_vector(PLEN-1 downto 0);
+  signal biu_size_o       : std_logic_vector(2 downto 0);
+  signal biu_type_o       : std_logic_vector(2 downto 0);
+  signal biu_we_o         : std_logic;
+  signal biu_lock_o       : std_logic;
+  signal biu_prot_o       : std_logic_vector(2 downto 0);
+  signal biu_d_o          : std_logic_vector(XLEN-1 downto 0);
 
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
   -- Ordered reference responses for RV32, independent of the sampled pins.
   function expected_rv32 return expected_array_t is
   begin
@@ -131,59 +140,62 @@ architecture test of pu_riscv_dmem_ctrl_unit_testbench is
     );
   end function expected_rv32;
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   assert XLEN = 32 or XLEN = 64 report "Unsupported architectural width" severity failure;
 
   -- All controls and observed pins connect directly to this component.
   u_binding : entity work.pu_riscv_dmem_ctrl_unit_dut
     generic map (
-      RTL_VHDL => RTL_VHDL,
-      XLEN => XLEN,
-      PLEN => PLEN,
-      HAS_RVC => HAS_RVC,
-      PMA_CNT => PMA_CNT,
-      PMP_CNT => PMP_CNT,
-      DCACHE_SIZE => DCACHE_SIZE,
-      DCACHE_BLOCK_SIZE => DCACHE_BLOCK_SIZE,
-      DCACHE_WAYS => DCACHE_WAYS,
+      RTL_VHDL           => RTL_VHDL,
+      XLEN               => XLEN,
+      PLEN               => PLEN,
+      HAS_RVC            => HAS_RVC,
+      PMA_CNT            => PMA_CNT,
+      PMP_CNT            => PMP_CNT,
+      DCACHE_SIZE        => DCACHE_SIZE,
+      DCACHE_BLOCK_SIZE  => DCACHE_BLOCK_SIZE,
+      DCACHE_WAYS        => DCACHE_WAYS,
       DCACHE_REPLACE_ALG => DCACHE_REPLACE_ALG,
-      DTCM_SIZE => DTCM_SIZE,
-      TECHNOLOGY => TECHNOLOGY
+      DTCM_SIZE          => DTCM_SIZE,
+      TECHNOLOGY         => TECHNOLOGY
     )
     port map (
-      rst_ni => rst_ni,
-      clk_i => clk_i,
-      pma_cfg_i => pma_cfg_i,
-      pma_adr_i => pma_adr_i,
-      mem_req_i => mem_req_i,
-      mem_adr_i => mem_adr_i,
-      mem_size_i => mem_size_i,
-      mem_lock_i => mem_lock_i,
-      mem_we_i => mem_we_i,
-      mem_d_i => mem_d_i,
-      cache_flush_i => cache_flush_i,
-      st_pmpcfg_i => st_pmpcfg_i,
-      st_pmpaddr_i => st_pmpaddr_i,
-      st_prv_i => st_prv_i,
-      biu_stb_ack_i => biu_stb_ack_i,
-      biu_d_ack_i => biu_d_ack_i,
-      biu_adro_i => biu_adro_i,
-      biu_q_i => biu_q_i,
-      biu_ack_i => biu_ack_i,
-      biu_err_i => biu_err_i,
-      mem_q_o => mem_q_o,
-      mem_ack_o => mem_ack_o,
-      mem_err_o => mem_err_o,
+      rst_ni           => rst_ni,
+      clk_i            => clk_i,
+      pma_cfg_i        => pma_cfg_i,
+      pma_adr_i        => pma_adr_i,
+      mem_req_i        => mem_req_i,
+      mem_adr_i        => mem_adr_i,
+      mem_size_i       => mem_size_i,
+      mem_lock_i       => mem_lock_i,
+      mem_we_i         => mem_we_i,
+      mem_d_i          => mem_d_i,
+      cache_flush_i    => cache_flush_i,
+      st_pmpcfg_i      => st_pmpcfg_i,
+      st_pmpaddr_i     => st_pmpaddr_i,
+      st_prv_i         => st_prv_i,
+      biu_stb_ack_i    => biu_stb_ack_i,
+      biu_d_ack_i      => biu_d_ack_i,
+      biu_adro_i       => biu_adro_i,
+      biu_q_i          => biu_q_i,
+      biu_ack_i        => biu_ack_i,
+      biu_err_i        => biu_err_i,
+      mem_q_o          => mem_q_o,
+      mem_ack_o        => mem_ack_o,
+      mem_err_o        => mem_err_o,
       mem_misaligned_o => mem_misaligned_o,
       mem_page_fault_o => mem_page_fault_o,
-      dcflush_rdy_o => dcflush_rdy_o,
-      biu_stb_o => biu_stb_o,
-      biu_adri_o => biu_adri_o,
-      biu_size_o => biu_size_o,
-      biu_type_o => biu_type_o,
-      biu_we_o => biu_we_o,
-      biu_lock_o => biu_lock_o,
-      biu_prot_o => biu_prot_o,
-      biu_d_o => biu_d_o
+      dcflush_rdy_o    => dcflush_rdy_o,
+      biu_stb_o        => biu_stb_o,
+      biu_adri_o       => biu_adri_o,
+      biu_size_o       => biu_size_o,
+      biu_type_o       => biu_type_o,
+      biu_we_o         => biu_we_o,
+      biu_lock_o       => biu_lock_o,
+      biu_prot_o       => biu_prot_o,
+      biu_d_o          => biu_d_o
     );
 
   -- A missing completion cannot leave the simulator running indefinitely.
@@ -196,10 +208,17 @@ begin
 
   -- Own the stimulus, completed samples and expected sequence selection.
   p_verify : process
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- The monitor must supply exactly one value for every oracle entry.
     variable observed : expected_array_t(1 to 18);
-    variable count : natural := 0;
+    variable count    : natural                   := 0;
 
+    ----------------------------------------------------------------------------
+    -- Procedures
+    ----------------------------------------------------------------------------
     -- Drive edges explicitly. Sample one nanosecond after the falling edge.
     procedure tick is
     begin

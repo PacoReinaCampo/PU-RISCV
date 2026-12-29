@@ -9,8 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
+//              MPSoC-RISCV CPU                                               //
+//              Scoreboard                                                    //
+//              UVM verification for BackBone                                 //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,17 +42,20 @@
 // Check retirement integrity separately from the program's tohost self-check.
 class peripheral_uvm_scoreboard extends uvm_scoreboard;
   `uvm_component_utils(peripheral_uvm_scoreboard)
+  //////////////////////////////////////////////////////////////////////////////
+  // Variables
+  //////////////////////////////////////////////////////////////////////////////
   // Receive events and retain the ordering and completion state.
   uvm_analysis_imp #(peripheral_uvm_sequence_item, peripheral_uvm_scoreboard) actual;
   longint unsigned last_cycle;
   int unsigned retired;
   bit completed;
 
-  function new(
-  // Instance name for the UVM hierarchy.
-               input string name,
-               // Owning component in the UVM hierarchy.
-               input uvm_component parent);
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
+  function new(input string name,  // Instance name for the UVM hierarchy.
+               input uvm_component parent);  // Owning component in the UVM hierarchy.
     super.new(name, parent);
     actual = new("actual", this);
   endfunction

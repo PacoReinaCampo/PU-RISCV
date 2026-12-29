@@ -10,10 +10,10 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              RISC-V Package                                                //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              TileLink SystemVerilog package                                //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -40,6 +40,9 @@
 
 package peripheral_tl_verilog_pkg;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // BIU Constants Package
   localparam BYTE = 3'b000;
   localparam HWORD = 3'b001;

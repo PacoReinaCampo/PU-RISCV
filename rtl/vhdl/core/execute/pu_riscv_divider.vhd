@@ -11,7 +11,6 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Core - Division Unit                                          --
---              AMBA4 AHB-Lite Bus Interface                                  --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -83,7 +82,7 @@ end pu_riscv_divider;
 -- Track partial results and apply the requested quotient or remainder sign.
 architecture rtl of pu_riscv_divider is
   ------------------------------------------------------------------------------
-  -- functions
+  -- Functions
   ------------------------------------------------------------------------------
   -- Extend the sign bit of a 32-bit operand.
   function sext32 (
@@ -91,6 +90,9 @@ architecture rtl of pu_riscv_divider is
     operand : std_logic_vector(31 downto 0)
 
     ) return std_logic_vector is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Operand sign for the arithmetic result.
     variable sign          : std_logic;
     variable sext32_return : std_logic_vector (XLEN-1 downto 0);
@@ -105,6 +107,9 @@ architecture rtl of pu_riscv_divider is
     -- Input value for the conversion.
     a : std_logic_vector(XLEN-1 downto 0)
     ) return std_logic_vector is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Accumulate the result of twos.
     variable twos_return : std_logic_vector (XLEN-1 downto 0);
   begin
@@ -117,6 +122,9 @@ architecture rtl of pu_riscv_divider is
     -- Input value for the conversion.
     a : std_logic_vector(XLEN-1 downto 0)
     ) return std_logic_vector is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Accumulate the result of abs.
     variable abs_return : std_logic_vector (XLEN-1 downto 0);
   begin
@@ -141,7 +149,7 @@ architecture rtl of pu_riscv_divider is
   constant CNT_SIZE : integer := integer(log2(real(XLEN)));
 
   ------------------------------------------------------------------------------
-  -- Variables
+  -- Signals
   ------------------------------------------------------------------------------
   -- Effective operand width selection.
   signal xlen32    : std_logic;
@@ -180,9 +188,8 @@ architecture rtl of pu_riscv_divider is
 
 begin
   ------------------------------------------------------------------------------
-  -- Module Body
+  -- Body
   ------------------------------------------------------------------------------
-
   -- Instruction
   func7  <= id_instr(31 downto 25);
   func3  <= id_instr(14 downto 12);
@@ -221,6 +228,10 @@ begin
   -- s: Remainder
   -- On the rising edge of clk, update divide step.
   p_divide_step : process (clk, rstn)
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Intermediate values for the division step.
     variable dividor_register : std_logic_vector(15 downto 0);
     variable result_st        : std_logic_vector(15 downto 0);
@@ -316,8 +327,8 @@ begin
                   neg_s <= '0';
 
                   pa_p <= (others                    => '0');
-                  pa_a <= (opa32 & (XLEN-33 downto 0 => '0'));
-                  b    <= ((XLEN-1 downto 32         => '0') & opb32);
+                  pa_a <= std_logic_vector(shift_left(resize(unsigned(opa32), XLEN), XLEN-32));
+                  b    <= std_logic_vector(resize(unsigned(opb32), XLEN));
                 end if;
             elsif instruction_matches(dividor_register, REMX) then
                 -- signed divide by zero
@@ -389,8 +400,8 @@ begin
                   neg_s <= '0';
 
                   pa_p <= (others                      => '0');
-                  pa_a <= (opa32 & (XLEN-32-1 downto 0 => '0'));
-                  b    <= ((XLEN-1 downto 32           => '0') & opb32);
+                  pa_a <= std_logic_vector(shift_left(resize(unsigned(opa32), XLEN), XLEN-32));
+                  b    <= std_logic_vector(resize(unsigned(opb32), XLEN));
                 end if;
             else
                 null;

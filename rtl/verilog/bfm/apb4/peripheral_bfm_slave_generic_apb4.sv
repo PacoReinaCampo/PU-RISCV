@@ -9,10 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-RISCV CPU                                               //
+//              Generic BFM slave                                             //
+//              APB4 bus interface                                            //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -60,11 +62,18 @@ module peripheral_bfm_slave_generic_apb4 #(
   output logic                  pslverr
 );
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // Word accesses are naturally aligned. PPROT does not restrict this local RAM.
   localparam integer LANES = XLEN / 8;
   localparam integer OFF_BITS = $clog2(LANES);  // Byte offset width for a single data word.
   // Reserve an extra index value when the decoder needs an unmapped sentinel.
   localparam integer INDEX_BITS = MEMORY_DEPTH > 1 ? $clog2(MEMORY_DEPTH) : 1;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Store each word separately and qualify updates with its address.
   logic [XLEN-1:0] memory     [0:MEMORY_DEPTH-1];
   logic            setup_seen;
@@ -72,10 +81,17 @@ module peripheral_bfm_slave_generic_apb4 #(
   // Compare the entire byte address before narrowing the array index.
   wire [INDEX_BITS-1:0] word_index = INDEX_BITS'(paddr >> OFF_BITS);
   wire                  decoded = (paddr < MEMORY_DEPTH * LANES) && (paddr[OFF_BITS-1:0] == '0);
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   assign pready  = setup_seen && psel && penable;
   assign pslverr = pready && !decoded;
   assign prdata  = pready && !pwrite && decoded ? memory[word_index] : '0;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Generate
+  //////////////////////////////////////////////////////////////////////////////
   // Give each word a single writer. A failed transfer never enables a byte.
   generate
     // Give each addressed word its own write enable.
@@ -126,6 +142,10 @@ module peripheral_design_apb4 #(
 );
   // Extend the address before converting from legacy word units to bytes.
   wire [PADDR_SIZE+2:0] address = {3'b0, paddr} << $clog2(PDATA_SIZE / 8);
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // Connect the compatibility interface to the bus target.
   peripheral_bfm_slave_generic_apb4 #(
     .XLEN        (PDATA_SIZE),

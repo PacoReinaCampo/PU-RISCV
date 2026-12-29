@@ -9,10 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              PU-RISCV                                                      //
-//              Processor verification                                        //
+//              MPSoC-RISCV CPU                                               //
+//              Transaction                                                   //
+//              Class-based verification for AHB4                             //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -39,6 +41,10 @@
 
 // A one-entry retirement record passed synchronously to the scoreboard.
 class peripheral_transaction;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Variables
+  //////////////////////////////////////////////////////////////////////////////
   // Commit index and clock number relative to the most recent reset.
   int unsigned ordinal;
   int unsigned cycle;
@@ -46,16 +52,14 @@ class peripheral_transaction;
   logic [63:0] pc;
   logic [31:0] instruction;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
   // Snapshot a single accepted writeback.
-  function void capture(
-  // Accepted writeback sequence number.
-                        input int unsigned index,
-                        // Cycle since reset.
-                        input int unsigned tick,
-                        // Retirement address.
-                        input logic [63:0] address,
-                        // Retired instruction encoding.
-                        input logic [31:0] word);
+  function void capture(input int unsigned index,  // Accepted writeback sequence number.
+                        input int unsigned tick,  // Cycle since reset.
+                        input logic [63:0] address,  // Retirement address.
+                        input logic [31:0] word);  // Retired instruction encoding.
     ordinal     = index;
     cycle       = tick;
     pc          = address;

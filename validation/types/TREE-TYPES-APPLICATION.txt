@@ -58,64 +58,64 @@ application
 ├── module
 │   ├── ahb4
 │   │   ├── peripheral_testbench.vhd
-│   │   ├── peripheral_types_design.vhd
 │   │   ├── peripheral_types_design_pkg.vhd
+│   │   ├── peripheral_types_design.vhd
 │   │   └── pu_riscv_program_testbench.vhd
 │   ├── apb4
 │   │   ├── peripheral_testbench.vhd
-│   │   ├── peripheral_types_design.vhd
 │   │   ├── peripheral_types_design_pkg.vhd
+│   │   ├── peripheral_types_design.vhd
 │   │   └── pu_riscv_program_testbench.vhd
 │   ├── axi4
 │   │   ├── peripheral_testbench.vhd
-│   │   ├── peripheral_types_design.vhd
 │   │   ├── peripheral_types_design_pkg.vhd
+│   │   ├── peripheral_types_design.vhd
 │   │   └── pu_riscv_program_testbench.vhd
 │   ├── bb
 │   │   ├── peripheral_testbench.vhd
-│   │   ├── peripheral_types_design.vhd
 │   │   ├── peripheral_types_design_pkg.vhd
+│   │   ├── peripheral_types_design.vhd
 │   │   └── pu_riscv_program_testbench.vhd
 │   ├── tl
 │   │   ├── peripheral_testbench.vhd
-│   │   ├── peripheral_types_design.vhd
 │   │   ├── peripheral_types_design_pkg.vhd
+│   │   ├── peripheral_types_design.vhd
 │   │   └── pu_riscv_program_testbench.vhd
 │   └── wb
 │       ├── peripheral_testbench.vhd
-│       ├── peripheral_types_design.vhd
 │       ├── peripheral_types_design_pkg.vhd
+│       ├── peripheral_types_design.vhd
 │       └── pu_riscv_program_testbench.vhd
 └── pu
     ├── ahb4
     │   ├── peripheral_testbench.vhd
-    │   ├── peripheral_types_design.vhd
     │   ├── peripheral_types_design_pkg.vhd
+    │   ├── peripheral_types_design.vhd
     │   └── pu_riscv_program_testbench.vhd
     ├── apb4
     │   ├── peripheral_testbench.vhd
-    │   ├── peripheral_types_design.vhd
     │   ├── peripheral_types_design_pkg.vhd
+    │   ├── peripheral_types_design.vhd
     │   └── pu_riscv_program_testbench.vhd
     ├── axi4
     │   ├── peripheral_testbench.vhd
-    │   ├── peripheral_types_design.vhd
     │   ├── peripheral_types_design_pkg.vhd
+    │   ├── peripheral_types_design.vhd
     │   └── pu_riscv_program_testbench.vhd
     ├── bb
     │   ├── peripheral_testbench.vhd
-    │   ├── peripheral_types_design.vhd
     │   ├── peripheral_types_design_pkg.vhd
+    │   ├── peripheral_types_design.vhd
     │   └── pu_riscv_program_testbench.vhd
     ├── tl
     │   ├── peripheral_testbench.vhd
-    │   ├── peripheral_types_design.vhd
     │   ├── peripheral_types_design_pkg.vhd
+    │   ├── peripheral_types_design.vhd
     │   └── pu_riscv_program_testbench.vhd
     └── wb
         ├── peripheral_testbench.vhd
-        ├── peripheral_types_design.vhd
         ├── peripheral_types_design_pkg.vhd
+        ├── peripheral_types_design.vhd
         └── pu_riscv_program_testbench.vhd
 
 29 directories, 89 files

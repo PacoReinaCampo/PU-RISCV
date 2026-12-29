@@ -11,7 +11,6 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Core - Branch Unit                                            --
---              AMBA4 AHB-Lite Bus Interface                                  --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -114,7 +113,7 @@ architecture rtl of pu_riscv_bu is
   constant SBITS : integer := integer(log2(real(XLEN)));
 
   ------------------------------------------------------------------------------
-  -- Variables
+  -- Signals
   ------------------------------------------------------------------------------
   -- Instruction fields used for operation selection.
   signal opcode    : std_logic_vector(6 downto 2);
@@ -132,7 +131,7 @@ architecture rtl of pu_riscv_bu is
   signal btaken       : std_logic;
   signal bp_update    : std_logic;
   signal bp_history   : std_logic_vector(BP_GLOBAL_BITS downto 0);
-  signal fallthrough : std_logic_vector(XLEN-1 downto 0);
+  signal fallthrough  : std_logic_vector(XLEN-1 downto 0);
   signal nxt_pc       : std_logic_vector(XLEN-1 downto 0);
   signal du_nxt_pc    : std_logic_vector(XLEN-1 downto 0);
   signal du_we_pc_dly : std_logic;
@@ -143,9 +142,8 @@ architecture rtl of pu_riscv_bu is
 
 begin
   ------------------------------------------------------------------------------
-  -- Module Body
+  -- Body
   ------------------------------------------------------------------------------
-
   -- Instruction
   func7  <= id_instr(31 downto 25);
   func3  <= id_instr(14 downto 12);
@@ -156,6 +154,10 @@ begin
   -- Exceptions
   -- On the rising edge of clk, update branch exceptions.
   p_branch_exceptions : process (clk, rstn)
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Exception selection.
     variable exceptions : std_logic_vector(5 downto 0);
   begin
@@ -226,6 +228,10 @@ begin
 
   -- Resolve branch.
   p_resolve_branch : process (fallthrough, id_exception, btaken, func3, func7, id_bp_predict, id_bubble, id_instr, id_pc, immb, immj, opa, opb, opcode)
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Debug and branch control.
     variable debug : std_logic_vector(15 downto 0);
   begin

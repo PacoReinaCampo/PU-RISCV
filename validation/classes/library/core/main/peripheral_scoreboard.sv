@@ -9,10 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              PU-RISCV                                                      //
-//              Processor verification                                        //
+//              MPSoC-RISCV CPU                                               //
+//              Scoreboard                                                    //
+//              Class-based verification                                      //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -39,11 +41,18 @@
 
 // Check boot flow independently of the memory bus and host-completion scoreboard.
 class core_scoreboard;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Variables
+  //////////////////////////////////////////////////////////////////////////////
   // Count instruction commits since reset and retain the first direct jump target.
   int unsigned commits;
   logic [63:0] entry_target;
   bit check_target;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
   // Start a new boot sequence.
   function void clear();
     commits      = 0;
@@ -51,11 +60,8 @@ class core_scoreboard;
   endfunction
 
   // The reset vector contains a direct jump in the standard RISC-V test images.
-  function void compare(
-  // Address of the retiring instruction.
-                        input logic [63:0] pc,
-                        // Decode the jump displacement from the original instruction bits.
-                        input logic [31:0] instruction);
+  function void compare(input logic [63:0] pc,  // Address of the retiring instruction.
+                        input logic [31:0] instruction);  // Decode the original jump displacement.
     // Sign-extend the J-type immediate before adding it to the jump PC.
     logic [63:0] displacement;
     if (commits == 0) begin

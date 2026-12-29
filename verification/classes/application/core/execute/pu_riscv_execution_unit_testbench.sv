@@ -10,10 +10,11 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Core - Core                                                   //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              Execution unit testbench                                      //
+//              Class-based verification                                      //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,9 +39,6 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
-
-
 // Exercise the execution component in isolation using the classes methodology.
 module pu_riscv_execution_unit_testbench #(
   // Architectural width selected at elaboration.
@@ -48,9 +46,14 @@ module pu_riscv_execution_unit_testbench #(
 );
 `ifdef PU_RISCV_MSIM_VHDL
   // ModelSim maps a driving zero to std_logic enumeration position two.
+  // Enumeration position of '0' in VHDL std_logic.
   localparam integer LOGIC_ZERO = 2;
 `else
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // Other bindings consume the binary parameter directly.
+  // Binary zero for a directly mapped logic generic.
   localparam integer LOGIC_ZERO = 0;
 `endif
 
@@ -64,6 +67,9 @@ module pu_riscv_execution_unit_testbench #(
   localparam MULT_LATENCY = 1;
   localparam [XLEN-1:0] PC_INIT = 'h8000_0000;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Drive every request and control input from the directed sequence.
   logic                      rstn;
   logic                      clk;
@@ -138,6 +144,9 @@ module pu_riscv_execution_unit_testbench #(
   unit_transaction prediction;
   unit_transaction observation;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // Bind all pins explicitly so interface changes fail during elaboration.
   pu_riscv_execution #(
     .XLEN          (XLEN),
@@ -154,6 +163,10 @@ module pu_riscv_execution_unit_testbench #(
     .PC_INIT       (PC_INIT)
 `endif
   ) u_dut (
+    .dmem_err       (1'b0),
+    .fp_rm          (3'b000),
+    .fp_flags       (),
+    .fp_dirty       (),
     .rstn           (rstn),
     .clk            (clk),
     .wb_stall       (wb_stall),
@@ -215,6 +228,9 @@ module pu_riscv_execution_unit_testbench #(
     .du_ie          (du_ie)
   );
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Tasks
+  //////////////////////////////////////////////////////////////////////////////
   // Settle responses away from the rising edge, including combinational units.
   task automatic tick;
     #4;
@@ -224,6 +240,9 @@ module pu_riscv_execution_unit_testbench #(
     #1;
   endtask
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   // Detect a stalled sequence independently of the scoreboard.
   initial begin : p_timeout
     #100000;
@@ -231,11 +250,8 @@ module pu_riscv_execution_unit_testbench #(
   end
 
   // Separate expected values from the sampled four-state DUT outputs.
-  task automatic check_value(
-  // Four-state DUT observation.
-                             input logic [63:0] actual,
-                             // Predicted value for this response.
-                             input logic [63:0] expected);
+  task automatic check_value(input logic [63:0] actual,  // Four-state DUT observation.
+                             input logic [63:0] expected);  // Predicted value for this response.
     driver.advance(scoreboard.checked);
     prediction.capture(generator.next_step(), expected);
     monitor.sample(actual);

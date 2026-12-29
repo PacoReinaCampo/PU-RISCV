@@ -9,8 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
+//              MPSoC-RISCV CPU                                               //
+//              Testbench                                                     //
+//              UVM verification for AXI4                                     //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -52,6 +56,9 @@ module pu_riscv_bfm_observer (
   import uvm_pkg::*;
   import pu_riscv_bfm_pkg::*;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // The local driver owns all stimulus, including the response timeout.
   pu_riscv_bfm_if u_readbacks (
     .clk_i     (clk_i),
@@ -63,6 +70,9 @@ module pu_riscv_bfm_observer (
     .done_i    (done_i)
   );
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   // Publish the readback interface before UVM constructs the monitor.
   initial begin : p_run_uvm
     // Expose the local readback signals to the passive monitor.

@@ -10,10 +10,11 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Processing Unit                                               //
-//              BackBone Extended Interface                                   //
+//              Processor bus wrapper                                         //
+//              BackBone bus interface                                        //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -227,6 +228,9 @@ module pu_riscv_bb #(
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // Instantiate RISC-V core
   pu_riscv_core #(
     .XLEN     (XLEN),

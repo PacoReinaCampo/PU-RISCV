@@ -11,7 +11,6 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Memory - 1RW (SP) Memory Block                                --
---              AMBA4 AHB-Lite Bus Interface                                  --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -67,6 +66,9 @@ end pu_riscv_ram_1rw;
 
 -- Select the implementation for the shared address port.
 architecture rtl of pu_riscv_ram_1rw is
+  ------------------------------------------------------------------------------
+  -- Components
+  ------------------------------------------------------------------------------
   component pu_riscv_ram_1rw_generic
     generic (
       -- Address and data widths.
@@ -89,7 +91,7 @@ architecture rtl of pu_riscv_ram_1rw is
 
 begin
   ------------------------------------------------------------------------------
-  -- Module Body
+  -- Body
   ------------------------------------------------------------------------------
   -- Select inferred storage for the generic technology.
   gen_generic_memory : if (TECHNOLOGY = "GENERIC") generate

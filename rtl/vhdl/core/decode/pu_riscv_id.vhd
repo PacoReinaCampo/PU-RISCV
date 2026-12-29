@@ -11,7 +11,6 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Core - Instruction Decoder                                    --
---              AMBA4 AHB-Lite Bus Interface                                  --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -50,9 +49,9 @@ use work.vhdl_pkg.all;
 entity pu_riscv_id is
   generic (
     -- Processor word size and interface dimensions.
-    XLEN           : integer := 64;
-    ILEN           : integer := 64;
-    EXCEPTION_SIZE : integer := 16;
+    XLEN           : integer   := 64;
+    ILEN           : integer   := 64;
+    EXCEPTION_SIZE : integer   := 16;
     HAS_RVA        : std_logic := '1';
     HAS_RVM        : std_logic := '1';
     HAS_USER       : std_logic := '1';
@@ -131,18 +130,19 @@ entity pu_riscv_id is
     id_bypwb_opb  : out std_logic;
 
     -- from MEM/WB
-    mem_r : in std_logic_vector(XLEN-1 downto 0);
-    wb_r  : in std_logic_vector(XLEN-1 downto 0)
+    mem_r      : in std_logic_vector(XLEN-1 downto 0);
+    wb_r       : in std_logic_vector(XLEN-1 downto 0);
+    fp_control : in std_logic_vector(4 downto 0)      := (others => '0')
     );
 end pu_riscv_id;
 
 -- Decode instruction fields and select forwarded values before execution.
 architecture rtl of pu_riscv_id is
   ------------------------------------------------------------------------------
-  -- Variables
+  -- Signals
   ------------------------------------------------------------------------------
   -- Instruction validity after decode.
-  signal serialize_memory : std_logic;
+  signal serialize_memory        : std_logic;
   signal id_bubble_r             : std_logic;
   signal multi_cycle_instruction : std_logic;
   signal stall                   : std_logic;
@@ -164,9 +164,9 @@ architecture rtl of pu_riscv_id is
   signal if_func3 : std_logic_vector(2 downto 0);
   signal if_func7 : std_logic_vector(6 downto 0);
 
-  signal xlen_s     : std_logic;        -- Current CPU state XLEN
-  signal xlen64     : std_logic;        -- Is the CPU state set to RV64?
-  signal xlen32     : std_logic;        -- Is the CPU state set to RV32?
+  signal xlen_s : std_logic;            -- Current CPU state XLEN
+  signal xlen64 : std_logic;            -- Is the CPU state set to RV64?
+  signal xlen32 : std_logic;            -- Is the CPU state set to RV32?
   signal has_fpu_s  : std_logic;
   signal has_muldiv : std_logic;
   signal has_amo    : std_logic;
@@ -201,10 +201,65 @@ architecture rtl of pu_riscv_id is
   signal id_instr_sgn  : std_logic_vector(ILEN-1 downto 0);
   signal id_bubble_sgn : std_logic;
 
+  -- Separate the dynamic rounding check from move and conversion width checks.
+  signal fp_rm_ok   : boolean;
+  signal fp_fmt_ok  : boolean;
+  signal fp_move_ok : boolean;
+  signal fp_legal   : boolean;
+
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
+  -- Serialize state dependencies and multibeat memory accesses.
+  function fp_serial(
+    -- Check the complete instruction word.
+    insn : std_logic_vector(31 downto 0)
+  ) return boolean is
+  begin
+    case insn(6 downto 2) is
+      when OPC_LOAD_FP | OPC_STORE_FP | OPC_OP_FP | OPC_MADD | OPC_MSUB | OPC_NMSUB | OPC_NMADD => return true;
+      when OPC_MISC_MEM => return insn(14 downto 12) = "010";
+      when OPC_SYSTEM => return insn(31 downto 20) = FRM or insn(31 downto 20) = FFLAGS or insn(31 downto 20) = FCSR;
+      when others => return false;
+    end case;
+  end function fp_serial;
+  -- Only the five defined static rounding modes select arithmetic.
+  -- Decode the three instruction bits or the rounding field read from FRM.
+  function valid_rounding(
+    -- Encodings five through seven cannot select a static rounding operation.
+    mode_bits : std_logic_vector(2 downto 0)
+  ) return boolean is
+  begin
+    case mode_bits is
+      when "000" | "001" | "010" | "011" | "100" => return true;
+      when others => return false;
+    end case;
+  end function valid_rounding;
 begin
   ------------------------------------------------------------------------------
-  -- Module Body
+  -- Body
   ------------------------------------------------------------------------------
+  -- Check rounding modes, reserved formats and the integer operand width.
+  fp_rm_ok <= valid_rounding(if_func3) or (if_func3 = "111" and valid_rounding(fp_control(2 downto 0)));
+  fp_fmt_ok <= if_instr(26 downto 25) /= "11";
+  fp_move_ok <= if_instr(26 downto 25) /= "01" or xlen64 = '1';
+  -- Distinguish operations using rm from those that encode a suboperation.
+  p_fp_encoding : process (all)
+  begin
+    case if_instr(31 downto 27) is
+      when "00000" | "00001" | "00010" | "00011" => fp_legal <= fp_rm_ok;
+      when "00100" | "10100" => fp_legal <= if_func3 = "000" or if_func3 = "001" or if_func3 = "010";
+      when "00101" => fp_legal <= if_func3 = "000" or if_func3 = "001";
+      when "01000" => fp_legal <= fp_rm_ok and (if_src2 = "00000" or if_src2 = "00001" or if_src2 = "00010")
+                                   and if_src2(1 downto 0) /= if_instr(26 downto 25);
+      when "01011" => fp_legal <= fp_rm_ok and if_src2 = "00000";
+      when "11000" | "11010" => fp_legal <= fp_rm_ok and (if_src2 = "00000" or if_src2 = "00001"
+                                              or (xlen64 = '1' and (if_src2 = "00010" or if_src2 = "00011")));
+      when "11100" => fp_legal <= if_src2 = "00000" and (if_func3 = "001" or (if_func3 = "000" and fp_move_ok));
+      when "11110" => fp_legal <= if_src2 = "00000" and if_func3 = "000" and fp_move_ok;
+      when others => fp_legal <= false;
+    end case;
+  end process p_fp_encoding;
 
   -- Program Counter
   p_pipeline_pc : process (clk, rstn)
@@ -223,7 +278,6 @@ begin
   end process p_pipeline_pc;
 
   -- Instruction
-  ------------------------------------------------------------------------------
   -- TO-DO: push if-instr upon illegal-instruction
 
   p_capture_instruction : process (clk)
@@ -274,7 +328,7 @@ begin
   mem_dst    <= mem_instr(11 downto 7);
   wb_dst     <= wb_instr(11 downto 7);
 
-  has_fpu_s  <= '0';  -- No floating-point unit in this pipeline.
+  has_fpu_s <= fp_control(3);
   has_muldiv <= to_stdlogic(HAS_RVM /= '0');
   has_amo    <= to_stdlogic(HAS_RVA /= '0');
   has_u      <= to_stdlogic(HAS_USER /= '0');
@@ -323,7 +377,6 @@ begin
       end if;
     end if;
   end process p_pipeline_exception;
-
 
   -- To Register File
 
@@ -491,6 +544,10 @@ begin
   -- Bypasses
   -- On the rising edge of clk, update multicycle control.
   p_multicycle_control : process (clk, rstn, if_func3, if_func7, if_opcode, xlen32)
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Local selection and decode state.
     variable state : std_logic_vector(15 downto 0);
   begin
@@ -738,12 +795,19 @@ begin
   serialize_memory <= to_stdlogic(if_opcode = OPC_MISC_MEM or if_opcode = OPC_SYSTEM);
 
   -- Generate STALL
-  p_stall_decode : process (if_instr, mem_bubble, serialize_memory, bu_flush, du_flush, ex_bubble, ex_dst, ex_opcode, id_bubble_sgn, id_dst, id_opcode, if_bubble, if_opcode, if_src1, if_src2, st_flush, stall)
+  p_stall_decode : process (all)
   begin
     if (bu_flush = '1' or st_flush = '1' or du_flush = '1') then  -- flush overrules stall
       id_stall_sgn <= '0';
     elsif (stall = '1') then  -- ignore NOPs e.g. after flush or IF-stall
       id_stall_sgn <= not if_bubble;
+    elsif if_bubble = '0' and
+          ((fp_serial(if_instr(31 downto 0)) and (id_bubble_sgn = '0' or ex_bubble = '0' or mem_bubble = '0' or wb_bubble = '0')) or
+           (id_bubble_sgn = '0' and fp_serial(id_instr_sgn(31 downto 0))) or
+           (ex_bubble = '0' and fp_serial(ex_instr(31 downto 0))) or
+           (mem_bubble = '0' and fp_serial(mem_instr(31 downto 0))) or
+           (wb_bubble = '0' and fp_serial(wb_instr(31 downto 0)))) then
+      id_stall_sgn <= '1';
     elsif id_opcode = OPC_AMO and id_bubble_sgn = '0' then
       -- An atomic read-modify-write owns the memory path until it completes.
       id_stall_sgn <= not if_bubble;
@@ -826,9 +890,21 @@ begin
   id_stall <= id_stall_sgn;
 
   -- Generate Illegal Instruction
-  p_check_instruction : process (if_instr, if_func3, if_src2, has_amo, xlen64, xlen32, if_opcode, has_muldiv, illegal_alu_instr, illegal_lsu_instr, illegal_muldiv_instr)
+  p_check_instruction : process (all)
   begin
     case (if_opcode) is
+      when OPC_LOAD_FP | OPC_STORE_FP =>
+        illegal_instr <= to_stdlogic(has_fpu_s /= '1' or if_func3 < "001" or if_func3 > "011");
+      when OPC_OP_FP =>
+        illegal_instr <= to_stdlogic(has_fpu_s /= '1' or not fp_fmt_ok or not fp_legal);
+      when OPC_MADD | OPC_MSUB | OPC_NMSUB | OPC_NMADD =>
+        illegal_instr <= to_stdlogic(has_fpu_s /= '1' or not fp_fmt_ok or not fp_rm_ok);
+      when OPC_MISC_MEM =>
+        if if_func3 = "010" then
+          illegal_instr <= to_stdlogic((if_instr(31 downto 0) and x"FFF07FFF") /= x"0040200F" or fp_control(4) /= '1');
+        else
+          illegal_instr <= illegal_alu_instr;
+        end if;
       when OPC_AMO =>
         -- aq/rl are independent of funct5. LR reserves rs2 = x0.
         case if_instr(31 downto 27) is
@@ -854,6 +930,10 @@ begin
   -- ALU
   -- Check alu.
   p_check_alu : process (if_instr, has_s, has_u, if_func3, if_func7, if_opcode, if_src1, illegal_csr_rd, illegal_csr_wr, st_prv, st_tsr, st_tvm, st_tw, xlen32)
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Local selection and decode state.
     variable state : std_logic_vector(15 downto 0);
   begin
@@ -986,6 +1066,10 @@ begin
   -- LSU
   -- Check memory.
   p_check_memory : process (has_amo, if_func3, if_func7, if_opcode, xlen32)
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Local selection and decode state.
     variable state : std_logic_vector(15 downto 0);
   begin
@@ -1024,6 +1108,10 @@ begin
   -- MULDIV
   -- Check multiply divide.
   p_check_multiply_divide : process (if_func3, if_func7, if_opcode, xlen32)
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Local selection and decode state.
     variable state : std_logic_vector(15 downto 0);
   begin
@@ -1084,6 +1172,8 @@ begin
         illegal_csr_rd <= '1';
       when UIP =>
         illegal_csr_rd <= '1';
+      when x"30A" => illegal_csr_rd <= to_stdlogic(st_prv /= PRV_M);
+      when x"10A" => illegal_csr_rd <= to_stdlogic(has_s = '0' or st_prv < PRV_S);
       when FFLAGS =>
         illegal_csr_rd <= not has_fpu_s;
       when FRM =>
@@ -1252,6 +1342,8 @@ begin
         illegal_csr_wr <= '1';
       when UIP =>
         illegal_csr_wr <= '1';
+      when x"30A" => illegal_csr_wr <= to_stdlogic(st_prv /= PRV_M);
+      when x"10A" => illegal_csr_wr <= to_stdlogic(has_s = '0' or st_prv < PRV_S);
       when FFLAGS =>
         illegal_csr_wr <= not has_fpu_s;
       when FRM =>

@@ -10,10 +10,10 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              RISC-V Package                                                //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              AHB4 SystemVerilog package                                    //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -40,6 +40,9 @@
 
 package peripheral_ahb4_verilog_pkg;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // AHB address and transfer field widths.
   localparam HADDR_SIZE = 64;
   localparam HDATA_SIZE = 64;

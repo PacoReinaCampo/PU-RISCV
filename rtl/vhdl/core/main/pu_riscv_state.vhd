@@ -11,7 +11,6 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Core - State Unit                                             --
---              AMBA4 AHB-Lite Bus Interface                                  --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -116,22 +115,22 @@ entity pu_riscv_state is
     wb_badaddr   : in std_logic_vector(XLEN-1 downto 0);
 
     -- Interrupt and trap state.
-    st_interrupt  : out std_logic;
-    st_prv        : out std_logic_vector(1 downto 0);  -- Privilege level
-    st_xlen       : out std_logic_vector(1 downto 0);  -- Active Architecture
-    st_tvm        : out std_logic;      -- trap on satp access or SFENCE.VMA
-    st_tw         : out std_logic;      -- trap on WFI (after time >=0)
-    st_tsr        : out std_logic;      -- trap SRET
+    st_interrupt : out std_logic;
+    st_prv       : out std_logic_vector(1 downto 0);   -- Privilege level
+    st_xlen : out std_logic_vector(1 downto 0);        -- Active Architecture
+    st_tvm : out std_logic;             -- trap on satp access or SFENCE.VMA
+    st_tw : out std_logic;              -- trap on WFI (after time >=0)
+    st_tsr : out std_logic;             -- trap SRET
     st_mcounteren : out std_logic_vector(XLEN-1 downto 0);
     st_scounteren : out std_logic_vector(XLEN-1 downto 0);
     st_pmpcfg     : out std_logic_matrix(PMP_CNT-1 downto 0)(7 downto 0);
     st_pmpaddr    : out std_logic_matrix(PMP_CNT-1 downto 0)(PLEN-1 downto 0);
 
     -- interrupts (3=M-mode, 0=U-mode)
-    ext_int  : in std_logic_vector(3 downto 0);  -- external interrupt (per privilege mode; determined by PIC)
+    ext_int : in std_logic_vector(3 downto 0);   -- external interrupt (per privilege mode; determined by PIC)
     ext_tint : in std_logic;            -- machine timer interrupt
     ext_sint : in std_logic;            -- machine software interrupt (for ipi)
-    ext_nmi  : in std_logic;            -- non-maskable interrupt
+    ext_nmi : in std_logic;             -- non-maskable interrupt
 
     -- CSR interface
     ex_csr_reg  : in  std_logic_vector(11 downto 0);
@@ -140,14 +139,17 @@ entity pu_riscv_state is
     st_csr_rval : out std_logic_vector(XLEN-1 downto 0);
 
     -- Debug interface
-    du_stall      : in  std_logic;
-    du_flush      : in  std_logic;
-    du_we_csr     : in  std_logic;
-    du_dato       : in  std_logic_vector(XLEN-1 downto 0);  -- output from debug unit
+    du_stall  : in std_logic;
+    du_flush  : in std_logic;
+    du_we_csr : in std_logic;
+    du_dato   : in std_logic_vector(XLEN-1 downto 0);       -- output from debug unit
     du_addr       : in  std_logic_vector(11 downto 0);
     du_ie         : in  std_logic_vector(31 downto 0);
     du_exceptions : out std_logic_vector(31 downto 0);
-    vm_context_o : out std_logic_vector(XLEN+4 downto 0) := (others => '0')
+    vm_context_o  : out std_logic_vector(XLEN+4 downto 0) := (others => '0');
+    fp_flags      : in  std_logic_vector(4 downto 0)      := (others => '0');
+    fp_dirty      : in  std_logic                         := '0';
+    fp_control    : out std_logic_vector(4 downto 0)
     );
 end pu_riscv_state;
 
@@ -160,34 +162,15 @@ architecture rtl of pu_riscv_state is
   constant EXT_XLEN : integer := XLEN-32;
 
   ------------------------------------------------------------------------------
-  -- Functions
-  ------------------------------------------------------------------------------
-  -- Determine the cause code for an exception vector.
-  function get_trap_cause (
-    -- Active exception flags.
-    exception : std_logic_vector(EXCEPTION_SIZE-1 downto 0)
-    ) return std_logic_vector is
-    -- Accumulate the result of get_trap_cause.
-    variable get_trap_cause_return : std_logic_vector(3 downto 0);
-  begin
-    get_trap_cause_return := "0000";
-
-    for n in 0 to EXCEPTION_SIZE - 1 loop
-      if (exception(n) = '1') then
-        get_trap_cause_return := std_logic_vector(to_unsigned(n, 4));
-      end if;
-    end loop;
-    return get_trap_cause_return;
-  end get_trap_cause;
-
-  ------------------------------------------------------------------------------
-  -- Variables
+  -- Signals
   ------------------------------------------------------------------------------
   -- Floating point registers
   signal csr_fcsr_rm    : std_logic_vector(2 downto 0);
   signal csr_fcsr_flags : std_logic_vector(4 downto 0);
 
   -- Floating point control and status.
+  signal m_cbze   : std_logic;
+  signal s_cbze   : std_logic;
   signal csr_fcsr : std_logic_vector(7 downto 0);
 
   -- User trap setup
@@ -198,24 +181,24 @@ architecture rtl of pu_riscv_state is
 
   -- User trap handler
   signal csr_uscratch : std_logic_vector(XLEN-1 downto 0);  -- scratch register
-  signal csr_uepc     : std_logic_vector(XLEN-1 downto 0);  -- exception program counter
-  signal csr_ucause   : std_logic_vector(XLEN-1 downto 0);  -- trap cause
-  signal csr_utval    : std_logic_vector(XLEN-1 downto 0);  -- bad address
+  signal csr_uepc : std_logic_vector(XLEN-1 downto 0);      -- exception program counter
+  signal csr_ucause : std_logic_vector(XLEN-1 downto 0);    -- trap cause
+  signal csr_utval : std_logic_vector(XLEN-1 downto 0);     -- bad address
 
   -- Supervisor
 
   -- Supervisor trap setup
-  signal csr_stvec      : std_logic_vector(XLEN-1 downto 0);  -- trap handler base address
+  signal csr_stvec : std_logic_vector(XLEN-1 downto 0);       -- trap handler base address
   signal csr_scounteren : std_logic_vector(XLEN-1 downto 0);  -- Enable performance counters for lower privilege level
-  signal csr_sedeleg    : std_logic_vector(XLEN-1 downto 0);  -- trap delegation register
+  signal csr_sedeleg : std_logic_vector(XLEN-1 downto 0);     -- trap delegation register
 
   signal csr_stvec_we : std_logic_vector(XLEN-1 downto 0);
 
   -- Supervisor trap handler
   signal csr_sscratch : std_logic_vector(XLEN-1 downto 0);  -- scratch register
-  signal csr_sepc     : std_logic_vector(XLEN-1 downto 0);  -- exception program counter
-  signal csr_scause   : std_logic_vector(XLEN-1 downto 0);  -- trap cause
-  signal csr_stval    : std_logic_vector(XLEN-1 downto 0);  -- bad address
+  signal csr_sepc : std_logic_vector(XLEN-1 downto 0);      -- exception program counter
+  signal csr_scause : std_logic_vector(XLEN-1 downto 0);    -- trap cause
+  signal csr_stval : std_logic_vector(XLEN-1 downto 0);     -- bad address
 
   -- Supervisor protection and Translation
   signal csr_satp : std_logic_vector(XLEN-1 downto 0);  -- Address translation & protection
@@ -235,19 +218,19 @@ architecture rtl of pu_riscv_state is
 --  //TBD per spec v1.7, somewhat defined in 1.9, removed in 1.10
 
   -- Machine
-  signal csr_mvendorid_bank   : std_logic_vector(7 downto 0);  -- Vendor-ID
+  signal csr_mvendorid_bank : std_logic_vector(7 downto 0);    -- Vendor-ID
   signal csr_mvendorid_offset : std_logic_vector(6 downto 0);  -- Vendor-ID
 
   signal csr_mvendorid : std_logic_vector(14 downto 0);
 
   signal csr_marchid : std_logic_vector(XLEN-1 downto 0);  -- Architecture ID
-  signal csr_mimpid  : std_logic_vector(31 downto 0);  -- Revision number
+  signal csr_mimpid : std_logic_vector(31 downto 0);   -- Revision number
   signal csr_mhartid : std_logic_vector(XLEN-1 downto 0);  -- Hardware Thread ID
 
   -- Machine Trap Setup
-  signal csr_mstatus_sd   : std_logic;
-  signal csr_mstatus_sxl  : std_logic_vector(1 downto 0);  -- S-Mode XLEN
-  signal csr_mstatus_uxl  : std_logic_vector(1 downto 0);  -- U-Mode XLEN
+  signal csr_mstatus_sd  : std_logic;
+  signal csr_mstatus_sxl : std_logic_vector(1 downto 0);   -- S-Mode XLEN
+  signal csr_mstatus_uxl : std_logic_vector(1 downto 0);   -- U-Mode XLEN
   -- logic  [4      :0] csr_mstatus_vm;   //virtualisation management
   signal csr_mstatus_tsr  : std_logic;
   signal csr_mstatus_tw   : std_logic;
@@ -259,52 +242,51 @@ architecture rtl of pu_riscv_state is
   signal csr_mstatus_xs : std_logic_vector(1 downto 0);  -- user extension status
   signal csr_mstatus_fs : std_logic_vector(1 downto 0);  -- floating point status
 
-  signal csr_mstatus_mpp  : std_logic_vector(1 downto 0);
-  signal csr_mstatus_hpp  : std_logic_vector(1 downto 0);  -- previous privilege levels
-  signal csr_mstatus_spp  : std_logic;  -- supervisor previous privilege level
+  signal csr_mstatus_mpp : std_logic_vector(1 downto 0);
+  signal csr_mstatus_hpp : std_logic_vector(1 downto 0);   -- previous privilege levels
+  signal csr_mstatus_spp : std_logic;   -- supervisor previous privilege level
   signal csr_mstatus_mpie : std_logic;
   signal csr_mstatus_hpie : std_logic;
   signal csr_mstatus_spie : std_logic;
   signal csr_mstatus_upie : std_logic;  -- previous interrupt enable bits
-  signal csr_mstatus_mie  : std_logic;
-  signal csr_mstatus_hie  : std_logic;
-  signal csr_mstatus_sie  : std_logic;
-  signal csr_mstatus_uie  : std_logic;  -- interrupt enable bits (per privilege level)
+  signal csr_mstatus_mie : std_logic;
+  signal csr_mstatus_hie : std_logic;
+  signal csr_mstatus_sie : std_logic;
+  signal csr_mstatus_uie : std_logic;   -- interrupt enable bits (per privilege level)
 
-  signal csr_misa_base       : std_logic_vector(1 downto 0);  -- Machine ISA
+  signal csr_misa_base : std_logic_vector(1 downto 0);        -- Machine ISA
   signal csr_misa_extensions : std_logic_vector(25 downto 0);
 
-  signal csr_mnmivec    : std_logic_vector(XLEN-1 downto 0);  -- ROALOGIC NMI handler base address
-  signal csr_mtvec      : std_logic_vector(XLEN-1 downto 0);  -- trap handler base address
+  signal csr_mnmivec : std_logic_vector(XLEN-1 downto 0);     -- ROALOGIC NMI handler base address
+  signal csr_mtvec : std_logic_vector(XLEN-1 downto 0);       -- trap handler base address
   signal csr_mcounteren : std_logic_vector(XLEN-1 downto 0);  -- Enable performance counters for lower level
-  signal csr_medeleg    : std_logic_vector(XLEN-1 downto 0);  -- Exception delegation
-  signal csr_mideleg    : std_logic_vector(XLEN-1 downto 0);  -- Interrupt delegation
+  signal csr_medeleg : std_logic_vector(XLEN-1 downto 0);     -- Exception delegation
+  signal csr_mideleg : std_logic_vector(XLEN-1 downto 0);     -- Interrupt delegation
 
   signal csr_mtvec_we : std_logic_vector(XLEN-1 downto 0);
 
   -- Interrupt enable fields.
 
   -- interrupt enable
-  signal csr_mie      : std_logic_vector(11 downto 0);
+  signal csr_mie : std_logic_vector(11 downto 0);
   -- Machine trap handler
   signal csr_mscratch : std_logic_vector(XLEN-1 downto 0);  -- scratch register
-  signal csr_mepc     : std_logic_vector(XLEN-1 downto 0);  -- exception program counter
-  signal csr_mcause   : std_logic_vector(XLEN-1 downto 0);  -- trap cause
-  signal csr_mtval    : std_logic_vector(XLEN-1 downto 0);  -- bad address
-
+  signal csr_mepc : std_logic_vector(XLEN-1 downto 0);      -- exception program counter
+  signal csr_mcause : std_logic_vector(XLEN-1 downto 0);    -- trap cause
+  signal csr_mtval : std_logic_vector(XLEN-1 downto 0);     -- bad address
 
   -- interrupt pending
-  signal csr_mip     : std_logic_vector(11 downto 0);
+  signal csr_mip : std_logic_vector(11 downto 0);
   -- Machine protection and Translation
   signal csr_pmpcfg  : std_logic_matrix(PMP_CNT-1 downto 0)(7 downto 0);
   signal csr_pmpaddr : std_logic_matrix(PMP_CNT-1 downto 0)(PLEN-1 downto 0);
 
   -- Machine counters/Timers
 
-  signal rtc_ticks : std_logic_vector(63 downto 0);
+  signal rtc_ticks  : std_logic_vector(63 downto 0);
   signal csr_mcycle : std_logic_vector(63 downto 0);
 
-
+  -- Count instructions that retire without an exception.
   signal csr_minstret : std_logic_vector(63 downto 0);
 
   -- Active register width selection.
@@ -330,8 +312,8 @@ architecture rtl of pu_riscv_state is
   signal has_ext_s  : std_logic;
 
   signal mstatus_s : std_logic_vector(127 downto 0);  -- mstatus_s is special (can be larger than 32bits)
-  signal uxl_wval  : std_logic_vector(1 downto 0);  -- u/sxl are taken from bits 35:32
-  signal sxl_wval  : std_logic_vector(1 downto 0);  -- and can only have limited values
+  signal uxl_wval : std_logic_vector(1 downto 0);   -- u/sxl are taken from bits 35:32
+  signal sxl_wval : std_logic_vector(1 downto 0);   -- and can only have limited values
 
   signal soft_seip : std_logic;  -- software supervisor-external-interrupt
   signal soft_ueip : std_logic;         -- software user-external-interrupt
@@ -345,15 +327,38 @@ architecture rtl of pu_riscv_state is
 
   -- Mux for debug-unit
   signal csr_raddr : std_logic_vector(11 downto 0);      -- CSR read address
-  signal csr_wval  : std_logic_vector(XLEN-1 downto 0);  -- CSR write value
+  signal csr_wval : std_logic_vector(XLEN-1 downto 0);   -- CSR write value
 
   signal st_prv_sgn : std_logic_vector(1 downto 0);  -- Privilege level
 
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
+  -- Determine the cause code for an exception vector.
+  function get_trap_cause (
+    -- Active exception flags.
+    exception : std_logic_vector(EXCEPTION_SIZE-1 downto 0)
+    ) return std_logic_vector is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
+    -- Accumulate the result of get_trap_cause.
+    variable get_trap_cause_return : std_logic_vector(3 downto 0);
+  begin
+    get_trap_cause_return := "0000";
+
+    for n in 0 to EXCEPTION_SIZE - 1 loop
+      if (exception(n) = '1') then
+        get_trap_cause_return := std_logic_vector(to_unsigned(n, 4));
+      end if;
+    end loop;
+    return get_trap_cause_return;
+  end get_trap_cause;
+
 begin
   ------------------------------------------------------------------------------
-  -- Module Body
+  -- Body
   ------------------------------------------------------------------------------
-
   csr_mvendorid <= (csr_mvendorid_bank & csr_mvendorid_offset);
 
   is_rv32    <= to_stdlogic(XLEN = 32);
@@ -366,7 +371,7 @@ begin
   has_h      <= '0';  -- (HAS_HYPER  !=   0) & has_s;   //No Hypervisor
 
   has_rvc_s  <= to_stdlogic(HAS_RVC /= '0');
-  has_fpu_s <= '0';  -- Unimplemented extension.
+  has_fpu_s <= HAS_FPU;
   has_fpuq   <= to_stdlogic(FLEN = 128) and has_fpu_s;
   has_fpud   <= (to_stdlogic(FLEN = 64) and has_fpu_s) or has_fpuq;
   has_decfpu <= '0';
@@ -392,7 +397,7 @@ begin
 
   -- Read
   -- Read csr.
-  p_read_csr : process (rtc_ticks, csr_raddr, csr_fcsr_flags, csr_fcsr_rm, csr_marchid, csr_mcause, csr_mcounteren, csr_mcycle, csr_medeleg, csr_mepc, csr_mhartid, csr_mideleg, csr_mie, csr_mimpid, csr_minstret, csr_mip, csr_misa_base, csr_misa_extensions, csr_mnmivec, csr_mscratch, csr_mtval, csr_mtvec, csr_mvendorid, csr_pmpaddr, csr_pmpcfg, csr_satp, csr_scause, csr_scounteren, csr_sedeleg, csr_sepc, csr_sscratch, csr_stval, csr_stvec, csr_ucause, csr_uepc, csr_uscratch, csr_utval, csr_utvec, has_fpu_s, has_mmu_s, has_n, has_s, is_rv128, is_rv32, mstatus_s)
+  p_read_csr : process (m_cbze, s_cbze, csr_fcsr, rtc_ticks, csr_raddr, csr_fcsr_flags, csr_fcsr_rm, csr_marchid, csr_mcause, csr_mcounteren, csr_mcycle, csr_medeleg, csr_mepc, csr_mhartid, csr_mideleg, csr_mie, csr_mimpid, csr_minstret, csr_mip, csr_misa_base, csr_misa_extensions, csr_mnmivec, csr_mscratch, csr_mtval, csr_mtvec, csr_mvendorid, csr_pmpaddr, csr_pmpcfg, csr_satp, csr_scause, csr_scounteren, csr_sedeleg, csr_sepc, csr_sscratch, csr_stval, csr_stvec, csr_ucause, csr_uepc, csr_uscratch, csr_utval, csr_utvec, has_fpu_s, has_mmu_s, has_n, has_s, is_rv128, is_rv32, mstatus_s)
   begin
     case (csr_raddr) is
       -- User
@@ -440,6 +445,8 @@ begin
         else
           st_csr_rval <= (others => '0');
         end if;
+      when x"30A" => st_csr_rval <= (XLEN-1 downto 8 => '0') & m_cbze & "0000000";
+      when x"10A" => st_csr_rval <= (XLEN-1 downto 8 => '0') & s_cbze & "0000000";
       when FFLAGS =>
         if (has_fpu_s = '1') then
           st_csr_rval <= (XLEN-1 downto 5 => '0') & csr_fcsr_flags;
@@ -454,7 +461,7 @@ begin
         end if;
       when FCSR =>
         if (has_fpu_s = '1') then
-          st_csr_rval <= (XLEN-1 downto 3 => '0') & csr_fcsr_rm;
+          st_csr_rval <= (XLEN-1 downto 8 => '0') & csr_fcsr;
         else
           st_csr_rval <= (others => '0');
         end if;
@@ -465,14 +472,14 @@ begin
         st_csr_rval <= csr_minstret(XLEN-1 downto 0);
       when CYCLEH =>
         if (is_rv32 = '1') then
-          st_csr_rval <= (XLEN-1 downto 32 => '0') & csr_mcycle(63 downto 32);
+          st_csr_rval <= std_logic_vector(resize(unsigned(csr_mcycle(63 downto 32)), XLEN));
         else
           st_csr_rval <= (others => '0');
         end if;
       when TIMEH => st_csr_rval <= std_logic_vector(resize(unsigned(rtc_ticks(63 downto 32)), XLEN)) when XLEN = 32 else (others => '0');
       when INSTRETH =>
         if (is_rv32 = '1') then
-          st_csr_rval <= (XLEN-1 downto 32 => '0') & csr_minstret(63 downto 32);
+          st_csr_rval <= std_logic_vector(resize(unsigned(csr_minstret(63 downto 32)), XLEN));
         else
           st_csr_rval <= (others => '0');
         end if;
@@ -652,13 +659,13 @@ begin
         st_csr_rval <= csr_minstret(XLEN-1 downto 0);
       when MCYCLEH =>
         if (is_rv32 = '1') then
-          st_csr_rval <= (XLEN-1 downto 32 => '0') & csr_mcycle(63 downto 32);
+          st_csr_rval <= std_logic_vector(resize(unsigned(csr_mcycle(63 downto 32)), XLEN));
         else
           st_csr_rval <= (others => '0');
         end if;
       when MINSTRETH =>
         if (is_rv32 = '1') then
-          st_csr_rval <= (XLEN-1 downto 32 => '0') & csr_minstret(63 downto 32);
+          st_csr_rval <= std_logic_vector(resize(unsigned(csr_minstret(63 downto 32)), XLEN));
         else
           st_csr_rval <= (others => '0');
         end if;
@@ -668,7 +675,6 @@ begin
   end process p_read_csr;
 
   -- Machine registers
-  ------------------------------------------------------------------------------
   csr_misa_base <= RV128I
                    when is_rv128 = '1' else RV64I
                    when is_rv64 = '1'  else RV32I;
@@ -702,6 +708,38 @@ begin
   vm_context_o <= csr_satp & csr_mstatus_mprv & csr_mstatus_mpp & csr_mstatus_sum & csr_mstatus_mxr
                   when has_mmu_s = '1' else (others => '0');
 
+  -- Preserve the independent rounding mode, exception flags and environment controls.
+  fp_control(4) <= to_stdlogic(st_prv_sgn = PRV_M or
+                      (m_cbze = '1' and (st_prv_sgn = PRV_S or has_s = '0' or s_cbze = '1')));
+  fp_control(3) <= has_fpu_s and reduce_or(csr_mstatus_fs);
+  fp_control(2 downto 0) <= csr_fcsr_rm;
+  csr_fcsr <= csr_fcsr_rm & csr_fcsr_flags;
+  -- Writes replace the selected CSR field while arithmetic flags accumulate.
+  p_fp_environment : process (clk, rstn)
+  begin
+    if rstn = '0' then
+      csr_fcsr_rm <= (others => '0');
+      csr_fcsr_flags <= (others => '0');
+      m_cbze <= '0';
+      s_cbze <= '0';
+    elsif rising_edge(clk) then
+      if has_fpu_s = '1' and fp_dirty = '1' then
+        csr_fcsr_flags <= csr_fcsr_flags or fp_flags;
+      end if;
+      if ex_csr_we = '1' or du_we_csr = '1' then
+        case csr_raddr is
+          when FFLAGS => csr_fcsr_flags <= csr_wval(4 downto 0);
+          when FRM => csr_fcsr_rm <= csr_wval(2 downto 0);
+          when FCSR =>
+            csr_fcsr_flags <= csr_wval(4 downto 0);
+            csr_fcsr_rm <= csr_wval(7 downto 5);
+          when x"30A" => m_cbze <= csr_wval(7);
+          when x"10A" => s_cbze <= csr_wval(7);
+          when others => null;
+        end case;
+      end if;
+    end if;
+  end process p_fp_environment;
   st_tvm <= csr_mstatus_tvm;
   st_tw  <= csr_mstatus_tw;
   st_tsr <= csr_mstatus_tsr;
@@ -785,6 +823,10 @@ begin
       csr_mstatus_uie  <= '0';
     elsif (rising_edge(clk)) then
       st_flush <= '0';
+      if has_fpu_s = '1' and (fp_dirty = '1' or ((ex_csr_we = '1' or du_we_csr = '1') and
+          (csr_raddr = FRM or csr_raddr = FFLAGS or csr_raddr = FCSR))) then
+        csr_mstatus_fs <= "11";
+      end if;
       -- write from EX, Machine Mode
       if ((ex_csr_we = '1' and ex_csr_reg = MSTATUS and st_prv_sgn = PRV_M) or (du_we_csr = '1' and du_addr = MSTATUS)) then
         --            csr_mstatus_vm    <= csr_wval[28:24];
@@ -1001,7 +1043,7 @@ begin
 
           csr_mstatus_upie <= csr_mstatus_uie;
           csr_mstatus_uie  <= '0';
-        elsif (has_s = '1' and st_prv_sgn <= PRV_S and csr_mideleg(to_integer(unsigned(interrupt_cause))) = '1') then
+        elsif (has_s = '1' and (st_prv_sgn = PRV_U or st_prv_sgn = PRV_S) and csr_mideleg(to_integer(unsigned(interrupt_cause))) = '1') then
           st_prv_sgn <= PRV_S;
           st_nxt_pc <= csr_stvec and not std_logic_vector(to_unsigned(3, XLEN));
           if csr_stvec(0) = '1' then
@@ -1037,7 +1079,7 @@ begin
           st_nxt_pc        <= csr_utvec;
           csr_mstatus_upie <= csr_mstatus_uie;
           csr_mstatus_uie  <= '0';
-        elsif (has_s = '1' and st_prv_sgn <= PRV_S and csr_medeleg(to_integer(unsigned(trap_cause))) = '1') then
+        elsif (has_s = '1' and (st_prv_sgn = PRV_U or st_prv_sgn = PRV_S) and csr_medeleg(to_integer(unsigned(trap_cause))) = '1') then
           st_prv_sgn       <= PRV_S;
           st_nxt_pc        <= csr_stvec(XLEN-1 downto 2) & "00";
           csr_mstatus_spie <= csr_mstatus_sie;
@@ -1354,7 +1396,13 @@ begin
     end loop;
   end process p_interrupt_enable;
 
+  -- Resolve simultaneous eligible interrupts in architectural priority order.
   p_select_interrupt_cause : process (all)
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
+    -- Mask the interrupts intercepted by the debug unit.
     variable pending_irq : std_logic_vector(11 downto 0);
   begin
     pending_irq := st_int and not du_ie(27 downto 16);
@@ -1456,7 +1504,7 @@ begin
         if (has_n = '1' and st_prv_sgn = PRV_U and (st_int and csr_mideleg(11 downto 0) and X"111") = X"111") then
           csr_ucause <= std_logic_vector(to_unsigned(1, XLEN) sll (XLEN-1)) or ((XLEN-1 downto 4 => '0') & interrupt_cause);
           csr_uepc   <= id_pc;
-        elsif (has_s = '1' and st_prv_sgn <= PRV_S and csr_mideleg(to_integer(unsigned(interrupt_cause))) = '1') then
+        elsif (has_s = '1' and (st_prv_sgn = PRV_U or st_prv_sgn = PRV_S) and csr_mideleg(to_integer(unsigned(interrupt_cause))) = '1') then
           csr_scause <= std_logic_vector(to_unsigned(1, XLEN) sll (XLEN-1)) or ((XLEN-1 downto 4 => '0') & interrupt_cause);
           csr_sepc   <= id_pc;
         else                            --
@@ -1473,7 +1521,7 @@ begin
           csr_uepc   <= wb_pc;
           csr_ucause <= (XLEN-1 downto 4 => '0') & trap_cause;
           csr_utval  <= wb_badaddr;
-        elsif (has_s = '1' and st_prv_sgn <= PRV_S and csr_medeleg(to_integer(unsigned(trap_cause))) = '1') then
+        elsif (has_s = '1' and (st_prv_sgn = PRV_U or st_prv_sgn = PRV_S) and csr_medeleg(to_integer(unsigned(trap_cause))) = '1') then
           csr_sepc   <= wb_pc;
           csr_scause <= (XLEN-1 downto 4 => '0') & trap_cause;
           csr_stval <= (others => '0');
@@ -1812,7 +1860,6 @@ begin
   st_scounteren <= csr_scounteren;
 
   -- User Registers
-  ------------------------------------------------------------------------------
   -- Select the user implementation.
   gen_user : if gen_with_user : (HAS_USER = '1') generate
     -- utvec
@@ -1840,13 +1887,8 @@ begin
         end if;
       end if;
     end process p_user_scratch;
-
-    -- Floating point registers
-    gen_floating_point : if (HAS_FPU = '1') generate
-    end generate gen_floating_point;
   elsif gen_without_user : (HAS_USER = '0') generate
     csr_utvec    <= (others => '0');
     csr_uscratch <= (others => '0');
-    csr_fcsr     <= (others => '0');
   end generate gen_user;
 end rtl;

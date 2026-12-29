@@ -9,10 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-RISCV CPU                                               //
+//              Generic BFM slave                                             //
+//              Wishbone bus interface                                        //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -61,14 +63,24 @@ module peripheral_bfm_slave_generic_wb #(
   output logic [           2:0] wb_rty_o
 );
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // Addresses are byte offsets. Only aligned words in this instance are mapped.
   localparam integer LANES = XLEN / 8;
   localparam integer INDEX_WIDTH = MEMORY_DEPTH > 1 ? $clog2(MEMORY_DEPTH) : 1;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Store each word separately and qualify updates with its address.
   logic [       XLEN-1:0] memory     [0:MEMORY_DEPTH-1];
   logic [INDEX_WIDTH-1:0] word_index;
   logic                   mapped;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   // Check all physical address bits before reducing to the storage index.
   assign word_index = INDEX_WIDTH'(wb_adr_i >> $clog2(LANES));
   assign mapped     = (wb_adr_i < MEMORY_DEPTH * LANES) && (wb_adr_i[$clog2(LANES)-1:0] == 0);

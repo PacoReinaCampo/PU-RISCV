@@ -9,10 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              PU-RISCV                                                      //
-//              Processor verification                                        //
+//              MPSoC-RISCV CPU                                               //
+//              Test                                                          //
+//              Class-based verification for TileLink                         //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -37,6 +39,12 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+////////////////////////////////////////////////////////////////////////////////
+// Signals
+////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////
+// Variables
+////////////////////////////////////////////////////////////////////////////////
 // Keep the handles in module scope for simulators without nested class dispatch.
 // Each observer owns its class handles for the entire execution.
 peripheral_agent       agent;
@@ -47,6 +55,9 @@ peripheral_monitor     monitor;
 peripheral_scoreboard  scoreboard;
 peripheral_environment environment;
 
+////////////////////////////////////////////////////////////////////////////////
+// Body
+////////////////////////////////////////////////////////////////////////////////
 // Allocate all checker components before sampling reset.
 initial begin : p_create_components
   agent       = new();

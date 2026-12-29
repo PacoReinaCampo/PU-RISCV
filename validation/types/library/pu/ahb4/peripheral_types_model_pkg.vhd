@@ -9,8 +9,9 @@
 --                  |_|                                                       --
 --                                                                            --
 --                                                                            --
---              Peripheral-NTM for MPSoC                                      --
---              Neural Turing Machine for MPSoC                               --
+--              MPSoC-RISCV CPU                                               --
+--              Bus interface - Model package                                 --
+--              VHDL types / AHB4                                             --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -35,6 +36,8 @@
 -- THE SOFTWARE.
 --
 --------------------------------------------------------------------------------
+-- Author(s):
+--   Individual attribution not specified in the original source.
 
 library ieee;
   use ieee.std_logic_1164.all;
@@ -43,8 +46,10 @@ library ieee;
 -- Shared by the six PU bus fixtures. The column widths are independent of XLEN.
 package peripheral_types_model_pkg is
 
+  ------------------------------------------------------------------------------
+  -- Types
+  ------------------------------------------------------------------------------
   -- One line represents either a retired instruction or a completed tohost write.
-
   type retire_t is record
     -- Sample cycle, program counter, instruction and terminal status.
     cycle  : positive;
@@ -69,14 +74,19 @@ package peripheral_types_model_pkg is
     hits       : coverage_t;
   end record;
 
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- Start at cycle zero with no observed events.
   constant EMPTY_SCOREBOARD : scoreboard_t := (0, (others => 0));
 
   -- The terminal record carries a successful status and no instruction.
   constant SUCCESS : retire_t := (1, (others => '0'), (others => '0'), x"00000001");
 
+  ------------------------------------------------------------------------------
+  -- Procedures
+  ------------------------------------------------------------------------------
   -- Decode exactly four fields, rejecting any unknown or truncated digit.
-
   procedure read_retire (
     -- Source stream.
     file stream : text;
@@ -102,18 +112,25 @@ end package peripheral_types_model_pkg;
 
 package body peripheral_types_model_pkg is
 
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
   -- Whitespace is permitted between columns, never inside a number.
-
   function is_space (
     -- Current character in the trace line.
     c : character
   ) return boolean is
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     return c = ' ' or c = ht or c = cr;
   end function is_space;
 
+  ------------------------------------------------------------------------------
+  -- Procedures
+  ------------------------------------------------------------------------------
   -- Check tokens before HREAD so nonbinary logic values cannot be accepted.
-
   procedure read_retire (
     -- Source stream.
     file stream : text;
@@ -121,6 +138,9 @@ package body peripheral_types_model_pkg is
     variable item : out retire_t
   ) is
 
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- TextIO owns the input line until it has been consumed.
     variable row   : line;
     variable ok    : boolean;
@@ -130,6 +150,9 @@ package body peripheral_types_model_pkg is
     variable digits : natural := 0;
 
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     readline(stream, row);
 
     for pos in row.all'range loop
@@ -174,10 +197,16 @@ package body peripheral_types_model_pkg is
     constant ITEM : in retire_t
   ) is
 
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- The observed status selects a mutually exclusive coverage bin.
     variable kind : event_t;
 
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     assert sb.hits(COMPLETION) = 0 report "Record after tohost" severity failure;
     assert ITEM.cycle > sb.last_cycle report "Nonmonotonic retirement cycle" severity failure;
 
@@ -201,6 +230,9 @@ package body peripheral_types_model_pkg is
     constant SB : in scoreboard_t
   ) is
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     assert SB.hits(RETIREMENT) > 0 report "No retired instruction" severity failure;
     assert SB.hits(COMPLETION) = 1 report "Missing tohost completion" severity failure;
     report "Retired instructions " & natural'image(SB.hits(RETIREMENT)) &

@@ -9,11 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-BFM for MPSoC                                      //
-//              Bus Functional Model for MPSoC                                //
-//              RISC-V bus functional model                                  //
+//              MPSoC-RISCV CPU                                               //
+//              BFM pair                                                      //
+//              Task-based verification for Wishbone                          //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2018-2019 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,15 +39,22 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
 // End-to-end test of the command initiator, bus responder and storage model.
 module pu_riscv_bfm_pair_wb #(
   // Select a 32-bit or 64-bit command interface.
   parameter integer XLEN = 32
 );
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // The address width follows the selected data width for this replay.
   localparam integer PLEN = XLEN;
   localparam integer MEMORY_DEPTH = 16;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Sample transfers on the rising clock edge.
   logic        hclk = 0;
   logic        hreset_n = 0;
@@ -64,14 +72,14 @@ module pu_riscv_bfm_pair_wb #(
   logic        result_ready = 0;
 
   // Connect each bus channel directly and preserve its specified width.
-  wire [    PLEN - 1:0] wb_adr_i;
-  wire [    XLEN - 1:0] wb_dat_i;
-  wire [XLEN / 8 - 1:0] wb_sel_i;
-  wire                  wb_we_i;
   wire                  wb_cyc_i;
   wire                  wb_stb_i;
+  wire                  wb_we_i;
+  wire [    PLEN - 1:0] wb_adr_i;
+  wire [XLEN / 8 - 1:0] wb_sel_i;
   wire [           2:0] wb_cti_i;
   wire [           1:0] wb_bte_i;
+  wire [    XLEN - 1:0] wb_dat_i;
   wire [    XLEN - 1:0] wb_dat_o;
   wire                  wb_ack_o;
   wire                  wb_err_o;
@@ -83,6 +91,9 @@ module pu_riscv_bfm_pair_wb #(
   integer errors_seen = 0;
   integer stalled = 0;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Tasks
+  //////////////////////////////////////////////////////////////////////////////
   // Reset only between completed commands. A stale response must never survive.
   task automatic reset_bus;
     @(negedge hclk);
@@ -147,6 +158,9 @@ module pu_riscv_bfm_pair_wb #(
     end
   endtask
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // Convert local command handshakes into bus transactions.
   peripheral_bfm_master_wb #(
     .XLEN(XLEN),
@@ -200,6 +214,9 @@ module pu_riscv_bfm_pair_wb #(
     .wb_rty_o(wb_rty_o)
   );
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   // Toggle the clock every five simulation time units.
   always begin : p_clock
     #5 hclk = !hclk;

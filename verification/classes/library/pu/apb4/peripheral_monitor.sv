@@ -9,10 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              PU-RISCV                                                      //
-//              Processor verification                                        //
+//              MPSoC-RISCV CPU                                               //
+//              Monitor                                                       //
+//              Class-based verification for APB4                             //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -39,20 +41,24 @@
 
 // Count retirement pulses independently from scoreboard comparisons.
 class peripheral_monitor;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Variables
+  //////////////////////////////////////////////////////////////////////////////
   // The ordinal starts at one on the first accepted writeback.
   int unsigned accepted;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
   // Clear counters for the next execution epoch.
   function void clear();
     accepted = 0;
   endfunction
 
   // Count qualified writebacks and reject unknown event controls.
-  function void sample (
-  // Writeback qualifier.
-                        input logic valid,
-                        // Accepted host completion.
-                        input logic done);
+  function void sample (input logic valid,  // Writeback qualifier.
+                        input logic done);  // Accepted host completion.
     if ((^({valid, done})) === 1'bx) begin
       $fatal(1, "* FAILED: unknown retirement or completion qualifier");
     end

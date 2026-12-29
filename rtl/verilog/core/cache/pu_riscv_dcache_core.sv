@@ -10,10 +10,10 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Core - Data Cache (Write Through)                             //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              Data cache core                                               //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -92,6 +92,9 @@ module pu_riscv_dcache_core #(
   input  wire            biu_err_i       // transfer error
 );
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // A read miss returns its critical beat immediately. Keep the filling line
   // separate from the next physical request until the last beat is committed.
   localparam SETS = DCACHE_SIZE * 1024 / DCACHE_BLOCK_SIZE / DCACHE_WAYS;
@@ -99,17 +102,24 @@ module pu_riscv_dcache_core #(
   localparam LANE_BITS = $clog2(XLEN / 8);
   // Split physical addresses into tag, set and block offset fields.
   localparam LINE_BITS = $clog2(DCACHE_BLOCK_SIZE);
+  // The set index selects a line within each way. The remaining bits form the tag.
   localparam SET_BITS = $clog2(SETS);
+  // Only the high physical bits participate in a tag match.
   localparam TAG_BITS = PLEN - LINE_BITS - SET_BITS;
+  // Separate command acceptance from the completion of a refill or a write.
   localparam STATE_IDLE = 2'b00;
   localparam STATE_REQUEST = 2'b01;
   localparam STATE_RECEIVE = 2'b10;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Tags, replacement pointers and lines are indexed by physical set.
-  logic   [TAG_BITS-1:0] tags  [0:DCACHE_WAYS-1] [0:SETS-1];
-  logic   [    SETS-1:0] valid [0:DCACHE_WAYS-1];
-  logic   [    XLEN-1:0] lines [0:DCACHE_WAYS-1] [0:SETS-1] [0:WORDS-1];
-  integer                victim[       0:SETS-1];
+  logic   [TAG_BITS-1:0] tags  [           0:DCACHE_WAYS-1] [0:SETS-1];
+  logic   [    SETS-1:0] valid [           0:DCACHE_WAYS-1];
+  // Keep a single word address for RAM inference across ways and sets.
+  logic   [    XLEN-1:0] lines [0:DCACHE_WAYS*SETS*WORDS-1];
+  integer                victim[                  0:SETS-1];
 
   // Payload captured one cycle before PMA qualifies the address.
   logic [         2:0] saved_size;
@@ -119,6 +129,7 @@ module pu_riscv_dcache_core #(
   logic                saved_lock;
   logic                pending;
   logic [    PLEN-1:0] pending_address;
+  // Hold the request across refill beats and extract the physical lookup fields.
   wire  [    PLEN-1:0] address = pending ? pending_address : mem_padr_i;
   wire  [TAG_BITS-1:0] tag = address[PLEN-1:LINE_BITS+SET_BITS];
   wire  [        31:0] set_index = (address >> LINE_BITS) % SETS;
@@ -144,6 +155,9 @@ module pu_riscv_dcache_core #(
   wire               read_hit = lookup && !saved_we && hit_way >= 0;
   wire               critical = transfer_address[PLEN-1:LANE_BITS] == biu_adro_i[PLEN-1:LANE_BITS];
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   // Compare all ways against the requested physical page and line.
   always @(*) begin : p_lookup
     hit_way = -1;
@@ -162,7 +176,7 @@ module pu_riscv_dcache_core #(
   assign biu_prot_o = transfer_prot | PROT_CACHEABLE;
   assign biu_we_o   = transfer_write;
   assign biu_d_o    = transfer_write ? transfer_data : first_beat;
-  assign mem_q_o    = read_hit ? lines[hit_way][set_index][word_index] : biu_q_i;
+  assign mem_q_o    = read_hit ? lines[(hit_way*SETS+set_index)*WORDS+word_index] : biu_q_i;
   assign mem_ack_o  = read_hit || (state == STATE_RECEIVE && biu_ack_i && !biu_err_i && (transfer_write || critical));
   assign mem_err_o  = state != STATE_IDLE && biu_err_i;
   assign flushrdy_o = !(flush_i || flush_pending);
@@ -242,14 +256,14 @@ module pu_riscv_dcache_core #(
               if (transfer_way >= 0) begin
                 for (integer lane = 0; lane < XLEN / 8; lane = lane + 1) begin
                   if ((lane >> transfer_size) == (transfer_address[LANE_BITS-1:0] >> transfer_size)) begin
-                    lines[transfer_way][transfer_set][transfer_address[LINE_BITS-1:LANE_BITS]][lane*8+:8] <=
+                    lines[(transfer_way*SETS+transfer_set)*WORDS+transfer_address[LINE_BITS-1:LANE_BITS]][lane*8+:8] <=
                       transfer_data[lane*8+:8];
                   end
                 end
               end
               state <= STATE_IDLE;
             end else begin
-              lines[transfer_way][transfer_set][beat] <= biu_q_i;
+              lines[(transfer_way*SETS+transfer_set)*WORDS+beat] <= biu_q_i;
               if (beat_count == 0) begin
                 first_beat <= biu_q_i;
               end

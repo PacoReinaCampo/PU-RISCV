@@ -10,10 +10,11 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Core - Core                                                   //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              Branch predictor unit testbench                               //
+//              Class-based verification                                      //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,9 +39,6 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
-
-
 // Exercise the bp component in isolation using the classes methodology.
 module pu_riscv_bp_unit_testbench #(
   // Architectural width selected at elaboration.
@@ -51,6 +49,9 @@ module pu_riscv_bp_unit_testbench #(
 `ifdef PU_RISCV_MSIM_VHDL
   localparam integer LOGIC_ZERO = 2;
 `else
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   localparam integer LOGIC_ZERO = 0;
 `endif
 
@@ -63,6 +64,9 @@ module pu_riscv_bp_unit_testbench #(
   localparam AVOID_X = 0;
   localparam [XLEN-1:0] PC_INIT = 'h8000_0000;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Drive every request and control input from the directed sequence.
   logic                      rst_ni;
   logic                      clk_i;
@@ -88,6 +92,9 @@ module pu_riscv_bp_unit_testbench #(
   unit_transaction prediction;
   unit_transaction observation;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // Bind all pins explicitly so interface changes fail during elaboration.
   pu_riscv_bp #(
     .XLEN             (XLEN),
@@ -115,6 +122,9 @@ module pu_riscv_bp_unit_testbench #(
     .bu_bp_update_i (bu_bp_update_i)
   );
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Tasks
+  //////////////////////////////////////////////////////////////////////////////
   // Settle responses away from the rising edge, including combinational units.
   task automatic tick;
     #4;
@@ -124,6 +134,9 @@ module pu_riscv_bp_unit_testbench #(
     #1;
   endtask
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   // Detect a stalled sequence independently of the scoreboard.
   initial begin : p_timeout
     #100000;
@@ -131,11 +144,8 @@ module pu_riscv_bp_unit_testbench #(
   end
 
   // Separate expected values from the sampled four-state DUT outputs.
-  task automatic check_value(
-  // Four-state DUT observation.
-                             input logic [63:0] actual,
-                             // Predicted value for this response.
-                             input logic [63:0] expected);
+  task automatic check_value(input logic [63:0] actual,  // Four-state DUT observation.
+                             input logic [63:0] expected);  // Predicted value for this response.
     driver.advance(scoreboard.checked);
     prediction.capture(generator.next_step(), expected);
     monitor.sample(actual);

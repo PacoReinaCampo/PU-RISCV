@@ -9,10 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-RISCV CPU                                               //
+//              BFM master                                                    //
+//              APB4 bus interface                                            //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -70,6 +72,9 @@ module peripheral_bfm_master_apb4 #(
   input  logic                  pslverr
 );
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Types
+  //////////////////////////////////////////////////////////////////////////////
   // One transaction occupies the initiator through result acceptance.
   typedef enum logic [1:0] {
     STATE_IDLE,
@@ -77,9 +82,16 @@ module peripheral_bfm_master_apb4 #(
     STATE_ACCESS_PHASE,
     STATE_RESPONSE
   } state_t;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Retain the current phase until its handshake completes.
   state_t state;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   // Peripheral access is unprivileged data. PSEL remains asserted during wait states.
   assign pprot   = 3'b000;
   assign psel    = state == STATE_SETUP_PHASE || state == STATE_ACCESS_PHASE;

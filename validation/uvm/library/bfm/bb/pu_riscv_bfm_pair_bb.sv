@@ -9,11 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-BFM for MPSoC                                      //
-//              Bus Functional Model for MPSoC                                //
-//              RISC-V bus functional model                                  //
+//              MPSoC-RISCV CPU                                               //
+//              BFM pair                                                      //
+//              UVM verification for BackBone                                 //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2018-2019 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -43,6 +44,10 @@ interface pair_if (
   // Shared command and response clock.
   input wire hclk
 );
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Keep the bus in reset until the first command is prepared.
   logic        hreset_n = 0;
   logic        cmd_valid = 0;
@@ -58,6 +63,9 @@ interface pair_if (
   // Delay acceptance to check that the response remains stable.
   logic        result_ready = 0;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Tasks
+  //////////////////////////////////////////////////////////////////////////////
   // Reset only between completed commands. A stale response must never survive.
   task automatic reset_bus;
     @(negedge hclk);
@@ -129,6 +137,9 @@ import uvm_pkg::*;
 // Commands and sampled responses travel on separate transaction handles.
 class pair_item extends uvm_sequence_item;
   `uvm_object_utils(pair_item)
+  //////////////////////////////////////////////////////////////////////////////
+  // Variables
+  //////////////////////////////////////////////////////////////////////////////
   // Direction, byte address, write data and byte enables.
   logic wr;
   logic [63:0] address;
@@ -137,9 +148,10 @@ class pair_item extends uvm_sequence_item;
   bit reset_first;
   logic error;
 
-  function new(
-  // Instance name used by the UVM factory.
-               string name = "pair_item");
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
+  function new(string name = "pair_item");  // Instance name used by the UVM factory.
     super.new(name);
   endfunction
 endclass
@@ -150,12 +162,13 @@ class pair_sequence extends uvm_sequence #(pair_item);
   // Active byte lanes per word for the current XLEN.
   int lanes;
 
-  function new(
-  // Instance name used by the UVM factory.
-               string name = "pair_sequence");
+  function new(string name = "pair_sequence");  // Instance name used by the UVM factory.
     super.new(name);
   endfunction
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Tasks
+  //////////////////////////////////////////////////////////////////////////////
   virtual task body();  // Send the fixed command sequence through the active sequencer.
     // Carry one transaction through the sequence or monitor.
     pair_item        item;
@@ -466,24 +479,32 @@ module pu_riscv_bfm_pair_bb #(
   // Select a 32-bit or 64-bit command interface.
   parameter integer XLEN = 32
 );
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // The address width follows the selected data width for this replay.
   localparam integer PLEN = XLEN;
   localparam integer MEMORY_DEPTH = 16;
   // Sample transfers on the rising clock edge.
   logic hclk = 0;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // Use the command interface to drive or observe handshakes.
   pair_if u_pins (.hclk(hclk));
 
   // Connect each bus channel directly and preserve its specified width.
   wire                  req_valid;
-  wire                  rsp_ready;
-  wire [    PLEN - 1:0] req_addr;
-  wire                  rsp_valid;
-  wire                  req_write;
-  wire [XLEN / 8 - 1:0] req_strb;
-  wire [    XLEN - 1:0] req_wdata;
-  wire [    XLEN - 1:0] rsp_rdata;
   wire                  req_ready;
+  wire                  req_write;
+  wire [    PLEN - 1:0] req_addr;
+  wire [    XLEN - 1:0] req_wdata;
+  wire [XLEN / 8 - 1:0] req_strb;
+  wire                  rsp_valid;
+  wire                  rsp_ready;
+  wire [    XLEN - 1:0] rsp_rdata;
   wire                  rsp_error;
 
   // Convert local command handshakes into bus transactions.
@@ -535,6 +556,9 @@ module pu_riscv_bfm_pair_bb #(
     .rsp_error(rsp_error)
   );
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   // Toggle the clock every five simulation time units.
   always begin : p_clock
     #5 hclk = !hclk;

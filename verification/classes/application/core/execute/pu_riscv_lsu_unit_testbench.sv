@@ -10,10 +10,11 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Core - Core                                                   //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              Load/store unit unit testbench                                //
+//              Class-based verification                                      //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -43,10 +44,17 @@ module pu_riscv_lsu_unit_testbench #(
   // Architectural width selected at elaboration.
   parameter integer XLEN = 32
 );
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // Match the native port widths and feature configuration.
   localparam ILEN = 64;
   localparam EXCEPTION_SIZE = 16;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Drive every request and control input from the directed sequence.
   logic                      rstn;
   logic                      clk;
@@ -87,12 +95,18 @@ module pu_riscv_lsu_unit_testbench #(
   unit_transaction prediction;
   unit_transaction observation;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // Bind all pins explicitly so interface changes fail during elaboration.
   pu_riscv_lsu #(
     .XLEN          (XLEN),
     .ILEN          (ILEN),
     .EXCEPTION_SIZE(EXCEPTION_SIZE)
   ) u_dut (
+    .dmem_err       (1'b0),
+    .fp_store_data  (64'b0),
+    .fp_load_data   (),
     .rstn           (rstn),
     .clk            (clk),
     .ex_stall       (ex_stall),
@@ -120,6 +134,9 @@ module pu_riscv_lsu_unit_testbench #(
     .dmem_page_fault(dmem_page_fault)
   );
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Tasks
+  //////////////////////////////////////////////////////////////////////////////
   // Settle responses away from the rising edge, including combinational units.
   task automatic tick;
     #4;
@@ -129,6 +146,9 @@ module pu_riscv_lsu_unit_testbench #(
     #1;
   endtask
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   // Detect a stalled sequence independently of the scoreboard.
   initial begin : p_timeout
     #100000;
@@ -136,11 +156,8 @@ module pu_riscv_lsu_unit_testbench #(
   end
 
   // Separate expected values from the sampled four-state DUT outputs.
-  task automatic check_value(
-  // Four-state DUT observation.
-                             input logic [63:0] actual,
-                             // Predicted value for this response.
-                             input logic [63:0] expected);
+  task automatic check_value(input logic [63:0] actual,  // Four-state DUT observation.
+                             input logic [63:0] expected);  // Predicted value for this response.
     driver.advance(scoreboard.checked);
     prediction.capture(generator.next_step(), expected);
     monitor.sample(actual);

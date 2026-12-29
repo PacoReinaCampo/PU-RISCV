@@ -9,8 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
+//              MPSoC-RISCV CPU                                               //
+//              Agent                                                         //
+//              UVM verification for BackBone                                 //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,16 +42,19 @@
 // Observe the hardware passively. An active configuration also services time budgets.
 class peripheral_uvm_agent extends uvm_agent;
   `uvm_component_utils(peripheral_uvm_agent)
+  //////////////////////////////////////////////////////////////////////////////
+  // Variables
+  //////////////////////////////////////////////////////////////////////////////
   // The monitor runs even when the sequencer is passive.
   peripheral_uvm_monitor monitor;
   peripheral_uvm_driver driver;
   peripheral_uvm_sequencer sequencer;
 
-  function new(
-  // Instance name for the UVM hierarchy.
-               input string name,
-               // Owning component in the UVM hierarchy.
-               input uvm_component parent);
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
+  function new(input string name,  // Instance name for the UVM hierarchy.
+               input uvm_component parent);  // Owning component in the UVM hierarchy.
     super.new(name, parent);
   endfunction
 

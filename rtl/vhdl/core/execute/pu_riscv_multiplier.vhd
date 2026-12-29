@@ -11,7 +11,6 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Core - Multiplier Unit                                        --
---              AMBA4 AHB-Lite Bus Interface                                  --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -55,27 +54,27 @@ entity pu_riscv_multiplier is
   );
   port (
     -- Active-low asynchronous control reset and rising-edge clock.
-    rstn : in    std_logic;
-    clk  : in    std_logic;
+    rstn : in std_logic;
+    clk  : in std_logic;
 
     -- Freeze the input stage and request a stall while the product is pending.
-    ex_stall  : in    std_logic;
-    mul_stall : out   std_logic;
+    ex_stall  : in  std_logic;
+    mul_stall : out std_logic;
 
     -- Instruction presented by decode and its bubble flag.
-    id_bubble : in    std_logic;
-    id_instr  : in    std_logic_vector(ILEN - 1 downto 0);
+    id_bubble : in std_logic;
+    id_instr  : in std_logic_vector(ILEN - 1 downto 0);
 
     -- Source registers for the unsigned magnitude multiplier.
-    opa : in    std_logic_vector(XLEN - 1 downto 0);
-    opb : in    std_logic_vector(XLEN - 1 downto 0);
+    opa : in std_logic_vector(XLEN - 1 downto 0);
+    opb : in std_logic_vector(XLEN - 1 downto 0);
 
     -- from State
-    st_xlen : in    std_logic_vector(1 downto 0);
+    st_xlen : in std_logic_vector(1 downto 0);
 
     -- to WB
-    mul_bubble : out   std_logic;
-    mul_r      : out   std_logic_vector(XLEN - 1 downto 0)
+    mul_bubble : out std_logic;
+    mul_r      : out std_logic_vector(XLEN - 1 downto 0)
   );
 end pu_riscv_multiplier;
 
@@ -83,6 +82,9 @@ end pu_riscv_multiplier;
 
 architecture rtl of pu_riscv_multiplier is
 
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- The full product occupies twice the operand width.
   constant DXLEN : integer := 2 * XLEN;
 
@@ -94,6 +96,9 @@ architecture rtl of pu_riscv_multiplier is
   constant STATE_IDLE : std_logic := '0';
   constant STATE_WAIT : std_logic := '1';
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Execution mode and instruction used for output selection.
   signal xlen32    : std_logic;
   signal mul_instr : std_logic_vector(ILEN - 1 downto 0);
@@ -129,13 +134,18 @@ architecture rtl of pu_riscv_multiplier is
   signal cnt    : std_logic_vector(1 downto 0);
   signal state  : std_logic;
 
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
   -- Extend a word result to the register width.
-
   function sext32 (
     -- The sign bit is bit 31 for word operations.
     operand : std_logic_vector(31 downto 0)
   ) return std_logic_vector is
 
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Replicate the sign above the low 31 bits.
     variable sign          : std_logic;
     variable sext32_return : std_logic_vector(XLEN - 1 downto 0);
@@ -154,6 +164,9 @@ architecture rtl of pu_riscv_multiplier is
     a : std_logic_vector(XLEN - 1 downto 0)
   ) return std_logic_vector is
 
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- The carry out of XLEN bits is discarded.
     variable twos_return : std_logic_vector(XLEN - 1 downto 0);
 
@@ -170,6 +183,9 @@ architecture rtl of pu_riscv_multiplier is
     a : std_logic_vector(DXLEN - 1 downto 0)
   ) return std_logic_vector is
 
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Keep the carry between halves and discard overflow beyond DXLEN.
     variable twos_dxlen_return : std_logic_vector(DXLEN - 1 downto 0);
 
@@ -186,6 +202,9 @@ architecture rtl of pu_riscv_multiplier is
     a : std_logic_vector(XLEN - 1 downto 0)
   ) return std_logic_vector is
 
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- The most negative input is representable as an unsigned magnitude.
     variable abs_return : std_logic_vector(XLEN - 1 downto 0);
 
@@ -202,9 +221,8 @@ architecture rtl of pu_riscv_multiplier is
 
 begin
   ------------------------------------------------------------------------------
-  -- Module Body
+  -- Body
   ------------------------------------------------------------------------------
-
   -- Instruction
   func7  <= id_instr(31 downto 25);
   func3  <= id_instr(14 downto 12);
@@ -223,6 +241,9 @@ begin
   -- Use signed magnitudes for the first source except in MULHU.
   p_select_operand_a : process (func3, func7, opa, opa32, opcode)
 
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Packed instruction fields select the first operand interpretation.
     variable multiplier_a : std_logic_vector(15 downto 0);
 
@@ -242,6 +263,9 @@ begin
   -- MULHSU and MULHU both use an unsigned second operand.
   p_select_operand_b : process (func3, func7, opb, opb32, opcode)
 
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Packed instruction fields select the second operand interpretation.
     variable multiplier_b : std_logic_vector(15 downto 0);
 
@@ -263,6 +287,9 @@ begin
   -- Derive the sign control from the operand types and widths.
   p_determine_sign : process (func3, func7, opa, opa32, opb, opb32, opcode)
 
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Instruction fields determine which operand signs contribute.
     variable multiplier_negate : std_logic_vector(15 downto 0);
 
@@ -380,6 +407,9 @@ begin
   -- Final output register
   p_register_output : process (clk)
 
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- The delayed instruction selects the low half, high half or sign-extended word.
     variable output_register : std_logic_vector(15 downto 0);
 
@@ -401,6 +431,9 @@ begin
   -- Stall / Bubble generation
   p_decode_multiply : process (func3, func7, opcode, xlen32)
 
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Decode the incoming operation and reject MULW in 32-bit mode.
     variable generation : std_logic_vector(15 downto 0);
 

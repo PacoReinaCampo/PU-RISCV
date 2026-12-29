@@ -10,8 +10,8 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              TestBench                                                     --
---              Wishbone Bus Interface                                        --
+--              Bus transaction replay                                        --
+--              VHDL procedures / Wishbone                                    --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -57,23 +57,29 @@ end entity pu_riscv_bus_replay;
 
 architecture replay of pu_riscv_bus_replay is
 
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- The simulation harness matches physical address and CPU data widths.
   constant PLEN : positive := XLEN;
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- The independent replay clock allows combinational signals to settle.
   signal hclk : std_logic := '0';
 
   -- Adapter inputs come from the trace, outputs from the VHDL implementation.
   signal hresetn       : std_logic;
-  signal wb_adr_o      : std_logic_vector(PLEN - 1 downto 0);
-  signal wb_dat_o      : std_logic_vector(XLEN - 1 downto 0);
-  signal wb_sel_o      : std_logic_vector(XLEN / 8 - 1 downto 0);
-  signal wb_we_o       : std_logic;
-  signal wb_stb_o      : std_logic;
   signal wb_cyc_o      : std_logic;
+  signal wb_stb_o      : std_logic;
+  signal wb_we_o       : std_logic;
+  signal wb_adr_o      : std_logic_vector(PLEN - 1 downto 0);
+  signal wb_sel_o      : std_logic_vector(XLEN / 8 - 1 downto 0);
   signal wb_cti_o      : std_logic_vector(2 downto 0);
   signal wb_bte_o      : std_logic_vector(1 downto 0);
   signal wb_dat_i      : std_logic_vector(XLEN - 1 downto 0);
+  signal wb_dat_o      : std_logic_vector(XLEN - 1 downto 0);
   signal wb_ack_i      : std_logic;
   signal wb_err_i      : std_logic;
   signal wb_rty_i      : std_logic_vector(2 downto 0);
@@ -93,7 +99,9 @@ architecture replay of pu_riscv_bus_replay is
   signal biu_err_o     : std_logic;
 
 begin
-
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   -- Bind every input and output explicitly to detect interface drift.
   u_adapter : entity work.pu_riscv_biu2wb
     generic map (
@@ -134,7 +142,14 @@ begin
   -- Drive inputs during the low phase, then compare and advance the adapter.
   p_replay : process
 
+    ----------------------------------------------------------------------------
+    -- Files
+    ----------------------------------------------------------------------------
     file stream : text open read_mode is TRACE_FILE;
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Track completeness separately from numerical comparisons.
     variable row        : line;
     variable cycle      : natural := 0;
@@ -171,8 +186,10 @@ begin
     variable ref_biu_ack_o     : std_logic;
     variable ref_biu_err_o     : std_logic;
 
+    ----------------------------------------------------------------------------
+    -- Procedures
+    ----------------------------------------------------------------------------
     -- Ignore only unknown reference bits. A known bit must match exactly.
-
     procedure compare (
       -- Name of the signal being compared.
       constant LABEL_TEXT : in string;
@@ -208,7 +225,6 @@ begin
     end procedure compare;
 
   begin
-
     while not endfile(stream) loop
       readline(stream, row);
 

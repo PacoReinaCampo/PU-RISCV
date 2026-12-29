@@ -9,7 +9,7 @@
 ##                  |_|                                                          ##
 ##                                                                               ##
 ##                                                                               ##
-##              MPSoC-SPRAM CPU                                                  ##
+##              PU-RISCV CPU                                                     ##
 ##              Synthesis Test Makefile                                          ##
 ##                                                                               ##
 ###################################################################################
@@ -42,71 +42,70 @@
 ##                                                                               ##
 ###################################################################################
 
-# read design
-read_verilog -sv ../../../../rtl/verilog/pkg/module/peripheral_apb4_verilog_pkg.sv
-read_verilog -sv ../../../../rtl/verilog/pkg/module/peripheral_apb4_verilog_pkg.sv
-read_verilog -sv ../../../../rtl/verilog/pkg/core/pu_riscv_verilog_pkg.sv
+# Lower the ordered SystemVerilog sources with sv2v, including the PFPU packages.
+# The Makefile reads this same list for parameterized and concurrent builds.
+!sv2v --top=pu_riscv_apb4 --write=pu_riscv_apb4_sv2v.v \
+    ../../../../rtl/verilog/pkg/module/peripheral_apb4_verilog_pkg.sv \
+    ../../../../rtl/verilog/pkg/core/peripheral_biu_verilog_pkg.sv \
+    ../../../../rtl/verilog/pkg/core/pu_riscv_verilog_pkg.sv \
+    ../../../../rtl/verilog/memory/pu_riscv_ram_1r1w_generic.sv \
+    ../../../../rtl/verilog/memory/pu_riscv_ram_1r1w.sv \
+    ../../../../rtl/verilog/core/main/pu_riscv_bp.sv \
+    ../../../../rtl/verilog/core/main/pu_riscv_du.sv \
+    ../../../../rtl/verilog/core/execute/pu_riscv_alu.sv \
+    ../../../../rtl/verilog/core/execute/pu_riscv_bu.sv \
+    ../../../../rtl/verilog/core/execute/pu_riscv_divider.sv \
+    ../../../../rtl/verilog/core/execute/pu_riscv_lsu.sv \
+    ../../../../rtl/verilog/core/execute/pu_riscv_multiplier.sv \
+    ../../../../rtl/verilog/peripheral/pfpu32/pu_riscv_pfpu32_rnd.sv \
+    ../../../../rtl/verilog/peripheral/pfpu32/pu_riscv_pfpu32_cmp.sv \
+    ../../../../rtl/verilog/peripheral/pfpu32/pu_riscv_pfpu32_f2i.sv \
+    ../../../../rtl/verilog/peripheral/pfpu32/pu_riscv_pfpu32_i2f.sv \
+    ../../../../rtl/verilog/peripheral/pfpu32/pu_riscv_pfpu32_addsub.sv \
+    ../../../../rtl/verilog/peripheral/pfpu32/pu_riscv_pfpu32_muldiv.sv \
+    ../../../../rtl/verilog/peripheral/pfpu32/pu_riscv_pfpu32_top.sv \
+    ../../../../rtl/verilog/peripheral/pfpu64/pu_riscv_pfpu64_rnd.sv \
+    ../../../../rtl/verilog/peripheral/pfpu64/pu_riscv_pfpu64_cmp.sv \
+    ../../../../rtl/verilog/peripheral/pfpu64/pu_riscv_pfpu64_f2i.sv \
+    ../../../../rtl/verilog/peripheral/pfpu64/pu_riscv_pfpu64_i2f.sv \
+    ../../../../rtl/verilog/peripheral/pfpu64/pu_riscv_pfpu64_addsub.sv \
+    ../../../../rtl/verilog/peripheral/pfpu64/pu_riscv_pfpu64_muldiv.sv \
+    ../../../../rtl/verilog/peripheral/pfpu64/pu_riscv_pfpu64_top.sv \
+    ../../../../rtl/verilog/core/execute/pu_riscv_execution.sv \
+    ../../../../rtl/verilog/core/decode/pu_riscv_id.sv \
+    ../../../../rtl/verilog/core/fetch/pu_riscv_if.sv \
+    ../../../../rtl/verilog/core/main/pu_riscv_memory.sv \
+    ../../../../rtl/verilog/core/main/pu_riscv_rf.sv \
+    ../../../../rtl/verilog/core/main/pu_riscv_state.sv \
+    ../../../../rtl/verilog/core/main/pu_riscv_writeback.sv \
+    ../../../../rtl/verilog/core/main/pu_riscv_core.sv \
+    ../../../../rtl/verilog/core/cache/pu_riscv_dext.sv \
+    ../../../../rtl/verilog/memory/pu_riscv_ram_1rw_generic.sv \
+    ../../../../rtl/verilog/memory/pu_riscv_ram_1rw.sv \
+    ../../../../rtl/verilog/core/cache/pu_riscv_icache_core.sv \
+    ../../../../rtl/verilog/memory/pu_riscv_ram_queue.sv \
+    ../../../../rtl/verilog/core/memory/pu_riscv_membuf.sv \
+    ../../../../rtl/verilog/core/memory/pu_riscv_memmisaligned.sv \
+    ../../../../rtl/verilog/core/memory/pu_riscv_mmu.sv \
+    ../../../../rtl/verilog/core/memory/pu_riscv_mux.sv \
+    ../../../../rtl/verilog/core/memory/pu_riscv_pmachk.sv \
+    ../../../../rtl/verilog/core/memory/pu_riscv_pmpchk.sv \
+    ../../../../rtl/verilog/core/memory/pu_riscv_imem_ctrl.sv \
+    ../../../../rtl/verilog/core/cache/pu_riscv_dcache_core.sv \
+    ../../../../rtl/verilog/core/memory/pu_riscv_dmem_ctrl.sv \
+    ../../../../rtl/verilog/module/apb4/pu_riscv_biu2apb4.sv \
+    ../../../../rtl/verilog/module/apb4/pu_riscv_apb4.sv
 
-read_verilog -sv ../../../../rtl/verilog/core/cache/pu_riscv_dcache_core.sv
-read_verilog -sv ../../../../rtl/verilog/core/cache/pu_riscv_dext.sv
-read_verilog -sv ../../../../rtl/verilog/core/cache/pu_riscv_icache_core.sv
-read_verilog -sv ../../../../rtl/verilog/core/cache/pu_riscv_noicache_core.sv
-read_verilog -sv ../../../../rtl/verilog/core/decode/pu_riscv_id.sv
-read_verilog -sv ../../../../rtl/verilog/core/execute/pu_riscv_alu.sv
-read_verilog -sv ../../../../rtl/verilog/core/execute/pu_riscv_bu.sv
-read_verilog -sv ../../../../rtl/verilog/core/execute/pu_riscv_divider.sv
-read_verilog -sv ../../../../rtl/verilog/core/execute/pu_riscv_execution.sv
-read_verilog -sv ../../../../rtl/verilog/core/execute/pu_riscv_lsu.sv
-read_verilog -sv ../../../../rtl/verilog/core/execute/pu_riscv_multiplier.sv
-read_verilog -sv ../../../../rtl/verilog/core/fetch/pu_riscv_if.sv
-read_verilog -sv ../../../../rtl/verilog/core/memory/pu_riscv_dmem_ctrl.sv
-read_verilog -sv ../../../../rtl/verilog/core/memory/pu_riscv_imem_ctrl.sv
-read_verilog -sv ../../../../rtl/verilog/core/memory/pu_riscv_membuf.sv
-read_verilog -sv ../../../../rtl/verilog/core/memory/pu_riscv_memmisaligned.sv
-read_verilog -sv ../../../../rtl/verilog/core/memory/pu_riscv_mmu.sv
-read_verilog -sv ../../../../rtl/verilog/core/memory/pu_riscv_mux.sv
-read_verilog -sv ../../../../rtl/verilog/core/memory/pu_riscv_pmachk.sv
-read_verilog -sv ../../../../rtl/verilog/core/memory/pu_riscv_pmpchk.sv
-read_verilog -sv ../../../../rtl/verilog/core/main/pu_riscv_bp.sv
-read_verilog -sv ../../../../rtl/verilog/core/main/pu_riscv_core.sv
-read_verilog -sv ../../../../rtl/verilog/core/main/pu_riscv_du.sv
-read_verilog -sv ../../../../rtl/verilog/core/main/pu_riscv_memory.sv
-read_verilog -sv ../../../../rtl/verilog/core/main/pu_riscv_rf.sv
-read_verilog -sv ../../../../rtl/verilog/core/main/pu_riscv_state.sv
-read_verilog -sv ../../../../rtl/verilog/core/main/pu_riscv_apb4.sv
+read_verilog -defer -sv pu_riscv_apb4_sv2v.v
+hierarchy -check -top pu_riscv_apb4 -chparam XLEN 32 -chparam PLEN 32 \
+    -chparam PARCEL_SIZE 32 -chparam ICACHE_SIZE 0 -chparam ICACHE_WAYS 1 \
+    -chparam DCACHE_SIZE 0 -chparam WRITEBUFFER_SIZE 0
+proc; opt; check -assert; stat
 
-read_verilog -sv ../../../../rtl/verilog/memory/pu_riscv_ram_1r1w_generic.sv
-read_verilog -sv ../../../../rtl/verilog/memory/pu_riscv_ram_1r1w.sv
-read_verilog -sv ../../../../rtl/verilog/memory/pu_riscv_ram_1rw_generic.sv
-read_verilog -sv ../../../../rtl/verilog/memory/pu_riscv_ram_1rw.sv
-read_verilog -sv ../../../../rtl/verilog/memory/pu_riscv_ram_queue.sv
-
-read_verilog -sv ../../../../rtl/verilog/module/apb4/pu_riscv_apb42ahb4.sv
-read_verilog -sv ../../../../rtl/verilog/module/apb4/pu_riscv_apb4.sv
-
-read_verilog -sv spram/core/mpsoc_apb4_spram.sv
-read_verilog -sv spram/core/mpsoc_ram_1r1w.sv
-read_verilog -sv spram/core/mpsoc_ram_1r1w_generic.sv
-
-read_verilog -sv pu_riscv_synthesis.sv
-
-# elaborate design hierarchy
-hierarchy -check -top pu_riscv_synthesis
-
-# improve design
-proc; opt; fsm; opt; memory; opt
-
-# map to internal cell library
+map:
+fsm; opt; memory; opt
 techmap; opt
-
-# map flip-flops to cmos_cells.lib
 dfflibmap -liberty cmos_cells.lib
-
-# map logic to cmos_cells.lib
 abc -liberty cmos_cells.lib
-
-# clean
 clean
-
-# write synthesized design
 write_edif system.edif

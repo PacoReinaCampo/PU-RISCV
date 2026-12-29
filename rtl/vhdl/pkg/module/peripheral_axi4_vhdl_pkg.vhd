@@ -10,8 +10,8 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              RISC-V Package                                                --
---              AMBA4 AHB-Lite Bus Interface                                  --
+--              Interface package                                             --
+--              AXI4 interface                                                --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -47,6 +47,9 @@ use ieee.math_real.all;
 -- Shared definitions for AXI4.
 package peripheral_axi4_vhdl_pkg is
 
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- AXI signal widths.
   constant AXI_ADDR_WIDTH : integer := 64;
   constant AXI_DATA_WIDTH : integer := 64;

@@ -9,8 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
+//              MPSoC-RISCV CPU                                               //
+//              Sequence item                                                 //
+//              UVM verification for Wishbone                                 //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -39,6 +43,9 @@
 class peripheral_uvm_sequence_item extends uvm_sequence_item;
   `uvm_object_utils(peripheral_uvm_sequence_item)
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Variables
+  //////////////////////////////////////////////////////////////////////////////
   // Simulation cycle relative to reset release.
   longint unsigned cycle;
   logic valid;
@@ -47,6 +54,9 @@ class peripheral_uvm_sequence_item extends uvm_sequence_item;
   logic done;
   logic [31:0] status;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
   function new(string name = "retirement");  // Instance name for the UVM hierarchy.
     super.new(name);
   endfunction

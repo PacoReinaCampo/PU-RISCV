@@ -1,19 +1,20 @@
 ////////////////////////////////////////////////////////////////////////////////
-//                                           __ _      _     _                //
-//                                          / _(_)    | |   | |               //
-//               __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |               //
-//              / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |               //
-//             | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |               //
-//              \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|               //
-//                 | |                                                        //
-//                 |_|                                                        //
+//                                            __ _      _     _               //
+//                                           / _(_)    | |   | |              //
+//                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              //
+//               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              //
+//              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              //
+//               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              //
+//                  | |                                                       //
+//                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//             MPSoC-RISCV CPU                                                //
-//             Debug Controller Simulation Model                              //
-//             AMBA4 AHB-Lite Bus Interface                                   //
+//              MPSoC-RISCV CPU                                               //
+//              MMIO interface                                                //
+//              UVM verification for AXI4                                     //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -120,6 +121,9 @@ module pu_riscv_mmio_if_axi4 #(
   // The first complete status is terminal, even while debug checks drain.
   wire         host_pending = observed_status == 0;
 `else
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   wire host_pending = 1'b1;
 `endif
 
@@ -134,6 +138,9 @@ module pu_riscv_mmio_if_axi4 #(
   logic                        have_data;
   integer                      watchdog_cnt;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   assign axi4_aw_ready = 1'b1;
   assign axi4_w_ready  = 1'b1;
   assign axi4_ar_ready = 1'b0;

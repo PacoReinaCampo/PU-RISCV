@@ -141,8 +141,8 @@ library
 ├── module
 │   ├── ahb4
 │   │   ├── peripheral_model_pkg.vhd
-│   │   ├── peripheral_types_model.vhd
 │   │   ├── peripheral_types_model_pkg.vhd
+│   │   ├── peripheral_types_model.vhd
 │   │   ├── peripheral_types_testbench.vhd
 │   │   ├── pu_riscv_bus_replay_ahb4.vhd
 │   │   ├── pu_riscv_program_pkg.vhd
@@ -151,8 +151,8 @@ library
 │   │   └── pu_riscv_retire_pkg.vhd
 │   ├── apb4
 │   │   ├── peripheral_model_pkg.vhd
-│   │   ├── peripheral_types_model.vhd
 │   │   ├── peripheral_types_model_pkg.vhd
+│   │   ├── peripheral_types_model.vhd
 │   │   ├── peripheral_types_testbench.vhd
 │   │   ├── pu_riscv_bus_replay_apb4.vhd
 │   │   ├── pu_riscv_program_pkg.vhd
@@ -161,8 +161,8 @@ library
 │   │   └── pu_riscv_retire_pkg.vhd
 │   ├── axi4
 │   │   ├── peripheral_model_pkg.vhd
-│   │   ├── peripheral_types_model.vhd
 │   │   ├── peripheral_types_model_pkg.vhd
+│   │   ├── peripheral_types_model.vhd
 │   │   ├── peripheral_types_testbench.vhd
 │   │   ├── pu_riscv_bus_replay_axi4.vhd
 │   │   ├── pu_riscv_program_pkg.vhd
@@ -171,8 +171,8 @@ library
 │   │   └── pu_riscv_retire_pkg.vhd
 │   ├── bb
 │   │   ├── peripheral_model_pkg.vhd
-│   │   ├── peripheral_types_model.vhd
 │   │   ├── peripheral_types_model_pkg.vhd
+│   │   ├── peripheral_types_model.vhd
 │   │   ├── peripheral_types_testbench.vhd
 │   │   ├── pu_riscv_bus_replay_bb.vhd
 │   │   ├── pu_riscv_program_pkg.vhd
@@ -181,8 +181,8 @@ library
 │   │   └── pu_riscv_retire_pkg.vhd
 │   ├── tl
 │   │   ├── peripheral_model_pkg.vhd
-│   │   ├── peripheral_types_model.vhd
 │   │   ├── peripheral_types_model_pkg.vhd
+│   │   ├── peripheral_types_model.vhd
 │   │   ├── peripheral_types_testbench.vhd
 │   │   ├── pu_riscv_bus_replay_tl.vhd
 │   │   ├── pu_riscv_program_pkg.vhd
@@ -191,8 +191,8 @@ library
 │   │   └── pu_riscv_retire_pkg.vhd
 │   └── wb
 │       ├── peripheral_model_pkg.vhd
-│       ├── peripheral_types_model.vhd
 │       ├── peripheral_types_model_pkg.vhd
+│       ├── peripheral_types_model.vhd
 │       ├── peripheral_types_testbench.vhd
 │       ├── pu_riscv_bus_replay_wb.vhd
 │       ├── pu_riscv_program_pkg.vhd
@@ -202,8 +202,8 @@ library
 └── pu
     ├── ahb4
     │   ├── peripheral_model_pkg.vhd
-    │   ├── peripheral_types_model.vhd
     │   ├── peripheral_types_model_pkg.vhd
+    │   ├── peripheral_types_model.vhd
     │   ├── peripheral_types_testbench.vhd
     │   ├── pu_riscv_bus_replay_ahb4.vhd
     │   ├── pu_riscv_program_pkg.vhd
@@ -212,8 +212,8 @@ library
     │   └── pu_riscv_retire_pkg.vhd
     ├── apb4
     │   ├── peripheral_model_pkg.vhd
-    │   ├── peripheral_types_model.vhd
     │   ├── peripheral_types_model_pkg.vhd
+    │   ├── peripheral_types_model.vhd
     │   ├── peripheral_types_testbench.vhd
     │   ├── pu_riscv_bus_replay_apb4.vhd
     │   ├── pu_riscv_program_pkg.vhd
@@ -222,8 +222,8 @@ library
     │   └── pu_riscv_retire_pkg.vhd
     ├── axi4
     │   ├── peripheral_model_pkg.vhd
-    │   ├── peripheral_types_model.vhd
     │   ├── peripheral_types_model_pkg.vhd
+    │   ├── peripheral_types_model.vhd
     │   ├── peripheral_types_testbench.vhd
     │   ├── pu_riscv_bus_replay_axi4.vhd
     │   ├── pu_riscv_program_pkg.vhd
@@ -232,8 +232,8 @@ library
     │   └── pu_riscv_retire_pkg.vhd
     ├── bb
     │   ├── peripheral_model_pkg.vhd
-    │   ├── peripheral_types_model.vhd
     │   ├── peripheral_types_model_pkg.vhd
+    │   ├── peripheral_types_model.vhd
     │   ├── peripheral_types_testbench.vhd
     │   ├── pu_riscv_bus_replay_bb.vhd
     │   ├── pu_riscv_program_pkg.vhd
@@ -242,8 +242,8 @@ library
     │   └── pu_riscv_retire_pkg.vhd
     ├── tl
     │   ├── peripheral_model_pkg.vhd
-    │   ├── peripheral_types_model.vhd
     │   ├── peripheral_types_model_pkg.vhd
+    │   ├── peripheral_types_model.vhd
     │   ├── peripheral_types_testbench.vhd
     │   ├── pu_riscv_bus_replay_tl.vhd
     │   ├── pu_riscv_program_pkg.vhd
@@ -252,8 +252,8 @@ library
     │   └── pu_riscv_retire_pkg.vhd
     └── wb
         ├── peripheral_model_pkg.vhd
-        ├── peripheral_types_model.vhd
         ├── peripheral_types_model_pkg.vhd
+        ├── peripheral_types_model.vhd
         ├── peripheral_types_testbench.vhd
         ├── pu_riscv_bus_replay_wb.vhd
         ├── pu_riscv_program_pkg.vhd

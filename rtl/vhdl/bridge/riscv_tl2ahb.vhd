@@ -1,4 +1,23 @@
+--------------------------------------------------------------------------------
+--                                            __ _      _     _               --
+--                                           / _(_)    | |   | |              --
+--                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              --
+--               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              --
+--              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              --
+--               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              --
+--                  | |                                                       --
+--                  |_|                                                       --
+--                                                                            --
+--                                                                            --
+--              MPSoC-RISCV CPU                                               --
+--              TileLink to AHB-Lite bridge                                   --
+--                                                                            --
+--------------------------------------------------------------------------------
+
 -- SPDX-License-Identifier: MIT
+--------------------------------------------------------------------------------
+-- Author(s):
+--   Individual attribution not specified in the original source.
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -10,93 +29,105 @@ use ieee.numeric_std.all;
 entity riscv_tl2ahb is
   generic (
     -- Address and data widths are in bits. Each byte has one strobe.
-    PLEN : positive := 64;
-    XLEN : positive := 64;
+    PLEN            : positive := 64;
+    XLEN            : positive := 64;
     TL_SOURCE_WIDTH : positive := 10
   );
   port (
     -- Shared rising clock and asynchronous active-low reset.
-    clk : in std_logic;
+    clk   : in std_logic;
     rst_l : in std_logic;
     -- TileLink A requests and matching D responses.
-    tl_a_valid : in std_logic;
-    tl_a_ready : out std_logic;
-    tl_a_opcode : in std_logic_vector(3-1 downto 0);
-    tl_a_param : in std_logic_vector(3-1 downto 0);
-    tl_a_size : in std_logic_vector(3-1 downto 0);
-    tl_a_source : in std_logic_vector(TL_SOURCE_WIDTH-1 downto 0);
-    tl_a_address : in std_logic_vector(PLEN-1 downto 0);
-    tl_a_mask : in std_logic_vector(XLEN/8-1 downto 0);
-    tl_a_data : in std_logic_vector(XLEN-1 downto 0);
-    tl_a_corrupt : in std_logic;
-    tl_d_valid : out std_logic;
-    tl_d_ready : in std_logic;
-    tl_d_opcode : out std_logic_vector(3-1 downto 0);
-    tl_d_param : out std_logic_vector(2-1 downto 0);
-    tl_d_size : out std_logic_vector(3-1 downto 0);
-    tl_d_source : out std_logic_vector(TL_SOURCE_WIDTH-1 downto 0);
-    tl_d_sink : out std_logic;
-    tl_d_denied : out std_logic;
-    tl_d_data : out std_logic_vector(XLEN-1 downto 0);
+    tl_a_valid   : in  std_logic;
+    tl_a_ready   : out std_logic;
+    tl_a_opcode  : in  std_logic_vector(3-1 downto 0);
+    tl_a_param   : in  std_logic_vector(3-1 downto 0);
+    tl_a_size    : in  std_logic_vector(3-1 downto 0);
+    tl_a_source  : in  std_logic_vector(TL_SOURCE_WIDTH-1 downto 0);
+    tl_a_address : in  std_logic_vector(PLEN-1 downto 0);
+    tl_a_mask    : in  std_logic_vector(XLEN/8-1 downto 0);
+    tl_a_data    : in  std_logic_vector(XLEN-1 downto 0);
+    tl_a_corrupt : in  std_logic;
+    tl_d_valid   : out std_logic;
+    tl_d_ready   : in  std_logic;
+    tl_d_opcode  : out std_logic_vector(3-1 downto 0);
+    tl_d_param   : out std_logic_vector(2-1 downto 0);
+    tl_d_size    : out std_logic_vector(3-1 downto 0);
+    tl_d_source  : out std_logic_vector(TL_SOURCE_WIDTH-1 downto 0);
+    tl_d_sink    : out std_logic;
+    tl_d_denied  : out std_logic;
+    tl_d_data    : out std_logic_vector(XLEN-1 downto 0);
     tl_d_corrupt : out std_logic;
     -- AHB address phase and pipelined data phase.
-    ahb4_hsel : out std_logic;
-    ahb4_haddr : out std_logic_vector(PLEN-1 downto 0);
-    ahb4_hwdata : out std_logic_vector(XLEN-1 downto 0);
-    ahb4_hrdata : in std_logic_vector(XLEN-1 downto 0);
-    ahb4_hwrite : out std_logic;
-    ahb4_hsize : out std_logic_vector(3-1 downto 0);
-    ahb4_hburst : out std_logic_vector(3-1 downto 0);
-    ahb4_hprot : out std_logic_vector(4-1 downto 0);
-    ahb4_htrans : out std_logic_vector(2-1 downto 0);
+    ahb4_hsel      : out std_logic;
+    ahb4_haddr     : out std_logic_vector(PLEN-1 downto 0);
+    ahb4_hwdata    : out std_logic_vector(XLEN-1 downto 0);
+    ahb4_hrdata    : in  std_logic_vector(XLEN-1 downto 0);
+    ahb4_hwrite    : out std_logic;
+    ahb4_hsize     : out std_logic_vector(3-1 downto 0);
+    ahb4_hburst    : out std_logic_vector(3-1 downto 0);
+    ahb4_hprot     : out std_logic_vector(4-1 downto 0);
+    ahb4_htrans    : out std_logic_vector(2-1 downto 0);
     ahb4_hmastlock : out std_logic;
-    ahb4_hreadyin : out std_logic;
-    ahb4_hreadyout : in std_logic;
-    ahb4_hresp : in std_logic
+    ahb4_hreadyin  : out std_logic;
+    ahb4_hreadyout : in  std_logic;
+    ahb4_hresp     : in  std_logic
   );
 end entity riscv_tl2ahb;
 
 -- The registered command retains ownership until the target reports completion.
 architecture rtl of riscv_tl2ahb is
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- Lane geometry for a naturally aligned, single-beat command.
-  constant LANES : positive := XLEN / 8;
-  constant LSB : positive := 2 + XLEN / 64;
-  constant FULL_SIZE : std_logic_vector(2 downto 0) := std_logic_vector(to_unsigned(LSB, 3));
+  constant LANES     : positive                           := XLEN / 8;
+  constant LSB       : positive                           := 2 + XLEN / 64;
+  constant FULL_SIZE : std_logic_vector(2 downto 0)       := std_logic_vector(to_unsigned(LSB, 3));
   constant ALL_LANES : std_logic_vector(LANES-1 downto 0) := (others => '1');
-  constant NO_LANES : std_logic_vector(LANES-1 downto 0) := (others => '0');
+  constant NO_LANES  : std_logic_vector(LANES-1 downto 0) := (others => '0');
 
   -- TileLink-UL opcodes and byte lanes for the current A-channel offer.
-  constant OPCODE_TL_GET : std_logic_vector(2 downto 0) := "100";
-  constant OPCODE_TL_FULL : std_logic_vector(2 downto 0) := "000";
+  constant OPCODE_TL_GET     : std_logic_vector(2 downto 0) := "100";
+  constant OPCODE_TL_FULL    : std_logic_vector(2 downto 0) := "000";
   constant OPCODE_TL_PARTIAL : std_logic_vector(2 downto 0) := "001";
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- The source holds all command fields through the completion edge.
   signal accept_en : std_logic;
   signal cmd_valid : std_logic;
   signal cmd_write : std_logic;
-  signal cmd_addr : std_logic_vector(PLEN-1 downto 0);
+  signal cmd_addr  : std_logic_vector(PLEN-1 downto 0);
   signal cmd_wdata : std_logic_vector(XLEN-1 downto 0);
-  signal cmd_mask : std_logic_vector(LANES-1 downto 0);
-  signal cmd_size : std_logic_vector(2 downto 0);
-  signal cmd_prot : std_logic_vector(2 downto 0);
-  signal cmd_done : std_logic;
+  signal cmd_mask  : std_logic_vector(LANES-1 downto 0);
+  signal cmd_size  : std_logic_vector(2 downto 0);
+  signal cmd_prot  : std_logic_vector(2 downto 0);
+  signal cmd_done  : std_logic;
   signal cmd_error : std_logic;
   signal cmd_rdata : std_logic_vector(XLEN-1 downto 0);
 
   -- Validate opcode and enabled lanes against the transfer size.
   signal src_expected_mask : std_logic_vector(LANES - 1 downto 0);
-  signal src_request_ok : std_logic;
+  signal src_request_ok    : std_logic;
 
   -- Only an aligned power-of-two group of lanes fits a single AHB transfer.
   signal dst_data_phase : std_logic;
-  signal dst_supported : std_logic;
+  signal dst_supported  : std_logic;
 
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
   -- Compare encoded offsets directly, including before the first reset edge.
   function lane_mask(
     -- Byte address and log2 of the transfer size in bytes.
     addr : std_logic_vector(PLEN-1 downto 0);
     size : std_logic_vector(2 downto 0)
   ) return std_logic_vector is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Selected lanes remain empty for unsupported transfers.
     variable mask : std_logic_vector(LANES-1 downto 0) := NO_LANES;
   begin
@@ -112,6 +143,9 @@ architecture rtl of riscv_tl2ahb is
     return mask;
   end function lane_mask;
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   -- Check word size and address geometry before accepting traffic.
   a_geometry : assert (XLEN = 32 or XLEN = 64) and PLEN >= LSB
     report "Unsupported bridge geometry" severity failure;

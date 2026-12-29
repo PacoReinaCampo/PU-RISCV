@@ -10,8 +10,8 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              TestBench                                                     --
---              APB4 bus adapter replay                                       --
+--              Bus transaction replay                                        --
+--              VHDL types / APB4                                             --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -57,22 +57,28 @@ end entity pu_riscv_bus_replay;
 
 architecture replay of pu_riscv_bus_replay is
 
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- The simulation harness matches physical address and CPU data widths.
   constant PLEN : positive := XLEN;
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- The independent replay clock allows combinational signals to settle.
   signal hclk : std_logic := '0';
 
   -- Adapter inputs come from the trace, outputs from the VHDL implementation.
   signal hresetn       : std_logic;
   signal psel          : std_logic;
-  signal paddr         : std_logic_vector(PLEN - 1 downto 0);
-  signal prdata        : std_logic_vector(XLEN - 1 downto 0);
-  signal pwdata        : std_logic_vector(XLEN - 1 downto 0);
-  signal pwrite        : std_logic;
   signal penable       : std_logic;
-  signal pstrb         : std_logic_vector(XLEN / 8 - 1 downto 0);
+  signal pwrite        : std_logic;
   signal pprot         : std_logic_vector(2 downto 0);
+  signal paddr         : std_logic_vector(PLEN - 1 downto 0);
+  signal pwdata        : std_logic_vector(XLEN - 1 downto 0);
+  signal pstrb         : std_logic_vector(XLEN / 8 - 1 downto 0);
+  signal prdata        : std_logic_vector(XLEN - 1 downto 0);
   signal pready        : std_logic;
   signal pslverr       : std_logic;
   signal biu_stb_i     : std_logic;
@@ -91,7 +97,9 @@ architecture replay of pu_riscv_bus_replay is
   signal biu_err_o     : std_logic;
 
 begin
-
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   -- Bind every input and output explicitly to detect interface drift.
   u_adapter : entity work.pu_riscv_biu2apb4
     generic map (
@@ -130,7 +138,14 @@ begin
   -- Drive inputs during the low phase, then compare and advance the adapter.
   p_replay : process
 
+    ----------------------------------------------------------------------------
+    -- Files
+    ----------------------------------------------------------------------------
     file stream : text open read_mode is TRACE_FILE;
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Track completeness separately from numerical comparisons.
     variable row        : line;
     variable cycle      : natural := 0;
@@ -165,8 +180,10 @@ begin
     variable ref_biu_ack_o     : std_logic;
     variable ref_biu_err_o     : std_logic;
 
+    ----------------------------------------------------------------------------
+    -- Procedures
+    ----------------------------------------------------------------------------
     -- Ignore only unknown reference bits. A known bit must match exactly.
-
     procedure compare (
       -- Name of the signal being compared.
       constant LABEL_TEXT : in string;
@@ -202,7 +219,6 @@ begin
     end procedure compare;
 
   begin
-
     while not endfile(stream) loop
       readline(stream, row);
 

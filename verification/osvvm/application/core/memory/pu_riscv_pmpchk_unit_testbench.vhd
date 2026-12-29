@@ -10,10 +10,11 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              Core - Core                                                   --
---              AMBA4 AHB-Lite Bus Interface                                  --
+--              pu_riscv_pmpchk unit testbench                                --
+--              OSVVM                                                         --
 --                                                                            --
 --------------------------------------------------------------------------------
+
 -- Copyright (c) 2017-2018 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,7 +39,6 @@
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -49,30 +49,39 @@ use work.vhdl_pkg.std_logic_matrix;
 entity pu_riscv_pmpchk_unit_testbench is
   generic (
     -- Select a physical DUT interface at elaboration.
-    XLEN : positive := 32;
-    RTL_VHDL : boolean := true
+    XLEN     : positive := 32;
+    RTL_VHDL : boolean  := true
   );
 end entity pu_riscv_pmpchk_unit_testbench;
 
 -- Keep the component oracle independent of the stimulus and observed pins.
 architecture test of pu_riscv_pmpchk_unit_testbench is
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- Freeze the directed scenario configuration.
-  constant PLEN : integer := XLEN;
+  constant PLEN    : integer := XLEN;
   constant PMP_CNT : integer := 16;
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Only the stimulus process drives input pins.
-  signal st_pmpcfg_i : std_logic_matrix(PMP_CNT-1 downto 0)(7 downto 0);
-  signal st_pmpaddr_i : std_logic_matrix(PMP_CNT-1 downto 0)(XLEN-1 downto 0);
-  signal st_prv_i : std_logic_vector(1 downto 0);
+  signal st_pmpcfg_i   : std_logic_matrix(PMP_CNT-1 downto 0)(7 downto 0);
+  signal st_pmpaddr_i  : std_logic_matrix(PMP_CNT-1 downto 0)(XLEN-1 downto 0);
+  signal st_prv_i      : std_logic_vector(1 downto 0);
   signal instruction_i : std_logic;
-  signal req_i : std_logic;
-  signal adr_i : std_logic_vector(PLEN-1 downto 0);
-  signal size_i : std_logic_vector(2 downto 0);
-  signal we_i : std_logic;
+  signal req_i         : std_logic;
+  signal adr_i         : std_logic_vector(PLEN-1 downto 0);
+  signal size_i        : std_logic_vector(2 downto 0);
+  signal we_i          : std_logic;
 
   -- Sample only the component outputs.
   signal exception_o : std_logic;
 
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
   -- Ordered reference responses for RV32, independent of the sampled pins.
   function expected_rv32 return expected_array_t is
   begin
@@ -88,26 +97,29 @@ architecture test of pu_riscv_pmpchk_unit_testbench is
     );
   end function expected_rv32;
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   assert XLEN = 32 or XLEN = 64 report "Unsupported architectural width" severity failure;
 
   -- All controls and observed pins connect directly to this component.
   u_binding : entity work.pu_riscv_pmpchk_unit_dut
     generic map (
       RTL_VHDL => RTL_VHDL,
-      XLEN => XLEN,
-      PLEN => PLEN,
-      PMP_CNT => PMP_CNT
+      XLEN     => XLEN,
+      PLEN     => PLEN,
+      PMP_CNT  => PMP_CNT
     )
     port map (
-      st_pmpcfg_i => st_pmpcfg_i,
-      st_pmpaddr_i => st_pmpaddr_i,
-      st_prv_i => st_prv_i,
+      st_pmpcfg_i   => st_pmpcfg_i,
+      st_pmpaddr_i  => st_pmpaddr_i,
+      st_prv_i      => st_prv_i,
       instruction_i => instruction_i,
-      req_i => req_i,
-      adr_i => adr_i,
-      size_i => size_i,
-      we_i => we_i,
-      exception_o => exception_o
+      req_i         => req_i,
+      adr_i         => adr_i,
+      size_i        => size_i,
+      we_i          => we_i,
+      exception_o   => exception_o
     );
 
   -- A missing completion cannot leave the simulator running indefinitely.
@@ -120,10 +132,17 @@ begin
 
   -- Own the stimulus, completed samples and expected sequence selection.
   p_verify : process
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- The monitor must supply exactly one value for every oracle entry.
     variable observed : expected_array_t(1 to 8);
-    variable count : natural := 0;
+    variable count    : natural                  := 0;
 
+    ----------------------------------------------------------------------------
+    -- Procedures
+    ----------------------------------------------------------------------------
     -- Allow combinational decoding to settle.
     procedure tick is
     begin
@@ -143,7 +162,6 @@ begin
       we_i <= '0';
       tick;
       tick;
-
 
       -- A user access to an unmatched address fails while machine mode can proceed.
       req_i <= '1';

@@ -10,10 +10,10 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Bus Interface Unit                                            //
-//              TileLink Uncached Lightweight                                  //
+//              BIU to TileLink adapter                                       //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -100,6 +100,9 @@ module pu_riscv_biu2tl #(
   output wire                    biu_err_o       // transfer error
 );
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // Byte lanes per processor word.
   localparam LANES = XLEN / 8;
   localparam OFFSET = $clog2(LANES);
@@ -112,6 +115,10 @@ module pu_riscv_biu2tl #(
   localparam [1:0] REQUEST = 1;
   localparam [1:0] RESPONSE = 2;
   localparam [1:0] REJECT = 3;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Current transfer phase and captured request fields.
   logic [     1:0] state;
   // Number of additional beats in the BIU burst.
@@ -123,6 +130,9 @@ module pu_riscv_biu2tl #(
   logic [     2:0] size;
   logic            writing;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
   // Decompose BIU cache line bursts into independent single-beat requests.
   function automatic [3:0] burst_count(input [2:0] kind);  // BIU burst encoding
     case (kind[2:1])
@@ -148,6 +158,9 @@ module pu_riscv_biu2tl #(
   wire [ PLEN-1:0] byte_count = 1 << biu_size_i;
   wire [LANES-1:0] byte_mask = ~({LANES{1'b1}} << (1 << size));
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   assign tl_a_valid   = state == REQUEST;
   assign tl_a_opcode  = writing ? PUT_FULL : GET;
   assign tl_a_param   = '0;

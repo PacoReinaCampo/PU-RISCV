@@ -11,7 +11,6 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Core - Data Cache (Write Through)                             --
---              AMBA4 AHB-Lite Bus Interface                                  --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -65,97 +64,117 @@ entity pu_riscv_dcache_core is
   );
   port (
     -- Active-low reset and rising-edge clock.
-    rst_ni : in    std_logic;
-    clk_i  : in    std_logic;
+    rst_ni : in std_logic;
+    clk_i  : in std_logic;
 
     -- CPU side
-    mem_vreq_i : in    std_logic;
-    mem_preq_i : in    std_logic;
-    mem_vadr_i : in    std_logic_vector(XLEN - 1 downto 0);
-    mem_padr_i : in    std_logic_vector(PLEN - 1 downto 0);
-    mem_size_i : in    std_logic_vector(2 downto 0);
-    mem_lock_i : in    std_logic;
-    mem_prot_i : in    std_logic_vector(2 downto 0);
-    mem_d_i    : in    std_logic_vector(XLEN - 1 downto 0);
-    mem_we_i   : in    std_logic;
-    mem_q_o    : out   std_logic_vector(XLEN - 1 downto 0);
-    mem_ack_o  : out   std_logic;
-    mem_err_o  : out   std_logic;
-    flush_i    : in    std_logic;
-    flushrdy_o : out   std_logic;
+    mem_vreq_i : in  std_logic;
+    mem_preq_i : in  std_logic;
+    mem_vadr_i : in  std_logic_vector(XLEN - 1 downto 0);
+    mem_padr_i : in  std_logic_vector(PLEN - 1 downto 0);
+    mem_size_i : in  std_logic_vector(2 downto 0);
+    mem_lock_i : in  std_logic;
+    mem_prot_i : in  std_logic_vector(2 downto 0);
+    mem_d_i    : in  std_logic_vector(XLEN - 1 downto 0);
+    mem_we_i   : in  std_logic;
+    mem_q_o    : out std_logic_vector(XLEN - 1 downto 0);
+    mem_ack_o  : out std_logic;
+    mem_err_o  : out std_logic;
+    flush_i    : in  std_logic;
+    flushrdy_o : out std_logic;
 
     -- To BIU
-    biu_stb_o     : out   std_logic;                           -- access request
-    biu_stb_ack_i : in    std_logic;                           -- access acknowledge
-    biu_d_ack_i   : in    std_logic;                           -- BIU needs new data (biu_d_o)
-    biu_adri_o    : out   std_logic_vector(PLEN - 1 downto 0); -- access start address
-    biu_adro_i    : in    std_logic_vector(PLEN - 1 downto 0);
-    biu_size_o    : out   std_logic_vector(2 downto 0);        -- transfer size
-    biu_type_o    : out   std_logic_vector(2 downto 0);        -- burst type
-    biu_lock_o    : out   std_logic;                           -- locked transfer
-    biu_prot_o    : out   std_logic_vector(2 downto 0);        -- protection bits
-    biu_we_o      : out   std_logic;                           -- write enable
-    biu_d_o       : out   std_logic_vector(XLEN - 1 downto 0); -- write data
-    biu_q_i       : in    std_logic_vector(XLEN - 1 downto 0); -- read data
-    biu_ack_i     : in    std_logic;                           -- transfer acknowledge
-    biu_err_i     : in    std_logic                            -- transfer error
+    biu_stb_o : out std_logic;                                 -- access request
+    biu_stb_ack_i : in std_logic;                              -- access acknowledge
+    biu_d_ack_i : in std_logic;                                -- BIU needs new data (biu_d_o)
+    biu_adri_o : out std_logic_vector(PLEN - 1 downto 0);      -- access start address
+    biu_adro_i : in  std_logic_vector(PLEN - 1 downto 0);
+    biu_size_o : out std_logic_vector(2 downto 0);             -- transfer size
+    biu_type_o : out std_logic_vector(2 downto 0);             -- burst type
+    biu_lock_o : out std_logic;                                -- locked transfer
+    biu_prot_o : out std_logic_vector(2 downto 0);             -- protection bits
+    biu_we_o : out std_logic;                                  -- write enable
+    biu_d_o : out std_logic_vector(XLEN - 1 downto 0);         -- write data
+    biu_q_i : in std_logic_vector(XLEN - 1 downto 0);          -- read data
+    biu_ack_i : in std_logic;                                  -- transfer acknowledge
+    biu_err_i : in std_logic                                   -- transfer error
   );
 end entity pu_riscv_dcache_core;
 
 -- Coordinate tag and data RAM accesses with the burst controller.
 
 architecture rtl of pu_riscv_dcache_core is
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- Respond on the critical beat but keep the following request isolated
   -- from the line being installed until the last response has arrived.
-  constant SETS : positive := DCACHE_SIZE * 1024 / DCACHE_BLOCK_SIZE / DCACHE_WAYS;
-  constant WORDS : positive := DCACHE_BLOCK_SIZE * 8 / XLEN;
-  constant LANE_BITS : natural := integer(log2(real(XLEN / 8)));
-  constant LINE_BITS : natural := integer(log2(real(DCACHE_BLOCK_SIZE)));
-  constant SET_BITS : natural := integer(log2(real(SETS)));
+  constant SETS      : positive := DCACHE_SIZE * 1024 / DCACHE_BLOCK_SIZE / DCACHE_WAYS;
+  constant WORDS     : positive := DCACHE_BLOCK_SIZE * 8 / XLEN;
+  constant LANE_BITS : natural  := integer(log2(real(XLEN / 8)));
+  constant LINE_BITS : natural  := integer(log2(real(DCACHE_BLOCK_SIZE)));
+  constant SET_BITS  : natural  := integer(log2(real(SETS)));
+
+  ------------------------------------------------------------------------------
+  -- Types
+  ------------------------------------------------------------------------------
+  -- Compare the high address bits and return one complete processor word.
   subtype tag_t is std_logic_vector(PLEN - 1 downto LINE_BITS + SET_BITS);
+  -- Each beat supplies one complete processor word.
   subtype word_t is std_logic_vector(XLEN - 1 downto 0);
-  type tags_t is array (0 to DCACHE_WAYS - 1, 0 to SETS - 1) of tag_t;
-  type lines_t is array (0 to DCACHE_WAYS - 1, 0 to SETS - 1, 0 to WORDS - 1) of word_t;
+  -- Flatten (way, set, word) so synthesis sees a single memory address.
+  type tags_t is array (0 to DCACHE_WAYS * SETS - 1) of tag_t;
+  -- Index payload and replacement state separately from valid bits.
+  type lines_t is array (0 to DCACHE_WAYS * SETS * WORDS - 1) of word_t;
+  -- A refill becomes visible only after its final beat.
   type valid_t is array (0 to DCACHE_WAYS - 1) of std_logic_vector(0 to SETS - 1);
+  -- Select the next way independently for each set.
   type replacement_t is array (0 to SETS - 1) of integer range 0 to DCACHE_WAYS - 1;
+  -- Track bus command acceptance and data completion separately.
   type state_t is (STATE_IDLE, STATE_REQUEST, STATE_RECEIVE);
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Physically indexed set-associative cache and round-robin replacement.
-  signal tags : tags_t;
-  signal valid : valid_t;
-  signal lines : lines_t;
+  signal tags   : tags_t;
+  signal valid  : valid_t;
+  signal lines  : lines_t;
   signal victim : replacement_t;
 
   -- Capture payload one cycle before PMA qualifies the address.
-  signal saved_size : std_logic_vector(2 downto 0);
-  signal saved_prot : std_logic_vector(2 downto 0);
-  signal saved_data : word_t;
-  signal saved_we : std_logic;
-  signal saved_lock : std_logic;
-  signal pending : std_logic;
+  signal saved_size      : std_logic_vector(2 downto 0);
+  signal saved_prot      : std_logic_vector(2 downto 0);
+  signal saved_data      : word_t;
+  signal saved_we        : std_logic;
+  signal saved_lock      : std_logic;
+  signal pending         : std_logic;
   signal pending_address : std_logic_vector(PLEN - 1 downto 0);
-  signal address : std_logic_vector(PLEN - 1 downto 0);
-  signal set_index : natural range 0 to SETS - 1;
-  signal word_index : natural range 0 to WORDS - 1;
+  signal address         : std_logic_vector(PLEN - 1 downto 0);
+  signal set_index       : natural range 0 to SETS - 1;
+  signal word_index      : natural range 0 to WORDS - 1;
 
   -- The bus command is stable across grant and response delays.
-  signal state : state_t;
+  signal state            : state_t;
   signal transfer_address : std_logic_vector(PLEN - 1 downto 0);
-  signal transfer_data : word_t;
-  signal first_beat : word_t;
-  signal transfer_size : std_logic_vector(2 downto 0);
-  signal transfer_prot : std_logic_vector(2 downto 0);
-  signal transfer_lock : std_logic;
-  signal transfer_write : std_logic;
-  signal flush_pending : std_logic;
-  signal transfer_way : integer range -1 to DCACHE_WAYS - 1;
-  signal beat_count : natural range 0 to WORDS - 1;
-  signal hit_way : integer range -1 to DCACHE_WAYS - 1;
-  signal transfer_set : natural range 0 to SETS - 1;
-  signal lookup : boolean;
-  signal read_hit : boolean;
-  signal critical : boolean;
+  signal transfer_data    : word_t;
+  signal first_beat       : word_t;
+  signal transfer_size    : std_logic_vector(2 downto 0);
+  signal transfer_prot    : std_logic_vector(2 downto 0);
+  signal transfer_lock    : std_logic;
+  signal transfer_write   : std_logic;
+  signal flush_pending    : std_logic;
+  signal transfer_way     : integer range -1 to DCACHE_WAYS - 1;
+  signal beat_count       : natural range 0 to WORDS - 1;
+  signal hit_way          : integer range -1 to DCACHE_WAYS - 1;
+  signal transfer_set     : natural range 0 to SETS - 1;
+  signal lookup           : boolean;
+  signal read_hit         : boolean;
+  signal critical         : boolean;
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   address <= pending_address when pending = '1' else mem_padr_i;
   set_index <= to_integer(unsigned(address(LINE_BITS + SET_BITS - 1 downto LINE_BITS))) when lookup else 0;
   word_index <= to_integer(unsigned(address(LINE_BITS - 1 downto LANE_BITS))) when lookup else 0;
@@ -168,7 +187,7 @@ begin
   begin
     hit_way <= -1;
     for way in 0 to DCACHE_WAYS - 1 loop
-      if valid(way)(set_index) = '1' and tags(way, set_index) = address(tag_t'range) then
+      if valid(way)(set_index) = '1' and tags(way * SETS + set_index) = address(tag_t'range) then
         hit_way <= way;
       end if;
     end loop;
@@ -183,7 +202,7 @@ begin
   biu_prot_o <= transfer_prot or PROT_CACHEABLE;
   biu_we_o <= transfer_write;
   biu_d_o <= transfer_data when transfer_write = '1' else first_beat;
-  mem_q_o <= lines(hit_way, set_index, word_index) when read_hit and hit_way >= 0 else biu_q_i;
+  mem_q_o <= lines((hit_way * SETS + set_index) * WORDS + word_index) when read_hit and hit_way >= 0 else biu_q_i;
   mem_ack_o <= '1' when read_hit or (state = STATE_RECEIVE and biu_ack_i = '1' and biu_err_i = '0' and (transfer_write = '1' or critical)) else '0';
   mem_err_o <= biu_err_i when state /= STATE_IDLE else '0';
   flushrdy_o <= not (flush_i or flush_pending);
@@ -191,9 +210,14 @@ begin
   -- Write through to memory, updating hit bytes only after a successful store.
   -- This keeps page tables and self-modifying code visible to other ports.
   p_cache : process (clk_i, rst_ni)
-    variable beat : natural range 0 to WORDS - 1;
-    variable lane_start : natural;
-    variable lane_count : natural;
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
+    -- Use the beat position and the write size to select valid byte lanes.
+    variable beat       : natural range 0 to WORDS - 1;
+    variable lane_start : natural range 0 to XLEN/8 - 1;
+    variable lane_count : natural range 1 to 8;
   begin
     if rst_ni = '0' then
       state <= STATE_IDLE;
@@ -260,22 +284,32 @@ begin
               if transfer_way >= 0 then
                 beat := to_integer(unsigned(transfer_address(LINE_BITS-1 downto LANE_BITS)));
                 lane_start := to_integer(unsigned(transfer_address(LANE_BITS-1 downto 0)));
-                lane_count := 2 ** to_integer(unsigned(transfer_size));
+                -- Wider stores cover all remaining lanes in the current word.
+                case transfer_size is
+                  when BYTE =>
+                    lane_count := 1;
+                  when HWORD =>
+                    lane_count := 2;
+                  when WORD =>
+                    lane_count := 4;
+                  when others =>
+                    lane_count := 8;
+                end case;
                 for lane in 0 to XLEN/8 - 1 loop
                   if lane >= lane_start and lane < lane_start + lane_count then
-                    lines(transfer_way, transfer_set, beat)(lane*8+7 downto lane*8) <= transfer_data(lane*8+7 downto lane*8);
+                    lines((transfer_way * SETS + transfer_set) * WORDS + beat)(lane*8+7 downto lane*8) <= transfer_data(lane*8+7 downto lane*8);
                   end if;
                 end loop;
               end if;
               state <= STATE_IDLE;
             else
               beat := to_integer(unsigned(biu_adro_i(LINE_BITS-1 downto LANE_BITS)));
-              lines(transfer_way, transfer_set, beat) <= biu_q_i;
+              lines((transfer_way * SETS + transfer_set) * WORDS + beat) <= biu_q_i;
               if beat_count = 0 then
                 first_beat <= biu_q_i;
               end if;
               if beat_count = WORDS - 1 then
-                tags(transfer_way, transfer_set) <= transfer_address(tag_t'range);
+                tags(transfer_way * SETS + transfer_set) <= transfer_address(tag_t'range);
                 valid(transfer_way)(transfer_set) <= '1';
                 victim(transfer_set) <= (transfer_way + 1) mod DCACHE_WAYS;
                 state <= STATE_IDLE;

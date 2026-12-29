@@ -10,10 +10,11 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              PU-RISCV verification                                        //
-//              SystemVerilog interface constants for VHDL simulation        //
-//                                                                           //
+//              AHB4 constants                                                //
+//              Class-based verification                                      //
+//                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -40,6 +41,10 @@
 
 // AHB transfer encodings used by the local RAM and bus monitors.
 package peripheral_ahb4_verilog_pkg;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // Leave the address phase idle without issuing a transfer.
   localparam HTRANS_IDLE = 2'b00;
   // Suppress a transfer while the current burst remains active.

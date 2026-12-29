@@ -10,10 +10,11 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Processing Unit                                               //
-//              TileLink Uncached Lightweight                                  //
+//              Processor bus wrapper                                         //
+//              TileLink bus interface                                        //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -260,6 +261,9 @@ module pu_riscv_tl #(
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // Instantiate RISC-V core
   pu_riscv_core #(
     .XLEN     (XLEN),

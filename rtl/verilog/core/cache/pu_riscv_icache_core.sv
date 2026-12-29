@@ -10,10 +10,10 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Core - Instruction Cache (Write Back)                         //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              Instruction cache core                                        //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -438,6 +438,9 @@ module pu_riscv_icache_core #(
   // TAG and Data memory
   //////////////////////////////////////////////////////////////////////////////
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Generate
+  //////////////////////////////////////////////////////////////////////////////
   // TAG
   generate
     // Replicate tag storage for each cache way.

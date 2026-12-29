@@ -10,10 +10,11 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Core - Core                                                   //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              External data access unit tasks                               //
+//              Task-based verification                                       //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,13 +39,13 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+////////////////////////////////////////////////////////////////////////////////
+// Tasks
+////////////////////////////////////////////////////////////////////////////////
 // Check responses and drive directed scenarios for dext in the testbench scope.
 // Reject unknowns even when the expected value is also unknown.
-task automatic check_value(
-// Four-state DUT observation.
-                           input logic [63:0] actual,
-                           // Predicted value for this response.
-                           input logic [63:0] expected);
+task automatic check_value(input logic [63:0] actual,  // Four-state DUT observation.
+                           input logic [63:0] expected);  // Predicted value for this response.
   if ((^actual === 1'bx) || actual !== expected) begin
     $fatal(1, "dext sample %0d got %h expected %h", samples + 1, actual, expected);
   end

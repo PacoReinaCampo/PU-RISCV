@@ -9,8 +9,9 @@
 --                  |_|                                                       --
 --                                                                            --
 --                                                                            --
---              Peripheral-NTM for MPSoC                                      --
---              Neural Turing Machine for MPSoC                               --
+--              MPSoC-RISCV CPU                                               --
+--              Bus interface - Design component declarations                 --
+--              OSVVM / Wishbone                                              --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -35,10 +36,15 @@
 -- THE SOFTWARE.
 --
 --------------------------------------------------------------------------------
+-- Author(s):
+--   Individual attribution not specified in the original source.
 
 -- Component declaration for the WB CPU trace application.
 package peripheral_osvvm_design_pkg is
 
+  ------------------------------------------------------------------------------
+  -- Components
+  ------------------------------------------------------------------------------
   component peripheral_osvvm_design is
     generic (
       -- Path to the ordered retirement and completion records.

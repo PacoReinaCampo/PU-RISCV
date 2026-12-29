@@ -9,10 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-RISCV CPU                                               //
+//              Sequence item                                                 //
+//              UVM verification for BackBone                                 //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -39,6 +41,10 @@
 
 // Represent an AXI transaction across the read and write channels.
 class peripheral_uvm_sequence_item extends uvm_sequence_item;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Variables
+  //////////////////////////////////////////////////////////////////////////////
   // Global Signals
   bit aresetn;  // Active LOW
 
@@ -87,6 +93,9 @@ class peripheral_uvm_sequence_item extends uvm_sequence_item;
   bit        rvalid;  // Read Valid
   bit        rready;  // Read Ready
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
   // Constructor
   function new(string name = "peripheral_uvm_sequence_item");
     super.new(name);

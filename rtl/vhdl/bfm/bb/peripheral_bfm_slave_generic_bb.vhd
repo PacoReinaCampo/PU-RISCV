@@ -1,18 +1,20 @@
---//////////////////////////////////////////////////////////////////////////////
---                                            __ _      _     _               //
---                                           / _(_)    | |   | |              //
---                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              //
---               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              //
---              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              //
---               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              //
---                  | |                                                       //
---                  |_|                                                       //
---                                                                            //
---                                                                            //
---              Peripheral-NTM for MPSoC                                      //
---              Neural Turing Machine for MPSoC                               //
---                                                                            //
---//////////////////////////////////////////////////////////////////////////////
+--------------------------------------------------------------------------------
+--                                            __ _      _     _               --
+--                                           / _(_)    | |   | |              --
+--                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              --
+--               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              --
+--              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              --
+--               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              --
+--                  | |                                                       --
+--                  |_|                                                       --
+--                                                                            --
+--                                                                            --
+--              MPSoC-RISCV CPU                                               --
+--              Bus functional model for the generic slave                    --
+--              BackBone interface                                            --
+--                                                                            --
+--------------------------------------------------------------------------------
+
 -- Copyright (c) 2022-2025 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -33,7 +35,7 @@
 -- OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 -- THE SOFTWARE.
 --
---//////////////////////////////////////////////////////////////////////////////
+--------------------------------------------------------------------------------
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
@@ -45,8 +47,8 @@ use ieee.numeric_std.all;
 entity peripheral_bfm_slave_generic_bb is
   generic (
     -- Storage geometry and interface configuration.
-    XLEN : positive := 64;
-    PLEN : positive := 64;
+    XLEN         : positive := 64;
+    PLEN         : positive := 64;
     MEMORY_DEPTH : positive := 256
   );
   port (
@@ -69,20 +71,37 @@ end entity peripheral_bfm_slave_generic_bb;
 -- Translate accepted BackBone memory cycles into byte-enabled word accesses.
 architecture rtl of peripheral_bfm_slave_generic_bb is
 
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- Storage is bounded independently of the physical address width.
   constant LANES : positive := XLEN / 8;
+
+  ------------------------------------------------------------------------------
+  -- Types
+  ------------------------------------------------------------------------------
   -- Derive the word width from the data port.
   subtype word_t is std_logic_vector(XLEN - 1 downto 0);
   -- Index memory by word after removing the byte offset.
   type memory_t is array (0 to MEMORY_DEPTH - 1) of word_t;
+
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Store words locally and update only the selected byte lanes.
   signal memory : memory_t;
 
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
   -- Return a sentinel for invalid addresses before any integer conversion.
   function decode(
     -- Byte address of the transfer.
     address : std_logic_vector
   ) return natural is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Keep the offset in bytes until after the bounds check.
     variable byte_index : natural;
   begin
@@ -100,6 +119,9 @@ architecture rtl of peripheral_bfm_slave_generic_bb is
   end function decode;
 
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   assert XLEN = 32 or XLEN = 64
     report "Expected a 32-bit or 64-bit data bus" severity failure;
 
@@ -108,6 +130,10 @@ begin
 
   -- A stalled response retains its data and error status.
   p_response : process (hclk)
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Decode the request before indexing the local storage.
     variable word_index : natural range 0 to MEMORY_DEPTH;
   begin

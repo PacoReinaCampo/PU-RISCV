@@ -11,7 +11,6 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Core - Debug Unit                                             --
---              AMBA4 AHB-Lite Bus Interface                                  --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -129,7 +128,7 @@ architecture rtl of pu_riscv_du is
   constant DBG_ADDR_CSRS     : std_logic_vector(63 downto 0) := "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX0010XXXXXXXXXXXX";
 
   ------------------------------------------------------------------------------
-  -- Variables
+  -- Signals
   ------------------------------------------------------------------------------
   -- Registered debug request.
   signal dbg_strb_dly    : std_logic;
@@ -174,12 +173,11 @@ architecture rtl of pu_riscv_du is
   signal du_dato_sgn      : std_logic_vector(XLEN-1 downto 0);
 
 begin
-  ------------------------------------------------------------------------------
-  -- Module Body
-  ------------------------------------------------------------------------------
-
   -- Debugger Interface
 
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   -- Decode incoming address
   du_bank_addr    <= dbg_addr(PLEN-1 downto DU_ADDR_SIZE);
   du_sel_internal <= to_stdlogic(du_bank_addr(15 downto 12) = DBG_INTERNAL);
@@ -271,7 +269,7 @@ begin
       when DBG_HIT =>
         du_internal_regs <= ((XLEN-1 downto 14 => '0') & dbg_bp_hit & X"0" & dbg_branch_break_hit & dbg_instr_break_hit);
       when DBG_IE =>
-        du_internal_regs <= ((XLEN-1 downto 32 => '0') & dbg_ies);
+        du_internal_regs <= (std_logic_vector(resize(unsigned(dbg_ies), XLEN)));
       when DBG_CAUSE =>
         du_internal_regs <= dbg_causes;
       when DBG_BPCTRL0 =>

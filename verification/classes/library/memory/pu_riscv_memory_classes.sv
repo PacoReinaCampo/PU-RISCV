@@ -9,10 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              PU-RISCV                                                      //
-//              Processor verification                                        //
+//              MPSoC-RISCV CPU                                               //
+//              Memory classes                                                //
+//              Class-based verification                                      //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -37,22 +39,29 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
 // Keep the driven sequence independent of the sampled four-state outputs.
 package pu_riscv_memory_classes_pkg;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Classes
+  //////////////////////////////////////////////////////////////////////////////
   // The adapter uses one transaction at a time, with no pending writes on exit.
   class memory_transaction;
+
+    ////////////////////////////////////////////////////////////////////////////
+    // Variables
+    ////////////////////////////////////////////////////////////////////////////
     // One-based sequence ID.
     int unsigned ordinal;
     // Controls, byte mask and a zero-extended payload in wire order.
     logic [78:0] command;
 
+    ////////////////////////////////////////////////////////////////////////////
+    // Functions
+    ////////////////////////////////////////////////////////////////////////////
     // Record a fully specified request before the driver touches the pins.
-    function void capture(
-    // One-based cycle in the deterministic replay.
-                          input int unsigned position,
-                          // Packed memory request and control flags.
-                          input logic [78:0] value);
+    function void capture(input int unsigned position,  // One-based cycle in the deterministic replay.
+                          input logic [78:0] value);  // Packed memory request and control flags.
       if (position == 0 || ^value === 1'bx) begin
         $fatal(1, "Invalid memory transaction");
       end
@@ -147,13 +156,9 @@ package pu_riscv_memory_classes_pkg;
     endfunction
 
     // A previous response must be sampled before issuing another command.
-    function void send(
-    // One-based cycle in the deterministic replay.
-                       input int unsigned position,
-                       // Encoded request for this cycle.
-                       input logic [78:0] command,
-                       // Number of completed response samples.
-                       input int unsigned sampled);
+    function void send(input int unsigned position,  // One-based cycle in the deterministic replay.
+                       input logic [78:0] command,  // Encoded request for this cycle.
+                       input int unsigned sampled);  // Number of completed response samples.
       if (driven != sampled || position != driven + 1) begin
         $fatal(1, "Memory driver ordering error");
       end
@@ -176,11 +181,8 @@ package pu_riscv_memory_classes_pkg;
     endfunction
 
     // Preserve unknown bits so the scoreboard can reject invalid responses.
-    function void sample (
-    // Data sampled at the memory output.
-                          input logic [63:0] word,
-                          // Occupancy and watermark observations.
-                          input logic [3:0] status);
+    function void sample (input logic [63:0] word,  // Data sampled at the memory output.
+                          input logic [3:0] status);  // Occupancy and watermark observations.
       observed = observed + 1;
       data     = word;
       flags    = status;
@@ -197,24 +199,17 @@ package pu_riscv_memory_classes_pkg;
     logic [63:0] active_mask;
 
     // Discard only the unused upper half of a 32-bit reference.
-    function new(
-    // Active memory word width in bits.
-                 input int width);
+    function new(input int width);  // Active memory word width in bits.
       received    = 0;
       checked     = 0;
       active_mask = width == 32 ? 64'h00000000FFFFFFFF : 64'hFFFFFFFFFFFFFFFF;
     endfunction
 
     // The dual-port wrapper bypasses a same-address write. Generic RAM returns old data.
-    function void compare_ram(
-    // One-based cycle in the deterministic replay.
-                              input int unsigned position,
-                              // Sampled payload with four-state logic.
-                              input logic [63:0] actual,
-                              // Separate read and write addresses are available.
-                              input bit dual,
-                              // The wrapper forwards the colliding write.
-                              input bit bypass);
+    function void compare_ram(input int unsigned position,  // One-based cycle in the deterministic replay.
+                              input logic [63:0] actual,  // Sampled payload with four-state logic.
+                              input bit dual,  // Separate read and write addresses are available.
+                              input bit bypass);  // The wrapper forwards the colliding write.
       // The reference follows address zero and the highest address separately.
       logic [63:0] expected;
       if (position != received + 1) begin
@@ -250,13 +245,9 @@ package pu_riscv_memory_classes_pkg;
     endfunction
 
     // Predict the oldest word and the empty, full and watermark outputs.
-    function void compare_fifo(
-    // One-based cycle in the deterministic replay.
-                               input int unsigned position,
-                               // Sampled payload with four-state logic.
-                               input logic [63:0] actual,
-                               // Occupancy and watermark observations.
-                               input logic [3:0] status);
+    function void compare_fifo(input int unsigned position,  // One-based cycle in the deterministic replay.
+                               input logic [63:0] actual,  // Sampled payload with four-state logic.
+                               input logic [3:0] status);  // Occupancy and watermark observations.
       // Predicted payload and valid occupancy at the sampled edge.
       logic [63:0] expected;
       int          count;
@@ -295,13 +286,9 @@ package pu_riscv_memory_classes_pkg;
     int unsigned goal;
 
     // Account for reset and the first writes before the RAM contains known data.
-    function new(
-    // Active memory word width in bits.
-                 input int width,
-                 // Select the queue sequence.
-                 input bit fifo,
-                 // Separate read and write addresses are available.
-                 input bit dual);
+    function new(input int width,  // Active memory word width in bits.
+                 input bit fifo,  // Select the queue sequence.
+                 input bit dual);  // Separate read and write addresses are available.
       if (width != 32 && width != 64) begin
         $fatal(1, "Unsupported memory word size");
       end
@@ -310,15 +297,10 @@ package pu_riscv_memory_classes_pkg;
     endfunction
 
     // Reject missing, duplicated or incomplete observations.
-    function void drain(
-    // Total requests generated.
-                        input int unsigned issued,
-                        // Total transfers driven.
-                        input int unsigned driven,
-                        // Total samples collected.
-                        input int unsigned received,
-                        // Defined responses compared.
-                        input int unsigned checked);
+    function void drain(input int unsigned issued,  // Total requests generated.
+                        input int unsigned driven,  // Total transfers driven.
+                        input int unsigned received,  // Total samples collected.
+                        input int unsigned checked);  // Defined responses compared.
       if (issued != cycles || driven != cycles || received != cycles || checked != goal) begin
         $fatal(1, "Incomplete memory transfer stream");
       end

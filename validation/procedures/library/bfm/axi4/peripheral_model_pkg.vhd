@@ -1,3 +1,20 @@
+--------------------------------------------------------------------------------
+--                                            __ _      _     _               --
+--                                           / _(_)    | |   | |              --
+--                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              --
+--               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              --
+--              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              --
+--               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              --
+--                  | |                                                       --
+--                  |_|                                                       --
+--                                                                            --
+--                                                                            --
+--              MPSoC-RISCV CPU                                               --
+--              Bus functional model - Model package                          --
+--              VHDL procedures / AXI4                                        --
+--                                                                            --
+--------------------------------------------------------------------------------
+
 -- Copyright (c) 2020-2021 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -19,6 +36,8 @@
 -- THE SOFTWARE.
 --
 --------------------------------------------------------------------------------
+-- Author(s):
+--   Individual attribution not specified in the original source.
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -26,6 +45,9 @@ use work.pu_riscv_bfm_pkg.all;
 
 -- Native procedures for the BFM test.
 package pu_riscv_bfm_procedures_pkg is
+  ------------------------------------------------------------------------------
+  -- Procedures
+  ------------------------------------------------------------------------------
   -- Read and validate all required observations.
   procedure check_bfm (
     -- A complete set of independently sampled BIU reads.
@@ -34,6 +56,9 @@ package pu_riscv_bfm_procedures_pkg is
 end package pu_riscv_bfm_procedures_pkg;
 
 package body pu_riscv_bfm_procedures_pkg is
+  ------------------------------------------------------------------------------
+  -- Procedures
+  ------------------------------------------------------------------------------
   -- Preserve all four-state values until the comparison is complete.
   procedure monitor_read (
     -- One acknowledged BFM read and its independently predicted data.
@@ -42,6 +67,9 @@ package body pu_riscv_bfm_procedures_pkg is
     variable sb : inout bfm_scoreboard_t
   ) is
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     assert not is_x(ITEM.address) and not is_x(ITEM.expected) and not is_x(ITEM.actual)
       report "Unknown BFM response at cycle " & positive'image(ITEM.cycle) severity failure;
     check_response(sb, ITEM);
@@ -52,11 +80,17 @@ package body pu_riscv_bfm_procedures_pkg is
     -- A complete set of independently sampled BIU reads.
     constant OBSERVED : in responses_t
   ) is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Sample data is checked for metavalues before comparison.
     variable item : response_t;
     -- Coverage counts responses after comparison.
     variable sb : bfm_scoreboard_t := EMPTY_BFM;
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     for slot in OBSERVED'range loop
       item := OBSERVED(slot);
       monitor_read(item, sb);

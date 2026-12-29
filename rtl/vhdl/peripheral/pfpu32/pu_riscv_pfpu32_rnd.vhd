@@ -1,3 +1,20 @@
+--------------------------------------------------------------------------------
+--                                            __ _      _     _               --
+--                                           / _(_)    | |   | |              --
+--                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              --
+--               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              --
+--              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              --
+--               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              --
+--                  | |                                                       --
+--                  |_|                                                       --
+--                                                                            --
+--                                                                            --
+--              MPSoC-RISCV CPU                                               --
+--              Half and single precision encoding                            --
+--              PFPU32                                                        --
+--                                                                            --
+--------------------------------------------------------------------------------
+
 -- Copyright (c) 2015-2016 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -26,422 +43,331 @@ library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
--- Select, align and round the completed operation and register its flags.
-entity pu_riscv_pfpu32_rnd is
-  generic (
-    -- Choose the float-to-integer rounding convention.
-    OPTION_FTOI_ROUNDING : string := "CPP"
-  );
-  port (
-    -- Round the selected arithmetic or conversion result and report exception flags.
-    clk : in std_logic;
-    rst : in std_logic;
-    flush_i : in std_logic;
-    adv_i : in std_logic;
-    rmode_i : in std_logic_vector(1 downto 0);
-    add_rdy_i : in std_logic;
-    add_sign_i : in std_logic;
-    add_sub_0_i : in std_logic;
-    add_shl_i : in std_logic_vector(4 downto 0);
-    add_exp10shl_i : in std_logic_vector(9 downto 0);
-    add_exp10sh0_i : in std_logic_vector(9 downto 0);
-    add_fract28_i : in std_logic_vector(27 downto 0);
-    add_inv_i : in std_logic;
-    add_inf_i : in std_logic;
-    add_snan_i : in std_logic;
-    add_qnan_i : in std_logic;
-    add_anan_sign_i : in std_logic;
-    mul_rdy_i : in std_logic;
-    mul_sign_i : in std_logic;
-    mul_shr_i : in std_logic_vector(4 downto 0);
-    mul_exp10shr_i : in std_logic_vector(9 downto 0);
-    mul_shl_i : in std_logic;
-    mul_exp10shl_i : in std_logic_vector(9 downto 0);
-    mul_exp10sh0_i : in std_logic_vector(9 downto 0);
-    mul_fract28_i : in std_logic_vector(27 downto 0);
-    mul_inv_i : in std_logic;
-    mul_inf_i : in std_logic;
-    mul_snan_i : in std_logic;
-    mul_qnan_i : in std_logic;
-    mul_anan_sign_i : in std_logic;
-    div_op_i : in std_logic;
-    div_sign_rmnd_i : in std_logic;
-    div_dbz_i : in std_logic;
-    i2f_rdy_i : in std_logic;
-    i2f_sign_i : in std_logic;
-    i2f_shr_i : in std_logic_vector(3 downto 0);
-    i2f_exp8shr_i : in std_logic_vector(7 downto 0);
-    i2f_shl_i : in std_logic_vector(4 downto 0);
-    i2f_exp8shl_i : in std_logic_vector(7 downto 0);
-    i2f_exp8sh0_i : in std_logic_vector(7 downto 0);
-    i2f_fract32_i : in std_logic_vector(31 downto 0);
-    f2i_rdy_i : in std_logic;
-    f2i_sign_i : in std_logic;
-    f2i_int24_i : in std_logic_vector(23 downto 0);
-    f2i_shr_i : in std_logic_vector(4 downto 0);
-    f2i_shl_i : in std_logic_vector(3 downto 0);
-    f2i_ovf_i : in std_logic;
-    f2i_snan_i : in std_logic;
-    cmp_rdy_i : in std_logic;
-    cmp_res_i : in std_logic;
-    cmp_inv_i : in std_logic;
-    cmp_inf_i : in std_logic;
-    fpu_result_o : out std_logic_vector(31 downto 0);
-    fpu_arith_valid_o : out std_logic;
-    fpu_cmp_flag_o : out std_logic;
-    fpu_cmp_valid_o : out std_logic;
-    fpcsr_o : out std_logic_vector(11 downto 0)
-  );
-end entity pu_riscv_pfpu32_rnd;
+-- Binary32 and binary16 encoding, shared guard and sticky rounding controls.
+package pu_riscv_pfpu32_rnd is
+  ------------------------------------------------------------------------------
+  -- Types
+  ------------------------------------------------------------------------------
+  -- IEEE binary16/32/64 share a normalized 53-bit significand. The 128-bit
+  -- accumulator retains the entire 106-bit product until the FMA rounds.
+  subtype fp_bits_t is std_logic_vector(63 downto 0);
+  -- The result carries five flags above the register payload.
+  subtype fp_result_t is std_logic_vector(68 downto 0);
+  -- The rounding field can select any supported static or dynamic mode.
+  subtype fp_mode_t is std_logic_vector(2 downto 0);
+  -- A wide accumulator preserves all significant product bits.
+  subtype fp_wide_t is unsigned(127 downto 0);
+  -- Two instruction bits select single, double or half precision.
+  subtype fp_format_t is std_logic_vector(1 downto 0);
+  -- Retain the original encoding, classification and normalized magnitude.
+  type fp_parts_t is record
+    -- The mantissa includes the implicit leading bit for normalized operands.
+    raw       : fp_bits_t;
+    polarity  : std_logic;
+    exponent  : integer range -4096 to 4095;
+    mantissa  : unsigned(52 downto 0);
+    zero      : boolean;
+    subnormal : boolean;
+    infinity  : boolean;
+    nan       : boolean;
+    signaling : boolean;
+  end record fp_parts_t;
 
--- Align the completed result and apply the selected rounding rule.
-architecture rtl of pu_riscv_pfpu32_rnd is
-  -- Reserve the exponent and fraction patterns for infinity and NaNs.
-  constant INF : std_logic_vector(30 downto 0) := "1111111100000000000000000000000";
-  constant QNAN : std_logic_vector(30 downto 0) := "1111111110000000000000000000000";
-  constant SNAN : std_logic_vector(30 downto 0) := "1111111101111111111111111111111";
-  -- Decode the rounding direction and retain the discarded bits needed to round.
-  signal rm_nearest : std_logic;
-  signal rm_to_zero : std_logic;
-  signal rm_to_infp : std_logic;
-  signal rm_to_infm : std_logic;
-  signal s1t_sign : std_logic;
-  signal s1t_fract35 : std_logic_vector(34 downto 0);
-  signal s1t_inv : std_logic;
-  signal s1t_inf : std_logic;
-  signal s1t_snan : std_logic;
-  signal s1t_qnan : std_logic;
-  signal s1t_anan_sign : std_logic;
-  signal s1t_shr : std_logic_vector(4 downto 0);
-  signal s1t_shl : std_logic_vector(4 downto 0);
-  signal s1t_add_sign : std_logic;
-  signal s1t_sign_fields : std_logic_vector(5 downto 0);
-  signal s1t_addmul_carry : std_logic;
-  signal s1t_shr_t : std_logic_vector(4 downto 0);
-  signal s1t_shr_t_fields : std_logic_vector(9 downto 0);
-  signal s1t_fract35sh : std_logic_vector(34 downto 0);
-  signal s1r_sticky : std_logic;
-  signal s1l_sticky : std_logic;
-  signal s1t_sticky : std_logic;
-  signal s1t_exp10shr : std_logic_vector(9 downto 0);
-  signal s1t_exp10shl : std_logic_vector(9 downto 0);
-  signal s1t_exp10sh0 : std_logic_vector(9 downto 0);
-  signal s1t_exp10shr_fields : std_logic_vector(29 downto 0);
-  signal s1t_exp10 : std_logic_vector(9 downto 0);
-  signal s1o_sign : std_logic;
-  signal s1o_exp10 : std_logic_vector(9 downto 0);
-  signal s1o_fract32 : std_logic_vector(31 downto 0);
-  signal s1o_rs : std_logic_vector(1 downto 0);
-  signal s1o_inv : std_logic;
-  signal s1o_inf : std_logic;
-  signal s1o_snan_i : std_logic;
-  signal s1o_qnan_i : std_logic;
-  signal s1o_anan_sign_i : std_logic;
-  signal s1o_div_op : std_logic;
-  signal s1o_div_sign_rmnd : std_logic;
-  signal s1o_div_dbz : std_logic;
-  signal s1o_f2i_ovf : std_logic;
-  signal s1o_f2i : std_logic;
-  signal s1o_ready : std_logic;
-  signal s2t_dbz : std_logic;
-  signal s2t_g : std_logic;
-  signal s2t_r : std_logic;
-  signal s2t_s : std_logic;
-  signal s2t_lost : std_logic;
-  signal s2t_rnd_up : std_logic;
-  signal s2t_div_rnd_up : std_logic;
-  signal s2t_div_rnd_dn : std_logic;
-  signal s2t_rnd_n_qtnt : std_logic;
-  signal s2t_set_rnd_up : std_logic;
-  signal s2t_set_rnd_dn : std_logic;
-  signal s2t_rnd_v32 : std_logic_vector(31 downto 0);
-  signal s2t_fract32_rnd : std_logic_vector(31 downto 0);
-  signal s2t_f32_shr : std_logic;
-  signal s2t_f32_exp10 : std_logic_vector(9 downto 0);
-  signal s2t_f32_fract24 : std_logic_vector(23 downto 0);
-  signal s2t_f32_fract24_dn : std_logic;
-  signal s2t_i32_carry_rnd : std_logic;
-  signal s2t_i32_inv : std_logic;
-  signal s2t_i32_int32 : std_logic_vector(31 downto 0);
-  signal s2t_i32_int32_00 : std_logic;
-  signal s2t_i32_opc : std_logic_vector(31 downto 0);
-  signal s2t_ine : std_logic;
-  signal s2t_ovf : std_logic;
-  signal s2t_inf : std_logic;
-  signal s2t_unf : std_logic;
-  signal s2t_zer : std_logic;
-  signal s2t_opc : std_logic_vector(31 downto 0);
-  signal s2t_opc_fields : std_logic_vector(36 downto 0);
+  -- Keep the exact significand until the shared output rounder. Direct
+  -- results bypass normalization for moves, comparisons and exceptions.
+  type fp_plan_t is record
+    -- The round and iterate controls select the valid fields of the pending result.
+    direct      : fp_result_t;
+    magnitude   : fp_wide_t;
+    exponent    : integer range -8192 to 8191;
+    polarity    : std_logic;
+    round_en    : boolean;
+    iterate     : boolean;
+    root        : boolean;
+    numerator   : unsigned(52 downto 0);
+    denominator : unsigned(52 downto 0);
+    odd         : boolean;
+  end record fp_plan_t;
 
-  -- Convert a Boolean relation to a control bit in the datapath.
-  function to_logic(
-    -- Boolean comparison to convert into a logic value.
-    condition : boolean
-  ) return std_logic is
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
+  -- Clearing the request disables iteration and returns a zero payload with no flags.
+  constant FP_IDLE : fp_plan_t := (direct => (others => '0'), magnitude => (others => '0'), exponent => 0, polarity => '0', round_en => false, iterate => false, root => false, numerator => (others => '0'), denominator => (others => '0'), odd => false);
+
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
+  -- Return the stored fraction width for the selected precision.
+  function fp_fraction_bits(
+    -- Identify the number of stored significand bits.
+    fmt : fp_format_t
+  ) return natural;
+
+  -- Return the offset used to encode a normal exponent.
+  function fp_bias(
+    -- Select the exponent bias by precision.
+    fmt : fp_format_t
+  ) return positive;
+
+  -- Assemble a boxed binary16 or binary32 result.
+  function fp_encode_narrow(
+    -- The exponent is already biased and the fraction excludes the implicit bit.
+    fmt      : fp_format_t;
+    polarity : std_logic;
+    biased   : natural;
+    fraction : unsigned(51 downto 0)
+  ) return fp_bits_t;
+
+  -- Return a quiet NaN in the requested register format.
+  function fp_canonical_nan(
+    -- Use the format field of the result instruction.
+    fmt : fp_format_t
+  ) return fp_bits_t;
+
+  -- Normalize 53-bit inputs and 128-bit intermediate results.
+  function fp_normalize(
+    -- Left shift the significand by the normalization count.
+    value    : unsigned;
+    distance : natural
+  ) return unsigned;
+
+  -- Fold every nonzero discarded bit into the sticky bit.
+  function fp_jam(
+    -- The shift distance is the exponent difference.
+    value    : fp_wide_t;
+    distance : natural
+  ) return fp_wide_t;
+
+  -- Apply one rounding decision at the retained precision.
+  function fp_round(
+    -- The retained magnitude includes guard and sticky information.
+    value    : fp_wide_t;
+    polarity : std_logic;
+    mode     : fp_mode_t
+  ) return fp_wide_t;
+
+  -- Construct a bypass result containing the flags and register payload.
+  function fp_direct(
+    -- Bypass normalization for an already assembled payload.
+    value : fp_result_t
+  ) return fp_plan_t;
+
+  -- Construct an unrounded finite result.
+  function fp_pending(
+    -- Represent the exact value with a magnitude, scale and sign.
+    magnitude : fp_wide_t;
+    exponent  : integer;
+    polarity  : std_logic
+  ) return fp_plan_t;
+end package pu_riscv_pfpu32_rnd;
+
+-- Implement the datapath operations declared above.
+package body pu_riscv_pfpu32_rnd is
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
+  -- Ignore the implicit leading bit when counting stored bits.
+  function fp_fraction_bits(
+    -- Identify the number of stored significand bits.
+    fmt : fp_format_t
+  ) return natural is
   begin
-    if condition then
-      return '1';
-    end if;
-    return '0';
-  end function to_logic;
-
-begin
-  s1t_sign <= s1t_sign_fields(5);
-  s1t_inv <= s1t_sign_fields(4);
-  s1t_inf <= s1t_sign_fields(3);
-  s1t_snan <= s1t_sign_fields(2);
-  s1t_qnan <= s1t_sign_fields(1);
-  s1t_anan_sign <= s1t_sign_fields(0);
-  s1t_shr_t <= s1t_shr_t_fields(9 downto 5);
-  s1t_shl <= s1t_shr_t_fields(4 downto 0);
-  s1t_exp10shr <= s1t_exp10shr_fields(29 downto 20);
-  s1t_exp10shl <= s1t_exp10shr_fields(19 downto 10);
-  s1t_exp10sh0 <= s1t_exp10shr_fields(9 downto 0);
-  s2t_opc <= s2t_opc_fields(36 downto 5);
-  s2t_ine <= s2t_opc_fields(4);
-  s2t_ovf <= s2t_opc_fields(3);
-  s2t_inf <= s2t_opc_fields(2);
-  s2t_unf <= s2t_opc_fields(1);
-  s2t_zer <= s2t_opc_fields(0);
-  rm_nearest <= to_logic(rmode_i = "00");
-  rm_to_zero <= to_logic(rmode_i = "01");
-  rm_to_infp <= to_logic(rmode_i = "10");
-  rm_to_infm <= to_logic(rmode_i = "11");
-  s1t_add_sign <=
-    rm_to_infm when add_sub_0_i = '1' else
-    add_sign_i;
-  s1t_sign_fields <=
-    (std_logic_vector'(0 to 5 => add_rdy_i) and (s1t_add_sign & add_inv_i & add_inf_i & add_snan_i & add_qnan_i & add_anan_sign_i)) or
-    (std_logic_vector'(0 to 5 => mul_rdy_i) and (mul_sign_i & mul_inv_i & mul_inf_i & mul_snan_i & mul_qnan_i & mul_anan_sign_i)) or
-    (std_logic_vector'(0 to 5 => f2i_rdy_i) and (f2i_sign_i & '0' & '0' & f2i_snan_i & '0' & f2i_sign_i)) or
-    (std_logic_vector'(0 to 5 => i2f_rdy_i) and (i2f_sign_i & '0' & '0' & '0' & '0' & '0'));
-  s1t_fract35 <=
-    (std_logic_vector'(0 to 34 => add_rdy_i) and ("0000000" & add_fract28_i)) or
-    (std_logic_vector'(0 to 34 => mul_rdy_i) and ("0000000" & mul_fract28_i)) or
-    (std_logic_vector'(0 to 34 => f2i_rdy_i) and ("00000000" & f2i_int24_i & "000")) or
-    (std_logic_vector'(0 to 34 => i2f_rdy_i) and (i2f_fract32_i & "000"));
-  s1t_addmul_carry <= ((add_rdy_i and add_fract28_i(27)) or (mul_rdy_i and mul_fract28_i(27)));
-  s1t_shr_t_fields <=
-    (std_logic_vector'(0 to 9 => add_rdy_i) and ("00000" & add_shl_i)) or
-    (std_logic_vector'(0 to 9 => mul_rdy_i) and (mul_shr_i & ("0000" & mul_shl_i))) or
-    (std_logic_vector'(0 to 9 => f2i_rdy_i) and (f2i_shr_i & ('0' & f2i_shl_i))) or
-    (std_logic_vector'(0 to 9 => i2f_rdy_i) and (('0' & i2f_shr_i) & i2f_shl_i));
-  s1t_shr <=
-    s1t_shr_t when (or s1t_shr_t) = '1' else
-    ("0000" & s1t_addmul_carry);
-  s1t_fract35sh <=
-    std_logic_vector(shift_right(unsigned(s1t_fract35), to_integer(unsigned(s1t_shr)))) when (or s1t_shr) = '1' else
-    std_logic_vector(shift_left(unsigned(s1t_fract35), to_integer(unsigned(s1t_shl))));
-
-  -- Detect discarded low bits after right alignment.
-  p_s1r_sticky : process (all)
-  begin
-    case s1t_shr is
-      when "00000" =>
-        s1r_sticky <= (or s1t_fract35(1 downto 0));
-      when "00001" =>
-        s1r_sticky <= (or s1t_fract35(2 downto 0));
-      when "00010" =>
-        s1r_sticky <= (or s1t_fract35(3 downto 0));
-      when "00011" =>
-        s1r_sticky <= (or s1t_fract35(4 downto 0));
-      when "00100" =>
-        s1r_sticky <= (or s1t_fract35(5 downto 0));
-      when "00101" =>
-        s1r_sticky <= (or s1t_fract35(6 downto 0));
-      when "00110" =>
-        s1r_sticky <= (or s1t_fract35(7 downto 0));
-      when "00111" =>
-        s1r_sticky <= (or s1t_fract35(8 downto 0));
-      when "01000" =>
-        s1r_sticky <= (or s1t_fract35(9 downto 0));
-      when "01001" =>
-        s1r_sticky <= (or s1t_fract35(10 downto 0));
-      when "01010" =>
-        s1r_sticky <= (or s1t_fract35(11 downto 0));
-      when "01011" =>
-        s1r_sticky <= (or s1t_fract35(12 downto 0));
-      when "01100" =>
-        s1r_sticky <= (or s1t_fract35(13 downto 0));
-      when "01101" =>
-        s1r_sticky <= (or s1t_fract35(14 downto 0));
-      when "01110" =>
-        s1r_sticky <= (or s1t_fract35(15 downto 0));
-      when "01111" =>
-        s1r_sticky <= (or s1t_fract35(16 downto 0));
-      when "10000" =>
-        s1r_sticky <= (or s1t_fract35(17 downto 0));
-      when "10001" =>
-        s1r_sticky <= (or s1t_fract35(18 downto 0));
-      when "10010" =>
-        s1r_sticky <= (or s1t_fract35(19 downto 0));
-      when "10011" =>
-        s1r_sticky <= (or s1t_fract35(20 downto 0));
-      when "10100" =>
-        s1r_sticky <= (or s1t_fract35(21 downto 0));
-      when "10101" =>
-        s1r_sticky <= (or s1t_fract35(22 downto 0));
-      when "10110" =>
-        s1r_sticky <= (or s1t_fract35(23 downto 0));
-      when "10111" =>
-        s1r_sticky <= (or s1t_fract35(24 downto 0));
-      when "11000" =>
-        s1r_sticky <= (or s1t_fract35(25 downto 0));
-      when "11001" =>
-        s1r_sticky <= (or s1t_fract35(26 downto 0));
-      when others =>
-        s1r_sticky <= (or s1t_fract35(27 downto 0));
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
+    case fmt is
+      when "01" => return 52;
+      when "10" => return 10;
+      when others => return 23;
     end case;
-  end process p_s1r_sticky;
+  end function fp_fraction_bits;
 
-  -- Detect discarded low bits after left alignment.
-  p_s1l_sticky : process (all)
+  -- Select the bias used by the target exponent field.
+  function fp_bias(
+    -- Select the exponent bias by precision.
+    fmt : fp_format_t
+  ) return positive is
   begin
-    case s1t_shl is
-      when "00000" =>
-        s1l_sticky <= (or s1t_fract35(1 downto 0));
-      when "00001" =>
-        s1l_sticky <= s1t_fract35(0);
-      when others =>
-        s1l_sticky <= '0';
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
+    case fmt is
+      when "01" => return 1023;
+      when "10" => return 15;
+      when others => return 127;
     end case;
-  end process p_s1l_sticky;
+  end function fp_bias;
 
-  s1t_sticky <=
-    s1r_sticky when (or s1t_shr) = '1' else
-    s1l_sticky;
-  s1t_exp10shr_fields <=
-    (std_logic_vector'(0 to 29 => add_rdy_i) and (add_exp10sh0_i & add_exp10shl_i & add_exp10sh0_i)) or
-    (std_logic_vector'(0 to 29 => mul_rdy_i) and (mul_exp10shr_i & mul_exp10shl_i & mul_exp10sh0_i)) or
-    (std_logic_vector'(0 to 29 => f2i_rdy_i) and ("0000000000" & "0000000000" & "0000000000")) or
-    (std_logic_vector'(0 to 29 => i2f_rdy_i) and (("00" & i2f_exp8shr_i) & ("00" & i2f_exp8shl_i) & ("00" & i2f_exp8sh0_i)));
-  s1t_exp10 <=
-    s1t_exp10shr when (or s1t_shr_t) = '1' else
-    std_logic_vector(unsigned(s1t_exp10sh0) + unsigned(std_logic_vector'(("000000000" & s1t_addmul_carry)))) when (not (or s1t_shl)) = '1' else
-    s1t_exp10shl;
-
-  -- Capture the alignment result and all inputs to the rounding decision.
-  p_s1o_sign : process (clk)
+  -- Keep all bits above the narrow encoding set for NaN boxing.
+  function fp_encode_narrow(
+    -- The exponent is already biased and the fraction excludes the implicit bit.
+    fmt      : fp_format_t;
+    polarity : std_logic;
+    biased   : natural;
+    fraction : unsigned(51 downto 0)
+  ) return fp_bits_t is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
+    -- Only the fields occupied by the target format replace these ones.
+    variable bits : fp_bits_t := (others => '1');
   begin
-    if rising_edge(clk) then
-      if adv_i = '1' then
-        s1o_sign <= s1t_sign;
-        s1o_exp10 <= s1t_exp10;
-        s1o_fract32 <= s1t_fract35sh(34 downto 3);
-        s1o_rs <= (s1t_fract35sh(2) & s1t_sticky);
-        s1o_inv <= s1t_inv;
-        s1o_inf <= s1t_inf;
-        s1o_snan_i <= s1t_snan;
-        s1o_qnan_i <= s1t_qnan;
-        s1o_anan_sign_i <= s1t_anan_sign;
-        s1o_div_op <= (mul_rdy_i and div_op_i);
-        s1o_div_sign_rmnd <= div_sign_rmnd_i;
-        s1o_div_dbz <= div_dbz_i;
-        s1o_f2i_ovf <= f2i_ovf_i;
-        s1o_f2i <= f2i_rdy_i;
-      end if;
-    end if;
-  end process p_s1o_sign;
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
+    case fmt is
+      when "10" =>
+        bits(15 downto 0) := polarity & std_logic_vector(to_unsigned(biased, 5)) & std_logic_vector(fraction(9 downto 0));
+      when others =>
+        bits(31 downto 0) := polarity & std_logic_vector(to_unsigned(biased, 8)) & std_logic_vector(fraction(22 downto 0));
+    end case;
+    return bits;
+  end function fp_encode_narrow;
 
-  -- Track validity through the first pipeline register.
-  p_s1o_ready : process (clk, rst)
+  -- Return the boxed canonical quiet NaN for the target precision.
+  function fp_canonical_nan(
+    -- Use the format field of the result instruction.
+    fmt : fp_format_t
+  ) return fp_bits_t is
   begin
-    if rst = '1' then
-      s1o_ready <= '0';
-    elsif rising_edge(clk) then
-      if flush_i = '1' then
-        s1o_ready <= '0';
-      elsif adv_i = '1' then
-        s1o_ready <= (((add_rdy_i or mul_rdy_i) or f2i_rdy_i) or i2f_rdy_i);
-      end if;
-    end if;
-  end process p_s1o_ready;
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
+    case fmt is
+      when "01" => return x"7ff8000000000000";
+      when "10" => return x"ffffffffffff7e00";
+      when others => return x"ffffffff7fc00000";
+    end case;
+  end function fp_canonical_nan;
 
-  s2t_dbz <= s1o_div_dbz;
-  s2t_g <= s1o_fract32(0);
-  s2t_r <= s1o_rs(1);
-  s2t_s <= s1o_rs(0);
-  s2t_lost <= (s2t_r or s2t_s);
-  s2t_rnd_up <= (((((rm_nearest and s2t_r) and s2t_s) or (((rm_nearest and s2t_g) and s2t_r) and (not s2t_s))) or ((rm_to_infp and (not s1o_sign)) and s2t_lost)) or ((rm_to_infm and s1o_sign) and s2t_lost));
-  s2t_div_rnd_up <= ((((rm_nearest and s2t_r) and s2t_s) and (not s1o_div_sign_rmnd)) or (((rm_to_infp and (not s1o_sign)) or (rm_to_infm and s1o_sign)) and ((s2t_r and s2t_s) or (((not s2t_r) and s2t_s) and (not s1o_div_sign_rmnd)))));
-  s2t_div_rnd_dn <= ((((not s2t_r) and s2t_s) and s1o_div_sign_rmnd) and (((rm_to_infp and s1o_sign) or (rm_to_infm and (not s1o_sign))) or rm_to_zero));
-  s2t_rnd_n_qtnt <= (s1o_div_op and s1o_fract32(23));
-  s2t_set_rnd_up <=
-    s2t_div_rnd_up when s2t_rnd_n_qtnt = '1' else
-    s2t_rnd_up;
-  s2t_set_rnd_dn <=
-    s2t_div_rnd_dn when s2t_rnd_n_qtnt = '1' else
-    '0';
-  s2t_rnd_v32 <=
-    x"00000001" when s2t_set_rnd_up = '1' else
-    x"FFFFFFFF" when s2t_set_rnd_dn = '1' else
-    x"00000000";
-  s2t_fract32_rnd <= std_logic_vector(unsigned(s1o_fract32) + unsigned(s2t_rnd_v32));
-  s2t_f32_shr <= s2t_fract32_rnd(24);
-  s2t_f32_exp10 <= std_logic_vector(unsigned(s1o_exp10) + unsigned(std_logic_vector'(("000000000" & s2t_f32_shr))));
-  s2t_f32_fract24 <=
-    s2t_fract32_rnd(24 downto 1) when s2t_f32_shr = '1' else
-    s2t_fract32_rnd(23 downto 0);
-  s2t_f32_fract24_dn <= (not s2t_f32_fract24(23));
-
-  -- Use truncated magnitude in C-compatible mode.
-  gen_ftoi_cpp_truncate : if OPTION_FTOI_ROUNDING = "CPP" generate
-    s2t_i32_carry_rnd <= s1o_fract32(31);
-    s2t_i32_inv <= (((not s1o_sign) and s2t_i32_carry_rnd) or s1o_f2i_ovf);
-    s2t_i32_int32 <= std_logic_vector(unsigned(std_logic_vector'((s1o_fract32 xor std_logic_vector'(0 to 31 => s1o_sign)))) + unsigned(std_logic_vector'(("0000000000000000000000000000000" & s1o_sign))));
-  end generate gen_ftoi_cpp_truncate;
-
-  -- Use the rounded magnitude in IEEE mode.
-  gen_ftoi_ieee_rounding : if OPTION_FTOI_ROUNDING /= "CPP" generate
-    s2t_i32_carry_rnd <= s2t_fract32_rnd(31);
-    s2t_i32_inv <= (((not s1o_sign) and s2t_i32_carry_rnd) or s1o_f2i_ovf);
-    s2t_i32_int32 <= std_logic_vector(unsigned(std_logic_vector'((s2t_fract32_rnd xor std_logic_vector'(0 to 31 => s1o_sign)))) + unsigned(std_logic_vector'(("0000000000000000000000000000000" & s1o_sign))));
-  end generate gen_ftoi_ieee_rounding;
-  s2t_i32_int32_00 <= ((not s2t_i32_inv) and (not (or s2t_i32_int32)));
-  s2t_i32_opc <=
-    (x"7FFFFFFF" xor std_logic_vector'(0 to 31 => s1o_sign)) when s2t_i32_inv = '1' else
-    s2t_i32_int32;
-  s2t_opc_fields <=
-    (s2t_i32_opc & s2t_lost & '0' & '0' & '0' & s2t_i32_int32_00) when s1o_f2i = '1' else
-    ((s1o_anan_sign_i & QNAN) & '0' & '0' & '0' & '0' & '0') when (s1o_snan_i or s1o_qnan_i) = '1' else
-    ((s1o_sign & SNAN) & '0' & '0' & '0' & '0' & '0') when s1o_inv = '1' else
-    ((s1o_sign & INF) & ((s2t_lost or (not s1o_inf)) and (not s2t_dbz)) & ((not s1o_inf) and (not s2t_dbz)) & '1' & '0' & '0') when ((to_logic(unsigned(s2t_f32_exp10) > unsigned'("0011111110")) or s1o_inf) or s2t_dbz) = '1' else
-    ((s1o_sign & "00000000" & s2t_f32_fract24(22 downto 0)) & s2t_lost & '0' & '0' & (s2t_lost and s2t_f32_fract24_dn) & (not (or s2t_f32_fract24))) when s2t_f32_fract24_dn = '1' else
-    ((s1o_sign & s2t_f32_exp10(7 downto 0) & s2t_f32_fract24(22 downto 0)) & s2t_lost & '0' & '0' & '0' & '0');
-
-  -- Update result, comparison and exception fields together on advance.
-  p_fpu_result_o : process (clk, rst)
+  -- Normalize 53-bit inputs and 128-bit intermediate results.
+  function fp_normalize(
+    -- The shift count selects binary stages from 64 bits down to one bit.
+    value    : unsigned;
+    distance : natural
+  ) return unsigned is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
+    -- Fixed powers of two keep each stage a bank of two-input selectors.
+    variable shifted  : unsigned(value'range) := value;
+    variable controls : unsigned(6 downto 0);
   begin
-    if rst = '1' then
-      fpu_result_o <= x"00000000";
-      fpu_arith_valid_o <= '0';
-      fpu_cmp_flag_o <= '0';
-      fpu_cmp_valid_o <= '0';
-      fpcsr_o <= x"000";
-    elsif rising_edge(clk) then
-      if flush_i = '1' then
-        fpu_result_o <= x"00000000";
-        fpu_arith_valid_o <= '0';
-        fpu_cmp_flag_o <= '0';
-        fpu_cmp_valid_o <= '0';
-        fpcsr_o <= x"000";
-      elsif adv_i = '1' then
-        fpu_result_o <= s2t_opc;
-        fpu_arith_valid_o <= s1o_ready;
-        fpu_cmp_flag_o <= cmp_res_i;
-        fpu_cmp_valid_o <= cmp_rdy_i;
-        -- Bits 3 through 11 carry overflow, underflow, NaN and exception flags.
-      fpcsr_o(3) <= s2t_ovf;
-        fpcsr_o(4) <= s2t_unf;
-        fpcsr_o(5) <= (s1o_inv or (s1o_snan_i and s1o_f2i));
-        fpcsr_o(6) <= s1o_qnan_i;
-        fpcsr_o(7) <= s2t_zer;
-        fpcsr_o(8) <= s2t_ine;
-        fpcsr_o(9) <= (((s1o_inv or (s2t_i32_inv and s1o_f2i)) or s1o_snan_i) or (cmp_inv_i and cmp_rdy_i));
-        fpcsr_o(10) <= (s2t_inf or (cmp_inf_i and cmp_rdy_i));
-        fpcsr_o(11) <= s2t_dbz;
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
+    controls := to_unsigned(distance, controls'length);
+    for stage in controls'range loop
+      if controls(stage) = '1' then
+        shifted := shift_left(shifted, 2 ** stage);
       end if;
-    end if;
-  end process p_fpu_result_o;
+    end loop;
+    return shifted;
+  end function fp_normalize;
 
-end architecture rtl;
+  -- Accumulate discarded bits at each stage without a reverse shifter.
+  function fp_jam(
+    -- The shift distance is the exponent difference.
+    value    : fp_wide_t;
+    distance : natural
+  ) return fp_wide_t is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
+    -- Preserve bits shifted out at every stage in a single sticky flag.
+    variable shifted  : fp_wide_t            := value;
+    variable controls : unsigned(6 downto 0);
+    variable sticky   : std_logic            := '0';
+  begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
+    if distance >= value'length then
+      shifted := (others => '0');
+      sticky := or value;
+    else
+      controls := to_unsigned(distance, controls'length);
+      for stage in controls'range loop
+        if controls(stage) = '1' then
+          sticky := sticky or (or shifted((2 ** stage) - 1 downto 0));
+          shifted := shift_right(shifted, 2 ** stage);
+        end if;
+      end loop;
+    end if;
+    shifted(0) := shifted(0) or sticky;
+    return shifted;
+  end function fp_jam;
+
+  -- The low two bits are the guard bit and the accumulated sticky bit.
+  function fp_round(
+    -- The retained magnitude includes guard and sticky information.
+    value    : fp_wide_t;
+    polarity : std_logic;
+    mode     : fp_mode_t
+  ) return fp_wide_t is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
+    -- Decide the rounding increment from the sign, mode and discarded bits.
+    variable rounded   : fp_wide_t;
+    variable increment : boolean   := false;
+  begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
+    rounded := shift_right(value, 2);
+    case mode is
+      when "000" => increment := value(1) = '1' and (value(0) = '1' or value(2) = '1');
+      when "010" => increment := polarity = '1' and value(1 downto 0) /= 0;
+      when "011" => increment := polarity = '0' and value(1 downto 0) /= 0;
+      when "100" => increment := value(1) = '1';
+      when others => null;
+    end case;
+    if increment then
+      rounded := rounded + 1;
+    end if;
+    return rounded;
+  end function fp_round;
+
+  -- Select a direct register value without modifying its payload.
+  function fp_direct(
+    -- Bypass normalization for an already assembled payload.
+    value : fp_result_t
+  ) return fp_plan_t is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
+    -- An idle request bypasses the iterative unit and the rounder.
+    variable plan : fp_plan_t := FP_IDLE;
+  begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
+    plan.direct := value;
+    return plan;
+  end function fp_direct;
+
+  -- Carry one exact value to the single physical rounding stage.
+  function fp_pending(
+    -- Use the retained magnitude and exponent without intermediate rounding.
+    magnitude : fp_wide_t;
+    exponent  : integer;
+    polarity  : std_logic
+  ) return fp_plan_t is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
+    -- Enable the rounder for this finite result.
+    variable plan : fp_plan_t := FP_IDLE;
+  begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
+    plan.round_en := true;
+    plan.magnitude := magnitude;
+    plan.exponent := exponent;
+    plan.polarity := polarity;
+    return plan;
+  end function fp_pending;
+end package body pu_riscv_pfpu32_rnd;

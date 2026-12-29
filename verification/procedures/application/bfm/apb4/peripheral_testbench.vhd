@@ -10,8 +10,8 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              TestBench                                                     --
---              APB4 bus adapter replay                                       --
+--              Bus functional model - Testbench                              --
+--              VHDL procedures / APB4                                        --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -58,6 +58,9 @@ end entity pu_riscv_bfm_apb4;
 
 -- A component declaration permits binding either the VHDL or SystemVerilog adapter.
 architecture test of pu_riscv_bfm_apb4 is
+  ------------------------------------------------------------------------------
+  -- Components
+  ------------------------------------------------------------------------------
   -- Bind the same public interface to either language in the selected RTL library.
   component pu_riscv_biu2apb4 is
     generic (
@@ -67,48 +70,51 @@ architecture test of pu_riscv_bfm_apb4 is
     );
     port (
       -- Clock, reset and bus transactions for the selected processor interface.
-      hresetn : in    std_logic;
-      hclk : in    std_logic;
-      psel    : out   std_logic;
-      paddr   : out   std_logic_vector(PLEN - 1 downto 0);
-      prdata  : in    std_logic_vector(XLEN - 1 downto 0);
-      pwdata  : out   std_logic_vector(XLEN - 1 downto 0);
-      pwrite  : out   std_logic;
-      penable : out   std_logic;
-      pstrb   : out   std_logic_vector(XLEN / 8 - 1 downto 0);
-      pprot   : out   std_logic_vector(2 downto 0);
-      pready  : in    std_logic;
-      pslverr : in    std_logic;
-      biu_stb_i     : in    std_logic;
-      biu_stb_ack_o : out   std_logic;
-      biu_d_ack_o   : out   std_logic;
-      biu_adri_i    : in    std_logic_vector(PLEN - 1 downto 0);
-      biu_adro_o    : out   std_logic_vector(PLEN - 1 downto 0);
-      biu_size_i    : in    std_logic_vector(2 downto 0);
-      biu_type_i    : in    std_logic_vector(2 downto 0);
-      biu_prot_i    : in    std_logic_vector(2 downto 0);
-      biu_lock_i    : in    std_logic;
-      biu_we_i      : in    std_logic;
-      biu_d_i       : in    std_logic_vector(XLEN - 1 downto 0);
-      biu_q_o       : out   std_logic_vector(XLEN - 1 downto 0);
-      biu_ack_o     : out   std_logic;
-      biu_err_o     : out   std_logic
+      hresetn       : in  std_logic;
+      hclk          : in  std_logic;
+      psel          : out std_logic;
+      paddr         : out std_logic_vector(PLEN - 1 downto 0);
+      prdata        : in  std_logic_vector(XLEN - 1 downto 0);
+      pwdata        : out std_logic_vector(XLEN - 1 downto 0);
+      pwrite        : out std_logic;
+      penable       : out std_logic;
+      pstrb         : out std_logic_vector(XLEN / 8 - 1 downto 0);
+      pprot         : out std_logic_vector(2 downto 0);
+      pready        : in  std_logic;
+      pslverr       : in  std_logic;
+      biu_stb_i     : in  std_logic;
+      biu_stb_ack_o : out std_logic;
+      biu_d_ack_o   : out std_logic;
+      biu_adri_i    : in  std_logic_vector(PLEN - 1 downto 0);
+      biu_adro_o    : out std_logic_vector(PLEN - 1 downto 0);
+      biu_size_i    : in  std_logic_vector(2 downto 0);
+      biu_type_i    : in  std_logic_vector(2 downto 0);
+      biu_prot_i    : in  std_logic_vector(2 downto 0);
+      biu_lock_i    : in  std_logic;
+      biu_we_i      : in  std_logic;
+      biu_d_i       : in  std_logic_vector(XLEN - 1 downto 0);
+      biu_q_o       : out std_logic_vector(XLEN - 1 downto 0);
+      biu_ack_o     : out std_logic;
+      biu_err_o     : out std_logic
     );
   end component pu_riscv_biu2apb4;
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Ten-nanosecond clock with falling-edge stimulus.
   signal hclk : std_logic := '0';
 
   -- Adapter pins connect a single BIU port to its native protocol responder.
   signal hresetn       : std_logic;
   signal psel          : std_logic;
-  signal paddr         : std_logic_vector(PLEN - 1 downto 0);
-  signal prdata        : std_logic_vector(XLEN - 1 downto 0);
-  signal pwdata        : std_logic_vector(XLEN - 1 downto 0);
-  signal pwrite        : std_logic;
   signal penable       : std_logic;
-  signal pstrb         : std_logic_vector(XLEN / 8 - 1 downto 0);
+  signal pwrite        : std_logic;
   signal pprot         : std_logic_vector(2 downto 0);
+  signal paddr         : std_logic_vector(PLEN - 1 downto 0);
+  signal pwdata        : std_logic_vector(XLEN - 1 downto 0);
+  signal pstrb         : std_logic_vector(XLEN / 8 - 1 downto 0);
+  signal prdata        : std_logic_vector(XLEN - 1 downto 0);
   signal pready        : std_logic;
   signal pslverr       : std_logic;
   signal biu_stb_i     : std_logic;
@@ -127,36 +133,43 @@ architecture test of pu_riscv_bfm_apb4 is
   signal biu_err_o     : std_logic;
 
   -- Keep the responder and adapter handshakes consistent during wait cycles.
-  signal available : std_logic;
-  signal delay_left : natural range 0 to MEM_LATENCY := 0;
-  signal cycle : natural := 0;
+  signal available      : std_logic;
+  signal delay_left     : natural range 0 to MEM_LATENCY := 0;
+  signal cycle          : natural                        := 0;
   signal target_penable : std_logic;
+
+  ------------------------------------------------------------------------------
+  -- Components
+  ------------------------------------------------------------------------------
   -- Bind the responder from either the VHDL or the SystemVerilog RTL library.
   component peripheral_bfm_slave_apb4 is
     generic (
       -- Widths in bits and depth in words.
-      XLEN : positive := 64;
-      PLEN : positive := 64;
+      XLEN         : positive := 64;
+      PLEN         : positive := 64;
       MEMORY_DEPTH : positive := 256
     );
     port (
       -- Rising-edge clock and active-low asynchronous reset.
-      hclk         : in  std_logic;
-      hreset_n     : in  std_logic;
+      hclk     : in std_logic;
+      hreset_n : in std_logic;
       -- APB4 transfer and response pins.
-      psel         : in  std_logic;
-      penable      : in  std_logic;
-      paddr        : in  std_logic_vector(PLEN - 1 downto 0);
-      pprot        : in  std_logic_vector(3 - 1 downto 0);
-      pwrite       : in  std_logic;
-      pstrb        : in  std_logic_vector(XLEN / 8 - 1 downto 0);
-      pwdata       : in  std_logic_vector(XLEN - 1 downto 0);
-      prdata       : out std_logic_vector(XLEN - 1 downto 0);
-      pready       : out std_logic;
-      pslverr      : out std_logic
+      psel    : in  std_logic;
+      penable : in  std_logic;
+      paddr   : in  std_logic_vector(PLEN - 1 downto 0);
+      pprot   : in  std_logic_vector(3 - 1 downto 0);
+      pwrite  : in  std_logic;
+      pstrb   : in  std_logic_vector(XLEN / 8 - 1 downto 0);
+      pwdata  : in  std_logic_vector(XLEN - 1 downto 0);
+      prdata  : out std_logic_vector(XLEN - 1 downto 0);
+      pready  : out std_logic;
+      pslverr : out std_logic
     );
   end component;
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   -- Require an architectural word width and a matching address width.
   a_width : assert (XLEN = 32 or XLEN = 64) and PLEN = XLEN
     report "Unsupported BIU widths" severity failure;
@@ -236,27 +249,34 @@ begin
       PLEN => PLEN
     )
     port map (
-      hclk             => hclk,
-      hreset_n         => hresetn,
-      psel             => psel,
-      penable          => target_penable,
-      paddr            => paddr,
-      pprot            => pprot,
-      pwrite           => pwrite,
-      pstrb            => pstrb,
-      pwdata           => pwdata,
-      prdata           => prdata,
-      pready           => pready,
-      pslverr          => pslverr
+      hclk     => hclk,
+      hreset_n => hresetn,
+      psel     => psel,
+      penable  => target_penable,
+      paddr    => paddr,
+      pprot    => pprot,
+      pwrite   => pwrite,
+      pstrb    => pstrb,
+      pwdata   => pwdata,
+      prdata   => prdata,
+      pready   => pready,
+      pslverr  => pslverr
     );
 
   -- Separate the request, acceptance and completion phases of every transfer.
   p_scenarios : process
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Accumulate independent observations and exact completion counts.
     variable results : responses_t;
-    variable writes : natural := 0;
-    variable reads : natural := 0;
+    variable writes  : natural     := 0;
+    variable reads   : natural     := 0;
 
+    ----------------------------------------------------------------------------
+    -- Procedures
+    ----------------------------------------------------------------------------
     -- Reject duplicate, stale and unknown completion events between transfers.
     procedure check_idle is
     begin
@@ -268,10 +288,13 @@ begin
     procedure transfer (
       -- Transfer direction and the reference pattern index.
       constant ACTION : in direction_t;
-      constant SLOT : in slot_t
+      constant SLOT   : in slot_t
     ) is
+      --------------------------------------------------------------------------
+      -- Variables
+      --------------------------------------------------------------------------
       -- Use variables to evaluate argument-dependent fields on every invocation.
-      variable address : std_logic_vector(PLEN - 1 downto 0);
+      variable address  : std_logic_vector(PLEN - 1 downto 0);
       variable expected : word_t;
       variable observed : word_t;
     begin

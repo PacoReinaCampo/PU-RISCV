@@ -10,10 +10,10 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Core - Correlating Branch Prediction Unit                     //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              Branch predictor                                              //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -123,6 +123,9 @@ module pu_riscv_bp #(
   assign new_prediction[0] = bu_bp_predict_i[1] ^ bu_bp_btaken_i;
   assign new_prediction[1] = (bu_bp_predict_i[1] & ~bu_bp_predict_i[0]) | (bu_bp_btaken_i & bu_bp_predict_i[0]);
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // Hookup 1R1W memory
   pu_riscv_ram_1r1w #(
     .ABITS     (ADR_BITS),
@@ -144,6 +147,9 @@ module pu_riscv_bp #(
     .dout_o (old_prediction)
   );
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Generate
+  //////////////////////////////////////////////////////////////////////////////
   generate
     // Guard the predictor output against unknown values.
     if (AVOID_X) begin : gen_known_prediction

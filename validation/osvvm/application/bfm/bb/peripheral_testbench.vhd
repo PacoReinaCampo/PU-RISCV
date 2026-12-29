@@ -10,8 +10,8 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              TestBench                                                     --
---              BB bus adapter replay                                         --
+--              Bus functional model - Testbench                              --
+--              OSVVM / BackBone                                              --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -58,6 +58,9 @@ end entity pu_riscv_bfm_bb;
 
 -- A component declaration permits binding either the VHDL or SystemVerilog adapter.
 architecture test of pu_riscv_bfm_bb is
+  ------------------------------------------------------------------------------
+  -- Components
+  ------------------------------------------------------------------------------
   -- Bind the same public interface to either language in the selected RTL library.
   component pu_riscv_biu2bb is
     generic (
@@ -67,49 +70,52 @@ architecture test of pu_riscv_bfm_bb is
     );
     port (
       -- Clock, reset and bus transactions for the selected processor interface.
-      hresetn : in    std_logic;
-      hclk : in    std_logic;
-      req_valid : out   std_logic;
-      req_addr  : out   std_logic_vector(PLEN - 1 downto 0);
-      rsp_rdata : in    std_logic_vector(XLEN - 1 downto 0);
-      req_wdata : out   std_logic_vector(XLEN - 1 downto 0);
-      req_write : out   std_logic;
-      rsp_ready : out   std_logic;
-      req_strb  : out   std_logic_vector(XLEN / 8 - 1 downto 0);
-      rsp_valid : in    std_logic;
-      req_ready : in    std_logic;
-      rsp_error : in    std_logic;
-      biu_stb_i     : in    std_logic;
-      biu_stb_ack_o : out   std_logic;
-      biu_d_ack_o   : out   std_logic;
-      biu_adri_i    : in    std_logic_vector(PLEN - 1 downto 0);
-      biu_adro_o    : out   std_logic_vector(PLEN - 1 downto 0);
-      biu_size_i    : in    std_logic_vector(2 downto 0);
-      biu_type_i    : in    std_logic_vector(2 downto 0);
-      biu_prot_i    : in    std_logic_vector(2 downto 0);
-      biu_lock_i    : in    std_logic;
-      biu_we_i      : in    std_logic;
-      biu_d_i       : in    std_logic_vector(XLEN - 1 downto 0);
-      biu_q_o       : out   std_logic_vector(XLEN - 1 downto 0);
-      biu_ack_o     : out   std_logic;
-      biu_err_o     : out   std_logic
+      hresetn       : in  std_logic;
+      hclk          : in  std_logic;
+      req_valid     : out std_logic;
+      req_addr      : out std_logic_vector(PLEN - 1 downto 0);
+      rsp_rdata     : in  std_logic_vector(XLEN - 1 downto 0);
+      req_wdata     : out std_logic_vector(XLEN - 1 downto 0);
+      req_write     : out std_logic;
+      rsp_ready     : out std_logic;
+      req_strb      : out std_logic_vector(XLEN / 8 - 1 downto 0);
+      rsp_valid     : in  std_logic;
+      req_ready     : in  std_logic;
+      rsp_error     : in  std_logic;
+      biu_stb_i     : in  std_logic;
+      biu_stb_ack_o : out std_logic;
+      biu_d_ack_o   : out std_logic;
+      biu_adri_i    : in  std_logic_vector(PLEN - 1 downto 0);
+      biu_adro_o    : out std_logic_vector(PLEN - 1 downto 0);
+      biu_size_i    : in  std_logic_vector(2 downto 0);
+      biu_type_i    : in  std_logic_vector(2 downto 0);
+      biu_prot_i    : in  std_logic_vector(2 downto 0);
+      biu_lock_i    : in  std_logic;
+      biu_we_i      : in  std_logic;
+      biu_d_i       : in  std_logic_vector(XLEN - 1 downto 0);
+      biu_q_o       : out std_logic_vector(XLEN - 1 downto 0);
+      biu_ack_o     : out std_logic;
+      biu_err_o     : out std_logic
     );
   end component pu_riscv_biu2bb;
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Ten-nanosecond clock with falling-edge stimulus.
   signal hclk : std_logic := '0';
 
   -- Adapter pins connect a single BIU port to its native protocol responder.
   signal hresetn       : std_logic;
   signal req_valid     : std_logic;
-  signal req_addr      : std_logic_vector(PLEN - 1 downto 0);
-  signal rsp_rdata     : std_logic_vector(XLEN - 1 downto 0);
-  signal req_wdata     : std_logic_vector(XLEN - 1 downto 0);
+  signal req_ready     : std_logic;
   signal req_write     : std_logic;
-  signal rsp_ready     : std_logic;
+  signal req_addr      : std_logic_vector(PLEN - 1 downto 0);
+  signal req_wdata     : std_logic_vector(XLEN - 1 downto 0);
   signal req_strb      : std_logic_vector(XLEN / 8 - 1 downto 0);
   signal rsp_valid     : std_logic;
-  signal req_ready     : std_logic;
+  signal rsp_ready     : std_logic;
+  signal rsp_rdata     : std_logic_vector(XLEN - 1 downto 0);
   signal rsp_error     : std_logic;
   signal biu_stb_i     : std_logic;
   signal biu_stb_ack_o : std_logic;
@@ -127,17 +133,21 @@ architecture test of pu_riscv_bfm_bb is
   signal biu_err_o     : std_logic;
 
   -- Keep the responder and adapter handshakes consistent during wait cycles.
-  signal available : std_logic;
-  signal delay_left : natural range 0 to MEM_LATENCY := 0;
-  signal cycle : natural := 0;
+  signal available        : std_logic;
+  signal delay_left       : natural range 0 to MEM_LATENCY := 0;
+  signal cycle            : natural                        := 0;
   signal target_req_valid : std_logic;
   signal target_req_ready : std_logic;
+
+  ------------------------------------------------------------------------------
+  -- Components
+  ------------------------------------------------------------------------------
   -- Bind the responder from either the VHDL or the SystemVerilog RTL library.
   component peripheral_bfm_slave_bb is
     generic (
       -- Storage geometry and interface configuration.
-      XLEN : positive := 64;
-      PLEN : positive := 64;
+      XLEN         : positive := 64;
+      PLEN         : positive := 64;
       MEMORY_DEPTH : positive := 256
     );
     port (
@@ -157,6 +167,9 @@ architecture test of pu_riscv_bfm_bb is
     );
   end component;
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   -- Require an architectural word width and a matching address width.
   a_width : assert (XLEN = 32 or XLEN = 64) and PLEN = XLEN
     report "Unsupported BIU widths" severity failure;
@@ -237,27 +250,34 @@ begin
       PLEN => PLEN
     )
     port map (
-      hclk             => hclk,
-      hreset_n         => hresetn,
-      req_valid        => target_req_valid,
-      rsp_ready        => rsp_ready,
-      req_addr         => req_addr,
-      rsp_valid        => rsp_valid,
-      req_write        => req_write,
-      req_strb         => req_strb,
-      req_wdata        => req_wdata,
-      rsp_rdata        => rsp_rdata,
-      req_ready        => target_req_ready,
-      rsp_error        => rsp_error
+      hclk      => hclk,
+      hreset_n  => hresetn,
+      req_valid => target_req_valid,
+      rsp_ready => rsp_ready,
+      req_addr  => req_addr,
+      rsp_valid => rsp_valid,
+      req_write => req_write,
+      req_strb  => req_strb,
+      req_wdata => req_wdata,
+      rsp_rdata => rsp_rdata,
+      req_ready => target_req_ready,
+      rsp_error => rsp_error
     );
 
   -- Separate the request, acceptance and completion phases of every transfer.
   p_scenarios : process
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Accumulate independent observations and exact completion counts.
     variable results : responses_t;
-    variable writes : natural := 0;
-    variable reads : natural := 0;
+    variable writes  : natural     := 0;
+    variable reads   : natural     := 0;
 
+    ----------------------------------------------------------------------------
+    -- Procedures
+    ----------------------------------------------------------------------------
     -- Reject duplicate, stale and unknown completion events between transfers.
     procedure check_idle is
     begin
@@ -269,10 +289,13 @@ begin
     procedure transfer (
       -- Transfer direction and the reference pattern index.
       constant ACTION : in direction_t;
-      constant SLOT : in slot_t
+      constant SLOT   : in slot_t
     ) is
+      --------------------------------------------------------------------------
+      -- Variables
+      --------------------------------------------------------------------------
       -- Use variables to evaluate argument-dependent fields on every invocation.
-      variable address : std_logic_vector(PLEN - 1 downto 0);
+      variable address  : std_logic_vector(PLEN - 1 downto 0);
       variable expected : word_t;
       variable observed : word_t;
     begin

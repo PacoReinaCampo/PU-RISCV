@@ -10,10 +10,11 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Memory - 1R1W RAM Block                                       //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              RAM 1r1w testbench                                            //
+//              Class-based verification                                      //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -47,10 +48,17 @@ module pu_riscv_ram_1r1w_testbench #(
   // Number of bits stored in each word.
   parameter integer DBITS = XLEN
 );
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // Replicate distinct byte patterns across both architectural widths.
   localparam integer LANES = DBITS / 8;
   import pu_riscv_memory_classes_pkg::*;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Verification objects live for exactly one directed scenario.
   memory_transaction        request;
   memory_generator          generator;
@@ -89,6 +97,9 @@ module pu_riscv_ram_1r1w_testbench #(
   // Independent read address.
   logic [ABITS-1:0] raddr_i;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // Bind the memory to the selected word size.
   pu_riscv_ram_1r1w #(
     .ABITS(ABITS),
@@ -106,6 +117,9 @@ module pu_riscv_ram_1r1w_testbench #(
   );
 
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   // Stop a stalled scenario even if no transaction completes.
   initial begin : p_timeout
     #10000;

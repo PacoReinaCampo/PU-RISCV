@@ -9,10 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              PU-RISCV verification                                         //
-//              Processor UVM application                                     //
+//              MPSoC-RISCV CPU                                               //
+//              Testbench                                                     //
+//              UVM verification for AHB4                                     //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -44,6 +46,10 @@ module peripheral_testbench #(
   parameter         HEX_FILE    = "test.hex",
   parameter integer MEM_LATENCY = 1
 ) ();
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // Forward the workload settings to the selected processor configuration.
   peripheral_design #(
     .XLEN       (XLEN),

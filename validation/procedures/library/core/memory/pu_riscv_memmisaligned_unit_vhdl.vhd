@@ -10,10 +10,11 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              Core - Core                                                   --
---              AMBA4 AHB-Lite Bus Interface                                  --
+--              pu_riscv_memmisaligned VHDL binding                           --
+--              VHDL procedures                                               --
 --                                                                            --
 --------------------------------------------------------------------------------
+
 -- Copyright (c) 2017-2018 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,43 +39,48 @@
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
 -- Bind the VHDL implementation and verify the build selection.
 architecture vhdl_target of pu_riscv_memmisaligned_unit_dut is
+    ----------------------------------------------------------------------------
+    -- Components
+    ----------------------------------------------------------------------------
     component pu_riscv_memmisaligned is
       generic (
         -- Match the word width and implementation parameters to the selected DUT.
-        XLEN : integer;
+        XLEN    : integer;
         HAS_RVC : std_logic
       );
       port (
         -- Clock and memory access pins for the selected RAM implementation.
-        clk_i : in std_logic;
-        instruction_i : in std_logic;
-        req_i : in std_logic;
-        adr_i : in std_logic_vector(XLEN-1 downto 0);
-        size_i : in std_logic_vector(2 downto 0);
-        misaligned_o : out std_logic
+        clk_i         : in  std_logic;
+        instruction_i : in  std_logic;
+        req_i         : in  std_logic;
+        adr_i         : in  std_logic_vector(XLEN-1 downto 0);
+        size_i        : in  std_logic_vector(2 downto 0);
+        misaligned_o  : out std_logic
       );
     end component pu_riscv_memmisaligned;
 begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     assert RTL_VHDL report "Wrong RTL selected" severity failure;
     -- Connect the selected RTL implementation to the test interface.
     u_dut : pu_riscv_memmisaligned
       generic map (
-        XLEN => XLEN,
+        XLEN    => XLEN,
         HAS_RVC => HAS_RVC
       )
       port map (
-        clk_i => clk_i,
+        clk_i         => clk_i,
         instruction_i => instruction_i,
-        req_i => req_i,
-        adr_i => adr_i,
-        size_i => size_i,
-        misaligned_o => misaligned_o
+        req_i         => req_i,
+        adr_i         => adr_i,
+        size_i        => size_i,
+        misaligned_o  => misaligned_o
       );
 end architecture vhdl_target;

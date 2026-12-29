@@ -1,3 +1,20 @@
+--------------------------------------------------------------------------------
+--                                            __ _      _     _               --
+--                                           / _(_)    | |   | |              --
+--                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              --
+--               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              --
+--              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              --
+--               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              --
+--                  | |                                                       --
+--                  |_|                                                       --
+--                                                                            --
+--                                                                            --
+--              MPSoC-RISCV CPU                                               --
+--              pu_riscv_ram_1r1w_generic testbench                           --
+--              VHDL types                                                    --
+--                                                                            --
+--------------------------------------------------------------------------------
+
 -- Copyright (c) 2020-2021 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -19,6 +36,8 @@
 -- THE SOFTWARE.
 --
 --------------------------------------------------------------------------------
+-- Author(s):
+--   Individual attribution not specified in the original source.
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -37,6 +56,9 @@ end entity pu_riscv_ram_1r1w_generic_testbench;
 
 -- Drive the typed replay and compare registered responses.
 architecture test of pu_riscv_ram_1r1w_generic_testbench is
+  ------------------------------------------------------------------------------
+  -- Components
+  ------------------------------------------------------------------------------
   -- Bind the same public interface to either language in the selected RTL library.
   component pu_riscv_ram_1r1w_generic is
     generic (
@@ -46,23 +68,30 @@ architecture test of pu_riscv_ram_1r1w_generic_testbench is
     );
     port (
       -- Clock, reset and component signals used by the directed scenario.
-      rst_ni : in std_logic;
-      clk_i  : in std_logic;
-      waddr_i : in std_logic_vector(ABITS-1 downto 0);
-      din_i   : in std_logic_vector(DBITS-1 downto 0);
-      we_i    : in std_logic;
-      be_i    : in std_logic_vector((DBITS+7)/8-1 downto 0);
+      rst_ni  : in  std_logic;
+      clk_i   : in  std_logic;
+      waddr_i : in  std_logic_vector(ABITS-1 downto 0);
+      din_i   : in  std_logic_vector(DBITS-1 downto 0);
+      we_i    : in  std_logic;
+      be_i    : in  std_logic_vector((DBITS+7)/8-1 downto 0);
       raddr_i : in  std_logic_vector(ABITS-1 downto 0);
       dout_o  : out std_logic_vector(DBITS-1 downto 0)
     );
   end component pu_riscv_ram_1r1w_generic;
 
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- Normalize logical writes and enabled lanes to this port's polarity.
   constant ACTIVE : std_logic := '1';
+
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Requests change at falling edges and outputs settle after rising edges.
-  signal clk : std_logic := '0';
-  signal rst_n : std_logic := '0';
-  signal data_in : std_logic_vector(XLEN-1 downto 0) := (others => '0');
+  signal clk      : std_logic                         := '0';
+  signal rst_n    : std_logic                         := '0';
+  signal data_in  : std_logic_vector(XLEN-1 downto 0) := (others => '0');
   signal data_out : std_logic_vector(XLEN-1 downto 0);
 
   -- Index of the addressed word.
@@ -73,6 +102,9 @@ architecture test of pu_riscv_ram_1r1w_generic_testbench is
   signal lanes : std_logic_vector(XLEN/8-1 downto 0) := (others => not ACTIVE);
 
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   drive_clock : clk <= not clk after 5 ns;
   -- Only the two architectural widths are supported.
   a_width : assert XLEN = 32 or XLEN = 64 report "Unsupported memory width" severity failure;
@@ -93,18 +125,21 @@ begin
       DBITS => XLEN
     )
     port map (
-      clk_i => clk,
-      rst_ni => rst_n,
+      clk_i   => clk,
+      rst_ni  => rst_n,
       waddr_i => addr,
       raddr_i => addr,
-      we_i => strobe,
-      be_i => lanes,
-      din_i => data_in,
-      dout_o => data_out
+      we_i    => strobe,
+      be_i    => lanes,
+      din_i   => data_in,
+      dout_o  => data_out
     );
 
   -- Only this process owns the predictor and its coverage counters.
   p_replay : process is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Verification state owned by this scenario.
     variable model : ram_state_t := ((others => (others => '0')), (others => '0'), (others => 0), 0);
     -- Request currently driven to the device.

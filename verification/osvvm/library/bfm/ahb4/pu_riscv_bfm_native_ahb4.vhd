@@ -10,8 +10,8 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              TestBench                                                     --
---              AHB4 native memory checks                                     --
+--              Bus functional model package                                  --
+--              OSVVM / AHB4                                                  --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -57,6 +57,9 @@ end entity pu_riscv_bfm_native_ahb4;
 
 -- Exercise the AHB4 target through reset, normal transfers and rejected addresses.
 architecture test of pu_riscv_bfm_native_ahb4 is
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- Byte addresses cover the first word, last word and first invalid word.
   constant LANES : positive := XLEN / 8;
   constant WORDS : positive := 16;
@@ -64,80 +67,100 @@ architecture test of pu_riscv_bfm_native_ahb4 is
   constant WORD_SIZE : std_logic_vector(2 downto 0) := std_logic_vector(to_unsigned(1 + XLEN / 32, 3));
 
   -- Independent expected data, including the result of replacing byte one.
-  constant FIRST_PATTERN : std_logic_vector(63 downto 0) := x"0123456789ABCDEF";
+  constant FIRST_PATTERN  : std_logic_vector(63 downto 0) := x"0123456789ABCDEF";
   constant SECOND_PATTERN : std_logic_vector(63 downto 0) := x"FEDCBA9876543210";
   constant MERGED_PATTERN : std_logic_vector(63 downto 0) := x"0123456789AB32EF";
 
+  ------------------------------------------------------------------------------
+  -- Types
+  ------------------------------------------------------------------------------
   -- Match the active data width for reads, full writes and lane updates.
   subtype word_t is std_logic_vector(XLEN - 1 downto 0);
+
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- Truncate the oracle to the configured transfer width.
-  constant FIRST_WORD : word_t := FIRST_PATTERN(XLEN - 1 downto 0);
+  constant FIRST_WORD  : word_t := FIRST_PATTERN(XLEN - 1 downto 0);
   constant SECOND_WORD : word_t := SECOND_PATTERN(XLEN - 1 downto 0);
   constant MERGED_WORD : word_t := MERGED_PATTERN(XLEN - 1 downto 0);
-  constant ZERO_WORD : word_t := (others => '0');
+  constant ZERO_WORD   : word_t := (others => '0');
 
+  ------------------------------------------------------------------------------
+  -- Types
+  ------------------------------------------------------------------------------
   -- Select a read, a full-width write or a single byte update.
   type operation_t is (READ_WORD, WRITE_WORD, WRITE_LANE);
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Keep every input defined from time zero.
-  signal hclk : std_logic := '0';
-  signal hreset_n : std_logic := '0';
-  signal htrans : std_logic_vector(1 downto 0) := (others => '0');
-  signal hready : std_logic;
-  signal hresp : std_logic;
-  signal haddr : std_logic_vector(XLEN - 1 downto 0) := (others => '0');
-  signal hwrite : std_logic := '0';
-  signal hsize : std_logic_vector(2 downto 0) := (others => '0');
-  signal hburst : std_logic_vector(2 downto 0) := (others => '0');
-  signal hwdata : std_logic_vector(XLEN - 1 downto 0) := (others => '0');
-  signal hrdata : std_logic_vector(XLEN - 1 downto 0);
+  signal hclk     : std_logic                           := '0';
+  signal hreset_n : std_logic                           := '0';
+  signal htrans   : std_logic_vector(1 downto 0)        := (others => '0');
+  signal hready   : std_logic;
+  signal hresp    : std_logic;
+  signal haddr    : std_logic_vector(XLEN - 1 downto 0) := (others => '0');
+  signal hwrite   : std_logic                           := '0';
+  signal hsize    : std_logic_vector(2 downto 0)        := (others => '0');
+  signal hburst   : std_logic_vector(2 downto 0)        := (others => '0');
+  signal hwdata   : std_logic_vector(XLEN - 1 downto 0) := (others => '0');
+  signal hrdata   : std_logic_vector(XLEN - 1 downto 0);
+
+  ------------------------------------------------------------------------------
+  -- Components
+  ------------------------------------------------------------------------------
   -- Bind the responder from either the VHDL or the SystemVerilog RTL library.
   component peripheral_bfm_slave_ahb4 is
     generic (
       -- Widths in bits and depth in words.
-      XLEN : positive := 64;
-      PLEN : positive := 64;
+      XLEN         : positive := 64;
+      PLEN         : positive := 64;
       MEMORY_DEPTH : positive := 256
     );
     port (
       -- Rising-edge clock and active-low asynchronous reset.
-      hclk         : in  std_logic;
-      hreset_n     : in  std_logic;
+      hclk     : in std_logic;
+      hreset_n : in std_logic;
       -- AHB4 transfer and response pins.
-      htrans       : in  std_logic_vector(2 - 1 downto 0);
-      hready       : out std_logic;
-      hresp        : out std_logic;
-      haddr        : in  std_logic_vector(PLEN - 1 downto 0);
-      hwrite       : in  std_logic;
-      hsize        : in  std_logic_vector(3 - 1 downto 0);
-      hburst       : in  std_logic_vector(3 - 1 downto 0);
-      hwdata       : in  std_logic_vector(XLEN - 1 downto 0);
-      hrdata       : out std_logic_vector(XLEN - 1 downto 0)
+      htrans : in  std_logic_vector(2 - 1 downto 0);
+      hready : out std_logic;
+      hresp  : out std_logic;
+      haddr  : in  std_logic_vector(PLEN - 1 downto 0);
+      hwrite : in  std_logic;
+      hsize  : in  std_logic_vector(3 - 1 downto 0);
+      hburst : in  std_logic_vector(3 - 1 downto 0);
+      hwdata : in  std_logic_vector(XLEN - 1 downto 0);
+      hrdata : out std_logic_vector(XLEN - 1 downto 0)
     );
   end component;
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   assert XLEN = 32 or XLEN = 64 report "Unsupported BFM width" severity failure;
   hclk <= not hclk after 5 ns;
 
   -- Use the real target with a small memory so boundary checks are explicit.
   u_target : peripheral_bfm_slave_ahb4
     generic map (
-      XLEN => XLEN,
-      PLEN => XLEN,
+      XLEN         => XLEN,
+      PLEN         => XLEN,
       MEMORY_DEPTH => WORDS
     )
     port map (
-      hclk => hclk,
+      hclk     => hclk,
       hreset_n => hreset_n,
-      htrans => htrans,
-      hready => hready,
-      hresp => hresp,
-      haddr => haddr,
-      hwrite => hwrite,
-      hsize => hsize,
-      hburst => hburst,
-      hwdata => hwdata,
-      hrdata => hrdata
+      htrans   => htrans,
+      hready   => hready,
+      hresp    => hresp,
+      haddr    => haddr,
+      hwrite   => hwrite,
+      hsize    => hsize,
+      hburst   => hburst,
+      hwdata   => hwdata,
+      hrdata   => hrdata
     );
 
   -- A missing event cannot leave the simulator waiting indefinitely.
@@ -150,27 +173,37 @@ begin
 
   -- Change inputs on falling edges and inspect handshakes on rising edges.
   p_scenarios : process
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Scoreboard entries hold independent 16-bit lanes at either data width.
     variable expected_lanes : ScoreboardIDType;
     -- Track read, write and byte operations plus both rejection directions.
     variable outcomes : CoverageIDType;
     -- Count successful checks separately from rejected addresses.
-    variable completed : natural := 0;
-    variable readbacks : natural := 0;
+    variable completed   : natural := 0;
+    variable readbacks   : natural := 0;
     variable errors_seen : natural := 0;
 
+    ----------------------------------------------------------------------------
+    -- Procedures
+    ----------------------------------------------------------------------------
     -- The supplied word is write data or the independently predicted read value.
     procedure transfer (
       -- Operation, word index, expected payload and expected error indication.
-      constant ACTION : in operation_t;
+      constant ACTION     : in operation_t;
       constant INDEX_WORD : in natural;
-      constant PAYLOAD : in word_t;
-      constant REJECTED : in std_logic := '0'
+      constant PAYLOAD    : in word_t;
+      constant REJECTED   : in std_logic   := '0'
     ) is
+      --------------------------------------------------------------------------
+      -- Variables
+      --------------------------------------------------------------------------
       -- Retain the request throughout the handshake.
       variable address : word_t;
       variable writing : std_logic := '0';
-      variable sample : word_t;
+      variable sample  : word_t;
       -- Capture the response before the bus returns to idle.
       variable sampled_error : std_logic := 'X';
     begin

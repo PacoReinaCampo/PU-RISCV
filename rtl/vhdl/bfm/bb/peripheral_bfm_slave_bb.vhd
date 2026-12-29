@@ -1,18 +1,20 @@
---//////////////////////////////////////////////////////////////////////////////
---                                            __ _      _     _               //
---                                           / _(_)    | |   | |              //
---                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              //
---               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              //
---              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              //
---               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              //
---                  | |                                                       //
---                  |_|                                                       //
---                                                                            //
---                                                                            //
---              Peripheral-NTM for MPSoC                                      //
---              Neural Turing Machine for MPSoC                               //
---                                                                            //
---//////////////////////////////////////////////////////////////////////////////
+--------------------------------------------------------------------------------
+--                                            __ _      _     _               --
+--                                           / _(_)    | |   | |              --
+--                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              --
+--               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              --
+--              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              --
+--               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              --
+--                  | |                                                       --
+--                  |_|                                                       --
+--                                                                            --
+--                                                                            --
+--              MPSoC-RISCV CPU                                               --
+--              Bus functional model for the slave                            --
+--              BackBone interface                                            --
+--                                                                            --
+--------------------------------------------------------------------------------
+
 -- Copyright (c) 2022-2025 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -33,7 +35,7 @@
 -- OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 -- THE SOFTWARE.
 --
---//////////////////////////////////////////////////////////////////////////////
+--------------------------------------------------------------------------------
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
@@ -45,8 +47,8 @@ use ieee.numeric_std.all;
 entity peripheral_bfm_slave_bb is
   generic (
     -- Storage geometry and interface configuration.
-    XLEN : positive := 64;
-    PLEN : positive := 64;
+    XLEN         : positive := 64;
+    PLEN         : positive := 64;
     MEMORY_DEPTH : positive := 256
   );
   port (
@@ -69,22 +71,25 @@ end entity peripheral_bfm_slave_bb;
 -- Keep the pin and geometry contract independent of the memory implementation.
 architecture rtl of peripheral_bfm_slave_bb is
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   -- Bind the storage model to the protocol signals.
   u_memory : entity work.peripheral_bfm_slave_generic_bb
     generic map (
-      XLEN => XLEN,
-      PLEN => PLEN,
+      XLEN         => XLEN,
+      PLEN         => PLEN,
       MEMORY_DEPTH => MEMORY_DEPTH
     )
     port map (
-      hclk => hclk,
-      hreset_n => hreset_n,
+      hclk      => hclk,
+      hreset_n  => hreset_n,
       req_valid => req_valid,
       rsp_ready => rsp_ready,
-      req_addr => req_addr,
+      req_addr  => req_addr,
       rsp_valid => rsp_valid,
       req_write => req_write,
-      req_strb => req_strb,
+      req_strb  => req_strb,
       req_wdata => req_wdata,
       rsp_rdata => rsp_rdata,
       req_ready => req_ready,

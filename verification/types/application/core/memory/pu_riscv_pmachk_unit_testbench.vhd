@@ -10,10 +10,11 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              Core - Core                                                   --
---              AMBA4 AHB-Lite Bus Interface                                  --
+--              pu_riscv_pmachk unit testbench                                --
+--              VHDL types                                                    --
 --                                                                            --
 --------------------------------------------------------------------------------
+
 -- Copyright (c) 2017-2018 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,7 +39,6 @@
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -49,36 +49,45 @@ use work.vhdl_pkg.std_logic_matrix;
 entity pu_riscv_pmachk_unit_testbench is
   generic (
     -- Select a physical DUT interface at elaboration.
-    XLEN : positive := 32;
-    RTL_VHDL : boolean := true
+    XLEN     : positive := 32;
+    RTL_VHDL : boolean  := true
   );
 end entity pu_riscv_pmachk_unit_testbench;
 
 -- Keep the component oracle independent of the stimulus and observed pins.
 architecture test of pu_riscv_pmachk_unit_testbench is
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- Freeze the directed scenario configuration.
-  constant PLEN : integer := XLEN;
+  constant PLEN    : integer := XLEN;
   constant PMA_CNT : integer := 4;
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Only the stimulus process drives input pins.
-  signal pma_cfg_i : std_logic_matrix(PMA_CNT-1 downto 0)(13 downto 0);
-  signal pma_adr_i : std_logic_matrix(PMA_CNT-1 downto 0)(XLEN-1 downto 0);
+  signal pma_cfg_i     : std_logic_matrix(PMA_CNT-1 downto 0)(13 downto 0);
+  signal pma_adr_i     : std_logic_matrix(PMA_CNT-1 downto 0)(XLEN-1 downto 0);
   signal instruction_i : std_logic;
-  signal req_i : std_logic;
-  signal adr_i : std_logic_vector(PLEN-1 downto 0);
-  signal size_i : std_logic_vector(2 downto 0);
-  signal lock_i : std_logic;
-  signal we_i : std_logic;
-  signal misaligned_i : std_logic;
+  signal req_i         : std_logic;
+  signal adr_i         : std_logic_vector(PLEN-1 downto 0);
+  signal size_i        : std_logic_vector(2 downto 0);
+  signal lock_i        : std_logic;
+  signal we_i          : std_logic;
+  signal misaligned_i  : std_logic;
 
   -- Sample only the component outputs.
-  signal pma_o : std_logic_vector(13 downto 0);
-  signal exception_o : std_logic;
-  signal misaligned_o : std_logic;
+  signal pma_o             : std_logic_vector(13 downto 0);
+  signal exception_o       : std_logic;
+  signal misaligned_o      : std_logic;
   signal is_cache_access_o : std_logic;
-  signal is_ext_access_o : std_logic;
-  signal is_tcm_access_o : std_logic;
+  signal is_ext_access_o   : std_logic;
+  signal is_tcm_access_o   : std_logic;
 
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
   -- Ordered reference responses for RV32, independent of the sampled pins.
   function expected_rv32 return expected_array_t is
   begin
@@ -101,32 +110,35 @@ architecture test of pu_riscv_pmachk_unit_testbench is
     );
   end function expected_rv32;
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   assert XLEN = 32 or XLEN = 64 report "Unsupported architectural width" severity failure;
 
   -- All controls and observed pins connect directly to this component.
   u_binding : entity work.pu_riscv_pmachk_unit_dut
     generic map (
       RTL_VHDL => RTL_VHDL,
-      XLEN => XLEN,
-      PLEN => PLEN,
-      PMA_CNT => PMA_CNT
+      XLEN     => XLEN,
+      PLEN     => PLEN,
+      PMA_CNT  => PMA_CNT
     )
     port map (
-      pma_cfg_i => pma_cfg_i,
-      pma_adr_i => pma_adr_i,
-      instruction_i => instruction_i,
-      req_i => req_i,
-      adr_i => adr_i,
-      size_i => size_i,
-      lock_i => lock_i,
-      we_i => we_i,
-      misaligned_i => misaligned_i,
-      pma_o => pma_o,
-      exception_o => exception_o,
-      misaligned_o => misaligned_o,
+      pma_cfg_i         => pma_cfg_i,
+      pma_adr_i         => pma_adr_i,
+      instruction_i     => instruction_i,
+      req_i             => req_i,
+      adr_i             => adr_i,
+      size_i            => size_i,
+      lock_i            => lock_i,
+      we_i              => we_i,
+      misaligned_i      => misaligned_i,
+      pma_o             => pma_o,
+      exception_o       => exception_o,
+      misaligned_o      => misaligned_o,
       is_cache_access_o => is_cache_access_o,
-      is_ext_access_o => is_ext_access_o,
-      is_tcm_access_o => is_tcm_access_o
+      is_ext_access_o   => is_ext_access_o,
+      is_tcm_access_o   => is_tcm_access_o
     );
 
   -- A missing completion cannot leave the simulator running indefinitely.
@@ -139,10 +151,17 @@ begin
 
   -- Own the stimulus, completed samples and expected sequence selection.
   p_verify : process
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- The monitor must supply exactly one value for every oracle entry.
     variable observed : expected_array_t(1 to 15);
-    variable count : natural := 0;
+    variable count    : natural                   := 0;
 
+    ----------------------------------------------------------------------------
+    -- Procedures
+    ----------------------------------------------------------------------------
     -- Allow combinational decoding to settle.
     procedure tick is
     begin
@@ -163,7 +182,6 @@ begin
       misaligned_i <= '0';
       tick;
       tick;
-
 
       -- Restrict the first 4 KiB to cacheable read-only main memory with TOR matching.
       pma_cfg_i(0) <= std_logic_vector(to_unsigned(16#1901#, 14));

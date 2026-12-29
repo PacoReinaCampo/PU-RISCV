@@ -10,10 +10,11 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Core - Core                                                   //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              PMA check unit testbench                                      //
+//              Task-based verification                                       //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -43,10 +44,17 @@ module pu_riscv_pmachk_unit_testbench #(
   // Architectural width selected at elaboration.
   parameter integer XLEN = 32
 );
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // Match the native port widths and feature configuration.
   localparam PLEN = XLEN;
   localparam PMA_CNT = 4;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Drive every request and control input from the directed sequence.
   logic [PMA_CNT-1:0][    13:0] pma_cfg_i;
   logic [PMA_CNT-1:0][XLEN-1:0] pma_adr_i;
@@ -69,6 +77,9 @@ module pu_riscv_pmachk_unit_testbench #(
   // Count successful comparisons in execution order.
   integer samples;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // Bind all pins explicitly so interface changes fail during elaboration.
   pu_riscv_pmachk #(
     .XLEN   (XLEN),
@@ -92,11 +103,17 @@ module pu_riscv_pmachk_unit_testbench #(
     .is_tcm_access_o  (is_tcm_access_o)
   );
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Tasks
+  //////////////////////////////////////////////////////////////////////////////
   // Settle responses away from the rising edge, including combinational units.
   task automatic tick;
     #10;
   endtask
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   // Detect a stalled sequence independently of the scoreboard.
   initial begin : p_timeout
     #100000;

@@ -9,10 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              PU-RISCV                                                      //
-//              Processor verification                                        //
+//              MPSoC-RISCV CPU                                               //
+//              Driver                                                        //
+//              Class-based verification for AHB4                             //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -39,10 +41,17 @@
 
 // Arm a single host expectation on reset and consume it at completion.
 class peripheral_driver;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Variables
+  //////////////////////////////////////////////////////////////////////////////
   // A second response without a new reset violates the single-image contract.
   bit pending;
   logic [31:0] expected;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
   // Expect one completion after reset.
   function void arm(input logic [31:0] value);  // Expected completion status.
     expected = value;

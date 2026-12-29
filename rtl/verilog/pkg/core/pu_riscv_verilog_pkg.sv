@@ -10,10 +10,10 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              RISC-V Package                                                //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              Processor SystemVerilog package                               //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -44,6 +44,9 @@ package pu_riscv_verilog_pkg;
   // Processing Unit
   //////////////////////////////////////////////////////////////////////////////
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // Core Parameters
   localparam XLEN = 64;
   localparam PLEN = 64;
@@ -622,6 +625,9 @@ package pu_riscv_verilog_pkg;
   //
   // Direct mapping to the 12bit CSR address space
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Types
+  //////////////////////////////////////////////////////////////////////////////
   // Zba, Zbb, Zbs and Zbc share a single decode in ID and EX.
   // Register and immediate forms use the same operation after operand selection.
   typedef enum logic [5:0] {
@@ -665,6 +671,9 @@ package pu_riscv_verilog_pkg;
     BM_CLMULR
   } bit_operation_t;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
   // Match all fixed fields, including rs2 for unary operations.
   // RV32 rejects a sixth immediate shift bit. Word forms require RV64.
   function automatic bit_operation_t decode_bit_operation(

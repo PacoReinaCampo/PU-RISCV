@@ -10,8 +10,8 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              Bus Interface Unit                                            --
---              Wishbone Bus Interface                                        --
+--              Bus interface unit                                            --
+--              AHB4 interface                                                --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -56,40 +56,40 @@ entity pu_riscv_biu2ahb4 is
   );
   port (
     -- Active-low reset for the bus interface.
-    hresetn : in    std_logic;
+    hresetn : in std_logic;
     -- Clock for the processor and memory links.
-    hclk : in    std_logic;
+    hclk : in std_logic;
 
     -- AHB4 Lite Bus
-    hsel      : out   std_logic;
-    haddr     : out   std_logic_vector(PLEN - 1 downto 0);
-    hrdata    : in    std_logic_vector(XLEN - 1 downto 0);
-    hwdata    : out   std_logic_vector(XLEN - 1 downto 0);
-    hwrite    : out   std_logic;
-    hsize     : out   std_logic_vector(2 downto 0);
-    hburst    : out   std_logic_vector(2 downto 0);
-    hprot     : out   std_logic_vector(3 downto 0);
-    htrans    : out   std_logic_vector(1 downto 0);
-    hmastlock : out   std_logic;
-    hready    : in    std_logic;
-    hresp     : in    std_logic;
+    hsel      : out std_logic;
+    haddr     : out std_logic_vector(PLEN - 1 downto 0);
+    hrdata    : in  std_logic_vector(XLEN - 1 downto 0);
+    hwdata    : out std_logic_vector(XLEN - 1 downto 0);
+    hwrite    : out std_logic;
+    hsize     : out std_logic_vector(2 downto 0);
+    hburst    : out std_logic_vector(2 downto 0);
+    hprot     : out std_logic_vector(3 downto 0);
+    htrans    : out std_logic_vector(1 downto 0);
+    hmastlock : out std_logic;
+    hready    : in  std_logic;
+    hresp     : in  std_logic;
 
     -- BIU Bus (Core ports)
-    biu_stb_i     : in    std_logic;                    -- strobe
-    biu_stb_ack_o : out   std_logic;                    -- strobe acknowledge; can send new strobe
-    biu_d_ack_o   : out   std_logic;                    -- data acknowledge (send new biu_d_i); for pipelined buses
-    biu_adri_i    : in    std_logic_vector(PLEN - 1 downto 0);
-    biu_adro_o    : out   std_logic_vector(PLEN - 1 downto 0);
-    biu_size_i    : in    std_logic_vector(2 downto 0); -- transfer size
-    biu_type_i    : in    std_logic_vector(2 downto 0); -- burst type
-    biu_prot_i    : in    std_logic_vector(2 downto 0); -- protection
+    biu_stb_i : in std_logic;                           -- strobe
+    biu_stb_ack_o : out std_logic;                      -- strobe acknowledge; can send new strobe
+    biu_d_ack_o : out std_logic;                        -- data acknowledge (send new biu_d_i); for pipelined buses
+    biu_adri_i : in  std_logic_vector(PLEN - 1 downto 0);
+    biu_adro_o : out std_logic_vector(PLEN - 1 downto 0);
+    biu_size_i : in  std_logic_vector(2 downto 0);      -- transfer size
+    biu_type_i : in std_logic_vector(2 downto 0);       -- burst type
+    biu_prot_i : in std_logic_vector(2 downto 0);       -- protection
     -- Bus transfer attributes.
-    biu_lock_i    : in    std_logic;
-    biu_we_i      : in    std_logic;
-    biu_d_i       : in    std_logic_vector(XLEN - 1 downto 0);
-    biu_q_o       : out   std_logic_vector(XLEN - 1 downto 0);
-    biu_ack_o     : out   std_logic;                    -- transfer acknowledge
-    biu_err_o     : out   std_logic                     -- transfer error
+    biu_lock_i : in  std_logic;
+    biu_we_i   : in  std_logic;
+    biu_d_i    : in  std_logic_vector(XLEN - 1 downto 0);
+    biu_q_o    : out std_logic_vector(XLEN - 1 downto 0);
+    biu_ack_o  : out std_logic;                         -- transfer acknowledge
+    biu_err_o : out std_logic                           -- transfer error
   );
 end entity pu_riscv_biu2ahb4;
 
@@ -100,13 +100,15 @@ architecture rtl of pu_riscv_biu2ahb4 is
   ------------------------------------------------------------------------------
   -- Functions
   ------------------------------------------------------------------------------
-
   -- Encode the BIU transfer size on AHB.
   function biu_size2hsize (
     -- Transfer size and byte address.
     size : std_logic_vector(2 downto 0)
   ) return std_logic_vector is
 
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Accumulate the result of biu_size2hsize.
     variable biu_size2hsize_return : std_logic_vector(2 downto 0);
 
@@ -136,6 +138,9 @@ architecture rtl of pu_riscv_biu2ahb4 is
     biu_type : std_logic_vector(2 downto 0)
   ) return std_logic_vector is
 
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Accumulate the result of biu_type2cnt.
     variable biu_type2cnt_return : std_logic_vector(3 downto 0);
 
@@ -173,6 +178,9 @@ architecture rtl of pu_riscv_biu2ahb4 is
     biu_type : std_logic_vector(2 downto 0)
   ) return std_logic_vector is
 
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Accumulate the result of biu_type2hburst.
     variable biu_type2hburst_return : std_logic_vector(2 downto 0);
 
@@ -210,6 +218,9 @@ architecture rtl of pu_riscv_biu2ahb4 is
     biu_prot : std_logic_vector(2 downto 0)
   ) return std_logic_vector is
 
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Accumulate the result of biu_prot2hprot.
     variable biu_prot2hprot_return     : std_logic_vector(3 downto 0);
     variable biu_prot2hprot_privileged : std_logic_vector(3 downto 0);
@@ -245,10 +256,13 @@ architecture rtl of pu_riscv_biu2ahb4 is
   -- convert burst type to counter length (actually length -1)
 
   function nxt_addr (
-    addr   : std_logic_vector(PLEN - 1 downto 0); -- current address
+    addr : std_logic_vector(PLEN - 1 downto 0);   -- current address
     hburst : std_logic_vector(2 downto 0)         -- AHB HBURST
   ) return std_logic_vector is
 
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Accumulate the result of nxt_addr.
     variable nxt_addr_return : std_logic_vector(PLEN - 1 downto 0);
 
@@ -289,7 +303,7 @@ architecture rtl of pu_riscv_biu2ahb4 is
   end nxt_addr;
 
   ------------------------------------------------------------------------------
-  -- Variables
+  -- Signals
   ------------------------------------------------------------------------------
   -- Burst progress tracking.
   signal burst_cnt  : std_logic_vector(3 downto 0);
@@ -306,9 +320,8 @@ architecture rtl of pu_riscv_biu2ahb4 is
 
 begin
   ------------------------------------------------------------------------------
-  -- Module Body
+  -- Body
   ------------------------------------------------------------------------------
-
   -- State Machine
   p_address_phase : process (hclk, hresetn)
   begin

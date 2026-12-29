@@ -9,10 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              PU-RISCV verification                                         //
-//              Processor UVM application                                     //
+//              MPSoC-RISCV CPU                                               //
+//              Processor testbench connections                               //
+//              UVM verification for AHB4                                     //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -56,6 +58,9 @@ module peripheral_design #(
     .HEX_FILE   (HEX_FILE)
   ) u_processor ();
 `else
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // Exercise the processor directly with the same cache and memory settings.
   pu_riscv_testbench_ahb4 #(
     .XLEN       (XLEN),

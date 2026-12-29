@@ -9,8 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
+//              MPSoC-RISCV CPU                                               //
+//              Test                                                          //
+//              UVM verification                                              //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -41,9 +45,15 @@ package pu_riscv_core_pkg;
   import pu_riscv_uvm_pkg::*;
   `include "uvm_macros.svh"
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Classes
+  //////////////////////////////////////////////////////////////////////////////
   class pu_riscv_core_test extends peripheral_uvm_test;
     `uvm_component_utils(pu_riscv_core_test)
 
+    ////////////////////////////////////////////////////////////////////////////
+    // Variables
+    ////////////////////////////////////////////////////////////////////////////
     // Track the reset vector and the next required target of a direct jump.
     uvm_analysis_imp #(peripheral_uvm_sequence_item, pu_riscv_core_test) instructions;
     bit expect_target;
@@ -51,11 +61,11 @@ package pu_riscv_core_pkg;
     int unsigned checked;
     int unsigned jumps;
 
-    function new(
-    // Name used in the UVM hierarchy.
-                 input string name,
-                 // Component that owns this instance.
-                 input uvm_component parent);
+    ////////////////////////////////////////////////////////////////////////////
+    // Functions
+    ////////////////////////////////////////////////////////////////////////////
+    function new(input string name,  // Name used in the UVM hierarchy.
+                 input uvm_component parent);  // Component that owns this instance.
       super.new(name, parent);
       instructions  = new("instructions", this);
       expect_target = 1;
@@ -63,17 +73,13 @@ package pu_riscv_core_pkg;
     endfunction
 
     // Subscribe alongside the original scoreboard without driving the core.
-    function void connect_phase(
-    // Phase supplied by the UVM scheduler.
-                                uvm_phase phase);
+    function void connect_phase(uvm_phase phase);  // Phase supplied by the UVM scheduler.
       super.connect_phase(phase);
       environment.agent.monitor.observed.connect(instructions);
     endfunction
 
     // Decode the J immediate from the retired instruction, independently of the DUT.
-    function void write(
-    // Observation delivered by the analysis port.
-                        peripheral_uvm_sequence_item item);
+    function void write(peripheral_uvm_sequence_item item);  // Observation delivered by the analysis port.
       // The encoded jump displacement is signed and relative to the instruction PC.
       logic [63:0] displacement;
       if (item.valid) begin
@@ -94,9 +100,7 @@ package pu_riscv_core_pkg;
     endfunction
 
     // Verify that the independent subscriber saw the complete retirement stream.
-    function void check_phase(
-    // Phase supplied by the UVM scheduler.
-                              uvm_phase phase);
+    function void check_phase(uvm_phase phase);  // Phase supplied by the UVM scheduler.
       super.check_phase(phase);
       if (checked == 0 || checked != environment.scoreboard.retired) begin
         `uvm_error("CORE", "Incomplete retirement analysis")

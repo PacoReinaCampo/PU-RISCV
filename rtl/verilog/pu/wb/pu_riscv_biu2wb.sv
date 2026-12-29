@@ -10,10 +10,10 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Bus Interface Unit                                            //
-//              Wishbone Bus Interface                                        //
+//              BIU to Wishbone adapter                                       //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -86,10 +86,17 @@ module pu_riscv_biu2wb #(
   output reg              biu_err_o       // transfer error
 );
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // The byte-addressed port uses one Wishbone Classic cycle per BIU beat.
   // CYC and STB remain high until termination. Each retry has an idle gap.
   localparam integer LANES = XLEN / 8;
   localparam integer OFFSET = $clog2(LANES);
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Types
+  //////////////////////////////////////////////////////////////////////////////
   // Transaction state encodings for the bus adapter.
   typedef enum logic [1:0] {
     IDLE,
@@ -97,6 +104,10 @@ module pu_riscv_biu2wb #(
     GAP,
     REJECT
   } state_t;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Current transfer phase and captured request fields.
   state_t            state;
   // Low address bits allowed to change in a wrapping burst.
@@ -104,6 +115,9 @@ module pu_riscv_biu2wb #(
   logic   [     2:0] size;
   logic   [     3:0] remaining;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
   // Count the beats remaining after the first transfer.
   function automatic [3:0] extra_beats(input [2:0] kind);  // BIU burst encoding
     case (kind)
@@ -127,6 +141,10 @@ module pu_riscv_biu2wb #(
   wire [ PLEN-1:0] transfer_bytes = PLEN'(1) << biu_size_i;
   wire [LANES-1:0] mask = ~({LANES{1'b1}} << (1 << size));
   wire [ PLEN-1:0] next_address;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   assign next_address = (wb_adr_o & ~wrap_mask) | ((wb_adr_o + (PLEN'(1) << size)) & wrap_mask);
 
   assign wb_stb_o      = state == TRANSFER;

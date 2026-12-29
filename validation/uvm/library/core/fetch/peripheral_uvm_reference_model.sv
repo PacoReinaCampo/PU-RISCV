@@ -1,8 +1,34 @@
+////////////////////////////////////////////////////////////////////////////////
+//                                            __ _      _     _               //
+//                                           / _(_)    | |   | |              //
+//                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              //
+//               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              //
+//              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              //
+//               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              //
+//                  | |                                                       //
+//                  |_|                                                       //
+//                                                                            //
+//                                                                            //
+//              MPSoC-RISCV CPU                                               //
+//              Reference model                                               //
+//              UVM verification                                              //
+//                                                                            //
+////////////////////////////////////////////////////////////////////////////////
+
+// SPDX-License-Identifier: MIT
+// See the project LICENSE for the copyright and permission notice.
+////////////////////////////////////////////////////////////////////////////////
+// Author(s):
+//   Individual attribution not specified in the original source.
+
 // Predict readback data from the observed write payload.
 class peripheral_uvm_reference_model extends uvm_component;
   // Declaration of component utils to register with factory
   `uvm_component_utils(peripheral_uvm_reference_model)
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Variables
+  //////////////////////////////////////////////////////////////////////////////
   // Queue monitored requests and publish the resulting predictions.
   uvm_analysis_export #(peripheral_uvm_transaction)   rm_export;
   uvm_analysis_port #(peripheral_uvm_transaction)     rm2scoreboard_port;
@@ -10,6 +36,9 @@ class peripheral_uvm_reference_model extends uvm_component;
   peripheral_uvm_transaction                          rm_transaction;
   uvm_tlm_analysis_fifo #(peripheral_uvm_transaction) rm_exp_fifo;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
   // Register the instance under its parent in the UVM hierarchy.
   function new(input string name = "peripheral_uvm_reference_model",  // Factory instance name.
                input uvm_component parent  // Parent of the component.
@@ -31,6 +60,9 @@ class peripheral_uvm_reference_model extends uvm_component;
     rm_export.connect(rm_exp_fifo.analysis_export);
   endfunction : connect_phase
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Tasks
+  //////////////////////////////////////////////////////////////////////////////
   // Consume requests in arrival order throughout the run phase.
   task run_phase(uvm_phase phase);
     forever begin

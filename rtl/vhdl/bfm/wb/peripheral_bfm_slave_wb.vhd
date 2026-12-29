@@ -1,18 +1,20 @@
---//////////////////////////////////////////////////////////////////////////////
---                                            __ _      _     _               //
---                                           / _(_)    | |   | |              //
---                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              //
---               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              //
---              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              //
---               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              //
---                  | |                                                       //
---                  |_|                                                       //
---                                                                            //
---                                                                            //
---              Peripheral-NTM for MPSoC                                      //
---              Neural Turing Machine for MPSoC                               //
---                                                                            //
---//////////////////////////////////////////////////////////////////////////////
+--------------------------------------------------------------------------------
+--                                            __ _      _     _               --
+--                                           / _(_)    | |   | |              --
+--                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              --
+--               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              --
+--              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              --
+--               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              --
+--                  | |                                                       --
+--                  |_|                                                       --
+--                                                                            --
+--                                                                            --
+--              MPSoC-RISCV CPU                                               --
+--              Bus functional model for the slave                            --
+--              Wishbone interface                                            --
+--                                                                            --
+--------------------------------------------------------------------------------
+
 -- Copyright (c) 2022-2025 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -33,7 +35,7 @@
 -- OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 -- THE SOFTWARE.
 --
---//////////////////////////////////////////////////////////////////////////////
+--------------------------------------------------------------------------------
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
@@ -45,8 +47,8 @@ use ieee.numeric_std.all;
 entity peripheral_bfm_slave_wb is
   generic (
     -- Storage geometry and interface configuration.
-    XLEN : positive := 64;
-    PLEN : positive := 64;
+    XLEN         : positive := 64;
+    PLEN         : positive := 64;
     MEMORY_DEPTH : positive := 256
   );
   port (
@@ -71,20 +73,23 @@ end entity peripheral_bfm_slave_wb;
 -- Keep the pin and geometry contract independent of the memory implementation.
 architecture rtl of peripheral_bfm_slave_wb is
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   -- Bind the storage model to the protocol signals.
   u_memory : entity work.peripheral_bfm_slave_generic_wb
     generic map (
-      XLEN => XLEN,
-      PLEN => PLEN,
+      XLEN         => XLEN,
+      PLEN         => PLEN,
       MEMORY_DEPTH => MEMORY_DEPTH
     )
     port map (
-      hclk => hclk,
+      hclk     => hclk,
       hreset_n => hreset_n,
       wb_adr_i => wb_adr_i,
       wb_dat_i => wb_dat_i,
       wb_sel_i => wb_sel_i,
-      wb_we_i => wb_we_i,
+      wb_we_i  => wb_we_i,
       wb_cyc_i => wb_cyc_i,
       wb_stb_i => wb_stb_i,
       wb_cti_i => wb_cti_i,

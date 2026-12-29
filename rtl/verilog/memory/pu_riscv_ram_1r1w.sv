@@ -10,10 +10,10 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Memory - 1R1W RAM Block                                       //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              RAM 1r1w                                                      //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -74,6 +74,9 @@ module pu_riscv_ram_1r1w #(
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Generate
+  //////////////////////////////////////////////////////////////////////////////
   generate
     // Use the N3XS memory implementation.
     if (TECHNOLOGY == "N3XS" || TECHNOLOGY == "n3xs") begin : gen_n3xs_memory

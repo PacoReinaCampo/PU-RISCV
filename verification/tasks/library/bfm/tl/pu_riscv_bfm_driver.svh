@@ -9,11 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-BFM for MPSoC                                      //
-//              Bus Functional Model for MPSoC                                //
-//              RISC-V bus functional model                                  //
+//              MPSoC-RISCV CPU                                               //
+//              BFM driver                                                    //
+//              Task-based verification for TileLink                          //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2018-2019 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -37,7 +38,6 @@
 ////////////////////////////////////////////////////////////////////////////////
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
-
 
 `ifndef PU_RISCV_BFM_DRIVER_SVH
 `define PU_RISCV_BFM_DRIVER_SVH
@@ -63,11 +63,18 @@ module pu_riscv_bfm_driver #(
   input  wire  [PLEN-1:0] address_i,
   input  wire  [XLEN-1:0] data_i
 );
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // One naturally aligned location per word of the original AXI4 example.
   localparam integer WORD_BYTES = XLEN / 8;
   localparam integer WORDS = 4;
   localparam integer TIMEOUT_CYCLES = 128 + (2 * WORDS * MEM_LATENCY);
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // The checked readback remains stable for one full observer cycle.
   logic              valid;
   logic              done;
@@ -76,6 +83,9 @@ module pu_riscv_bfm_driver #(
   integer            reads;
   integer            writes;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
   // Distinct upper halves exercise every byte lane in RV64.
   function automatic logic [XLEN-1:0] pattern(input integer index);
     case (index)
@@ -97,13 +107,13 @@ module pu_riscv_bfm_driver #(
     endcase
   endfunction
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Tasks
+  //////////////////////////////////////////////////////////////////////////////
   // Drive on falling edges and sample only on rising edges. Keep the write
   // payload stable through the separate AHB address and data phases.
-  task automatic transfer(
-  // Select the write phase or the subsequent readback.
-                          input logic writing,
-                          // Select one of the four directed patterns.
-                          input integer index);
+  task automatic transfer(input logic writing,  // Select the write phase or the subsequent readback.
+                          input integer index);  // Select one of the four directed patterns.
     // Associate the response with the request before advancing the driver.
     logic [XLEN-1:0] sample;
     @(negedge clk_o);
@@ -149,6 +159,9 @@ module pu_riscv_bfm_driver #(
     valid = 1'b0;
   endtask
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   // Generate the simulation clock independently of the timed stimulus.
   initial begin : p_clock
     clk_o = 1'b0;

@@ -1,3 +1,20 @@
+--------------------------------------------------------------------------------
+--                                            __ _      _     _               --
+--                                           / _(_)    | |   | |              --
+--                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              --
+--               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              --
+--              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              --
+--               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              --
+--                  | |                                                       --
+--                  |_|                                                       --
+--                                                                            --
+--                                                                            --
+--              MPSoC-RISCV CPU                                               --
+--              Bus functional model - Model package                          --
+--              VHDL types / BackBone                                         --
+--                                                                            --
+--------------------------------------------------------------------------------
+
 -- Copyright (c) 2020-2021 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -19,6 +36,8 @@
 -- THE SOFTWARE.
 --
 --------------------------------------------------------------------------------
+-- Author(s):
+--   Individual attribution not specified in the original source.
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -26,6 +45,9 @@ use work.pu_riscv_bfm_pkg.all;
 
 -- The single scenario process owns the transaction records and scoreboard state.
 package pu_riscv_types_bfm_pkg is
+  ------------------------------------------------------------------------------
+  -- Procedures
+  ------------------------------------------------------------------------------
   -- Check each stored response and require both variation bins.
   procedure check_bfm(
     -- Completed read responses in the order observed on the bus.
@@ -35,14 +57,23 @@ end package pu_riscv_types_bfm_pkg;
 
 -- The count must agree with the entire array of completed responses.
 package body pu_riscv_types_bfm_pkg is
+  ------------------------------------------------------------------------------
+  -- Procedures
+  ------------------------------------------------------------------------------
   -- Coverage is sampled only after the actual and predicted values agree.
   procedure check_bfm(
     -- Completed read responses in the order observed on the bus.
     constant OBSERVED : in responses_t
   ) is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- The comparison model is not shared across processes.
     variable sb : bfm_scoreboard_t := EMPTY_BFM;
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     for slot in OBSERVED'range loop
       check_response(sb, OBSERVED(slot));
     end loop;

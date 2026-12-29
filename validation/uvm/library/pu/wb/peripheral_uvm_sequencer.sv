@@ -9,8 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
+//              MPSoC-RISCV CPU                                               //
+//              Sequencer                                                     //
+//              UVM verification for Wishbone                                 //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -39,11 +43,11 @@
 class peripheral_uvm_sequencer extends uvm_sequencer #(peripheral_uvm_sequence_item);
   `uvm_component_utils(peripheral_uvm_sequencer)
 
-  function new(
-  // Instance name for the UVM hierarchy.
-               input string name,
-               // Owning component in the UVM hierarchy.
-               input uvm_component parent);
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
+  function new(input string name,  // Instance name for the UVM hierarchy.
+               input uvm_component parent);  // Owning component in the UVM hierarchy.
     super.new(name, parent);
   endfunction
 endclass

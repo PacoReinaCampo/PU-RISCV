@@ -11,7 +11,6 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Core - Memory Management Unit                                 --
---              AMBA4 AHB-Lite Bus Interface                                  --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -56,12 +55,9 @@ entity pu_riscv_mmu is
     clk_i  : in std_logic;
     clr_i  : in std_logic;              -- clear pending request
 
-
-
-
     -- CPU side
-    vreq_i  : in std_logic;                          -- Request from CPU
-    vadr_i  : in std_logic_vector(XLEN-1 downto 0);  -- Virtual Memory Address
+    vreq_i : in std_logic;                           -- Request from CPU
+    vadr_i : in std_logic_vector(XLEN-1 downto 0);   -- Virtual Memory Address
     vsize_i : in std_logic_vector(2 downto 0);
     vlock_i : in std_logic;
     vprot_i : in std_logic_vector(2 downto 0);
@@ -69,8 +65,8 @@ entity pu_riscv_mmu is
     vd_i    : in std_logic_vector(XLEN-1 downto 0);
 
     -- Memory system side
-    preq_o  : out std_logic;
-    padr_o  : out std_logic_vector(PLEN-1 downto 0);  -- Physical Memory Address
+    preq_o : out std_logic;
+    padr_o : out std_logic_vector(PLEN-1 downto 0);   -- Physical Memory Address
     psize_o : out std_logic_vector(2 downto 0);
     plock_o : out std_logic;
     pprot_o : out std_logic_vector(2 downto 0);
@@ -88,7 +84,7 @@ end pu_riscv_mmu;
 architecture rtl of pu_riscv_mmu is
 begin
   ------------------------------------------------------------------------------
-  -- Module Body
+  -- Body
   ------------------------------------------------------------------------------
   -- On the rising edge of clk_i, update translate address.
   p_translate_address : process (clk_i)
@@ -100,7 +96,7 @@ begin
     end if;
   end process p_translate_address;
 
-
+  -- Clear discards the pending request even when a new virtual address is valid.
   p_forward_request : process (clk_i)
   begin
     if (rising_edge(clk_i)) then
@@ -131,7 +127,6 @@ begin
     end if;
   end process p_forward_data;
 
-
   -- Faults terminate at the page walker before reaching the physical stage.
   page_fault_o <= '0';
 end rtl;
@@ -144,70 +139,90 @@ use ieee.numeric_std.all;
 -- includes SATP, privilege, operation and permissions in its lookup key.
 entity pu_riscv_page_walk is
   generic (
-    XLEN : positive := 64;
-    PLEN : positive := 64;
-    INSTRUCTION : natural := 0
+    -- Select the word and physical address widths and the instruction or data path.
+    XLEN        : positive := 64;
+    PLEN        : positive := 64;
+    INSTRUCTION : natural  := 0
   );
   port (
-    clk_i : in std_logic;
-    rst_ni : in std_logic;
+    -- Synchronous walk controls and active-low reset.
+    clk_i   : in std_logic;
+    rst_ni  : in std_logic;
     clear_i : in std_logic;
     fence_i : in std_logic;
-    context_i : in std_logic_vector(XLEN+4 downto 0);
+    -- Capture the translation context and effective privilege with the request.
+    context_i   : in std_logic_vector(XLEN+4 downto 0);
     privilege_i : in std_logic_vector(1 downto 0);
-    request_i : in std_logic;
-    payload_i : in std_logic_vector(2*XLEN+4 downto 0);
-    valid_o : out std_logic;
-    payload_o : out std_logic_vector(2*XLEN+4 downto 0);
-    address_o : out std_logic_vector(PLEN-1 downto 0);
-    fault_o : out std_logic;
+    request_i   : in std_logic;
+    payload_i   : in std_logic_vector(2*XLEN+4 downto 0);
+    -- Return the saved transaction with its translation or fault classification.
+    valid_o        : out std_logic;
+    payload_o      : out std_logic_vector(2*XLEN+4 downto 0);
+    address_o      : out std_logic_vector(PLEN-1 downto 0);
+    fault_o        : out std_logic;
     access_error_o : out std_logic;
-    denied_i : in std_logic;
-    read_o : out std_logic;
+    -- Check the page table address before issuing a read on the bus.
+    denied_i  : in  std_logic;
+    read_o    : out std_logic;
     pointer_o : out std_logic_vector(PLEN-1 downto 0);
-    grant_i : in std_logic;
-    done_i : in std_logic;
-    error_i : in std_logic;
-    entry_i : in std_logic_vector(XLEN-1 downto 0)
+    grant_i   : in  std_logic;
+    done_i    : in  std_logic;
+    error_i   : in  std_logic;
+    entry_i   : in  std_logic_vector(XLEN-1 downto 0)
   );
 end entity pu_riscv_page_walk;
 
+-- Track the current page table level and replay a successfully translated request.
 architecture rtl of pu_riscv_page_walk is
+  ------------------------------------------------------------------------------
+  -- Types
+  ------------------------------------------------------------------------------
   -- Distinguish a pending bus grant from an outstanding page table read.
   type walk_phase_t is (STATE_IDLE, STATE_ISSUE, STATE_WAIT_DATA, STATE_REPLAY, STATE_FAULT, STATE_ACCESS_ERROR);
+
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- Select Sv32 or Sv39 entry geometry from XLEN.
-  constant VPN_BITS : positive := 11 - XLEN/32;
-  constant ROOT_LEVEL : positive := XLEN/32;
-  constant PPN_BITS : positive := 22 * ROOT_LEVEL;
-  constant ENTRY_SHIFT : positive := 1 + ROOT_LEVEL;
-  constant INDEX_MASK : unsigned(63 downto 0) := to_unsigned(2**VPN_BITS-1,64);
+  constant VPN_BITS    : positive              := 11 - XLEN/32;
+  constant ROOT_LEVEL  : positive              := XLEN/32;
+  constant PPN_BITS    : positive              := 22 * ROOT_LEVEL;
+  constant ENTRY_SHIFT : positive              := 1 + ROOT_LEVEL;
+  constant INDEX_MASK  : unsigned(63 downto 0) := to_unsigned(2**VPN_BITS-1,64);
+
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Preserve the walk level, request and previous mapping across BIU stalls.
-  signal phase : walk_phase_t;
-  signal depth : natural range 0 to ROOT_LEVEL;
-  signal base : unsigned(63 downto 0);
-  signal saved : std_logic_vector(payload_i'range);
-  signal tag : std_logic_vector(context_i'range);
-  signal mode_q : std_logic_vector(1 downto 0);
-  signal frame : std_logic_vector(PLEN-1 downto 12);
-  signal cached : std_logic;
-  signal cancelled : std_logic;
-  signal satp : std_logic_vector(XLEN-1 downto 0);
-  signal va : std_logic_vector(XLEN-1 downto 0);
-  signal prior_va : std_logic_vector(XLEN-1 downto 0);
-  signal effective : std_logic_vector(1 downto 0);
-  signal root : unsigned(63 downto 0);
-  signal next_base : unsigned(63 downto 0);
-  signal offset_mask : unsigned(63 downto 0);
-  signal leaf : unsigned(63 downto 0);
-  signal pointer : unsigned(63 downto 0);
-  signal extended_va : unsigned(63 downto 0);
+  signal phase        : walk_phase_t;
+  signal depth        : natural range 0 to ROOT_LEVEL;
+  signal base         : unsigned(63 downto 0);
+  signal saved        : std_logic_vector(payload_i'range);
+  signal tag          : std_logic_vector(context_i'range);
+  signal mode_q       : std_logic_vector(1 downto 0);
+  signal frame        : std_logic_vector(PLEN-1 downto 12);
+  signal cached       : std_logic;
+  signal cancelled    : std_logic;
+  signal satp         : std_logic_vector(XLEN-1 downto 0);
+  signal va           : std_logic_vector(XLEN-1 downto 0);
+  signal prior_va     : std_logic_vector(XLEN-1 downto 0);
+  signal effective    : std_logic_vector(1 downto 0);
+  signal root         : unsigned(63 downto 0);
+  signal next_base    : unsigned(63 downto 0);
+  signal offset_mask  : unsigned(63 downto 0);
+  signal leaf         : unsigned(63 downto 0);
+  signal pointer      : unsigned(63 downto 0);
+  signal extended_va  : unsigned(63 downto 0);
   signal extended_pte : unsigned(63 downto 0);
-  signal active : boolean;
-  signal hit : boolean;
-  signal permitted : boolean;
-  signal user_ok : boolean;
-  signal invalid : boolean;
+  signal active       : boolean;
+  signal hit          : boolean;
+  signal permitted    : boolean;
+  signal user_ok      : boolean;
+  signal invalid      : boolean;
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   satp <= context_i(XLEN+4 downto 5);
   va <= payload_i(2*XLEN+4 downto XLEN+5);
   prior_va <= saved(2*XLEN+4 downto XLEN+5);

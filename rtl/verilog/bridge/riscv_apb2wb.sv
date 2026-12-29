@@ -1,4 +1,23 @@
+////////////////////////////////////////////////////////////////////////////////
+//                                            __ _      _     _               //
+//                                           / _(_)    | |   | |              //
+//                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              //
+//               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              //
+//              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              //
+//               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              //
+//                  | |                                                       //
+//                  |_|                                                       //
+//                                                                            //
+//                                                                            //
+//              MPSoC-RISCV CPU                                               //
+//              APB to Wishbone bridge                                        //
+//                                                                            //
+////////////////////////////////////////////////////////////////////////////////
+
 // SPDX-License-Identifier: MIT
+////////////////////////////////////////////////////////////////////////////////
+// Author(s):
+//   Individual attribution not specified in the original source.
 
 // APB4 to Wishbone Classic bridge. One downstream transfer at a time.
 // Both ports use the same rising clock, active-low reset and 32/64-bit data width.
@@ -37,6 +56,10 @@ module riscv_apb2wb #(
   input  logic              wb_err_i,
   input  logic [     3-1:0] wb_rty_i
 );
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // Lane geometry for a naturally aligned, single-beat command.
   localparam integer LANES = XLEN / 8;
   localparam integer LSB = 2 + XLEN / 64;
@@ -44,6 +67,9 @@ module riscv_apb2wb #(
   localparam [LANES-1:0] ALL_LANES = '1;
   localparam [LANES-1:0] NO_LANES = '0;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // The source holds all command fields through the completion edge.
   logic             accept_en;
   logic             cmd_valid;
@@ -65,6 +91,9 @@ module riscv_apb2wb #(
   // A retry is a terminal error because a replay could duplicate a side effect.
   logic dst_retry;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
   // Return an empty mask for a misaligned transfer or a size larger than a word.
   function automatic [LANES-1:0] lane_mask;
     input [PLEN-1:0] addr;  // Byte address of the transfer.
@@ -83,6 +112,9 @@ module riscv_apb2wb #(
     end
   endfunction
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   // Reject unsupported geometries during elaboration.
   initial begin : p_geometry
     if (!((XLEN == 32 || XLEN == 64) && PLEN >= LSB)) begin

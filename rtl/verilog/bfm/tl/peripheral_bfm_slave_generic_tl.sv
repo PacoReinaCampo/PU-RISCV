@@ -10,10 +10,11 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Bus Interface Unit                                            //
-//              BIU Bus Interface                                             //
+//              Generic BFM slave                                             //
+//              TileLink bus interface                                        //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -71,6 +72,9 @@ module peripheral_bfm_slave_generic_tl #(
   output logic                      tl_d_corrupt
 );
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // The byte address is checked at full width before selecting a word.
   localparam integer LANES = XLEN / 8;
   localparam integer SHIFT = $clog2(LANES);  // Byte offset width for a single data word.
@@ -78,11 +82,18 @@ module peripheral_bfm_slave_generic_tl #(
   localparam logic [2:0] OPCODE_PUT_FULL = 3'b000;
   localparam logic [2:0] OPCODE_PUT_PARTIAL = 3'b001;
   localparam logic [2:0] OPCODE_GET = 3'b100;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Store each word separately and qualify updates with its address.
   logic [ XLEN-1:0] memory        [0:MEMORY_DEPTH-1];
   logic [LANES-1:0] expected_mask;
   logic             valid_request;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   // Allow naturally aligned accesses up to the word size.
   always @* begin : p_decode
     // Number of bytes and starting lane of the transfer.

@@ -10,10 +10,10 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              AMBA4 AHB-Lite Bus Interface                                  //
-//              AMBA4 AXI-Lite Bus Interface                                  //
+//              AXI to AHB bridge                                             //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -121,6 +121,10 @@ module riscv_axi2ahb #(
   input  logic                      ahb4_hreadyout,
   input  logic                      ahb4_hresp
 );
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // The legacy interfaces use independent generic names for equal widths.
   localparam integer PLEN = AXI_ADDR_WIDTH;
   localparam integer XLEN = AXI_DATA_WIDTH;
@@ -131,6 +135,9 @@ module riscv_axi2ahb #(
   localparam [LANES-1:0] ALL_LANES = '1;
   localparam [LANES-1:0] NO_LANES = '0;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // The source holds all command fields through the completion edge.
   logic             accept_en;
   logic             cmd_valid;
@@ -170,6 +177,9 @@ module riscv_axi2ahb #(
   logic dst_data_phase;
   logic dst_supported;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
   // Return an empty mask for a misaligned transfer or a size larger than a word.
   function automatic [LANES-1:0] lane_mask;
     input [PLEN-1:0] addr;  // Byte address of the transfer.
@@ -188,6 +198,9 @@ module riscv_axi2ahb #(
     end
   endfunction
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   // Reject unsupported geometries during elaboration.
   initial begin : p_geometry
     if (!((XLEN == 32 || XLEN == 64) && PLEN >= LSB && AHB_DATA_WIDTH == XLEN && AHB_ADDR_WIDTH == PLEN &&

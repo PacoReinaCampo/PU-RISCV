@@ -10,10 +10,11 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              Core - Core                                                   --
---              AMBA4 AHB-Lite Bus Interface                                  --
+--              pu_riscv_core OSVVM support package                           --
+--              OSVVM                                                         --
 --                                                                            --
 --------------------------------------------------------------------------------
+
 -- Copyright (c) 2017-2018 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,7 +39,6 @@
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -49,18 +49,24 @@ use osvvm.ScoreboardPkg_int.all;
 
 -- The local monitor preserves unknown bits and samples in request order.
 package pu_riscv_core_unit_osvvm_pkg is
+  ------------------------------------------------------------------------------
+  -- Types
+  ------------------------------------------------------------------------------
   -- Preserve each sample in a fixed-width word for both architectural widths.
   subtype word_t is std_logic_vector(63 downto 0);
   -- The positive array index is the expected observation ordinal.
   type expected_array_t is array (positive range <>) of word_t;
 
+  ------------------------------------------------------------------------------
+  -- Procedures
+  ------------------------------------------------------------------------------
   -- Sample a scalar or vector without interpreting its signedness.
   procedure monitor (
     -- Value sampled directly from the component output.
     constant ACTUAL : in std_logic;
     -- Append to the sample buffer and advance its valid count.
     variable observed : inout expected_array_t;
-    variable count : inout natural
+    variable count    : inout natural
   );
   -- Capture all bits of a vector as one ordered observation.
   procedure monitor (
@@ -68,29 +74,35 @@ package pu_riscv_core_unit_osvvm_pkg is
     constant ACTUAL : in std_logic_vector;
     -- Append to the sample buffer and advance its valid count.
     variable observed : inout expected_array_t;
-    variable count : inout natural
+    variable count    : inout natural
   );
 
   -- The reference is immutable and independent of all DUT pins.
   procedure check_sequence (
     -- Expected and captured samples with the actual number of observations.
     constant REFERENCE : in expected_array_t;
-    constant OBSERVED : in expected_array_t;
-    constant COUNT : in natural
+    constant OBSERVED  : in expected_array_t;
+    constant COUNT     : in natural
   );
 end package pu_riscv_core_unit_osvvm_pkg;
 
 -- Compare every observation, including repeated values and zero responses.
 package body pu_riscv_core_unit_osvvm_pkg is
+  ------------------------------------------------------------------------------
+  -- Procedures
+  ------------------------------------------------------------------------------
   -- A scalar always occupies bit zero of the sampled word.
   procedure monitor (
     -- Value sampled directly from the component output.
     constant ACTUAL : in std_logic;
     -- Append to the sample buffer and advance its valid count.
     variable observed : inout expected_array_t;
-    variable count : inout natural
+    variable count    : inout natural
   ) is
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     monitor(std_logic_vector'(0 => ACTUAL), observed, count);
   end procedure monitor;
 
@@ -100,9 +112,12 @@ package body pu_riscv_core_unit_osvvm_pkg is
     constant ACTUAL : in std_logic_vector;
     -- Append to the sample buffer and advance its valid count.
     variable observed : inout expected_array_t;
-    variable count : inout natural
+    variable count    : inout natural
   ) is
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     assert count < observed'length report "Unexpected component observation" severity failure;
     count := count + 1;
     observed(count) := std_logic_vector(resize(unsigned(ACTUAL), word_t'length));
@@ -112,9 +127,12 @@ package body pu_riscv_core_unit_osvvm_pkg is
   procedure check_sequence (
     -- Expected and captured samples with the actual number of observations.
     constant REFERENCE : in expected_array_t;
-    constant OBSERVED : in expected_array_t;
-    constant COUNT : in natural
+    constant OBSERVED  : in expected_array_t;
+    constant COUNT     : in natural
   ) is
+    ----------------------------------------------------------------------------
+    -- Constants
+    ----------------------------------------------------------------------------
     -- Each ordinal selects an observed pin for the response cross.
     -- 1 = st_prv
     -- 2 = if_flush
@@ -133,13 +151,24 @@ package body pu_riscv_core_unit_osvvm_pkg is
     -- 15 = dmem_d
     -- The ordered pin list corresponds to the monitor calls below the driver.
     constant PIN_ID : integer_vector(1 to 22) := (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 2, 10, 10, 10, 11, 2, 10, 11, 12, 13, 14, 15);
+
+    ----------------------------------------------------------------------------
+    -- Types
+    ----------------------------------------------------------------------------
     -- Suppress duplicate bins for the same pin and response class.
     type hit_table_t is array (1 to 15, 0 to 3) of boolean;
-    -- Split words into four lanes and track unique coverage goals.
-    variable lanes : ScoreboardIDType;
-    variable points : CoverageIDType;
-    variable planned : hit_table_t := (others => (others => false));
 
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
+    -- Split words into four lanes and track unique coverage goals.
+    variable lanes   : ScoreboardIDType;
+    variable points  : CoverageIDType;
+    variable planned : hit_table_t      := (others => (others => false));
+
+    ----------------------------------------------------------------------------
+    -- Functions
+    ----------------------------------------------------------------------------
     -- Distinguish zero, asserted control, narrow data and upper-word data.
     function value_class (
       -- Normalized response from the reference or captured bus.
@@ -156,6 +185,9 @@ package body pu_riscv_core_unit_osvvm_pkg is
       return 3;
     end function value_class;
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     assert COUNT > 0 and COUNT = REFERENCE'length and COUNT = OBSERVED'length
       report "Missing component observations" severity failure;
     lanes := NewID("Expected unit output lanes");
@@ -196,80 +228,80 @@ use work.vhdl_pkg.std_logic_matrix;
 entity pu_riscv_core_unit_dut is
   generic (
     -- Select the DUT binding and pass through its architectural configuration.
-    RTL_VHDL : boolean;
-    XLEN : integer;
-    PLEN : integer;
-    ILEN : integer;
-    EXCEPTION_SIZE : integer;
-    PC_INIT : std_logic_vector(63 downto 0);
-    HAS_USER : std_logic;
-    HAS_SUPER : std_logic;
-    HAS_HYPER : std_logic;
-    HAS_BPU : std_logic;
-    HAS_FPU : std_logic;
-    HAS_MMU : std_logic;
-    HAS_RVA : std_logic;
-    HAS_RVM : std_logic;
-    HAS_RVC : std_logic;
-    IS_RV32E : std_logic;
-    MULT_LATENCY : std_logic;
-    BREAKPOINTS : integer;
-    PMA_CNT : integer;
-    PMP_CNT : integer;
-    BP_GLOBAL_BITS : integer;
-    BP_LOCAL_BITS : integer;
-    BP_LOCAL_BITS_LSB : integer;
-    DU_ADDR_SIZE : integer;
-    MAX_BREAKPOINTS : integer;
-    TECHNOLOGY : string;
-    MNMIVEC_DEFAULT : std_logic_vector(63 downto 0);
-    MTVEC_DEFAULT : std_logic_vector(63 downto 0);
-    HTVEC_DEFAULT : std_logic_vector(63 downto 0);
-    STVEC_DEFAULT : std_logic_vector(63 downto 0);
-    UTVEC_DEFAULT : std_logic_vector(63 downto 0);
-    JEDEC_BANK : integer;
+    RTL_VHDL              : boolean;
+    XLEN                  : integer;
+    PLEN                  : integer;
+    ILEN                  : integer;
+    EXCEPTION_SIZE        : integer;
+    PC_INIT               : std_logic_vector(63 downto 0);
+    HAS_USER              : std_logic;
+    HAS_SUPER             : std_logic;
+    HAS_HYPER             : std_logic;
+    HAS_BPU               : std_logic;
+    HAS_FPU               : std_logic;
+    HAS_MMU               : std_logic;
+    HAS_RVA               : std_logic;
+    HAS_RVM               : std_logic;
+    HAS_RVC               : std_logic;
+    IS_RV32E              : std_logic;
+    MULT_LATENCY          : std_logic;
+    BREAKPOINTS           : integer;
+    PMA_CNT               : integer;
+    PMP_CNT               : integer;
+    BP_GLOBAL_BITS        : integer;
+    BP_LOCAL_BITS         : integer;
+    BP_LOCAL_BITS_LSB     : integer;
+    DU_ADDR_SIZE          : integer;
+    MAX_BREAKPOINTS       : integer;
+    TECHNOLOGY            : string;
+    MNMIVEC_DEFAULT       : std_logic_vector(63 downto 0);
+    MTVEC_DEFAULT         : std_logic_vector(63 downto 0);
+    HTVEC_DEFAULT         : std_logic_vector(63 downto 0);
+    STVEC_DEFAULT         : std_logic_vector(63 downto 0);
+    UTVEC_DEFAULT         : std_logic_vector(63 downto 0);
+    JEDEC_BANK            : integer;
     JEDEC_MANUFACTURER_ID : std_logic_vector(7 downto 0);
-    HARTID : integer;
-    PARCEL_SIZE : integer
+    HARTID                : integer;
+    PARCEL_SIZE           : integer
   );
   port (
     -- The selected DUT and the stimulus process share these reset, clock and data pins.
-    rstn : in std_logic;
-    clk : in std_logic;
-    if_stall_nxt_pc : in std_logic;
-    if_parcel : in std_logic_vector(PARCEL_SIZE-1 downto 0);
-    if_parcel_pc : in std_logic_vector(XLEN-1 downto 0);
-    if_parcel_valid : in std_logic_vector(PARCEL_SIZE/16-1 downto 0);
-    if_parcel_misaligned : in std_logic;
-    if_parcel_page_fault : in std_logic;
-    dmem_q : in std_logic_vector(XLEN-1 downto 0);
-    dmem_ack : in std_logic;
-    dmem_err : in std_logic;
-    dmem_misaligned : in std_logic;
-    dmem_page_fault : in std_logic;
-    ext_nmi : in std_logic;
-    ext_tint : in std_logic;
-    ext_sint : in std_logic;
-    ext_int : in std_logic_vector(3 downto 0);
-    dbg_stall : in std_logic;
-    dbg_strb : in std_logic;
-    dbg_we : in std_logic;
-    dbg_addr : in std_logic_vector(PLEN-1 downto 0);
-    dbg_dati : in std_logic_vector(XLEN-1 downto 0);
-    if_nxt_pc : out std_logic_vector(XLEN-1 downto 0);
-    if_stall : out std_logic;
-    if_flush : out std_logic;
-    dmem_adr : out std_logic_vector(XLEN-1 downto 0);
-    dmem_d : out std_logic_vector(XLEN-1 downto 0);
-    dmem_we : out std_logic;
-    dmem_size : out std_logic_vector(2 downto 0);
-    dmem_req : out std_logic;
-    st_prv : out std_logic_vector(1 downto 0);
-    st_pmpcfg : out std_logic_matrix(PMP_CNT-1 downto 0)(7 downto 0);
-    st_pmpaddr : out std_logic_matrix(PMP_CNT-1 downto 0)(XLEN-1 downto 0);
-    bu_cacheflush : out std_logic;
-    dbg_dato : out std_logic_vector(XLEN-1 downto 0);
-    dbg_ack : out std_logic;
-    dbg_bp : out std_logic
+    rstn                 : in  std_logic;
+    clk                  : in  std_logic;
+    if_stall_nxt_pc      : in  std_logic;
+    if_parcel            : in  std_logic_vector(PARCEL_SIZE-1 downto 0);
+    if_parcel_pc         : in  std_logic_vector(XLEN-1 downto 0);
+    if_parcel_valid      : in  std_logic_vector(PARCEL_SIZE/16-1 downto 0);
+    if_parcel_misaligned : in  std_logic;
+    if_parcel_page_fault : in  std_logic;
+    dmem_q               : in  std_logic_vector(XLEN-1 downto 0);
+    dmem_ack             : in  std_logic;
+    dmem_err             : in  std_logic;
+    dmem_misaligned      : in  std_logic;
+    dmem_page_fault      : in  std_logic;
+    ext_nmi              : in  std_logic;
+    ext_tint             : in  std_logic;
+    ext_sint             : in  std_logic;
+    ext_int              : in  std_logic_vector(3 downto 0);
+    dbg_stall            : in  std_logic;
+    dbg_strb             : in  std_logic;
+    dbg_we               : in  std_logic;
+    dbg_addr             : in  std_logic_vector(PLEN-1 downto 0);
+    dbg_dati             : in  std_logic_vector(XLEN-1 downto 0);
+    if_nxt_pc            : out std_logic_vector(XLEN-1 downto 0);
+    if_stall             : out std_logic;
+    if_flush             : out std_logic;
+    dmem_adr             : out std_logic_vector(XLEN-1 downto 0);
+    dmem_d               : out std_logic_vector(XLEN-1 downto 0);
+    dmem_we              : out std_logic;
+    dmem_size            : out std_logic_vector(2 downto 0);
+    dmem_req             : out std_logic;
+    st_prv               : out std_logic_vector(1 downto 0);
+    st_pmpcfg            : out std_logic_matrix(PMP_CNT-1 downto 0)(7 downto 0);
+    st_pmpaddr           : out std_logic_matrix(PMP_CNT-1 downto 0)(XLEN-1 downto 0);
+    bu_cacheflush        : out std_logic;
+    dbg_dato             : out std_logic_vector(XLEN-1 downto 0);
+    dbg_ack              : out std_logic;
+    dbg_bp               : out std_logic
   );
 end entity pu_riscv_core_unit_dut;

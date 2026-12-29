@@ -9,11 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-BFM for MPSoC                                      //
-//              Bus Functional Model for MPSoC                                //
-//              RISC-V bus functional model                                  //
+//              MPSoC-RISCV CPU                                               //
+//              BFM testbench                                                 //
+//              Class-based verification for BackBone                         //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2018-2019 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,7 +39,6 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
 `include "pu_riscv_bfm_driver.svh"
 
 // Exercise the real BB adapter and its memory responder without the processor.
@@ -48,6 +48,10 @@ module pu_riscv_bfm_bb #(
   parameter integer PLEN        = XLEN,
   parameter integer MEM_LATENCY = 1
 );
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Single outstanding, full-width processor transactions.
   wire            clk;
   wire            rst_n;
@@ -63,16 +67,19 @@ module pu_riscv_bfm_bb #(
 
   // Index one carries data responses. The instruction port is unused.
   wire                        req_valid;
-  wire                        rsp_ready;
-  wire [  PLEN-1:0]           req_addr;
-  wire [       1:0]           rsp_valid;
-  wire                        req_write;
-  wire [XLEN/8-1:0]           req_strb;
-  wire [  XLEN-1:0]           req_wdata;
-  wire [       1:0][XLEN-1:0] rsp_rdata;
   wire [       1:0]           req_ready;
+  wire                        req_write;
+  wire [  PLEN-1:0]           req_addr;
+  wire [  XLEN-1:0]           req_wdata;
+  wire [XLEN/8-1:0]           req_strb;
+  wire [       1:0]           rsp_valid;
+  wire                        rsp_ready;
+  wire [       1:0][XLEN-1:0] rsp_rdata;
   wire [       1:0]           rsp_error;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // Keep the stimulus and scoreboard identical across all six protocols.
   pu_riscv_bfm_driver #(
     .XLEN       (XLEN),

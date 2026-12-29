@@ -10,10 +10,11 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              Core - Core                                                   --
---              AMBA4 AHB-Lite Bus Interface                                  --
+--              pu_riscv_bp Verilog binding                                   --
+--              VHDL types                                                    --
 --                                                                            --
 --------------------------------------------------------------------------------
+
 -- Copyright (c) 2017-2018 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,63 +39,68 @@
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
 -- Bind the VERILOG implementation and verify the build selection.
 architecture verilog_target of pu_riscv_bp_unit_dut is
+    ----------------------------------------------------------------------------
+    -- Components
+    ----------------------------------------------------------------------------
     component pu_riscv_bp is
       generic (
         -- Match the word width and implementation parameters to the selected DUT.
-        XLEN : integer;
-        HAS_BPU : integer;
-        BP_GLOBAL_BITS : integer;
-        BP_LOCAL_BITS : integer;
+        XLEN              : integer;
+        HAS_BPU           : integer;
+        BP_GLOBAL_BITS    : integer;
+        BP_LOCAL_BITS     : integer;
         BP_LOCAL_BITS_LSB : integer;
-        TECHNOLOGY : string;
-        AVOID_X : integer;
-        PC_INIT : std_logic_vector(XLEN - 1 downto 0)
+        TECHNOLOGY        : string;
+        AVOID_X           : integer;
+        PC_INIT           : std_logic_vector(XLEN - 1 downto 0)
       );
       port (
         -- Clock, reset and component signals used by the directed scenario.
-        rst_ni : in std_logic;
-        clk_i : in std_logic;
-        id_stall_i : in std_logic;
-        if_parcel_pc_i : in std_logic_vector(XLEN-1 downto 0);
+        rst_ni          : in  std_logic;
+        clk_i           : in  std_logic;
+        id_stall_i      : in  std_logic;
+        if_parcel_pc_i  : in  std_logic_vector(XLEN-1 downto 0);
         bp_bp_predict_o : out std_logic_vector(1 downto 0);
-        ex_pc_i : in std_logic_vector(XLEN-1 downto 0);
-        bu_bp_history_i : in std_logic_vector(BP_GLOBAL_BITS-1 downto 0);
-        bu_bp_predict_i : in std_logic_vector(1 downto 0);
-        bu_bp_btaken_i : in std_logic;
-        bu_bp_update_i : in std_logic
+        ex_pc_i         : in  std_logic_vector(XLEN-1 downto 0);
+        bu_bp_history_i : in  std_logic_vector(BP_GLOBAL_BITS-1 downto 0);
+        bu_bp_predict_i : in  std_logic_vector(1 downto 0);
+        bu_bp_btaken_i  : in  std_logic;
+        bu_bp_update_i  : in  std_logic
       );
     end component pu_riscv_bp;
 begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     assert not RTL_VHDL report "Wrong RTL selected" severity failure;
     -- Connect the selected RTL implementation to the test interface.
     u_dut : pu_riscv_bp
       generic map (
-        XLEN => XLEN,
-        HAS_BPU => 1,
-        BP_GLOBAL_BITS => BP_GLOBAL_BITS,
-        BP_LOCAL_BITS => BP_LOCAL_BITS,
+        XLEN              => XLEN,
+        HAS_BPU           => 1,
+        BP_GLOBAL_BITS    => BP_GLOBAL_BITS,
+        BP_LOCAL_BITS     => BP_LOCAL_BITS,
         BP_LOCAL_BITS_LSB => BP_LOCAL_BITS_LSB,
-        TECHNOLOGY => TECHNOLOGY,
-        AVOID_X => 0,
-        PC_INIT => PC_INIT(XLEN - 1 downto 0)
+        TECHNOLOGY        => TECHNOLOGY,
+        AVOID_X           => 0,
+        PC_INIT           => PC_INIT(XLEN - 1 downto 0)
       )
       port map (
-        rst_ni => rst_ni,
-        clk_i => clk_i,
-        id_stall_i => id_stall_i,
-        if_parcel_pc_i => if_parcel_pc_i,
+        rst_ni          => rst_ni,
+        clk_i           => clk_i,
+        id_stall_i      => id_stall_i,
+        if_parcel_pc_i  => if_parcel_pc_i,
         bp_bp_predict_o => bp_bp_predict_o,
-        ex_pc_i => ex_pc_i,
+        ex_pc_i         => ex_pc_i,
         bu_bp_history_i => bu_bp_history_i,
         bu_bp_predict_i => bu_bp_predict_i,
-        bu_bp_btaken_i => bu_bp_btaken_i,
-        bu_bp_update_i => bu_bp_update_i
+        bu_bp_btaken_i  => bu_bp_btaken_i,
+        bu_bp_update_i  => bu_bp_update_i
       );
 end architecture verilog_target;

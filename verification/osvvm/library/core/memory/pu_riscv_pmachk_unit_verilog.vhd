@@ -10,10 +10,11 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              Core - Core                                                   --
---              AMBA4 AHB-Lite Bus Interface                                  --
+--              pu_riscv_pmachk Verilog binding                               --
+--              OSVVM                                                         --
 --                                                                            --
 --------------------------------------------------------------------------------
+
 -- Copyright (c) 2017-2018 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,7 +39,6 @@
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -46,36 +46,46 @@ use work.vhdl_pkg.std_logic_matrix;
 
 -- Bind the VERILOG implementation and verify the build selection.
 architecture verilog_target of pu_riscv_pmachk_unit_dut is
+    ----------------------------------------------------------------------------
+    -- Components
+    ----------------------------------------------------------------------------
     component pu_riscv_pmachk is
       generic (
         -- Match the word width and implementation parameters to the selected DUT.
-        XLEN : integer;
-        PLEN : integer;
+        XLEN    : integer;
+        PLEN    : integer;
         PMA_CNT : integer
       );
       port (
         -- Memory attributes and physical address ranges supplied by the test.
-        pma_cfg_i : in std_logic_vector(PMA_CNT * 14 - 1 downto 0);
-        pma_adr_i : in std_logic_vector(PMA_CNT * XLEN - 1 downto 0);
-        instruction_i : in std_logic;
-        req_i : in std_logic;
-        adr_i : in std_logic_vector(PLEN-1 downto 0);
-        size_i : in std_logic_vector(2 downto 0);
-        lock_i : in std_logic;
-        we_i : in std_logic;
-        misaligned_i : in std_logic;
-        pma_o : out std_logic_vector(13 downto 0);
-        exception_o : out std_logic;
-        misaligned_o : out std_logic;
+        pma_cfg_i         : in  std_logic_vector(PMA_CNT * 14 - 1 downto 0);
+        pma_adr_i         : in  std_logic_vector(PMA_CNT * XLEN - 1 downto 0);
+        instruction_i     : in  std_logic;
+        req_i             : in  std_logic;
+        adr_i             : in  std_logic_vector(PLEN-1 downto 0);
+        size_i            : in  std_logic_vector(2 downto 0);
+        lock_i            : in  std_logic;
+        we_i              : in  std_logic;
+        misaligned_i      : in  std_logic;
+        pma_o             : out std_logic_vector(13 downto 0);
+        exception_o       : out std_logic;
+        misaligned_o      : out std_logic;
         is_cache_access_o : out std_logic;
-        is_ext_access_o : out std_logic;
-        is_tcm_access_o : out std_logic
+        is_ext_access_o   : out std_logic;
+        is_tcm_access_o   : out std_logic
       );
     end component pu_riscv_pmachk;
+
+    ----------------------------------------------------------------------------
+    -- Signals
+    ----------------------------------------------------------------------------
     -- The interface adapter preserves the component pin order.
     signal packed_pma_cfg_i : std_logic_vector(PMA_CNT * 14 - 1 downto 0);
     signal packed_pma_adr_i : std_logic_vector(PMA_CNT * XLEN - 1 downto 0);
 begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     assert not RTL_VHDL report "Wrong RTL selected" severity failure;
     -- Preserve the least significant lane at array index zero.
     gen_pma_cfg_i : for lane in pma_cfg_i'range generate
@@ -90,25 +100,25 @@ begin
     -- Connect the selected RTL implementation to the test interface.
     u_dut : pu_riscv_pmachk
       generic map (
-        XLEN => XLEN,
-        PLEN => PLEN,
+        XLEN    => XLEN,
+        PLEN    => PLEN,
         PMA_CNT => PMA_CNT
       )
       port map (
-        pma_cfg_i => packed_pma_cfg_i,
-        pma_adr_i => packed_pma_adr_i,
-        instruction_i => instruction_i,
-        req_i => req_i,
-        adr_i => adr_i,
-        size_i => size_i,
-        lock_i => lock_i,
-        we_i => we_i,
-        misaligned_i => misaligned_i,
-        pma_o => pma_o,
-        exception_o => exception_o,
-        misaligned_o => misaligned_o,
+        pma_cfg_i         => packed_pma_cfg_i,
+        pma_adr_i         => packed_pma_adr_i,
+        instruction_i     => instruction_i,
+        req_i             => req_i,
+        adr_i             => adr_i,
+        size_i            => size_i,
+        lock_i            => lock_i,
+        we_i              => we_i,
+        misaligned_i      => misaligned_i,
+        pma_o             => pma_o,
+        exception_o       => exception_o,
+        misaligned_o      => misaligned_o,
         is_cache_access_o => is_cache_access_o,
-        is_ext_access_o => is_ext_access_o,
-        is_tcm_access_o => is_tcm_access_o
+        is_ext_access_o   => is_ext_access_o,
+        is_tcm_access_o   => is_tcm_access_o
       );
 end architecture verilog_target;

@@ -9,8 +9,9 @@
 --                  |_|                                                       --
 --                                                                            --
 --                                                                            --
---              Peripheral-NTM for MPSoC                                      --
---              Neural Turing Machine for MPSoC                               --
+--              MPSoC-RISCV CPU                                               --
+--              Bus interface - Design wrapper                                --
+--              OSVVM / AHB4                                                  --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -52,7 +53,9 @@ end entity peripheral_osvvm_design;
 architecture test of peripheral_osvvm_design is
 
 begin
-
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   -- Forward the configured trace to the shared replay entry point.
   u_replay : entity work.pu_riscv_replay
     generic map (

@@ -1,3 +1,20 @@
+--------------------------------------------------------------------------------
+--                                            __ _      _     _               --
+--                                           / _(_)    | |   | |              --
+--                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              --
+--               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              --
+--              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              --
+--               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              --
+--                  | |                                                       --
+--                  |_|                                                       --
+--                                                                            --
+--                                                                            --
+--              MPSoC-RISCV CPU                                               --
+--              VHDL program target binding                                   --
+--              OSVVM / Wishbone                                              --
+--                                                                            --
+--------------------------------------------------------------------------------
+
 -- Copyright (c) 2020-2021 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -19,6 +36,8 @@
 -- THE SOFTWARE.
 --
 --------------------------------------------------------------------------------
+-- Author(s):
+--   Individual attribution not specified in the original source.
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -27,10 +46,16 @@ use work.vhdl_pkg.all;
 
 -- Keep the component declaration local to the selected RTL interface.
 architecture native of pu_riscv_program_dut is
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Each row is a PMA entry in the VHDL processor interface.
   signal cfg : std_logic_matrix(3 downto 0)(13 downto 0);
   signal adr : std_logic_matrix(3 downto 0)(XLEN - 1 downto 0);
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   assert MULT_LATENCY = 1 report "VHDL multiplier latency must be one" severity failure;
   -- Connect the physical memory attributes by region index.
   gen_pma : for i in 0 to 3 generate
@@ -41,26 +66,26 @@ begin
   -- Connect the selected RTL implementation to the test interface.
   u_dut : entity work.pu_riscv_wb
     generic map (
-      XLEN => XLEN,
-      PLEN => XLEN,
-      PARCEL_SIZE => 64,
-      MULT_LATENCY => '1',
-      IS_RV32E => '0',
-      ICACHE_SIZE => ICACHE_SIZE,
-      DCACHE_SIZE => DCACHE_SIZE,
-      ICACHE_WAYS => 1,
+      XLEN             => XLEN,
+      PLEN             => XLEN,
+      PARCEL_SIZE      => 64,
+      MULT_LATENCY     => '1',
+      IS_RV32E         => '0',
+      ICACHE_SIZE      => ICACHE_SIZE,
+      DCACHE_SIZE      => DCACHE_SIZE,
+      ICACHE_WAYS      => 1,
       WRITEBUFFER_SIZE => WRITEBUFFER_SIZE,
-      MTVEC_DEFAULT => x"0000000080000004"
+      MTVEC_DEFAULT    => x"0000000080000004"
     )
     port map (
-      HRESETn => hresetn,
-      HCLK => hclk,
-      pma_cfg_i => cfg,
-      pma_adr_i => adr,
+      HRESETn      => hresetn,
+      HCLK         => hclk,
+      pma_cfg_i    => cfg,
+      pma_adr_i    => adr,
       wb_ins_adr_o => wb_ins_adr_o,
       wb_ins_dat_o => wb_ins_dat_o,
       wb_ins_sel_o => wb_ins_sel_o,
-      wb_ins_we_o => wb_ins_we_o,
+      wb_ins_we_o  => wb_ins_we_o,
       wb_ins_cyc_o => wb_ins_cyc_o,
       wb_ins_stb_o => wb_ins_stb_o,
       wb_ins_cti_o => wb_ins_cti_o,
@@ -72,7 +97,7 @@ begin
       wb_dat_adr_o => wb_dat_adr_o,
       wb_dat_dat_o => wb_dat_dat_o,
       wb_dat_sel_o => wb_dat_sel_o,
-      wb_dat_we_o => wb_dat_we_o,
+      wb_dat_we_o  => wb_dat_we_o,
       wb_dat_stb_o => wb_dat_stb_o,
       wb_dat_cyc_o => wb_dat_cyc_o,
       wb_dat_cti_o => wb_dat_cti_o,
@@ -81,17 +106,17 @@ begin
       wb_dat_ack_i => wb_dat_ack_i,
       wb_dat_err_i => wb_dat_err_i,
       wb_dat_rty_i => wb_dat_rty_i,
-      ext_nmi => '0',
-      ext_tint => '0',
-      ext_sint => '0',
-      ext_int => (others => '0'),
-      dbg_stall => dbg_stall,
-      dbg_strb => dbg_strb,
-      dbg_we => dbg_we,
-      dbg_addr => dbg_addr,
-      dbg_dati => dbg_dati,
-      dbg_dato => dbg_dato,
-      dbg_ack => dbg_ack,
-      dbg_bp => open
+      ext_nmi      => '0',
+      ext_tint     => '0',
+      ext_sint     => '0',
+      ext_int      => (others => '0'),
+      dbg_stall    => dbg_stall,
+      dbg_strb     => dbg_strb,
+      dbg_we       => dbg_we,
+      dbg_addr     => dbg_addr,
+      dbg_dati     => dbg_dati,
+      dbg_dato     => dbg_dato,
+      dbg_ack      => dbg_ack,
+      dbg_bp       => open
     );
 end architecture;

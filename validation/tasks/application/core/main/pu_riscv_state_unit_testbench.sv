@@ -10,10 +10,11 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Core - Core                                                   //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              State unit testbench                                          //
+//              Task-based verification                                       //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -45,9 +46,14 @@ module pu_riscv_state_unit_testbench #(
 );
 `ifdef PU_RISCV_MSIM_VHDL
   // ModelSim maps a driving zero to std_logic enumeration position two.
+  // Enumeration position of '0' in VHDL std_logic.
   localparam integer LOGIC_ZERO = 2;
 `else
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // Other bindings consume the binary parameter directly.
+  // Binary zero for a directly mapped logic generic.
   localparam integer LOGIC_ZERO = 0;
 `endif
 
@@ -80,6 +86,9 @@ module pu_riscv_state_unit_testbench #(
   localparam PMP_CNT = 16;
   localparam HARTID = 0;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Drive every request and control input from the directed sequence.
   logic                      rstn;
   logic                      clk;
@@ -131,9 +140,17 @@ module pu_riscv_state_unit_testbench #(
   wire [XLEN-1:0] st_csr_rval;
   wire [    31:0] du_exceptions;
 
+  // Mirror the floating-point commit and control paths at the CSR boundary.
+  logic [4:0] fp_flags = 5'b0;
+  logic       fp_dirty = 1'b0;
+  wire  [4:0] fp_control;
+
   // Count successful comparisons in execution order.
   integer samples;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // Bind all pins explicitly so interface changes fail during elaboration.
   pu_riscv_state #(
     .XLEN                 (XLEN),
@@ -177,6 +194,10 @@ module pu_riscv_state_unit_testbench #(
     .PMP_CNT              (PMP_CNT),
     .HARTID               (HARTID)
   ) u_dut (
+    .vm_context_o (),
+    .fp_flags     (fp_flags),
+    .fp_dirty     (fp_dirty),
+    .fp_control   (fp_control),
     .rstn         (rstn),
     .clk          (clk),
     .id_pc        (id_pc),
@@ -219,6 +240,9 @@ module pu_riscv_state_unit_testbench #(
     .du_exceptions(du_exceptions)
   );
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Tasks
+  //////////////////////////////////////////////////////////////////////////////
   // Settle responses away from the rising edge, including combinational units.
   task automatic tick;
     #4;
@@ -228,6 +252,9 @@ module pu_riscv_state_unit_testbench #(
     #1;
   endtask
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   // Detect a stalled sequence independently of the scoreboard.
   initial begin : p_timeout
     #100000;
@@ -239,7 +266,7 @@ module pu_riscv_state_unit_testbench #(
   // Completion requires the full directed test, including the last comparison.
   initial begin : p_test
     run_scenarios();
-    if (samples != 19 + 2 * (PMP_CNT - 1)) begin
+    if (samples != 30 + 2 * (PMP_CNT - 1)) begin
       $fatal(1, "Incomplete state sequence");
     end
     $display("TASKS state checks=%0d", samples);

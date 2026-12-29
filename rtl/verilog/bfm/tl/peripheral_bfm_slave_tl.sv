@@ -10,10 +10,11 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Bus Interface Unit                                            //
-//              BIU Bus Interface                                             //
+//              BFM slave                                                     //
+//              TileLink bus interface                                        //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -70,6 +71,10 @@ module peripheral_bfm_slave_tl #(
   output logic [        XLEN - 1:0] tl_d_data,
   output logic                      tl_d_corrupt
 );
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // Pass the complete request and response channels without changing latency.
   peripheral_bfm_slave_generic_tl #(
     .XLEN        (XLEN),

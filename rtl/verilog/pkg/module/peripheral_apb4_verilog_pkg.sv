@@ -10,10 +10,10 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              RISC-V Package                                                //
-//              AMBA4 APB-Lite Bus Interface                                  //
+//              APB4 SystemVerilog package                                    //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -40,6 +40,9 @@
 
 package peripheral_apb4_verilog_pkg;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // APB interface widths.
   localparam PADDR_SIZE = 64;
   localparam PDATA_SIZE = 64;

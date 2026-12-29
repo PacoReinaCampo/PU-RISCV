@@ -10,10 +10,11 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              Core - Core                                                   --
---              AMBA4 AHB-Lite Bus Interface                                  --
+--              pu_riscv_membuf unit testbench                                --
+--              VHDL types                                                    --
 --                                                                            --
 --------------------------------------------------------------------------------
+
 -- Copyright (c) 2017-2018 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,7 +39,6 @@
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -48,32 +48,41 @@ use work.pu_riscv_membuf_unit_types_pkg.all;
 entity pu_riscv_membuf_unit_testbench is
   generic (
     -- Select a physical DUT interface at elaboration.
-    XLEN : positive := 32;
-    RTL_VHDL : boolean := true
+    XLEN     : positive := 32;
+    RTL_VHDL : boolean  := true
   );
 end entity pu_riscv_membuf_unit_testbench;
 
 -- Keep the component oracle independent of the stimulus and observed pins.
 architecture test of pu_riscv_membuf_unit_testbench is
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- Freeze the directed scenario configuration.
   constant DEPTH : integer := 2;
   constant DBITS : integer := XLEN;
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Only the stimulus process drives input pins.
   signal rst_ni : std_logic;
-  signal clk_i : std_logic;
-  signal clr_i : std_logic;
-  signal ena_i : std_logic;
-  signal req_i : std_logic;
-  signal d_i : std_logic_vector(DBITS-1 downto 0);
-  signal ack_i : std_logic;
+  signal clk_i  : std_logic;
+  signal clr_i  : std_logic;
+  signal ena_i  : std_logic;
+  signal req_i  : std_logic;
+  signal d_i    : std_logic_vector(DBITS-1 downto 0);
+  signal ack_i  : std_logic;
 
   -- Sample only the component outputs.
-  signal req_o : std_logic;
-  signal q_o : std_logic_vector(DBITS-1 downto 0);
+  signal req_o   : std_logic;
+  signal q_o     : std_logic_vector(DBITS-1 downto 0);
   signal empty_o : std_logic;
-  signal full_o : std_logic;
+  signal full_o  : std_logic;
 
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
   -- Ordered reference responses for RV32, independent of the sampled pins.
   function expected_rv32 return expected_array_t is
   begin
@@ -96,27 +105,30 @@ architecture test of pu_riscv_membuf_unit_testbench is
     );
   end function expected_rv32;
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   assert XLEN = 32 or XLEN = 64 report "Unsupported architectural width" severity failure;
 
   -- All controls and observed pins connect directly to this component.
   u_binding : entity work.pu_riscv_membuf_unit_dut
     generic map (
       RTL_VHDL => RTL_VHDL,
-      DEPTH => DEPTH,
-      DBITS => DBITS
+      DEPTH    => DEPTH,
+      DBITS    => DBITS
     )
     port map (
-      rst_ni => rst_ni,
-      clk_i => clk_i,
-      clr_i => clr_i,
-      ena_i => ena_i,
-      req_i => req_i,
-      d_i => d_i,
-      ack_i => ack_i,
-      req_o => req_o,
-      q_o => q_o,
+      rst_ni  => rst_ni,
+      clk_i   => clk_i,
+      clr_i   => clr_i,
+      ena_i   => ena_i,
+      req_i   => req_i,
+      d_i     => d_i,
+      ack_i   => ack_i,
+      req_o   => req_o,
+      q_o     => q_o,
       empty_o => empty_o,
-      full_o => full_o
+      full_o  => full_o
     );
 
   -- A missing completion cannot leave the simulator running indefinitely.
@@ -129,10 +141,17 @@ begin
 
   -- Own the stimulus, completed samples and expected sequence selection.
   p_verify : process
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- The monitor must supply exactly one value for every oracle entry.
     variable observed : expected_array_t(1 to 15);
-    variable count : natural := 0;
+    variable count    : natural                   := 0;
 
+    ----------------------------------------------------------------------------
+    -- Procedures
+    ----------------------------------------------------------------------------
     -- Drive edges explicitly. Sample one nanosecond after the falling edge.
     procedure tick is
     begin

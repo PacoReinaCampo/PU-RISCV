@@ -10,10 +10,10 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Bus Interface Unit                                            //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              BIU to AXI4 adapter                                           //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -135,12 +135,18 @@ module pu_riscv_biu2axi4 #(
   output reg              biu_err_o       // transfer error
 );
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // One ID and one outstanding AXI transfer. Split cache line requests into
   // single beats to preserve BIU acknowledgements and wrap addresses.
   localparam AXI_BYTES = AXI_DATA_WIDTH / 8;
   localparam CPU_BYTES = XLEN / 8;
   localparam LANE_BITS = $clog2(AXI_BYTES);
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Track the outstanding BIU request until its response.
   logic            busy;
   logic            writing;
@@ -151,6 +157,9 @@ module pu_riscv_biu2axi4 #(
   logic [     2:0] prot_q;
   logic [XLEN-1:0] write_data;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
   // Encode the last beat index for the requested burst.
   function automatic [3:0] burst_length_minus_one(input [2:0] kind);  // BIU burst encoding
     case (kind)
@@ -173,6 +182,10 @@ module pu_riscv_biu2axi4 #(
   wire [     3:0] length_i = burst_length_minus_one(biu_type_i);
   wire [PLEN-1:0] increment = PLEN'(1) << size_q;
   wire [PLEN-1:0] next_address;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   assign next_address = (biu_adro_o & ~wrap_mask) | ((biu_adro_o + increment) & wrap_mask);
   // Byte lane selected by the address.
   wire [LANE_BITS-1:0] lane = biu_adro_o[LANE_BITS-1:0];

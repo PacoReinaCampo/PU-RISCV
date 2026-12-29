@@ -10,10 +10,11 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Memory - Technology Independent (Inferrable) Memory Wrapper   //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              RAM 1r1w generic testbench                                    //
+//              Task-based verification                                       //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -47,6 +48,10 @@ module pu_riscv_ram_1r1w_generic_testbench #(
   // Number of bits stored in each word.
   parameter integer DBITS = XLEN
 );
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // Replicate distinct byte patterns across both architectural widths.
   localparam integer LANES = DBITS / 8;
   // First memory word before masking.
@@ -56,6 +61,9 @@ module pu_riscv_ram_1r1w_generic_testbench #(
   // Expected result of updating only the least significant byte.
   localparam [DBITS-1:0] MERGED = {FIRST[DBITS-1:8], 8'h3C};
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Active-low reset and rising-edge clock.
   logic               rst_ni;
   // All requests change during the low phase.
@@ -75,6 +83,9 @@ module pu_riscv_ram_1r1w_generic_testbench #(
   // Independent read address.
   logic   [ABITS-1:0] raddr_i;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // Bind the memory to the selected word size.
   pu_riscv_ram_1r1w_generic #(
     .ABITS(ABITS),
@@ -92,6 +103,9 @@ module pu_riscv_ram_1r1w_generic_testbench #(
 
   `include "pu_riscv_ram_1r1w_generic_tasks.svh"
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   // Stop a stalled scenario even if no transaction completes.
   initial begin : p_timeout
     #10000;

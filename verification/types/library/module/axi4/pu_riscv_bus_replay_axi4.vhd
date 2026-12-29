@@ -10,8 +10,8 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              TestBench                                                     --
---              AXI4 bus adapter replay                                       --
+--              Bus transaction replay                                        --
+--              VHDL types / AXI4                                             --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -57,9 +57,15 @@ end entity pu_riscv_bus_replay;
 
 architecture replay of pu_riscv_bus_replay is
 
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- The simulation harness matches physical address and CPU data widths.
   constant PLEN : positive := XLEN;
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- The independent replay clock allows combinational signals to settle.
   signal hclk : std_logic := '0';
 
@@ -78,6 +84,17 @@ architecture replay of pu_riscv_bus_replay is
   signal axi4_aw_user   : std_logic_vector(10 - 1 downto 0);
   signal axi4_aw_valid  : std_logic;
   signal axi4_aw_ready  : std_logic;
+  signal axi4_w_data    : std_logic_vector(XLEN - 1 downto 0);
+  signal axi4_w_strb    : std_logic_vector(XLEN / 8 - 1 downto 0);
+  signal axi4_w_last    : std_logic;
+  signal axi4_w_user    : std_logic_vector(10 - 1 downto 0);
+  signal axi4_w_valid   : std_logic;
+  signal axi4_w_ready   : std_logic;
+  signal axi4_b_id      : std_logic_vector(10 - 1 downto 0);
+  signal axi4_b_resp    : std_logic_vector(1 downto 0);
+  signal axi4_b_user    : std_logic_vector(10 - 1 downto 0);
+  signal axi4_b_valid   : std_logic;
+  signal axi4_b_ready   : std_logic;
   signal axi4_ar_id     : std_logic_vector(10 - 1 downto 0);
   signal axi4_ar_addr   : std_logic_vector(PLEN - 1 downto 0);
   signal axi4_ar_len    : std_logic_vector(7 downto 0);
@@ -91,12 +108,6 @@ architecture replay of pu_riscv_bus_replay is
   signal axi4_ar_user   : std_logic_vector(10 - 1 downto 0);
   signal axi4_ar_valid  : std_logic;
   signal axi4_ar_ready  : std_logic;
-  signal axi4_w_data    : std_logic_vector(XLEN - 1 downto 0);
-  signal axi4_w_strb    : std_logic_vector(XLEN / 8 - 1 downto 0);
-  signal axi4_w_last    : std_logic;
-  signal axi4_w_user    : std_logic_vector(10 - 1 downto 0);
-  signal axi4_w_valid   : std_logic;
-  signal axi4_w_ready   : std_logic;
   signal axi4_r_id      : std_logic_vector(10 - 1 downto 0);
   signal axi4_r_data    : std_logic_vector(XLEN - 1 downto 0);
   signal axi4_r_resp    : std_logic_vector(1 downto 0);
@@ -104,11 +115,6 @@ architecture replay of pu_riscv_bus_replay is
   signal axi4_r_user    : std_logic_vector(10 - 1 downto 0);
   signal axi4_r_valid   : std_logic;
   signal axi4_r_ready   : std_logic;
-  signal axi4_b_id      : std_logic_vector(10 - 1 downto 0);
-  signal axi4_b_resp    : std_logic_vector(1 downto 0);
-  signal axi4_b_user    : std_logic_vector(10 - 1 downto 0);
-  signal axi4_b_valid   : std_logic;
-  signal axi4_b_ready   : std_logic;
   signal biu_stb_i      : std_logic;
   signal biu_stb_ack_o  : std_logic;
   signal biu_d_ack_o    : std_logic;
@@ -125,7 +131,9 @@ architecture replay of pu_riscv_bus_replay is
   signal biu_err_o      : std_logic;
 
 begin
-
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   -- Bind every input and output explicitly to detect interface drift.
   u_adapter : entity work.pu_riscv_biu2axi4
     generic map (
@@ -198,7 +206,14 @@ begin
   -- Drive inputs during the low phase, then compare and advance the adapter.
   p_replay : process
 
+    ----------------------------------------------------------------------------
+    -- Files
+    ----------------------------------------------------------------------------
     file stream : text open read_mode is TRACE_FILE;
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Track completeness separately from numerical comparisons.
     variable row        : line;
     variable cycle      : natural := 0;
@@ -267,8 +282,10 @@ begin
     variable ref_biu_ack_o      : std_logic;
     variable ref_biu_err_o      : std_logic;
 
+    ----------------------------------------------------------------------------
+    -- Procedures
+    ----------------------------------------------------------------------------
     -- Ignore only unknown reference bits. A known bit must match exactly.
-
     procedure compare (
       -- Name of the signal being compared.
       constant LABEL_TEXT : in string;
@@ -304,7 +321,6 @@ begin
     end procedure compare;
 
   begin
-
     while not endfile(stream) loop
       readline(stream, row);
 

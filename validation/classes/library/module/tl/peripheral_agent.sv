@@ -9,10 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              PU-RISCV                                                      //
-//              Processor verification                                        //
+//              MPSoC-RISCV CPU                                               //
+//              Agent                                                         //
+//              Class-based verification for TileLink                         //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -39,10 +41,17 @@
 
 // Number rising edges after reset. Sampling before the first reset ignores uninitialized flops.
 class peripheral_agent;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Variables
+  //////////////////////////////////////////////////////////////////////////////
   // Reset starts a fresh execution epoch.
   bit active;
   int unsigned cycle;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
   // Restart cycle accounting at reset.
   function void start_epoch();
     active = 1'b1;

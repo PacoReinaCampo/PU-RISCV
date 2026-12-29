@@ -10,10 +10,10 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Core - Data Memory Access Block                               //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              Data memory controller                                        //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -146,6 +146,7 @@ module pu_riscv_dmem_ctrl #(
   // An unaligned main-memory access is checked as a whole before being
   // replayed as bytes. Hold the original request in the queue until done.
   localparam LANE_BITS = $clog2(XLEN / 8);
+  // Keep the original address, payload and protection during a split access.
   logic [         13:0] attributes;
   logic                 split_active;
   logic                 split_probe;
@@ -157,8 +158,10 @@ module pu_riscv_dmem_ctrl #(
   logic [          2:0] split_prot;
   logic [          2:0] split_index;
   logic [          2:0] split_last;
+  // Capture each acknowledged byte before advancing to the next lane.
   logic [     XLEN-1:0] response;
   logic                 beat_ack;
+  // Place and extract a byte at the lane selected by the current physical address.
   wire  [     PLEN-1:0] split_address = split_base + split_index;
   wire  [LANE_BITS-1:0] lane = split_address[LANE_BITS-1:0];
   wire  [          7:0] store_byte = split_payload >> (8 * split_index);
@@ -270,6 +273,9 @@ module pu_riscv_dmem_ctrl #(
   assign queue_d[XLEN]            = mem_we_i;
   assign queue_d[XLEN-1:0]        = mem_d_i;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // Buffer memory requests until the downstream path accepts them.
   pu_riscv_membuf #(
     .DEPTH(2),
@@ -302,6 +308,7 @@ module pu_riscv_dmem_ctrl #(
   assign queue_q     = translated_data;
   assign access_mode = vm_context_i[4] === 1'b1 ? vm_context_i[3:2] : st_prv_i;
 
+  // Resolve the data address and check the effective privilege on a page walk.
   pu_riscv_page_walk #(
     .XLEN       (XLEN),
     .PLEN       (PLEN),
@@ -351,6 +358,7 @@ module pu_riscv_dmem_ctrl #(
     .we_i         (1'b0),
     .exception_o  (walk_pmp_error)
   );
+  // Check that the page table entry resides in a readable physical region.
   pu_riscv_pmachk #(
     .XLEN   (XLEN),
     .PLEN   (PLEN),
@@ -386,6 +394,7 @@ module pu_riscv_dmem_ctrl #(
   wire        assist;
   assign assist = preq && misaligned && main_memory && !plock && !end_offset[12] &&
     (psize == HWORD || psize == WORD || (XLEN == 64 && psize == DWORD));
+  // Select a complete request or one byte of a split access after permission checks.
   wire            pass_request = !misaligned && !split_probe && !exception;
   wire            request_valid = split_active ? split_issue : buf_req;
   wire [PLEN-1:0] request_address = split_active ? split_address : translated_address;
@@ -536,6 +545,9 @@ module pu_riscv_dmem_ctrl #(
     .exception_o(pmp_exception)
   );
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Generate
+  //////////////////////////////////////////////////////////////////////////////
   // Hookup Cache, TCM, external-interface
   generate
     // Route eligible memory accesses through the cache.
@@ -590,19 +602,26 @@ module pu_riscv_dmem_ctrl #(
       );
     end else begin : gen_no_cache  // Use the uncached memory path.
       // No cache
-      assign cache_q        = 'h0;
-      assign cache_ack      = 1'b0;
-      assign biu_stb[CACHE] = 1'b0;
-      assign cache_err      = 1'b0;
-      assign dcflush_rdy_o  = 1'b1;
+      assign cache_q         = 'h0;
+      assign cache_ack       = 1'b0;
+      // Drive every input of the disabled cache port of the BIU multiplexer.
+      assign biu_stb[CACHE]  = 1'b0;
+      assign biu_adri[CACHE] = '0;
+      assign biu_size[CACHE] = '0;
+      assign biu_type[CACHE] = '0;
+      assign biu_we[CACHE]   = 1'b0;
+      assign biu_lock[CACHE] = 1'b0;
+      assign biu_prot[CACHE] = '0;
+      assign biu_d[CACHE]    = '0;
+      assign cache_err       = 1'b0;
+      assign dcflush_rdy_o   = 1'b1;
     end
 
     // Instantiate TCM block
     // TO-DO: speculative read (vmadr)
     //        needs write buffer (clear write when not qualified)
 
-    if (DTCM_SIZE > 0) begin : gen_tcm
-    end else begin : gen_no_tcm  // Route accesses without tightly coupled memory.
+    if (DTCM_SIZE <= 0) begin : gen_no_tcm  // Route accesses without tightly coupled memory.
       // No TCM
       assign tcm_q   = 'h0;
       assign tcm_ack = 1'b0;
@@ -625,6 +644,12 @@ module pu_riscv_dmem_ctrl #(
       end
     end
 
+    // A translation fault never advances to the registered physical request.
+    // Only upstream faults can cancel that request. Feeding the external
+    // response back into its own strobe or clear would form a logic loop.
+    wire ext_cancel = mem_misaligned_o | pma_exception | pmp_exception | cache_err | walk_access_error;
+    wire ext_request = ext_access_req & ~misaligned & ~split_probe & ~ext_cancel;
+
     // Route uncached accesses to the external data interface.
     pu_riscv_dext #(
       .XLEN (XLEN),
@@ -633,9 +658,9 @@ module pu_riscv_dmem_ctrl #(
     ) u_dext (
       .rst_ni(rst_ni),
       .clk_i (clk_i),
-      .clr_i (exception),
+      .clr_i (ext_cancel),
 
-      .mem_req_i    (ext_access_req & pass_request),
+      .mem_req_i    (ext_request),
       .mem_adr_i    (padr),
       .mem_size_i   (psize),
       .mem_type_i   (peripheral_biu_verilog_pkg::SINGLE),

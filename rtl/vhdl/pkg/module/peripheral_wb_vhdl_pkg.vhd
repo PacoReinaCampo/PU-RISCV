@@ -10,8 +10,8 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              RISC-V Package                                                --
---              AMBA4 AHB-Lite Bus Interface                                  --
+--              Interface package                                             --
+--              Wishbone interface                                            --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -47,6 +47,9 @@ use ieee.math_real.all;
 -- Shared definitions for WB.
 package peripheral_wb_vhdl_pkg is
 
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- Wishbone cycle type encodings.
   constant CLASSIC_CYCLE : std_logic := '0';
   constant BURST_CYCLE   : std_logic := '1';

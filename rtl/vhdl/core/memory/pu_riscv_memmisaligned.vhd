@@ -11,7 +11,6 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Core - Misalignment Check                                     --
---              AMBA4 AHB-Lite Bus Interface                                  --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -38,7 +37,6 @@
 --------------------------------------------------------------------------------
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
-
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -72,14 +70,14 @@ end pu_riscv_memmisaligned;
 -- Compare low address bits with the alignment required by the transfer size.
 architecture rtl of pu_riscv_memmisaligned is
   ------------------------------------------------------------------------------
-  -- Variables
+  -- Signals
   ------------------------------------------------------------------------------
   -- Address alignment check.
   signal misaligned : std_logic;
 
 begin
   ------------------------------------------------------------------------------
-  -- Module Body
+  -- Body
   ------------------------------------------------------------------------------
   -- Check alignment.
   p_check_alignment : process (adr_i, instruction_i, size_i)

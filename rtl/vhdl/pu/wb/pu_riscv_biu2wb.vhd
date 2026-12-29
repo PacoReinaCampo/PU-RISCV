@@ -10,8 +10,8 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              Bus Interface Unit                                            --
---              Wishbone Bus Interface                                        --
+--              Bus interface unit                                            --
+--              Wishbone interface                                            --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -57,40 +57,40 @@ entity pu_riscv_biu2wb is
   );
   port (
     -- Active-low reset for the bus interface.
-    hresetn : in    std_logic;
+    hresetn : in std_logic;
     -- Clock for the processor and memory links.
-    hclk : in    std_logic;
+    hclk : in std_logic;
 
     -- Wishbone Bus
-    wb_adr_o : out   std_logic_vector(PLEN - 1 downto 0);
-    wb_dat_o : out   std_logic_vector(XLEN - 1 downto 0);
-    wb_sel_o : out   std_logic_vector(XLEN / 8 - 1 downto 0);
-    wb_we_o  : out   std_logic;
-    wb_stb_o : out   std_logic;
-    wb_cyc_o : out   std_logic;
-    wb_cti_o : out   std_logic_vector(2 downto 0);
-    wb_bte_o : out   std_logic_vector(1 downto 0);
-    wb_dat_i : in    std_logic_vector(XLEN - 1 downto 0);
-    wb_ack_i : in    std_logic;
-    wb_err_i : in    std_logic;
-    wb_rty_i : in    std_logic_vector(2 downto 0);
+    wb_adr_o : out std_logic_vector(PLEN - 1 downto 0);
+    wb_dat_o : out std_logic_vector(XLEN - 1 downto 0);
+    wb_sel_o : out std_logic_vector(XLEN / 8 - 1 downto 0);
+    wb_we_o  : out std_logic;
+    wb_stb_o : out std_logic;
+    wb_cyc_o : out std_logic;
+    wb_cti_o : out std_logic_vector(2 downto 0);
+    wb_bte_o : out std_logic_vector(1 downto 0);
+    wb_dat_i : in  std_logic_vector(XLEN - 1 downto 0);
+    wb_ack_i : in  std_logic;
+    wb_err_i : in  std_logic;
+    wb_rty_i : in  std_logic_vector(2 downto 0);
 
     -- BIU Bus (Core ports)
-    biu_stb_i     : in    std_logic;                    -- strobe
-    biu_stb_ack_o : out   std_logic;                    -- strobe acknowledge; can send new strobe
-    biu_d_ack_o   : out   std_logic;                    -- data acknowledge (send new biu_d_i); for pipelined buses
-    biu_adri_i    : in    std_logic_vector(PLEN - 1 downto 0);
-    biu_adro_o    : out   std_logic_vector(PLEN - 1 downto 0);
-    biu_size_i    : in    std_logic_vector(2 downto 0); -- transfer size
-    biu_type_i    : in    std_logic_vector(2 downto 0); -- burst type
-    biu_prot_i    : in    std_logic_vector(2 downto 0); -- protection
+    biu_stb_i : in std_logic;                           -- strobe
+    biu_stb_ack_o : out std_logic;                      -- strobe acknowledge; can send new strobe
+    biu_d_ack_o : out std_logic;                        -- data acknowledge (send new biu_d_i); for pipelined buses
+    biu_adri_i : in  std_logic_vector(PLEN - 1 downto 0);
+    biu_adro_o : out std_logic_vector(PLEN - 1 downto 0);
+    biu_size_i : in  std_logic_vector(2 downto 0);      -- transfer size
+    biu_type_i : in std_logic_vector(2 downto 0);       -- burst type
+    biu_prot_i : in std_logic_vector(2 downto 0);       -- protection
     -- Bus transfer attributes.
-    biu_lock_i    : in    std_logic;
-    biu_we_i      : in    std_logic;
-    biu_d_i       : in    std_logic_vector(XLEN - 1 downto 0);
-    biu_q_o       : out   std_logic_vector(XLEN - 1 downto 0);
-    biu_ack_o     : out   std_logic;                    -- transfer acknowledge
-    biu_err_o     : out   std_logic                     -- transfer error
+    biu_lock_i : in  std_logic;
+    biu_we_i   : in  std_logic;
+    biu_d_i    : in  std_logic_vector(XLEN - 1 downto 0);
+    biu_q_o    : out std_logic_vector(XLEN - 1 downto 0);
+    biu_ack_o  : out std_logic;                         -- transfer acknowledge
+    biu_err_o : out std_logic                           -- transfer error
   );
 end entity pu_riscv_biu2wb;
 
@@ -98,15 +98,24 @@ end entity pu_riscv_biu2wb;
 
 architecture rtl of pu_riscv_biu2wb is
 
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- Byte lanes per processor word.
   constant LANES  : positive := XLEN / 8;
   constant OFFSET : positive := natural(log2(real(LANES)));
 
+  ------------------------------------------------------------------------------
+  -- Types
+  ------------------------------------------------------------------------------
   -- Control states for this transaction.
   type state_t is (IDLE, TRANSFER, GAP, REJECT_REQUEST);
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Current transfer phase and captured request fields.
-  signal state   : state_t;
+  signal state : state_t;
   -- Match the asynchronous reset value before the first lane decode.
   signal address : unsigned(PLEN - 1 downto 0) := (others => '0');
 
@@ -122,6 +131,9 @@ architecture rtl of pu_riscv_biu2wb is
 
   -- Expand fixed BIU bursts into independent Classic transfers.
 
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
   -- Decode the burst length for this interface.
   function extra_beats (
     -- Encoded BIU burst type.
@@ -137,7 +149,9 @@ architecture rtl of pu_riscv_biu2wb is
   end function;
 
 begin
-
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   -- Byte addresses and little-endian lanes. The existing retry vector is
   -- treated as a single retry indication if any bit is high.
   active        <= '1' when state = TRANSFER else '0';
@@ -162,6 +176,9 @@ begin
   -- and replays the same beat without acknowledging the BIU.
   p_wishbone_cycle : process (hclk, hresetn)
 
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Size of the selected transfer.
     variable transfer_size  : natural range 0 to 7;
     variable extra          : natural range 0 to 15;

@@ -11,7 +11,6 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Core - Correlating Branch Prediction Unit                     --
---              AMBA4 AHB-Lite Bus Interface                                  --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -80,13 +79,16 @@ entity pu_riscv_bp is
     ex_pc_i         : in std_logic_vector(XLEN-1 downto 0);
     bu_bp_history_i : in std_logic_vector(BP_GLOBAL_BITS-1 downto 0);  -- branch history
     bu_bp_predict_i : in std_logic_vector(1 downto 0);  -- prediction bits for branch
-    bu_bp_btaken_i  : in std_logic;
-    bu_bp_update_i  : in std_logic
+    bu_bp_btaken_i : in std_logic;
+    bu_bp_update_i : in std_logic
     );
 end pu_riscv_bp;
 
 -- Align the delayed fetch address with prediction table data.
 architecture rtl of pu_riscv_bp is
+  ------------------------------------------------------------------------------
+  -- Components
+  ------------------------------------------------------------------------------
   component pu_riscv_ram_1r1w
     generic (
       -- Address and data widths.
@@ -120,7 +122,7 @@ architecture rtl of pu_riscv_bp is
   constant MEMORY_DEPTH : integer := 2**ADR_BITS;
 
   ------------------------------------------------------------------------------
-  -- Variables
+  -- Signals
   ------------------------------------------------------------------------------
   -- Prediction table address and data.
   signal radr : std_logic_vector(ADR_BITS-1 downto 0);
@@ -134,24 +136,30 @@ architecture rtl of pu_riscv_bp is
   signal old_prediction : std_logic_vector(1 downto 0);
 
   -- A newly reset predictor defaults to strongly not taken until trained.
-  signal trained : std_logic_vector(MEMORY_DEPTH-1 downto 0);
+  signal trained          : std_logic_vector(MEMORY_DEPTH-1 downto 0);
   signal prediction_valid : std_logic;
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
+  -- Align validity with the synchronous prediction RAM and mark updated entries.
   p_track_prediction : process (clk_i, rst_ni)
   begin
     if rst_ni = '0' then
       trained <= (others => '0');
       prediction_valid <= '0';
     elsif rising_edge(clk_i) then
-      prediction_valid <= trained(to_integer(unsigned(radr)));
+      -- An unresolved fetch address cannot select a trained entry.
+      if is_x(radr) then
+        prediction_valid <= '0';
+      else
+        prediction_valid <= trained(to_integer(unsigned(radr)));
+      end if;
       if bu_bp_update_i = '1' then
         trained(to_integer(unsigned(wadr))) <= '1';
       end if;
     end if;
   end process p_track_prediction;
-  ------------------------------------------------------------------------------
-  -- Module Body
-  ------------------------------------------------------------------------------
   -- On the rising edge of clk_i, delay parcel pc.
   p_delay_parcel_pc : process (clk_i, rst_ni)
   begin

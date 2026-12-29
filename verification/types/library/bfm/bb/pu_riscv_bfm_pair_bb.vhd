@@ -10,8 +10,8 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              TestBench                                                     --
---              BB native memory checks                                       --
+--              Bus functional model package                                  --
+--              VHDL types / BackBone                                         --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -53,10 +53,17 @@ end entity pu_riscv_bfm_pair_bb;
 
 -- Use a fixed replay sequence and an independent response monitor.
 architecture test of pu_riscv_bfm_pair_bb is
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- The address width follows the selected data width for this replay.
-  constant PLEN : positive := XLEN;
+  constant PLEN         : positive := XLEN;
   constant MEMORY_DEPTH : positive := 16;
-  constant LANES : positive := XLEN / 8;
+  constant LANES        : positive := XLEN / 8;
+
+  ------------------------------------------------------------------------------
+  -- Types
+  ------------------------------------------------------------------------------
   -- Size words and byte masks from the active data width.
   subtype word_t is std_logic_vector(XLEN - 1 downto 0);
   -- Each mask bit selects one byte of the data word.
@@ -64,15 +71,21 @@ architecture test of pu_riscv_bfm_pair_bb is
   -- Retain the complete 64-bit pattern before selecting the active width.
   subtype pattern_t is std_logic_vector(63 downto 0);
 
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- Use the low XLEN bits for both RV32 and RV64.
   constant FIRST_PATTERN : pattern_t := x"0123456789ABCDEF";
-  constant LAST_PATTERN : pattern_t := x"FEDCBA9876543210";
-  constant BAD_PATTERN : pattern_t := x"FFAADD0033445566";
-  constant NEW_PATTERN : pattern_t := x"CAFEF00D76543210";
+  constant LAST_PATTERN  : pattern_t := x"FEDCBA9876543210";
+  constant BAD_PATTERN   : pattern_t := x"FFAADD0033445566";
+  constant NEW_PATTERN   : pattern_t := x"CAFEF00D76543210";
   constant EMPTY_PATTERN : pattern_t := (others => '0');
-  constant ALL_LANES : mask_t := (others => '1');
-  constant BYTE_ONE : mask_t := std_logic_vector(to_unsigned(2, LANES));
+  constant ALL_LANES     : mask_t    := (others => '1');
+  constant BYTE_ONE      : mask_t    := std_logic_vector(to_unsigned(2, LANES));
 
+  ------------------------------------------------------------------------------
+  -- Types
+  ------------------------------------------------------------------------------
   -- Keep the replay and its immutable oracle separate from sampled state.
   type operation_t is (READ_WORD, WRITE_WORD, WRITE_BYTE);
   -- Index the twelve commands in issue order.
@@ -80,14 +93,14 @@ architecture test of pu_riscv_bfm_pair_bb is
   -- Group each operation with its target and payload.
   type command_t is record
     -- Command type, target word and source pattern.
-    operation : operation_t;
+    operation  : operation_t;
     word_index : natural range 0 to MEMORY_DEPTH;
-    payload : pattern_t;
+    payload    : pattern_t;
   end record;
   -- Pair the expected read value with its expected error flag.
   type result_t is record
     -- Data and status expected when this result retires.
-    data : pattern_t;
+    data  : pattern_t;
     error : std_logic;
   end record;
   -- Index every replay command and response by its step.
@@ -96,11 +109,18 @@ architecture test of pu_riscv_bfm_pair_bb is
   type coverage_t is array (step_t) of boolean;
   -- Expected response indexed by the retired command number.
   type reference_t is array (step_t) of result_t;
+
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- Replay accesses to the first, last and first unmapped words.
   constant COMMANDS : sequence_t := ( (WRITE_WORD, 0, FIRST_PATTERN), (WRITE_WORD, 15, LAST_PATTERN), (READ_WORD, 0, EMPTY_PATTERN), (WRITE_BYTE, 0, LAST_PATTERN), (READ_WORD, 0, EMPTY_PATTERN), (READ_WORD, 15, EMPTY_PATTERN), (WRITE_WORD, 16, BAD_PATTERN), (READ_WORD, 16, BAD_PATTERN), (READ_WORD, 0, EMPTY_PATTERN), (READ_WORD, 15, EMPTY_PATTERN), (WRITE_WORD, 0, NEW_PATTERN), (READ_WORD, 0, EMPTY_PATTERN) );
-  constant MERGED_PATTERN : pattern_t := x"0123456789AB32EF";
+  constant MERGED_PATTERN : pattern_t   := x"0123456789AB32EF";
   constant REFERENCE : reference_t := ( 2 => (FIRST_PATTERN, '0'), 4 | 8 => (MERGED_PATTERN, '0'), 5 | 9 => (LAST_PATTERN, '0'), 6 | 7 => ((others => '0'), '1'), 11 => (NEW_PATTERN, '0'), others => ((others => '0'), '0') );
 
+  ------------------------------------------------------------------------------
+  -- Components
+  ------------------------------------------------------------------------------
   -- Resolve the master against the selected RTL library.
   component peripheral_bfm_master_bb is
     generic (
@@ -110,28 +130,28 @@ architecture test of pu_riscv_bfm_pair_bb is
     );
     port (
       -- Sample transfers on the rising clock edge.
-      hclk : in std_logic;
-      hreset_n : in std_logic;
-      cmd_valid : in std_logic;
-      cmd_write : in std_logic;
-      cmd_addr : in std_logic_vector(PLEN - 1 downto 0);
-      cmd_wdata : in std_logic_vector(XLEN - 1 downto 0);
-      cmd_strb : in std_logic_vector(XLEN / 8 - 1 downto 0);
-      cmd_ready : out std_logic;
+      hclk         : in  std_logic;
+      hreset_n     : in  std_logic;
+      cmd_valid    : in  std_logic;
+      cmd_write    : in  std_logic;
+      cmd_addr     : in  std_logic_vector(PLEN - 1 downto 0);
+      cmd_wdata    : in  std_logic_vector(XLEN - 1 downto 0);
+      cmd_strb     : in  std_logic_vector(XLEN / 8 - 1 downto 0);
+      cmd_ready    : out std_logic;
       result_valid : out std_logic;
       result_rdata : out std_logic_vector(XLEN - 1 downto 0);
       result_error : out std_logic;
-      result_ready : in std_logic;
-      req_valid : out std_logic;
-      rsp_ready : out std_logic;
-      req_addr : out std_logic_vector(PLEN - 1 downto 0);
-      rsp_valid : in std_logic;
-      req_write : out std_logic;
-      req_strb : out std_logic_vector(XLEN / 8 - 1 downto 0);
-      req_wdata : out std_logic_vector(XLEN - 1 downto 0);
-      rsp_rdata : in std_logic_vector(XLEN - 1 downto 0);
-      req_ready : in std_logic;
-      rsp_error : in std_logic
+      result_ready : in  std_logic;
+      req_valid    : out std_logic;
+      rsp_ready    : out std_logic;
+      req_addr     : out std_logic_vector(PLEN - 1 downto 0);
+      rsp_valid    : in  std_logic;
+      req_write    : out std_logic;
+      req_strb     : out std_logic_vector(XLEN / 8 - 1 downto 0);
+      req_wdata    : out std_logic_vector(XLEN - 1 downto 0);
+      rsp_rdata    : in  std_logic_vector(XLEN - 1 downto 0);
+      req_ready    : in  std_logic;
+      rsp_error    : in  std_logic
     );
   end component;
 
@@ -139,8 +159,8 @@ architecture test of pu_riscv_bfm_pair_bb is
   component peripheral_bfm_slave_bb is
     generic (
       -- Storage geometry and interface configuration.
-      XLEN : positive := 64;
-      PLEN : positive := 64;
+      XLEN         : positive := 64;
+      PLEN         : positive := 64;
       MEMORY_DEPTH : positive := 256
     );
     port (
@@ -160,31 +180,37 @@ architecture test of pu_riscv_bfm_pair_bb is
     );
   end component;
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Only the stimulus process drives the local command and reset inputs.
-  signal hclk : std_logic := '0';
-  signal hreset_n : std_logic := '0';
-  signal cmd_valid : std_logic := '0';
-  signal cmd_write : std_logic := '0';
-  signal cmd_addr : std_logic_vector(PLEN - 1 downto 0) := (others => '0');
-  signal cmd_wdata : std_logic_vector(XLEN - 1 downto 0) := (others => '0');
-  signal cmd_strb : std_logic_vector(XLEN / 8 - 1 downto 0) := (others => '0');
-  signal cmd_ready : std_logic;
+  signal hclk         : std_logic                               := '0';
+  signal hreset_n     : std_logic                               := '0';
+  signal cmd_valid    : std_logic                               := '0';
+  signal cmd_write    : std_logic                               := '0';
+  signal cmd_addr     : std_logic_vector(PLEN - 1 downto 0)     := (others => '0');
+  signal cmd_wdata    : std_logic_vector(XLEN - 1 downto 0)     := (others => '0');
+  signal cmd_strb     : std_logic_vector(XLEN / 8 - 1 downto 0) := (others => '0');
+  signal cmd_ready    : std_logic;
   signal result_valid : std_logic;
   signal result_rdata : std_logic_vector(XLEN - 1 downto 0);
   signal result_error : std_logic;
-  signal result_ready : std_logic := '0';
-  signal req_valid : std_logic;
-  signal rsp_ready : std_logic;
-  signal req_addr : std_logic_vector(PLEN - 1 downto 0);
-  signal rsp_valid : std_logic;
-  signal req_write : std_logic;
-  signal req_strb : std_logic_vector(XLEN / 8 - 1 downto 0);
-  signal req_wdata : std_logic_vector(XLEN - 1 downto 0);
-  signal rsp_rdata : std_logic_vector(XLEN - 1 downto 0);
-  signal req_ready : std_logic;
-  signal rsp_error : std_logic;
-  signal finished : boolean := false;
+  signal result_ready : std_logic                               := '0';
+  signal req_valid    : std_logic;
+  signal req_ready    : std_logic;
+  signal req_write    : std_logic;
+  signal req_addr     : std_logic_vector(PLEN - 1 downto 0);
+  signal req_wdata    : std_logic_vector(XLEN - 1 downto 0);
+  signal req_strb     : std_logic_vector(XLEN / 8 - 1 downto 0);
+  signal rsp_valid    : std_logic;
+  signal rsp_ready    : std_logic;
+  signal rsp_rdata    : std_logic_vector(XLEN - 1 downto 0);
+  signal rsp_error    : std_logic;
+  signal finished     : boolean                                 := false;
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   hclk <= not hclk after 5 ns;
 
   -- Bound command acceptance, result latency and end-of-test drain.
@@ -202,46 +228,46 @@ begin
       PLEN => PLEN
     )
     port map (
-      hclk => hclk,
-      hreset_n => hreset_n,
-      cmd_valid => cmd_valid,
-      cmd_write => cmd_write,
-      cmd_addr => cmd_addr,
-      cmd_wdata => cmd_wdata,
-      cmd_strb => cmd_strb,
-      cmd_ready => cmd_ready,
+      hclk         => hclk,
+      hreset_n     => hreset_n,
+      cmd_valid    => cmd_valid,
+      cmd_write    => cmd_write,
+      cmd_addr     => cmd_addr,
+      cmd_wdata    => cmd_wdata,
+      cmd_strb     => cmd_strb,
+      cmd_ready    => cmd_ready,
       result_valid => result_valid,
       result_rdata => result_rdata,
       result_error => result_error,
       result_ready => result_ready,
-      req_valid => req_valid,
-      rsp_ready => rsp_ready,
-      req_addr => req_addr,
-      rsp_valid => rsp_valid,
-      req_write => req_write,
-      req_strb => req_strb,
-      req_wdata => req_wdata,
-      rsp_rdata => rsp_rdata,
-      req_ready => req_ready,
-      rsp_error => rsp_error
+      req_valid    => req_valid,
+      rsp_ready    => rsp_ready,
+      req_addr     => req_addr,
+      rsp_valid    => rsp_valid,
+      req_write    => req_write,
+      req_strb     => req_strb,
+      req_wdata    => req_wdata,
+      rsp_rdata    => rsp_rdata,
+      req_ready    => req_ready,
+      rsp_error    => rsp_error
     );
 
   -- Return status and data through the selected bus protocol.
   u_slave : peripheral_bfm_slave_bb
     generic map (
-      XLEN => XLEN,
-      PLEN => PLEN,
+      XLEN         => XLEN,
+      PLEN         => PLEN,
       MEMORY_DEPTH => MEMORY_DEPTH
     )
     port map (
-      hclk => hclk,
-      hreset_n => hreset_n,
+      hclk      => hclk,
+      hreset_n  => hreset_n,
       req_valid => req_valid,
       rsp_ready => rsp_ready,
-      req_addr => req_addr,
+      req_addr  => req_addr,
       rsp_valid => rsp_valid,
       req_write => req_write,
-      req_strb => req_strb,
+      req_strb  => req_strb,
       req_wdata => req_wdata,
       rsp_rdata => rsp_rdata,
       req_ready => req_ready,
@@ -250,6 +276,10 @@ begin
 
   -- All local inputs change on falling edges, away from the sample edge.
   p_stimulus : process
+
+    ----------------------------------------------------------------------------
+    -- Procedures
+    ----------------------------------------------------------------------------
     -- Hold reset for three samples, then release it between clock edges.
     procedure reset_bus is
     begin
@@ -266,10 +296,10 @@ begin
     -- Change the command after acceptance to detect late payload capture.
     procedure transfer (
       -- Command direction, word position and write payload.
-      constant WR : in std_logic;
+      constant WR         : in std_logic;
       constant WORD_INDEX : in natural;
-      constant DATA : in pattern_t;
-      constant MASK : in mask_t
+      constant DATA       : in pattern_t;
+      constant MASK       : in mask_t
     ) is
     begin
       wait until falling_edge(hclk);
@@ -318,16 +348,20 @@ begin
 
   -- Own all accounting here and sample only the externally visible handshakes.
   p_monitor : process
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Track handshakes, checked results and response stalls.
-    variable accepted : natural := 0;
-    variable checked : natural := 0;
-    variable errors_seen : natural := 0;
-    variable stalled : natural := 0;
-    variable holding : boolean := false;
-    variable held_data : word_t;
-    variable held_error : std_logic;
-    variable observed : result_t;
-    variable covered : coverage_t := (others => false);
+    variable accepted    : natural    := 0;
+    variable checked     : natural    := 0;
+    variable errors_seen : natural    := 0;
+    variable stalled     : natural    := 0;
+    variable holding     : boolean    := false;
+    variable held_data   : word_t;
+    variable held_error  : std_logic;
+    variable observed    : result_t;
+    variable covered     : coverage_t := (others => false);
   begin
     loop
       wait until rising_edge(hclk);

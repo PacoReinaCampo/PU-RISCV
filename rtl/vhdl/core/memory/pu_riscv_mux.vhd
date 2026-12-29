@@ -11,7 +11,6 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Core - Bus-Interface-Unit Mux                                 --
---              AMBA4 AHB-Lite Bus Interface                                  --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -61,50 +60,53 @@ entity pu_riscv_mux is
     clk_i  : in std_logic;
 
     -- Input Ports
-    biu_req_i     : in  std_logic_vector(PORTS-1 downto 0);  -- access request
+    biu_req_i : in std_logic_vector(PORTS-1 downto 0);       -- access request
     biu_req_ack_o : out std_logic_vector(PORTS-1 downto 0);  -- biu access acknowledge
-    biu_d_ack_o   : out std_logic_vector(PORTS-1 downto 0);  -- biu early data acknowledge
-    biu_adri_i    : in  std_logic_matrix(PORTS-1 downto 0)(PLEN-1 downto 0);  -- access start address
-    biu_adro_o    : out std_logic_matrix(PORTS-1 downto 0)(PLEN-1 downto 0);  -- biu response address
-    biu_size_i    : in  std_logic_matrix(PORTS-1 downto 0)(2 downto 0);  -- access data size
-    biu_type_i    : in  std_logic_matrix(PORTS-1 downto 0)(2 downto 0);  -- access burst type
-    biu_lock_i    : in  std_logic_vector(PORTS-1 downto 0);  -- access locked access
-    biu_prot_i    : in  std_logic_matrix(PORTS-1 downto 0)(2 downto 0);  -- access protection
-    biu_we_i      : in  std_logic_vector(PORTS-1 downto 0);  -- access write enable
-    biu_d_i       : in  std_logic_matrix(PORTS-1 downto 0)(XLEN-1 downto 0);  -- access write data
-    biu_q_o       : out std_logic_matrix(PORTS-1 downto 0)(XLEN-1 downto 0);  -- access read data
-    biu_ack_o     : out std_logic_vector(PORTS-1 downto 0);  -- access acknowledge
-    biu_err_o     : out std_logic_vector(PORTS-1 downto 0);  -- access error
+    biu_d_ack_o : out std_logic_vector(PORTS-1 downto 0);    -- biu early data acknowledge
+    biu_adri_i : in std_logic_matrix(PORTS-1 downto 0)(PLEN-1 downto 0);      -- access start address
+    biu_adro_o : out std_logic_matrix(PORTS-1 downto 0)(PLEN-1 downto 0);     -- biu response address
+    biu_size_i : in std_logic_matrix(PORTS-1 downto 0)(2 downto 0);      -- access data size
+    biu_type_i : in std_logic_matrix(PORTS-1 downto 0)(2 downto 0);      -- access burst type
+    biu_lock_i : in std_logic_vector(PORTS-1 downto 0);      -- access locked access
+    biu_prot_i : in std_logic_matrix(PORTS-1 downto 0)(2 downto 0);      -- access protection
+    biu_we_i : in std_logic_vector(PORTS-1 downto 0);        -- access write enable
+    biu_d_i : in std_logic_matrix(PORTS-1 downto 0)(XLEN-1 downto 0);         -- access write data
+    biu_q_o : out std_logic_matrix(PORTS-1 downto 0)(XLEN-1 downto 0);        -- access read data
+    biu_ack_o : out std_logic_vector(PORTS-1 downto 0);      -- access acknowledge
+    biu_err_o : out std_logic_vector(PORTS-1 downto 0);      -- access error
 
     -- Output (to BIU)
-    biu_req_o     : out std_logic;      -- BIU access request
-    biu_req_ack_i : in  std_logic;      -- BIU ackowledge
-    biu_d_ack_i   : in  std_logic;      -- BIU early data acknowledge
-    biu_adri_o    : out std_logic_vector(PLEN-1 downto 0);  -- address into BIU
-    biu_adro_i    : in  std_logic_vector(PLEN-1 downto 0);  -- address from BIU
-    biu_size_o    : out std_logic_vector(2 downto 0);       -- transfer size
-    biu_type_o    : out std_logic_vector(2 downto 0);       -- burst type
-    biu_lock_o    : out std_logic;
-    biu_prot_o    : out std_logic_vector(2 downto 0);
-    biu_we_o      : out std_logic;
-    biu_d_o       : out std_logic_vector(XLEN-1 downto 0);  -- data into BIU
-    biu_q_i       : in  std_logic_vector(XLEN-1 downto 0);  -- data from BIU
-    biu_ack_i     : in  std_logic;      -- data acknowledge, 1 per data
-    biu_err_i     : in  std_logic       -- data error
+    biu_req_o : out std_logic;          -- BIU access request
+    biu_req_ack_i : in std_logic;       -- BIU ackowledge
+    biu_d_ack_i : in std_logic;         -- BIU early data acknowledge
+    biu_adri_o : out std_logic_vector(PLEN-1 downto 0);     -- address into BIU
+    biu_adro_i : in std_logic_vector(PLEN-1 downto 0);      -- address from BIU
+    biu_size_o : out std_logic_vector(2 downto 0);          -- transfer size
+    biu_type_o : out std_logic_vector(2 downto 0);          -- burst type
+    biu_lock_o : out std_logic;
+    biu_prot_o : out std_logic_vector(2 downto 0);
+    biu_we_o   : out std_logic;
+    biu_d_o    : out std_logic_vector(XLEN-1 downto 0);     -- data into BIU
+    biu_q_i : in std_logic_vector(XLEN-1 downto 0);         -- data from BIU
+    biu_ack_i : in std_logic;           -- data acknowledge, 1 per data
+    biu_err_i : in std_logic            -- data error
     );
 end pu_riscv_mux;
 
 -- Retain the selected port over the active bus transfer.
 architecture rtl of pu_riscv_mux is
+
   ------------------------------------------------------------------------------
   -- Functions
   ------------------------------------------------------------------------------
-
   -- convert burst type to counter length (actually length -1)
   function biu_type2cnt (
     -- Encoded bus transfer type.
     biu_type : std_logic_vector(2 downto 0)
     ) return std_logic_vector is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Accumulate the result of biu_type2cnt.
     variable biu_type2cnt_return : std_logic_vector(3 downto 0);
   begin
@@ -136,6 +138,9 @@ architecture rtl of pu_riscv_mux is
     -- Request vector for port selection.
     req : std_logic_vector(PORTS-1 downto 0)
     ) return std_logic is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Accumulate the result of busor.
     variable busor_return : std_logic;
   begin
@@ -173,7 +178,7 @@ architecture rtl of pu_riscv_mux is
   constant BURST : std_logic := '1';
 
   ------------------------------------------------------------------------------
-  -- Variables
+  -- Signals
   ------------------------------------------------------------------------------
   -- Request arbitration state.
   signal fsm_state     : std_logic;
@@ -188,9 +193,8 @@ architecture rtl of pu_riscv_mux is
 
 begin
   ------------------------------------------------------------------------------
-  -- Module Body
+  -- Body
   ------------------------------------------------------------------------------
-
   pending_req       <= busor(biu_req_i);
   pending_port      <= port_select(biu_req_i);
   pending_size      <= biu_size_i(pending_port);

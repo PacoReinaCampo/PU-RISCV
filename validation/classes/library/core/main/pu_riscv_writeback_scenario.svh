@@ -10,10 +10,11 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Core - Core                                                   //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              Writeback scenario                                            //
+//              Class-based verification                                      //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,7 +39,9 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
+////////////////////////////////////////////////////////////////////////////////
+// Tasks
+////////////////////////////////////////////////////////////////////////////////
 // Directed classes transactions for the writeback interface.
 task automatic run_component_scenario;
   // A byte load into x5 waits for memory and sign-extends byte lane one.
@@ -63,6 +66,38 @@ task automatic run_component_scenario;
   mem_instr_i = 32'h0000_4283;
   tick();
   check_value(wb_r_o, 8'h80);
+
+  // Floating destinations must not modify the integer register file.
+  mem_r_i     = 32'h6175_8342;
+  mem_instr_i = 32'h0000_02d3;  // FADD.S f5, f0, f0
+  tick();
+  check_value(wb_we_o, 0);
+  check_value(wb_bubble_o, 0);
+  mem_instr_i = 32'h0000_02c3;  // FMADD.S f5, f0, f0, f0
+  tick();
+  check_value(wb_we_o, 0);
+  mem_instr_i = 32'h0000_1287;  // FLH f5, 0(x0)
+  tick();
+  check_value(wb_we_o, 0);
+  mem_instr_i = 32'h0000_3427;  // FSD f0, 8(x0)
+  tick();
+  check_value(wb_we_o, 0);
+
+  // Comparisons, classification and float-to-integer conversions write x registers.
+  mem_instr_i = 32'ha000_22d3;  // FEQ.S x5, f0, f0
+  tick();
+  check_value(wb_we_o, 1);
+  check_value(wb_dst_o, 5);
+  check_value(wb_r_o, 32'h6175_8342);
+  mem_instr_i = 32'he200_12d3;  // FCLASS.D x5, f0
+  tick();
+  check_value(wb_we_o, 1);
+  mem_instr_i = 32'hc400_02d3;  // FCVT.W.H x5, f0
+  tick();
+  check_value(wb_we_o, 1);
+  mem_instr_i = 32'hc400_0053;  // FCVT.W.H x0, f0
+  tick();
+  check_value(wb_we_o, 0);
 
   // A misaligned load terminates the wait without writing a destination.
   mem_instr_i       = 32'h0000_2283;

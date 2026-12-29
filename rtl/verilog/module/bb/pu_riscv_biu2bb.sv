@@ -10,10 +10,10 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Bus Interface Unit                                            //
-//              BackBone Extended Interface                                   //
+//              BIU to BackBone adapter                                       //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -81,12 +81,23 @@ module pu_riscv_biu2bb #(
   output reg              biu_err_o       // transfer error
 );
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // BBE-1.0 uses a synchronous reset, derived from the core's HRESETn.
   // The target sees an aligned address. The BIU retains the byte offset.
   wire reset = !HRESETn;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // Byte lanes per processor word.
   localparam integer LANES = XLEN / 8;
   localparam integer OFFSET = $clog2(LANES);
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Types
+  //////////////////////////////////////////////////////////////////////////////
   // Transaction state encodings for the bus adapter.
   typedef enum logic [1:0] {
     IDLE,
@@ -103,6 +114,9 @@ module pu_riscv_biu2bb #(
   logic   [     2:0] size;
   logic   [     3:0] remaining;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
   // Fixed BIU bursts become 4, 8 or 16 independent BB-Extended transfers.
   function automatic [3:0] extra_beats(input [2:0] kind);  // BIU burst encoding
     case (kind)
@@ -124,6 +138,10 @@ module pu_riscv_biu2bb #(
   // Number of bytes covered by the active transfer.
   wire [PLEN-1:0] bytes_requested = PLEN'(1) << biu_size_i;
   wire [PLEN-1:0] next_address;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   assign next_address = (address & ~wrap_mask) | ((address + (PLEN'(1) << size)) & wrap_mask);
   // Select the participating lanes.
   wire [LANES-1:0] mask = ~({LANES{1'b1}} << (1 << size));

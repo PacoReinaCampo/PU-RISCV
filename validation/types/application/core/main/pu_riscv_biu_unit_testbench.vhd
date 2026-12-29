@@ -10,10 +10,11 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              Core - Core                                                   --
---              AMBA4 AHB-Lite Bus Interface                                  --
+--              pu_riscv_biu unit testbench                                   --
+--              VHDL types                                                    --
 --                                                                            --
 --------------------------------------------------------------------------------
+
 -- Copyright (c) 2017-2018 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,7 +39,6 @@
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -49,103 +49,112 @@ use work.vhdl_pkg.std_logic_matrix;
 entity pu_riscv_biu_unit_testbench is
   generic (
     -- Select a physical DUT interface at elaboration.
-    XLEN : positive := 32;
-    RTL_VHDL : boolean := true
+    XLEN     : positive := 32;
+    RTL_VHDL : boolean  := true
   );
 end entity pu_riscv_biu_unit_testbench;
 
 -- Keep the component oracle independent of the stimulus and observed pins.
 architecture test of pu_riscv_biu_unit_testbench is
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- Freeze the directed scenario configuration.
-  constant PLEN : integer := XLEN;
-  constant PC_INIT : std_logic_vector(63 downto 0) := x"0000000080000000";
-  constant HAS_USER : std_logic := '1';
-  constant HAS_SUPER : std_logic := '1';
-  constant HAS_HYPER : std_logic := '1';
-  constant HAS_BPU : std_logic := '1';
-  constant HAS_FPU : std_logic := '1';
-  constant HAS_MMU : std_logic := '1';
-  constant HAS_RVM : std_logic := '1';
-  constant HAS_RVA : std_logic := '1';
-  constant HAS_RVC : std_logic := '1';
-  constant IS_RV32E : std_logic := '0';
-  constant MULT_LATENCY : std_logic := '1';
-  constant BREAKPOINTS : integer := 8;
-  constant PMA_CNT : integer := 4;
-  constant PMP_CNT : integer := 16;
-  constant BP_GLOBAL_BITS : integer := 2;
-  constant BP_LOCAL_BITS : integer := 10;
-  constant BP_LOCAL_BITS_LSB : integer := 2;
-  constant ICACHE_SIZE : integer := 64;
-  constant ICACHE_BLOCK_SIZE : integer := 64;
-  constant ICACHE_WAYS : integer := 2;
-  constant ICACHE_REPLACE_ALG : integer := 0;
-  constant ITCM_SIZE : integer := 0;
-  constant DCACHE_SIZE : integer := 64;
-  constant DCACHE_BLOCK_SIZE : integer := 64;
-  constant DCACHE_WAYS : integer := 2;
-  constant DCACHE_REPLACE_ALG : integer := 0;
-  constant DTCM_SIZE : integer := 0;
-  constant WRITEBUFFER_SIZE : integer := 8;
-  constant TECHNOLOGY : string := "GENERIC";
-  constant MNMIVEC_DEFAULT : std_logic_vector(63 downto 0) := std_logic_vector(unsigned(PC_INIT) - 4);
-  constant MTVEC_DEFAULT : std_logic_vector(63 downto 0) := std_logic_vector(unsigned(PC_INIT) - 64);
-  constant HTVEC_DEFAULT : std_logic_vector(63 downto 0) := std_logic_vector(unsigned(PC_INIT) - 128);
-  constant STVEC_DEFAULT : std_logic_vector(63 downto 0) := std_logic_vector(unsigned(PC_INIT) - 192);
-  constant UTVEC_DEFAULT : std_logic_vector(63 downto 0) := std_logic_vector(unsigned(PC_INIT) - 256);
-  constant JEDEC_BANK : integer := 10;
-  constant JEDEC_MANUFACTURER_ID : std_logic_vector(7 downto 0) := x"6E";
-  constant HARTID : integer := 0;
-  constant PARCEL_SIZE : integer := 32;
+  constant PLEN                  : integer                       := XLEN;
+  constant PC_INIT               : std_logic_vector(63 downto 0) := x"0000000080000000";
+  constant HAS_USER              : std_logic                     := '1';
+  constant HAS_SUPER             : std_logic                     := '1';
+  constant HAS_HYPER             : std_logic                     := '1';
+  constant HAS_BPU               : std_logic                     := '1';
+  constant HAS_FPU               : std_logic                     := '1';
+  constant HAS_MMU               : std_logic                     := '1';
+  constant HAS_RVM               : std_logic                     := '1';
+  constant HAS_RVA               : std_logic                     := '1';
+  constant HAS_RVC               : std_logic                     := '1';
+  constant IS_RV32E              : std_logic                     := '0';
+  constant MULT_LATENCY          : std_logic                     := '1';
+  constant BREAKPOINTS           : integer                       := 8;
+  constant PMA_CNT               : integer                       := 4;
+  constant PMP_CNT               : integer                       := 16;
+  constant BP_GLOBAL_BITS        : integer                       := 2;
+  constant BP_LOCAL_BITS         : integer                       := 10;
+  constant BP_LOCAL_BITS_LSB     : integer                       := 2;
+  constant ICACHE_SIZE           : integer                       := 64;
+  constant ICACHE_BLOCK_SIZE     : integer                       := 64;
+  constant ICACHE_WAYS           : integer                       := 2;
+  constant ICACHE_REPLACE_ALG    : integer                       := 0;
+  constant ITCM_SIZE             : integer                       := 0;
+  constant DCACHE_SIZE           : integer                       := 64;
+  constant DCACHE_BLOCK_SIZE     : integer                       := 64;
+  constant DCACHE_WAYS           : integer                       := 2;
+  constant DCACHE_REPLACE_ALG    : integer                       := 0;
+  constant DTCM_SIZE             : integer                       := 0;
+  constant WRITEBUFFER_SIZE      : integer                       := 8;
+  constant TECHNOLOGY            : string                        := "GENERIC";
+  constant MNMIVEC_DEFAULT       : std_logic_vector(63 downto 0) := std_logic_vector(unsigned(PC_INIT) - 4);
+  constant MTVEC_DEFAULT         : std_logic_vector(63 downto 0) := std_logic_vector(unsigned(PC_INIT) - 64);
+  constant HTVEC_DEFAULT         : std_logic_vector(63 downto 0) := std_logic_vector(unsigned(PC_INIT) - 128);
+  constant STVEC_DEFAULT         : std_logic_vector(63 downto 0) := std_logic_vector(unsigned(PC_INIT) - 192);
+  constant UTVEC_DEFAULT         : std_logic_vector(63 downto 0) := std_logic_vector(unsigned(PC_INIT) - 256);
+  constant JEDEC_BANK            : integer                       := 10;
+  constant JEDEC_MANUFACTURER_ID : std_logic_vector(7 downto 0)  := x"6E";
+  constant HARTID                : integer                       := 0;
+  constant PARCEL_SIZE           : integer                       := 32;
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Only the stimulus process drives input pins.
-  signal hreset_n : std_logic;
-  signal hclk : std_logic;
-  signal pma_cfg_i : std_logic_matrix(PMA_CNT-1 downto 0)(13 downto 0);
-  signal pma_adr_i : std_logic_matrix(PMA_CNT-1 downto 0)(XLEN-1 downto 0);
+  signal hreset_n     : std_logic;
+  signal hclk         : std_logic;
+  signal pma_cfg_i    : std_logic_matrix(PMA_CNT-1 downto 0)(13 downto 0);
+  signal pma_adr_i    : std_logic_matrix(PMA_CNT-1 downto 0)(XLEN-1 downto 0);
   signal ibiu_stb_ack : std_logic;
-  signal ibiu_d_ack : std_logic;
-  signal ibiu_adro : std_logic_vector(PLEN-1 downto 0);
-  signal ibiu_q : std_logic_vector(XLEN-1 downto 0);
-  signal ibiu_ack : std_logic;
-  signal ibiu_err : std_logic;
+  signal ibiu_d_ack   : std_logic;
+  signal ibiu_adro    : std_logic_vector(PLEN-1 downto 0);
+  signal ibiu_q       : std_logic_vector(XLEN-1 downto 0);
+  signal ibiu_ack     : std_logic;
+  signal ibiu_err     : std_logic;
   signal dbiu_stb_ack : std_logic;
-  signal dbiu_d_ack : std_logic;
-  signal dbiu_adro : std_logic_vector(PLEN-1 downto 0);
-  signal dbiu_q : std_logic_vector(XLEN-1 downto 0);
-  signal dbiu_ack : std_logic;
-  signal dbiu_err : std_logic;
-  signal ext_nmi : std_logic;
-  signal ext_tint : std_logic;
-  signal ext_sint : std_logic;
-  signal ext_int : std_logic_vector(3 downto 0);
-  signal dbg_stall : std_logic;
-  signal dbg_strb : std_logic;
-  signal dbg_we : std_logic;
-  signal dbg_addr : std_logic_vector(PLEN-1 downto 0);
-  signal dbg_dati : std_logic_vector(XLEN-1 downto 0);
+  signal dbiu_d_ack   : std_logic;
+  signal dbiu_adro    : std_logic_vector(PLEN-1 downto 0);
+  signal dbiu_q       : std_logic_vector(XLEN-1 downto 0);
+  signal dbiu_ack     : std_logic;
+  signal dbiu_err     : std_logic;
+  signal ext_nmi      : std_logic;
+  signal ext_tint     : std_logic;
+  signal ext_sint     : std_logic;
+  signal ext_int      : std_logic_vector(3 downto 0);
+  signal dbg_stall    : std_logic;
+  signal dbg_strb     : std_logic;
+  signal dbg_we       : std_logic;
+  signal dbg_addr     : std_logic_vector(PLEN-1 downto 0);
+  signal dbg_dati     : std_logic_vector(XLEN-1 downto 0);
 
   -- Sample only the component outputs.
-  signal ibiu_stb : std_logic;
+  signal ibiu_stb  : std_logic;
   signal ibiu_adri : std_logic_vector(PLEN-1 downto 0);
   signal ibiu_size : std_logic_vector(2 downto 0);
   signal ibiu_type : std_logic_vector(2 downto 0);
-  signal ibiu_we : std_logic;
+  signal ibiu_we   : std_logic;
   signal ibiu_lock : std_logic;
   signal ibiu_prot : std_logic_vector(2 downto 0);
-  signal ibiu_d : std_logic_vector(XLEN-1 downto 0);
-  signal dbiu_stb : std_logic;
+  signal ibiu_d    : std_logic_vector(XLEN-1 downto 0);
+  signal dbiu_stb  : std_logic;
   signal dbiu_adri : std_logic_vector(PLEN-1 downto 0);
   signal dbiu_size : std_logic_vector(2 downto 0);
   signal dbiu_type : std_logic_vector(2 downto 0);
-  signal dbiu_we : std_logic;
+  signal dbiu_we   : std_logic;
   signal dbiu_lock : std_logic;
   signal dbiu_prot : std_logic_vector(2 downto 0);
-  signal dbiu_d : std_logic_vector(XLEN-1 downto 0);
-  signal dbg_dato : std_logic_vector(XLEN-1 downto 0);
-  signal dbg_ack : std_logic;
-  signal dbg_bp : std_logic;
+  signal dbiu_d    : std_logic_vector(XLEN-1 downto 0);
+  signal dbg_dato  : std_logic_vector(XLEN-1 downto 0);
+  signal dbg_ack   : std_logic;
+  signal dbg_bp    : std_logic;
 
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
   -- Ordered reference responses for RV32, independent of the sampled pins.
   function expected_rv32 return expected_array_t is
   begin
@@ -209,99 +218,102 @@ architecture test of pu_riscv_biu_unit_testbench is
     );
   end function expected_rv64;
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   assert XLEN = 32 or XLEN = 64 report "Unsupported architectural width" severity failure;
 
   -- All controls and observed pins connect directly to this component.
   u_binding : entity work.pu_riscv_biu_unit_dut
     generic map (
-      RTL_VHDL => RTL_VHDL,
-      XLEN => XLEN,
-      PLEN => PLEN,
-      PC_INIT => PC_INIT,
-      HAS_USER => HAS_USER,
-      HAS_SUPER => HAS_SUPER,
-      HAS_HYPER => HAS_HYPER,
-      HAS_BPU => HAS_BPU,
-      HAS_FPU => HAS_FPU,
-      HAS_MMU => HAS_MMU,
-      HAS_RVM => HAS_RVM,
-      HAS_RVA => HAS_RVA,
-      HAS_RVC => HAS_RVC,
-      IS_RV32E => IS_RV32E,
-      MULT_LATENCY => MULT_LATENCY,
-      BREAKPOINTS => BREAKPOINTS,
-      PMA_CNT => PMA_CNT,
-      PMP_CNT => PMP_CNT,
-      BP_GLOBAL_BITS => BP_GLOBAL_BITS,
-      BP_LOCAL_BITS => BP_LOCAL_BITS,
-      BP_LOCAL_BITS_LSB => BP_LOCAL_BITS_LSB,
-      ICACHE_SIZE => ICACHE_SIZE,
-      ICACHE_BLOCK_SIZE => ICACHE_BLOCK_SIZE,
-      ICACHE_WAYS => ICACHE_WAYS,
-      ICACHE_REPLACE_ALG => ICACHE_REPLACE_ALG,
-      ITCM_SIZE => ITCM_SIZE,
-      DCACHE_SIZE => DCACHE_SIZE,
-      DCACHE_BLOCK_SIZE => DCACHE_BLOCK_SIZE,
-      DCACHE_WAYS => DCACHE_WAYS,
-      DCACHE_REPLACE_ALG => DCACHE_REPLACE_ALG,
-      DTCM_SIZE => DTCM_SIZE,
-      WRITEBUFFER_SIZE => WRITEBUFFER_SIZE,
-      TECHNOLOGY => TECHNOLOGY,
-      MNMIVEC_DEFAULT => MNMIVEC_DEFAULT,
-      MTVEC_DEFAULT => MTVEC_DEFAULT,
-      HTVEC_DEFAULT => HTVEC_DEFAULT,
-      STVEC_DEFAULT => STVEC_DEFAULT,
-      UTVEC_DEFAULT => UTVEC_DEFAULT,
-      JEDEC_BANK => JEDEC_BANK,
+      RTL_VHDL              => RTL_VHDL,
+      XLEN                  => XLEN,
+      PLEN                  => PLEN,
+      PC_INIT               => PC_INIT,
+      HAS_USER              => HAS_USER,
+      HAS_SUPER             => HAS_SUPER,
+      HAS_HYPER             => HAS_HYPER,
+      HAS_BPU               => HAS_BPU,
+      HAS_FPU               => HAS_FPU,
+      HAS_MMU               => HAS_MMU,
+      HAS_RVM               => HAS_RVM,
+      HAS_RVA               => HAS_RVA,
+      HAS_RVC               => HAS_RVC,
+      IS_RV32E              => IS_RV32E,
+      MULT_LATENCY          => MULT_LATENCY,
+      BREAKPOINTS           => BREAKPOINTS,
+      PMA_CNT               => PMA_CNT,
+      PMP_CNT               => PMP_CNT,
+      BP_GLOBAL_BITS        => BP_GLOBAL_BITS,
+      BP_LOCAL_BITS         => BP_LOCAL_BITS,
+      BP_LOCAL_BITS_LSB     => BP_LOCAL_BITS_LSB,
+      ICACHE_SIZE           => ICACHE_SIZE,
+      ICACHE_BLOCK_SIZE     => ICACHE_BLOCK_SIZE,
+      ICACHE_WAYS           => ICACHE_WAYS,
+      ICACHE_REPLACE_ALG    => ICACHE_REPLACE_ALG,
+      ITCM_SIZE             => ITCM_SIZE,
+      DCACHE_SIZE           => DCACHE_SIZE,
+      DCACHE_BLOCK_SIZE     => DCACHE_BLOCK_SIZE,
+      DCACHE_WAYS           => DCACHE_WAYS,
+      DCACHE_REPLACE_ALG    => DCACHE_REPLACE_ALG,
+      DTCM_SIZE             => DTCM_SIZE,
+      WRITEBUFFER_SIZE      => WRITEBUFFER_SIZE,
+      TECHNOLOGY            => TECHNOLOGY,
+      MNMIVEC_DEFAULT       => MNMIVEC_DEFAULT,
+      MTVEC_DEFAULT         => MTVEC_DEFAULT,
+      HTVEC_DEFAULT         => HTVEC_DEFAULT,
+      STVEC_DEFAULT         => STVEC_DEFAULT,
+      UTVEC_DEFAULT         => UTVEC_DEFAULT,
+      JEDEC_BANK            => JEDEC_BANK,
       JEDEC_MANUFACTURER_ID => JEDEC_MANUFACTURER_ID,
-      HARTID => HARTID,
-      PARCEL_SIZE => PARCEL_SIZE
+      HARTID                => HARTID,
+      PARCEL_SIZE           => PARCEL_SIZE
     )
     port map (
-      hreset_n => hreset_n,
-      hclk => hclk,
-      pma_cfg_i => pma_cfg_i,
-      pma_adr_i => pma_adr_i,
+      hreset_n     => hreset_n,
+      hclk         => hclk,
+      pma_cfg_i    => pma_cfg_i,
+      pma_adr_i    => pma_adr_i,
       ibiu_stb_ack => ibiu_stb_ack,
-      ibiu_d_ack => ibiu_d_ack,
-      ibiu_adro => ibiu_adro,
-      ibiu_q => ibiu_q,
-      ibiu_ack => ibiu_ack,
-      ibiu_err => ibiu_err,
+      ibiu_d_ack   => ibiu_d_ack,
+      ibiu_adro    => ibiu_adro,
+      ibiu_q       => ibiu_q,
+      ibiu_ack     => ibiu_ack,
+      ibiu_err     => ibiu_err,
       dbiu_stb_ack => dbiu_stb_ack,
-      dbiu_d_ack => dbiu_d_ack,
-      dbiu_adro => dbiu_adro,
-      dbiu_q => dbiu_q,
-      dbiu_ack => dbiu_ack,
-      dbiu_err => dbiu_err,
-      ext_nmi => ext_nmi,
-      ext_tint => ext_tint,
-      ext_sint => ext_sint,
-      ext_int => ext_int,
-      dbg_stall => dbg_stall,
-      dbg_strb => dbg_strb,
-      dbg_we => dbg_we,
-      dbg_addr => dbg_addr,
-      dbg_dati => dbg_dati,
-      ibiu_stb => ibiu_stb,
-      ibiu_adri => ibiu_adri,
-      ibiu_size => ibiu_size,
-      ibiu_type => ibiu_type,
-      ibiu_we => ibiu_we,
-      ibiu_lock => ibiu_lock,
-      ibiu_prot => ibiu_prot,
-      ibiu_d => ibiu_d,
-      dbiu_stb => dbiu_stb,
-      dbiu_adri => dbiu_adri,
-      dbiu_size => dbiu_size,
-      dbiu_type => dbiu_type,
-      dbiu_we => dbiu_we,
-      dbiu_lock => dbiu_lock,
-      dbiu_prot => dbiu_prot,
-      dbiu_d => dbiu_d,
-      dbg_dato => dbg_dato,
-      dbg_ack => dbg_ack,
-      dbg_bp => dbg_bp
+      dbiu_d_ack   => dbiu_d_ack,
+      dbiu_adro    => dbiu_adro,
+      dbiu_q       => dbiu_q,
+      dbiu_ack     => dbiu_ack,
+      dbiu_err     => dbiu_err,
+      ext_nmi      => ext_nmi,
+      ext_tint     => ext_tint,
+      ext_sint     => ext_sint,
+      ext_int      => ext_int,
+      dbg_stall    => dbg_stall,
+      dbg_strb     => dbg_strb,
+      dbg_we       => dbg_we,
+      dbg_addr     => dbg_addr,
+      dbg_dati     => dbg_dati,
+      ibiu_stb     => ibiu_stb,
+      ibiu_adri    => ibiu_adri,
+      ibiu_size    => ibiu_size,
+      ibiu_type    => ibiu_type,
+      ibiu_we      => ibiu_we,
+      ibiu_lock    => ibiu_lock,
+      ibiu_prot    => ibiu_prot,
+      ibiu_d       => ibiu_d,
+      dbiu_stb     => dbiu_stb,
+      dbiu_adri    => dbiu_adri,
+      dbiu_size    => dbiu_size,
+      dbiu_type    => dbiu_type,
+      dbiu_we      => dbiu_we,
+      dbiu_lock    => dbiu_lock,
+      dbiu_prot    => dbiu_prot,
+      dbiu_d       => dbiu_d,
+      dbg_dato     => dbg_dato,
+      dbg_ack      => dbg_ack,
+      dbg_bp       => dbg_bp
     );
 
   -- A missing completion cannot leave the simulator running indefinitely.
@@ -314,10 +326,17 @@ begin
 
   -- Own the stimulus, completed samples and expected sequence selection.
   p_verify : process
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- The monitor must supply exactly one value for every oracle entry.
     variable observed : expected_array_t(1 to 25);
-    variable count : natural := 0;
+    variable count    : natural                   := 0;
 
+    ----------------------------------------------------------------------------
+    -- Procedures
+    ----------------------------------------------------------------------------
     -- Drive edges explicitly. Sample one nanosecond after the falling edge.
     procedure tick is
     begin
@@ -330,8 +349,11 @@ begin
 
     -- Apply directed transactions and capture responses after settling.
     procedure exercise is
+      --------------------------------------------------------------------------
+      -- Variables
+      --------------------------------------------------------------------------
       -- A single instruction may produce exactly one data transfer.
-      variable store_seen : boolean := false;
+      variable store_seen   : boolean := false;
       variable data_pending : boolean := false;
     begin
       hreset_n <= '0';

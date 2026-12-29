@@ -1,18 +1,20 @@
---//////////////////////////////////////////////////////////////////////////////
---                                            __ _      _     _               //
---                                           / _(_)    | |   | |              //
---                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              //
---               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              //
---              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              //
---               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              //
---                  | |                                                       //
---                  |_|                                                       //
---                                                                            //
---                                                                            //
---              Peripheral-NTM for MPSoC                                      //
---              Neural Turing Machine for MPSoC                               //
---                                                                            //
---//////////////////////////////////////////////////////////////////////////////
+--------------------------------------------------------------------------------
+--                                            __ _      _     _               --
+--                                           / _(_)    | |   | |              --
+--                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              --
+--               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              --
+--              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              --
+--               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              --
+--                  | |                                                       --
+--                  |_|                                                       --
+--                                                                            --
+--                                                                            --
+--              MPSoC-RISCV CPU                                               --
+--              Bus functional model for the master                           --
+--              AXI4 interface                                                --
+--                                                                            --
+--------------------------------------------------------------------------------
+
 -- Copyright (c) 2022-2025 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -33,7 +35,7 @@
 -- OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 -- THE SOFTWARE.
 --
---//////////////////////////////////////////////////////////////////////////////
+--------------------------------------------------------------------------------
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
@@ -45,75 +47,78 @@ use ieee.numeric_std.all;
 entity peripheral_bfm_master_axi4 is
   generic (
     -- Data width, address width and AXI sideband dimensions.
-    XLEN : positive := 64;
-    PLEN : positive := 64;
-    AXI_ID_WIDTH : positive := 10;
+    XLEN           : positive := 64;
+    PLEN           : positive := 64;
+    AXI_ID_WIDTH   : positive := 10;
     AXI_USER_WIDTH : positive := 10
   );
   port (
     -- Active-low asynchronous reset, bus clock and channel payloads.
-    hreset_n : in std_logic;
-    hclk : in std_logic;
-    cmd_valid : in std_logic;
-    cmd_ready : out std_logic;
-    cmd_write : in std_logic;
-    cmd_addr : in std_logic_vector(PLEN - 1 downto 0);
-    cmd_wdata : in std_logic_vector(XLEN - 1 downto 0);
-    cmd_strb : in std_logic_vector(XLEN / 8 - 1 downto 0);
-    result_valid : out std_logic;
-    result_ready : in std_logic;
-    result_rdata : out std_logic_vector(XLEN - 1 downto 0);
-    result_error : out std_logic;
-    axi4_aw_id : out std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-    axi4_aw_addr : out std_logic_vector(PLEN - 1 downto 0);
-    axi4_aw_len : out std_logic_vector(7 downto 0);
-    axi4_aw_size : out std_logic_vector(2 downto 0);
-    axi4_aw_burst : out std_logic_vector(1 downto 0);
-    axi4_aw_lock : out std_logic;
-    axi4_aw_cache : out std_logic_vector(3 downto 0);
-    axi4_aw_prot : out std_logic_vector(2 downto 0);
-    axi4_aw_qos : out std_logic_vector(3 downto 0);
+    hreset_n       : in  std_logic;
+    hclk           : in  std_logic;
+    cmd_valid      : in  std_logic;
+    cmd_ready      : out std_logic;
+    cmd_write      : in  std_logic;
+    cmd_addr       : in  std_logic_vector(PLEN - 1 downto 0);
+    cmd_wdata      : in  std_logic_vector(XLEN - 1 downto 0);
+    cmd_strb       : in  std_logic_vector(XLEN / 8 - 1 downto 0);
+    result_valid   : out std_logic;
+    result_ready   : in  std_logic;
+    result_rdata   : out std_logic_vector(XLEN - 1 downto 0);
+    result_error   : out std_logic;
+    axi4_aw_id     : out std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    axi4_aw_addr   : out std_logic_vector(PLEN - 1 downto 0);
+    axi4_aw_len    : out std_logic_vector(7 downto 0);
+    axi4_aw_size   : out std_logic_vector(2 downto 0);
+    axi4_aw_burst  : out std_logic_vector(1 downto 0);
+    axi4_aw_lock   : out std_logic;
+    axi4_aw_cache  : out std_logic_vector(3 downto 0);
+    axi4_aw_prot   : out std_logic_vector(2 downto 0);
+    axi4_aw_qos    : out std_logic_vector(3 downto 0);
     axi4_aw_region : out std_logic_vector(3 downto 0);
-    axi4_aw_user : out std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
-    axi4_aw_valid : out std_logic;
-    axi4_aw_ready : in std_logic;
-    axi4_ar_id : out std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-    axi4_ar_addr : out std_logic_vector(PLEN - 1 downto 0);
-    axi4_ar_len : out std_logic_vector(7 downto 0);
-    axi4_ar_size : out std_logic_vector(2 downto 0);
-    axi4_ar_burst : out std_logic_vector(1 downto 0);
-    axi4_ar_lock : out std_logic;
-    axi4_ar_cache : out std_logic_vector(3 downto 0);
-    axi4_ar_prot : out std_logic_vector(2 downto 0);
-    axi4_ar_qos : out std_logic_vector(3 downto 0);
+    axi4_aw_user   : out std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+    axi4_aw_valid  : out std_logic;
+    axi4_aw_ready  : in  std_logic;
+    axi4_ar_id     : out std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    axi4_ar_addr   : out std_logic_vector(PLEN - 1 downto 0);
+    axi4_ar_len    : out std_logic_vector(7 downto 0);
+    axi4_ar_size   : out std_logic_vector(2 downto 0);
+    axi4_ar_burst  : out std_logic_vector(1 downto 0);
+    axi4_ar_lock   : out std_logic;
+    axi4_ar_cache  : out std_logic_vector(3 downto 0);
+    axi4_ar_prot   : out std_logic_vector(2 downto 0);
+    axi4_ar_qos    : out std_logic_vector(3 downto 0);
     axi4_ar_region : out std_logic_vector(3 downto 0);
-    axi4_ar_user : out std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
-    axi4_ar_valid : out std_logic;
-    axi4_ar_ready : in std_logic;
-    axi4_w_data : out std_logic_vector(XLEN - 1 downto 0);
-    axi4_w_strb : out std_logic_vector(XLEN / 8 - 1 downto 0);
-    axi4_w_last : out std_logic;
-    axi4_w_user : out std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
-    axi4_w_valid : out std_logic;
-    axi4_w_ready : in std_logic;
-    axi4_r_id : in std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-    axi4_r_data : in std_logic_vector(XLEN - 1 downto 0);
-    axi4_r_resp : in std_logic_vector(1 downto 0);
-    axi4_r_last : in std_logic;
-    axi4_r_user : in std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
-    axi4_r_valid : in std_logic;
-    axi4_r_ready : out std_logic;
-    axi4_b_id : in std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-    axi4_b_resp : in std_logic_vector(1 downto 0);
-    axi4_b_user : in std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
-    axi4_b_valid : in std_logic;
-    axi4_b_ready : out std_logic
+    axi4_ar_user   : out std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+    axi4_ar_valid  : out std_logic;
+    axi4_ar_ready  : in  std_logic;
+    axi4_w_data    : out std_logic_vector(XLEN - 1 downto 0);
+    axi4_w_strb    : out std_logic_vector(XLEN / 8 - 1 downto 0);
+    axi4_w_last    : out std_logic;
+    axi4_w_user    : out std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+    axi4_w_valid   : out std_logic;
+    axi4_w_ready   : in  std_logic;
+    axi4_r_id      : in  std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    axi4_r_data    : in  std_logic_vector(XLEN - 1 downto 0);
+    axi4_r_resp    : in  std_logic_vector(1 downto 0);
+    axi4_r_last    : in  std_logic;
+    axi4_r_user    : in  std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+    axi4_r_valid   : in  std_logic;
+    axi4_r_ready   : out std_logic;
+    axi4_b_id      : in  std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    axi4_b_resp    : in  std_logic_vector(1 downto 0);
+    axi4_b_user    : in  std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+    axi4_b_valid   : in  std_logic;
+    axi4_b_ready   : out std_logic
   );
 end entity peripheral_bfm_master_axi4;
 
 -- Serialize command requests while allowing independent AXI write channel handshakes.
 architecture rtl of peripheral_bfm_master_axi4 is
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   assert XLEN = 32 or XLEN = 64
     report "Expected a 32-bit or 64-bit data bus" severity failure;
 

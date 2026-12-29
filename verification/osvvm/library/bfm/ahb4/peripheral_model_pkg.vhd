@@ -1,3 +1,20 @@
+--------------------------------------------------------------------------------
+--                                            __ _      _     _               --
+--                                           / _(_)    | |   | |              --
+--                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              --
+--               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              --
+--              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              --
+--               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              --
+--                  | |                                                       --
+--                  |_|                                                       --
+--                                                                            --
+--                                                                            --
+--              MPSoC-RISCV CPU                                               --
+--              Bus functional model - Model package                          --
+--              OSVVM / AHB4                                                  --
+--                                                                            --
+--------------------------------------------------------------------------------
+
 -- Copyright (c) 2020-2021 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -19,6 +36,8 @@
 -- THE SOFTWARE.
 --
 --------------------------------------------------------------------------------
+-- Author(s):
+--   Individual attribution not specified in the original source.
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -32,6 +51,9 @@ use work.pu_riscv_bfm_pkg.all;
 
 -- Apply the BFM contract to one deterministic regression.
 package pu_riscv_osvvm_bfm_pkg is
+  ------------------------------------------------------------------------------
+  -- Procedures
+  ------------------------------------------------------------------------------
   -- Compare the recorded responses in transaction order.
   procedure verify_bfm (
     -- A complete set of independently sampled BIU reads.
@@ -40,20 +62,29 @@ package pu_riscv_osvvm_bfm_pkg is
 end package pu_riscv_osvvm_bfm_pkg;
 
 package body pu_riscv_osvvm_bfm_pkg is
+  ------------------------------------------------------------------------------
+  -- Procedures
+  ------------------------------------------------------------------------------
   -- Require a drained scoreboard and both variation bins.
   procedure verify_bfm (
     -- A complete set of independently sampled BIU reads.
     constant OBSERVED : in responses_t
   ) is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Each response is associated with its original transaction cycle.
-    variable item : response_t;
-    variable first : response_t;
-    variable last_cycle : natural := 0;
-    variable samples : natural := 0;
+    variable item       : response_t;
+    variable first      : response_t;
+    variable last_cycle : natural    := 0;
+    variable samples    : natural    := 0;
     -- The scoreboard stores four unsigned lanes per 64-bit response.
-    variable words : ScoreboardIDType;
+    variable words   : ScoreboardIDType;
     variable changes : CoverageIDType;
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     words := NewID("BFM expected data");
     changes := NewID("BFM variation");
     AddBins(changes, "address changed", GenBin(0));

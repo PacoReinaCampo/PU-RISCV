@@ -9,10 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              PU-RISCV                                                      //
-//              Processor verification                                        //
+//              MPSoC-RISCV CPU                                               //
+//              Memory buffer unit classes                                    //
+//              Class-based verification                                      //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -39,18 +41,26 @@
 
 // Keep the directed scenario and the sampled DUT response on independent paths.
 package pu_riscv_membuf_unit_classes_pkg;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Classes
+  //////////////////////////////////////////////////////////////////////////////
   // A checkpoint is a single four-state observation or prediction.
   class unit_transaction;
+
+    ////////////////////////////////////////////////////////////////////////////
+    // Variables
+    ////////////////////////////////////////////////////////////////////////////
     // The ordinal is one-based and local to the current reset scenario.
     int unsigned ordinal;
     logic [63:0] value;
 
+    ////////////////////////////////////////////////////////////////////////////
+    // Functions
+    ////////////////////////////////////////////////////////////////////////////
     // Reject malformed checkpoints before passing them to the scoreboard.
-    function void capture(
-    // Index in the ordered stream of transactions.
-                          input int unsigned position,
-                          // Word attached to this transaction.
-                          input logic [63:0] data);
+    function void capture(input int unsigned position,  // Index in the ordered stream of transactions.
+                          input logic [63:0] data);  // Word attached to this transaction.
       if (position == 0 || (^data === 1'bx)) begin
         $fatal(1, "* FAILED: invalid checkpoint %0d, value %h", position, data);
       end
@@ -66,9 +76,7 @@ package pu_riscv_membuf_unit_classes_pkg;
     int unsigned budget;
 
     // Reserve exactly one sequence of checks for this component.
-    function new(
-    // Number of responses required by this test.
-                 input int unsigned goal);
+    function new(input int unsigned goal);  // Number of responses required by this test.
       issued = 0;
       budget = goal;
       if (goal == 0) begin
@@ -93,9 +101,7 @@ package pu_riscv_membuf_unit_classes_pkg;
     int unsigned accepted;
 
     // Grant the pin adapter permission to start its reset sequence.
-    function void start(
-    // Configured architectural width in bits.
-                        input int width);
+    function void start(input int width);  // Configured architectural width in bits.
       if (running || (width != 32 && width != 64)) begin
         $fatal(1, "* FAILED: invalid scenario start");
       end
@@ -104,9 +110,7 @@ package pu_riscv_membuf_unit_classes_pkg;
     endfunction
 
     // Admit the next sample only after the previous comparison has drained.
-    function void advance(
-    // Number of comparisons completed before this request.
-                          input int unsigned drained);
+    function void advance(input int unsigned drained);  // Number of comparisons completed before this request.
       if (!running || drained != accepted) begin
         $fatal(1, "* FAILED: driver overrun");
       end
@@ -114,9 +118,7 @@ package pu_riscv_membuf_unit_classes_pkg;
     endfunction
 
     // Withdraw the grant once every directed step has completed.
-    function void stop(
-    // Number of responses required by this test.
-                       input int unsigned goal);
+    function void stop(input int unsigned goal);  // Number of responses required by this test.
       if (!running || accepted != goal) begin
         $fatal(1, "* FAILED: driver completed %0d of %0d steps", accepted, goal);
       end
@@ -136,9 +138,7 @@ package pu_riscv_membuf_unit_classes_pkg;
     endfunction
 
     // Preserve unknowns through the call boundary for transaction validation.
-    function void sample (
-    // Four-state response sampled from the DUT.
-                          input logic [63:0] pins);
+    function void sample (input logic [63:0] pins);  // Four-state response sampled from the DUT.
       observed = observed + 1;
       sampled  = pins;
     endfunction
@@ -159,15 +159,10 @@ package pu_riscv_membuf_unit_classes_pkg;
     endfunction
 
     // Compare the independently sequenced transactions in lockstep.
-    function void compare(
-    // Ordinal assigned by the sequence generator.
-                          input int unsigned predicted_id,
-                          // Expected word for this ordinal.
-                          input logic [63:0] prediction,
-                          // Ordinal recorded by the monitor.
-                          input int unsigned observed_id,
-                          // Actual DUT response.
-                          input logic [63:0] observation);
+    function void compare(input int unsigned predicted_id,  // Ordinal assigned by the sequence generator.
+                          input logic [63:0] prediction,  // Expected word for this ordinal.
+                          input int unsigned observed_id,  // Ordinal recorded by the monitor.
+                          input logic [63:0] observation);  // Actual DUT response.
       if (predicted_id != checked + 1 || observed_id != predicted_id) begin
         $fatal(1, "* FAILED: out-of-order checkpoint");
       end
@@ -190,29 +185,19 @@ package pu_riscv_membuf_unit_classes_pkg;
     bit done;
 
     // Choose the width-specific plan before the pin adapter starts reset.
-    function new(
-    // Configured architectural width in bits.
-                 input int width,
-                 // Observation budget for RV32.
-                 input int unsigned count32,
-                 // Observation budget for RV64.
-                 input int unsigned count64);
+    function new(input int width,  // Configured architectural width in bits.
+                 input int unsigned count32,  // Observation budget for RV32.
+                 input int unsigned count64);  // Observation budget for RV64.
       goal = (width == 32) ? count32 : count64;
       done = 0;
     endfunction
 
     // Require exact accounting before acknowledging completion.
-    function void drain(
-    // Transactions issued by the generator.
-                        input int unsigned issued,
-                        // Responses received by the monitor.
-                        input int unsigned observed,
-                        // Successful comparisons recorded by the scoreboard.
-                        input int unsigned checked,
-                        // Accepted words whose bits were all clear.
-                        input int unsigned zeros,
-                        // Accepted words with at least one set bit.
-                        input int unsigned nonzeros);
+    function void drain(input int unsigned issued,  // Transactions issued by the generator.
+                        input int unsigned observed,  // Responses received by the monitor.
+                        input int unsigned checked,  // Successful comparisons recorded by the scoreboard.
+                        input int unsigned zeros,  // Accepted words whose bits were all clear.
+                        input int unsigned nonzeros);  // Accepted words with at least one set bit.
       if (done || goal == 0 || issued != goal || observed != goal || checked != goal || zeros + nonzeros != goal) begin
         $fatal(1, "* FAILED: incomplete checkpoint stream");
       end

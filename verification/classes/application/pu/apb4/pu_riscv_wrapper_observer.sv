@@ -9,10 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              PU-RISCV                                                      //
-//              Processor verification                                        //
+//              MPSoC-RISCV CPU                                               //
+//              Wrapper observer                                              //
+//              Class-based verification for APB4                             //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -54,9 +56,16 @@ module pu_riscv_observer (
   input wire        done_i,
   input wire [31:0] status_i
 );
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Own one scoreboard for all reset epochs of the current simulation.
   module_scoreboard level_board;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   // Allocate the level-specific checker before the first active cycle.
   initial begin : p_create_level_board
     level_board = new();
@@ -65,6 +74,9 @@ module pu_riscv_observer (
     end
   end
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
   // Synchronous dispatch avoids races with the common final status check.
   function automatic void sample_level();
     if (rst_ni === 1'b0) begin

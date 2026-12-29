@@ -1,19 +1,20 @@
 ////////////////////////////////////////////////////////////////////////////////
-//                                           __ _      _     _                //
-//                                          / _(_)    | |   | |               //
-//               __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |               //
-//              / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |               //
-//             | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |               //
-//              \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|               //
-//                 | |                                                        //
-//                 |_|                                                        //
+//                                            __ _      _     _               //
+//                                           / _(_)    | |   | |              //
+//                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              //
+//               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              //
+//              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              //
+//               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              //
+//                  | |                                                       //
+//                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//             MPSoC-RISCV CPU                                                //
-//             Debug Controller Simulation Model                              //
-//             BackBone Extended Interface                                    //
+//              MPSoC-RISCV CPU                                               //
+//              MMIO interface                                                //
+//              Task-based verification for BackBone                          //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -62,6 +63,10 @@ module pu_riscv_mmio_if_bb #(
   input [  HDATA_SIZE-1:0] req_wdata,
   input [HDATA_SIZE/8-1:0] req_strb
 );
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Host status occupies the complete low word, even on a 64-bit bus.
   logic [31:0] observed_status;
   // The first complete status is terminal, even while debug checks drain.
@@ -78,6 +83,9 @@ module pu_riscv_mmio_if_bb #(
   logic   [  HDATA_SIZE-1:0] data;
   logic   [HDATA_SIZE/8-1:0] strobes;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   // Associate each response with its accepted write before reporting MMIO.
   always @(posedge hclk) begin : p_monitor_completion
     if (!hreset_n) begin

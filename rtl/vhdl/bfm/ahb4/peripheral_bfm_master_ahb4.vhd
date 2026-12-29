@@ -1,18 +1,20 @@
---//////////////////////////////////////////////////////////////////////////////
---                                            __ _      _     _               //
---                                           / _(_)    | |   | |              //
---                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              //
---               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              //
---              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              //
---               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              //
---                  | |                                                       //
---                  |_|                                                       //
---                                                                            //
---                                                                            //
---              Peripheral-NTM for MPSoC                                      //
---              Neural Turing Machine for MPSoC                               //
---                                                                            //
---//////////////////////////////////////////////////////////////////////////////
+--------------------------------------------------------------------------------
+--                                            __ _      _     _               --
+--                                           / _(_)    | |   | |              --
+--                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              --
+--               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              --
+--              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              --
+--               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              --
+--                  | |                                                       --
+--                  |_|                                                       --
+--                                                                            --
+--                                                                            --
+--              MPSoC-RISCV CPU                                               --
+--              Bus functional model for the master                           --
+--              AHB4 interface                                                --
+--                                                                            --
+--------------------------------------------------------------------------------
+
 -- Copyright (c) 2022-2025 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -33,7 +35,7 @@
 -- OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 -- THE SOFTWARE.
 --
---//////////////////////////////////////////////////////////////////////////////
+--------------------------------------------------------------------------------
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
@@ -50,8 +52,8 @@ entity peripheral_bfm_master_ahb4 is
   );
   port (
     -- Rising-edge clock and active-low asynchronous reset.
-    hclk         : in  std_logic;
-    hreset_n     : in  std_logic;
+    hclk     : in std_logic;
+    hreset_n : in std_logic;
     -- Hold the request or response until both valid and ready are asserted.
     cmd_valid    : in  std_logic;
     cmd_ready    : out std_logic;
@@ -64,38 +66,56 @@ entity peripheral_bfm_master_ahb4 is
     result_rdata : out std_logic_vector(XLEN - 1 downto 0);
     result_error : out std_logic;
     -- AHB4 transfer and response pins.
-    htrans       : out std_logic_vector(2 - 1 downto 0);
-    hready       : in  std_logic;
-    hresp        : in  std_logic;
-    haddr        : out std_logic_vector(PLEN - 1 downto 0);
-    hwrite       : out std_logic;
-    hsize        : out std_logic_vector(3 - 1 downto 0);
-    hburst       : out std_logic_vector(3 - 1 downto 0);
-    hwdata       : out std_logic_vector(XLEN - 1 downto 0);
-    hrdata       : in  std_logic_vector(XLEN - 1 downto 0)
+    htrans : out std_logic_vector(2 - 1 downto 0);
+    hready : in  std_logic;
+    hresp  : in  std_logic;
+    haddr  : out std_logic_vector(PLEN - 1 downto 0);
+    hwrite : out std_logic;
+    hsize  : out std_logic_vector(3 - 1 downto 0);
+    hburst : out std_logic_vector(3 - 1 downto 0);
+    hwdata : out std_logic_vector(XLEN - 1 downto 0);
+    hrdata : in  std_logic_vector(XLEN - 1 downto 0)
   );
 end entity peripheral_bfm_master_ahb4;
 
 -- Single outstanding command initiator.
 architecture rtl of peripheral_bfm_master_ahb4 is
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- One transaction occupies the initiator through result acceptance.
-  constant LANES : positive := XLEN / 8;
+  constant LANES    : positive := XLEN / 8;
   constant OFF_BITS : positive := 2 + XLEN / 64;
+
+  ------------------------------------------------------------------------------
+  -- Types
+  ------------------------------------------------------------------------------
   -- Track one command from acceptance to result delivery.
   type state_t is (STATE_IDLE, STATE_ADDRESS_PHASE, STATE_DATA_PHASE, STATE_RESPONSE);
+
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Retain the current phase until its handshake completes.
   signal state : state_t;
 
   -- Registered address and transfer size follow the accepted byte strobes.
   signal transfer_address : std_logic_vector(PLEN - 1 downto 0);
-  signal transfer_size : std_logic_vector(2 downto 0);
-  signal legal_command : std_logic;
+  signal transfer_size    : std_logic_vector(2 downto 0);
+  signal legal_command    : std_logic;
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   assert XLEN = 32 or XLEN = 64 report "Expected a 32-bit or 64-bit data bus" severity failure;
   -- Encode one naturally aligned contiguous write. Read commands access a full word.
   p_decode_command : process (cmd_addr, cmd_write, cmd_strb)
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Byte mask and offset for the candidate transfer.
-    variable mask : std_logic_vector(LANES - 1 downto 0);
+    variable mask   : std_logic_vector(LANES - 1 downto 0);
     variable offset : std_logic_vector(OFF_BITS - 1 downto 0);
   begin
     offset := cmd_addr(OFF_BITS - 1 downto 0);

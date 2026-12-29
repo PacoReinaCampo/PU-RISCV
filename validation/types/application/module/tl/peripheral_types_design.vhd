@@ -9,8 +9,9 @@
 --                  |_|                                                       --
 --                                                                            --
 --                                                                            --
---              Peripheral-NTM for MPSoC                                      --
---              Neural Turing Machine for MPSoC                               --
+--              MPSoC-RISCV CPU                                               --
+--              Bus interface - Design wrapper                                --
+--              VHDL types / TileLink                                         --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -52,7 +53,9 @@ end entity peripheral_types_design;
 architecture replay of peripheral_types_design is
 
 begin
-
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   -- Keep the same replay entry point for each processor bus.
   u_replay : entity work.pu_riscv_replay
     generic map (

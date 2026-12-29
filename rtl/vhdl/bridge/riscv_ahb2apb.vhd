@@ -1,4 +1,23 @@
+--------------------------------------------------------------------------------
+--                                            __ _      _     _               --
+--                                           / _(_)    | |   | |              --
+--                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              --
+--               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              --
+--              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              --
+--               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              --
+--                  | |                                                       --
+--                  |_|                                                       --
+--                                                                            --
+--                                                                            --
+--              MPSoC-RISCV CPU                                               --
+--              AHB-Lite to APB4 bridge                                       --
+--                                                                            --
+--------------------------------------------------------------------------------
+
 -- SPDX-License-Identifier: MIT
+--------------------------------------------------------------------------------
+-- Author(s):
+--   Individual attribution not specified in the original source.
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -16,58 +35,67 @@ entity riscv_ahb2apb is
   );
   port (
     -- Shared rising clock and asynchronous active-low reset.
-    clk : in std_logic;
+    clk   : in std_logic;
     rst_l : in std_logic;
     -- AHB address phase and pipelined data phase.
-    ahb4_hsel : in std_logic;
-    ahb4_haddr : in std_logic_vector(PLEN-1 downto 0);
-    ahb4_hwdata : in std_logic_vector(XLEN-1 downto 0);
-    ahb4_hrdata : out std_logic_vector(XLEN-1 downto 0);
-    ahb4_hwrite : in std_logic;
-    ahb4_hsize : in std_logic_vector(3-1 downto 0);
-    ahb4_hburst : in std_logic_vector(3-1 downto 0);
-    ahb4_hprot : in std_logic_vector(4-1 downto 0);
-    ahb4_htrans : in std_logic_vector(2-1 downto 0);
-    ahb4_hmastlock : in std_logic;
-    ahb4_hreadyin : in std_logic;
+    ahb4_hsel      : in  std_logic;
+    ahb4_haddr     : in  std_logic_vector(PLEN-1 downto 0);
+    ahb4_hwdata    : in  std_logic_vector(XLEN-1 downto 0);
+    ahb4_hrdata    : out std_logic_vector(XLEN-1 downto 0);
+    ahb4_hwrite    : in  std_logic;
+    ahb4_hsize     : in  std_logic_vector(3-1 downto 0);
+    ahb4_hburst    : in  std_logic_vector(3-1 downto 0);
+    ahb4_hprot     : in  std_logic_vector(4-1 downto 0);
+    ahb4_htrans    : in  std_logic_vector(2-1 downto 0);
+    ahb4_hmastlock : in  std_logic;
+    ahb4_hreadyin  : in  std_logic;
     ahb4_hreadyout : out std_logic;
-    ahb4_hresp : out std_logic;
+    ahb4_hresp     : out std_logic;
     -- APB setup, access and selected byte lanes.
-    psel : out std_logic;
+    psel    : out std_logic;
     penable : out std_logic;
-    paddr : out std_logic_vector(PLEN-1 downto 0);
-    pprot : out std_logic_vector(3-1 downto 0);
-    pwrite : out std_logic;
-    pstrb : out std_logic_vector(XLEN/8-1 downto 0);
-    pwdata : out std_logic_vector(XLEN-1 downto 0);
-    prdata : in std_logic_vector(XLEN-1 downto 0);
-    pready : in std_logic;
-    pslverr : in std_logic
+    paddr   : out std_logic_vector(PLEN-1 downto 0);
+    pprot   : out std_logic_vector(3-1 downto 0);
+    pwrite  : out std_logic;
+    pstrb   : out std_logic_vector(XLEN/8-1 downto 0);
+    pwdata  : out std_logic_vector(XLEN-1 downto 0);
+    prdata  : in  std_logic_vector(XLEN-1 downto 0);
+    pready  : in  std_logic;
+    pslverr : in  std_logic
   );
 end entity riscv_ahb2apb;
 
 -- The registered command retains ownership until the target reports completion.
 architecture rtl of riscv_ahb2apb is
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- Lane geometry for a naturally aligned, single-beat command.
-  constant LANES : positive := XLEN / 8;
-  constant LSB : positive := 2 + XLEN / 64;
-  constant FULL_SIZE : std_logic_vector(2 downto 0) := std_logic_vector(to_unsigned(LSB, 3));
+  constant LANES     : positive                           := XLEN / 8;
+  constant LSB       : positive                           := 2 + XLEN / 64;
+  constant FULL_SIZE : std_logic_vector(2 downto 0)       := std_logic_vector(to_unsigned(LSB, 3));
   constant ALL_LANES : std_logic_vector(LANES-1 downto 0) := (others => '1');
-  constant NO_LANES : std_logic_vector(LANES-1 downto 0) := (others => '0');
+  constant NO_LANES  : std_logic_vector(LANES-1 downto 0) := (others => '0');
 
+  ------------------------------------------------------------------------------
+  -- Types
+  ------------------------------------------------------------------------------
   -- Preserve the address phase until the corresponding data phase completes.
   type src_state_t is (STATE_IDLE, STATE_WDATA, STATE_WAIT, STATE_OK, STATE_ERROR_FIRST, STATE_ERROR_LAST);
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- The source holds all command fields through the completion edge.
   signal accept_en : std_logic;
   signal cmd_valid : std_logic;
   signal cmd_write : std_logic;
-  signal cmd_addr : std_logic_vector(PLEN-1 downto 0);
+  signal cmd_addr  : std_logic_vector(PLEN-1 downto 0);
   signal cmd_wdata : std_logic_vector(XLEN-1 downto 0);
-  signal cmd_mask : std_logic_vector(LANES-1 downto 0);
-  signal cmd_size : std_logic_vector(2 downto 0);
-  signal cmd_prot : std_logic_vector(2 downto 0);
-  signal cmd_done : std_logic;
+  signal cmd_mask  : std_logic_vector(LANES-1 downto 0);
+  signal cmd_size  : std_logic_vector(2 downto 0);
+  signal cmd_prot  : std_logic_vector(2 downto 0);
+  signal cmd_done  : std_logic;
   signal cmd_error : std_logic;
   signal cmd_rdata : std_logic_vector(XLEN-1 downto 0);
 
@@ -77,12 +105,18 @@ architecture rtl of riscv_ahb2apb is
   -- A low phase bit selects SETUP for each new request.
   signal dst_access : std_logic;
 
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
   -- Compare encoded offsets directly, including before the first reset edge.
   function lane_mask(
     -- Byte address and log2 of the transfer size in bytes.
     addr : std_logic_vector(PLEN-1 downto 0);
     size : std_logic_vector(2 downto 0)
   ) return std_logic_vector is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Selected lanes remain empty for unsupported transfers.
     variable mask : std_logic_vector(LANES-1 downto 0) := NO_LANES;
   begin
@@ -98,6 +132,9 @@ architecture rtl of riscv_ahb2apb is
     return mask;
   end function lane_mask;
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   -- Check word size and address geometry before accepting traffic.
   a_geometry : assert (XLEN = 32 or XLEN = 64) and PLEN >= LSB
     report "Unsupported bridge geometry" severity failure;

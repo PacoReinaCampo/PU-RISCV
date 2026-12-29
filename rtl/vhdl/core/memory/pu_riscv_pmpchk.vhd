@@ -11,7 +11,6 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Core - Physical Memory Protection Checker                     --
---              AMBA4 AHB-Lite Bus Interface                                  --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -63,10 +62,10 @@ entity pu_riscv_pmpchk is
 
     -- Memory Access
     instruction_i : in std_logic;       -- This is an instruction access
-    req_i         : in std_logic;       -- Memory access requested
-    adr_i         : in std_logic_vector(PLEN-1 downto 0);  -- Physical Memory address (i.e. after translation)
-    size_i        : in std_logic_vector(2 downto 0);       -- Transfer size
-    we_i          : in std_logic;       -- Read/Write enable
+    req_i : in std_logic;               -- Memory access requested
+    adr_i : in std_logic_vector(PLEN-1 downto 0);          -- Physical Memory address (i.e. after translation)
+    size_i : in std_logic_vector(2 downto 0);              -- Transfer size
+    we_i : in std_logic;                -- Read/Write enable
 
     -- Output
     -- Access exception indication.
@@ -76,15 +75,18 @@ end pu_riscv_pmpchk;
 
 -- Derive each protection region from its address and matching mode.
 architecture rtl of pu_riscv_pmpchk is
+
   ------------------------------------------------------------------------------
   -- Functions
   ------------------------------------------------------------------------------
-
   -- convert transfer size in number of bytes in transfer
   function size2bytes (
     -- Transfer size and byte address.
     size : std_logic_vector(2 downto 0)
     ) return integer is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Accumulate the result of size2bytes.
     variable size2bytes_return : integer;
   begin
@@ -107,9 +109,12 @@ architecture rtl of pu_riscv_pmpchk is
 
   -- Lower and Upper bounds for NA4/NAPOT
   function napot_lb (
-    na4    : std_logic;                 -- special case na4
+    na4 : std_logic;                    -- special case na4
     pmpddr : std_logic_vector(PLEN-1 downto 2)
     ) return std_logic_vector is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Local iteration and comparison state.
     variable n               : integer;
     variable truth           : std_logic;
@@ -142,9 +147,12 @@ architecture rtl of pu_riscv_pmpchk is
 
   -- Calculate the upper bound of a naturally aligned region.
   function napot_ub (
-    na4    : std_logic;                 -- special case na4
+    na4 : std_logic;                    -- special case na4
     pmpddr : std_logic_vector(PLEN-1 downto 2)
     ) return std_logic_vector is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Local iteration and comparison state.
     variable n               : integer;
     variable truth           : std_logic;
@@ -184,6 +192,9 @@ architecture rtl of pu_riscv_pmpchk is
     pmp_ub    : std_logic_vector(PLEN-1 downto 2)
 
     ) return std_logic is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Accumulate the result of match_any.
     variable match_any_return : std_logic;
   begin
@@ -211,6 +222,9 @@ architecture rtl of pu_riscv_pmpchk is
     pmp_ub    : std_logic_vector(PLEN-1 downto 2)
 
     ) return std_logic is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Accumulate the result of match_all.
     variable match_all_return : std_logic;
   begin
@@ -228,6 +242,9 @@ architecture rtl of pu_riscv_pmpchk is
     -- Memory region comparison inputs.
     m : std_logic_vector(PMP_CNT-1 downto 0)
     ) return integer is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Local iteration and comparison state.
     variable highest_priority_match_return : integer;
   begin
@@ -242,7 +259,7 @@ architecture rtl of pu_riscv_pmpchk is
   end highest_priority_match;
 
   ------------------------------------------------------------------------------
-  -- Variables
+  -- Signals
   ------------------------------------------------------------------------------
   -- Bounds of the requested memory range.
   signal access_ub         : std_logic_vector(PLEN-1 downto 0);
@@ -258,13 +275,11 @@ architecture rtl of pu_riscv_pmpchk is
 
 begin
   ------------------------------------------------------------------------------
-  -- Module Body
+  -- Body
   ------------------------------------------------------------------------------
-
   --  * Address Range Matching
   --  * Access Exception
   --  * Cacheable
-
   access_lb <= adr_i;
   access_ub <= std_logic_vector(unsigned(adr_i) + size2bytes(size_i) - 1);
 

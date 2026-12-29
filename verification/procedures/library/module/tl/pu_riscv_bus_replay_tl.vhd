@@ -10,8 +10,8 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              TestBench                                                     --
---              TL bus adapter replay                                         --
+--              Bus transaction replay                                        --
+--              VHDL procedures / TileLink                                    --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -57,9 +57,15 @@ end entity pu_riscv_bus_replay;
 
 architecture replay of pu_riscv_bus_replay is
 
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- The simulation harness matches physical address and CPU data widths.
   constant PLEN : positive := XLEN;
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- The independent replay clock allows combinational signals to settle.
   signal hclk : std_logic := '0';
 
@@ -101,7 +107,9 @@ architecture replay of pu_riscv_bus_replay is
   signal biu_err_o     : std_logic;
 
 begin
-
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   -- Bind every input and output explicitly to detect interface drift.
   u_adapter : entity work.pu_riscv_biu2tl
     generic map (
@@ -150,7 +158,14 @@ begin
   -- Drive inputs during the low phase, then compare and advance the adapter.
   p_replay : process
 
+    ----------------------------------------------------------------------------
+    -- Files
+    ----------------------------------------------------------------------------
     file stream : text open read_mode is TRACE_FILE;
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Track completeness separately from numerical comparisons.
     variable row        : line;
     variable cycle      : natural := 0;
@@ -195,8 +210,10 @@ begin
     variable ref_biu_ack_o     : std_logic;
     variable ref_biu_err_o     : std_logic;
 
+    ----------------------------------------------------------------------------
+    -- Procedures
+    ----------------------------------------------------------------------------
     -- Ignore only unknown reference bits. A known bit must match exactly.
-
     procedure compare (
       -- Name of the signal being compared.
       constant LABEL_TEXT : in string;
@@ -232,7 +249,6 @@ begin
     end procedure compare;
 
   begin
-
     while not endfile(stream) loop
       readline(stream, row);
 

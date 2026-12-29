@@ -9,8 +9,9 @@
 --                  |_|                                                       --
 --                                                                            --
 --                                                                            --
---              Peripheral-NTM for MPSoC                                      --
---              Neural Turing Machine for MPSoC                               --
+--              MPSoC-RISCV CPU                                               --
+--              Bus interface - Testbench                                     --
+--              OSVVM / BackBone                                              --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -52,7 +53,9 @@ end entity pu_riscv_replay;
 architecture test of pu_riscv_replay is
 
 begin
-
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   -- Only the checker may publish a pass after draining the expected status.
   p_replay : process
   begin
@@ -78,7 +81,9 @@ end entity peripheral_osvvm_testbench;
 architecture test of peripheral_osvvm_testbench is
 
 begin
-
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   -- Forward the configured trace to the shared replay entry point.
   u_replay : entity work.pu_riscv_replay
     generic map (

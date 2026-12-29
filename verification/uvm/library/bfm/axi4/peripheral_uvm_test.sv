@@ -9,8 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
+//              MPSoC-RISCV CPU                                               //
+//              Test                                                          //
+//              UVM verification for AXI4                                     //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -53,14 +57,23 @@ package pu_riscv_bfm_pkg;
   import uvm_pkg::*;
   `include "uvm_macros.svh"
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Classes
+  //////////////////////////////////////////////////////////////////////////////
   // Preserve all four states until the subscriber verifies each returned word.
   class readback extends uvm_sequence_item;
     `uvm_object_utils(readback)
+    ////////////////////////////////////////////////////////////////////////////
+    // Variables
+    ////////////////////////////////////////////////////////////////////////////
     // Keep the address and both payloads in the same transaction.
     logic [63:0] address;
     logic [63:0] expected;
     logic [63:0] actual;
 
+    ////////////////////////////////////////////////////////////////////////////
+    // Functions
+    ////////////////////////////////////////////////////////////////////////////
     function new(string name = "readback");
       super.new(name);
     endfunction
@@ -74,29 +87,25 @@ package pu_riscv_bfm_pkg;
     uvm_analysis_port #(readback) observed;
     bit complete;
 
-    function new(
-    // Name used in the UVM hierarchy.
-                 input string name,
-                 // Component that owns this instance.
-                 input uvm_component parent);
+    function new(input string name,  // Name used in the UVM hierarchy.
+                 input uvm_component parent);  // Component that owns this instance.
       super.new(name, parent);
       observed = new("observed", this);
     endfunction
 
     // Prepare component dependencies before starting observation.
-    function void build_phase(
-    // Phase supplied by the UVM scheduler.
-                              uvm_phase phase);
+    function void build_phase(uvm_phase phase);  // Phase supplied by the UVM scheduler.
       super.build_phase(phase);
       if (!uvm_config_db#(virtual pu_riscv_bfm_if)::get(this, "", "vif", vif)) begin
         `uvm_fatal("CONFIG", "Missing BFM interface")
       end
     endfunction
 
+    ////////////////////////////////////////////////////////////////////////////
+    // Tasks
+    ////////////////////////////////////////////////////////////////////////////
     // Every rising-edge valid sample must precede the terminal event.
-    task run_phase(
-    // Phase supplied by the UVM scheduler.
-                   uvm_phase phase);
+    task run_phase(uvm_phase phase);  // Phase supplied by the UVM scheduler.
       // Create a fresh object for each accepted response.
       readback item;
       wait (vif.rst_ni === 1'b0);
@@ -128,18 +137,13 @@ package pu_riscv_bfm_pkg;
     logic [63:0] stride;
     bit [3:0] hits;
 
-    function new(
-    // Name used in the UVM hierarchy.
-                 input string name,
-                 // Component that owns this instance.
-                 input uvm_component parent);
+    function new(input string name,  // Name used in the UVM hierarchy.
+                 input uvm_component parent);  // Component that owns this instance.
       super.new(name, parent);
     endfunction
 
     // Check address order and data against the independent directed stimulus table.
-    function void write(
-    // Observation delivered by the analysis port.
-                        readback t);
+    function void write(readback t);  // Observation delivered by the analysis port.
       // Truncate the reference word for four-byte transfers.
       logic [63:0] pattern;
       if ($isunknown({t.address, t.expected, t.actual})) begin
@@ -179,9 +183,7 @@ package pu_riscv_bfm_pkg;
     endfunction
 
     // Check that the required activity occurred before shutdown.
-    function void check_phase(
-    // Phase supplied by the UVM scheduler.
-                              uvm_phase phase);
+    function void check_phase(uvm_phase phase);  // Phase supplied by the UVM scheduler.
       if (checked != 4 || hits != 4'hf) begin
         `uvm_error("COVERAGE", "All four readback locations must be checked")
       end
@@ -195,34 +197,25 @@ package pu_riscv_bfm_pkg;
     readback_monitor monitor;
     readback_scoreboard scoreboard;
 
-    function new(
-    // Name used in the UVM hierarchy.
-                 input string name,
-                 // Component that owns this instance.
-                 input uvm_component parent);
+    function new(input string name,  // Name used in the UVM hierarchy.
+                 input uvm_component parent);  // Component that owns this instance.
       super.new(name, parent);
     endfunction
 
     // Prepare component dependencies before starting observation.
-    function void build_phase(
-    // Phase supplied by the UVM scheduler.
-                              uvm_phase phase);
+    function void build_phase(uvm_phase phase);  // Phase supplied by the UVM scheduler.
       super.build_phase(phase);
       monitor    = readback_monitor::type_id::create("monitor", this);
       scoreboard = readback_scoreboard::type_id::create("scoreboard", this);
     endfunction
 
     // Send each readback to the independent subscriber.
-    function void connect_phase(
-    // Phase supplied by the UVM scheduler.
-                                uvm_phase phase);
+    function void connect_phase(uvm_phase phase);  // Phase supplied by the UVM scheduler.
       monitor.observed.connect(scoreboard.analysis_export);
     endfunction
 
     // Wait through completion and all associated analysis callbacks.
-    task run_phase(
-    // Phase supplied by the UVM scheduler.
-                   uvm_phase phase);
+    task run_phase(uvm_phase phase);  // Phase supplied by the UVM scheduler.
       phase.raise_objection(this);
       wait (monitor.complete);
       @(negedge monitor.vif.clk_i);
@@ -230,9 +223,7 @@ package pu_riscv_bfm_pkg;
     endtask
 
     // Report the final read count and coverage mask.
-    function void report_phase(
-    // Phase supplied by the UVM scheduler.
-                               uvm_phase phase);
+    function void report_phase(uvm_phase phase);  // Phase supplied by the UVM scheduler.
       // Suppress the pass marker when any component reports a failure.
       uvm_report_server reports;
       reports = uvm_report_server::get_server();

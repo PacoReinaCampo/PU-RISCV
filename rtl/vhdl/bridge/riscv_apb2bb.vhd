@@ -1,4 +1,23 @@
+--------------------------------------------------------------------------------
+--                                            __ _      _     _               --
+--                                           / _(_)    | |   | |              --
+--                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              --
+--               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              --
+--              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              --
+--               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              --
+--                  | |                                                       --
+--                  |_|                                                       --
+--                                                                            --
+--                                                                            --
+--              MPSoC-RISCV CPU                                               --
+--              APB4 to BackBone bridge                                       --
+--                                                                            --
+--------------------------------------------------------------------------------
+
 -- SPDX-License-Identifier: MIT
+--------------------------------------------------------------------------------
+-- Author(s):
+--   Individual attribution not specified in the original source.
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -16,69 +35,81 @@ entity riscv_apb2bb is
   );
   port (
     -- Shared rising clock and asynchronous active-low reset.
-    clk : in std_logic;
+    clk   : in std_logic;
     rst_l : in std_logic;
     -- APB setup, access and selected byte lanes.
-    psel : in std_logic;
-    penable : in std_logic;
-    paddr : in std_logic_vector(PLEN-1 downto 0);
-    pprot : in std_logic_vector(3-1 downto 0);
-    pwrite : in std_logic;
-    pstrb : in std_logic_vector(XLEN/8-1 downto 0);
-    pwdata : in std_logic_vector(XLEN-1 downto 0);
-    prdata : out std_logic_vector(XLEN-1 downto 0);
-    pready : out std_logic;
+    psel    : in  std_logic;
+    penable : in  std_logic;
+    paddr   : in  std_logic_vector(PLEN-1 downto 0);
+    pprot   : in  std_logic_vector(3-1 downto 0);
+    pwrite  : in  std_logic;
+    pstrb   : in  std_logic_vector(XLEN/8-1 downto 0);
+    pwdata  : in  std_logic_vector(XLEN-1 downto 0);
+    prdata  : out std_logic_vector(XLEN-1 downto 0);
+    pready  : out std_logic;
     pslverr : out std_logic;
     -- BackBone request and completion handshakes.
     req_valid : out std_logic;
     rsp_ready : out std_logic;
-    req_addr : out std_logic_vector(PLEN-1 downto 0);
-    rsp_valid : in std_logic;
+    req_addr  : out std_logic_vector(PLEN-1 downto 0);
+    rsp_valid : in  std_logic;
     req_write : out std_logic;
-    req_strb : out std_logic_vector(XLEN/8-1 downto 0);
+    req_strb  : out std_logic_vector(XLEN/8-1 downto 0);
     req_wdata : out std_logic_vector(XLEN-1 downto 0);
-    rsp_rdata : in std_logic_vector(XLEN-1 downto 0);
-    req_ready : in std_logic;
-    rsp_error : in std_logic
+    rsp_rdata : in  std_logic_vector(XLEN-1 downto 0);
+    req_ready : in  std_logic;
+    rsp_error : in  std_logic
   );
 end entity riscv_apb2bb;
 
 -- The registered command retains ownership until the target reports completion.
 architecture rtl of riscv_apb2bb is
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- Lane geometry for a naturally aligned, single-beat command.
-  constant LANES : positive := XLEN / 8;
-  constant LSB : positive := 2 + XLEN / 64;
-  constant FULL_SIZE : std_logic_vector(2 downto 0) := std_logic_vector(to_unsigned(LSB, 3));
+  constant LANES     : positive                           := XLEN / 8;
+  constant LSB       : positive                           := 2 + XLEN / 64;
+  constant FULL_SIZE : std_logic_vector(2 downto 0)       := std_logic_vector(to_unsigned(LSB, 3));
   constant ALL_LANES : std_logic_vector(LANES-1 downto 0) := (others => '1');
-  constant NO_LANES : std_logic_vector(LANES-1 downto 0) := (others => '0');
+  constant NO_LANES  : std_logic_vector(LANES-1 downto 0) := (others => '0');
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- The source holds all command fields through the completion edge.
   signal accept_en : std_logic;
   signal cmd_valid : std_logic;
   signal cmd_write : std_logic;
-  signal cmd_addr : std_logic_vector(PLEN-1 downto 0);
+  signal cmd_addr  : std_logic_vector(PLEN-1 downto 0);
   signal cmd_wdata : std_logic_vector(XLEN-1 downto 0);
-  signal cmd_mask : std_logic_vector(LANES-1 downto 0);
-  signal cmd_size : std_logic_vector(2 downto 0);
-  signal cmd_prot : std_logic_vector(2 downto 0);
-  signal cmd_done : std_logic;
+  signal cmd_mask  : std_logic_vector(LANES-1 downto 0);
+  signal cmd_size  : std_logic_vector(2 downto 0);
+  signal cmd_prot  : std_logic_vector(2 downto 0);
+  signal cmd_done  : std_logic;
   signal cmd_error : std_logic;
   signal cmd_rdata : std_logic_vector(XLEN-1 downto 0);
 
   -- Track the selected SETUP and retain the result until ACCESS completes.
-  signal src_setup : std_logic;
+  signal src_setup    : std_logic;
   signal src_response : std_logic;
-  signal src_error : std_logic;
+  signal src_error    : std_logic;
 
   -- Separate request acceptance from the registered BackBone response.
   signal dst_wait_reply : std_logic;
 
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
   -- Compare encoded offsets directly, including before the first reset edge.
   function lane_mask(
     -- Byte address and log2 of the transfer size in bytes.
     addr : std_logic_vector(PLEN-1 downto 0);
     size : std_logic_vector(2 downto 0)
   ) return std_logic_vector is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Selected lanes remain empty for unsupported transfers.
     variable mask : std_logic_vector(LANES-1 downto 0) := NO_LANES;
   begin
@@ -94,6 +125,9 @@ architecture rtl of riscv_apb2bb is
     return mask;
   end function lane_mask;
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   -- Check word size and address geometry before accepting traffic.
   a_geometry : assert (XLEN = 32 or XLEN = 64) and PLEN >= LSB
     report "Unsupported bridge geometry" severity failure;

@@ -10,10 +10,10 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Core - Physical Memory Attributes Checker                     //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              PMA check                                                     //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -240,6 +240,9 @@ module pu_riscv_pmachk #(
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Generate
+  //////////////////////////////////////////////////////////////////////////////
   // PMA configurations
   generate
     // Decode the attributes of each physical memory region.
@@ -265,13 +268,19 @@ module pu_riscv_pmachk #(
   generate
     // Compute the address range for each attribute region.
     for (i = 0; i < PMA_CNT; i = i + 1) begin : gen_pma_bounds
-      // lower bounds
+      //////////////////////////////////////////////////////////////////////////
+      // Constants
+      //////////////////////////////////////////////////////////////////////////
+      // Keep every generated index in range, including the first TOR region.
+      localparam PREVIOUS_REGION = (i == 0) ? 0 : i - 1;
+
+      // Select the lower bound from the predecessor region or the current address mask.
       always @(*) begin : p_pma_lb
         case (pmacfg[i][1:0])
           // TOR after NAPOT ...
           TOR: begin
             pma_lb[i] = (i == 0) ? {PLEN - 2{1'b0}} :
-              pmacfg[i-1][1:0] != TOR ? pma_ub[i-1] : pma_adr_i[i-1][PLEN-2-1:0];
+              pmacfg[PREVIOUS_REGION][1:0] != TOR ? pma_ub[PREVIOUS_REGION] : pma_adr_i[PREVIOUS_REGION][PLEN-2-1:0];
           end
           NA4: begin
             pma_lb[i] = napot_lb(1'b1, pma_adr_i[i]);

@@ -11,7 +11,6 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Core - Arithmetic & Logical Unit                              --
---              AMBA4 AHB-Lite Bus Interface                                  --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -92,7 +91,7 @@ end pu_riscv_alu;
 -- Select an arithmetic result or forward a control register access.
 architecture rtl of pu_riscv_alu is
   ------------------------------------------------------------------------------
-  -- functions
+  -- Functions
   ------------------------------------------------------------------------------
   -- Extend the sign bit of a 32-bit operand.
   function sext32 (
@@ -100,6 +99,9 @@ architecture rtl of pu_riscv_alu is
     operand : std_logic_vector(31 downto 0)
 
     ) return std_logic_vector is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Operand sign for the arithmetic result.
     variable sign          : std_logic;
     variable sext32_return : std_logic_vector (XLEN-1 downto 0);
@@ -116,7 +118,7 @@ architecture rtl of pu_riscv_alu is
   constant SBITS : integer := integer(log2(real(XLEN)));
 
   ------------------------------------------------------------------------------
-  -- Variables
+  -- Signals
   ------------------------------------------------------------------------------
   -- Instruction fields used for operation selection.
   signal opcode    : std_logic_vector(6 downto 2);
@@ -139,9 +141,8 @@ architecture rtl of pu_riscv_alu is
 
 begin
   ------------------------------------------------------------------------------
-  -- Module Body
+  -- Body
   ------------------------------------------------------------------------------
-
   -- Instruction
   func7  <= id_instr(31 downto 25);
   func3  <= id_instr(14 downto 12);
@@ -159,16 +160,22 @@ begin
   -- the forwarded register or from the decoded immediate, modulo the operand width.
   bit_operation <= decode_bit_operation(id_instr(31 downto 0), xlen32);
 
+  -- Select the bit manipulation result before the main ALU output multiplexer.
   p_bit_result : process (opa, opb, shamt, shamt32, bit_operation)
-    variable a : unsigned(XLEN-1 downto 0);
-    variable b : unsigned(XLEN-1 downto 0);
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
+    -- Use full-width operands for shifts and a double-width carry-less product.
+    variable a             : unsigned(XLEN-1 downto 0);
+    variable b             : unsigned(XLEN-1 downto 0);
     variable word_unsigned : unsigned(XLEN-1 downto 0);
-    variable one_hot : unsigned(XLEN-1 downto 0);
-    variable product : unsigned(2*XLEN-1 downto 0);
-    variable result_value : unsigned(XLEN-1 downto 0);
-    variable count : natural range 0 to XLEN;
-    variable amount : natural range 0 to XLEN-1;
-    variable word_amount : natural range 0 to 31;
+    variable one_hot       : unsigned(XLEN-1 downto 0);
+    variable product       : unsigned(2*XLEN-1 downto 0);
+    variable result_value  : unsigned(XLEN-1 downto 0);
+    variable count         : natural range 0 to XLEN;
+    variable amount        : natural range 0 to XLEN-1;
+    variable word_amount   : natural range 0 to 31;
   begin
     a := unsigned(opa);
     b := unsigned(opb);
@@ -262,6 +269,10 @@ begin
 
   -- ALU operations
   p_compute_result : process (clk, rstn)
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Arithmetic operation selection.
     variable operations : std_logic_vector(15 downto 0);
   begin
@@ -386,6 +397,10 @@ begin
 
   -- On the rising edge of clk, propagate bubble.
   p_propagate_bubble : process (clk, rstn)
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Pipeline validity calculation.
     variable bubble : std_logic_vector(15 downto 0);
   begin
@@ -487,6 +502,10 @@ begin
 
   -- Determine CSR access.
   p_csr_access : process (opa, csri, func3, func7, id_bubble, id_instr, opcode, st_csr_rval)
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Control register access fields.
     variable csr : std_logic_vector(15 downto 0);
   begin

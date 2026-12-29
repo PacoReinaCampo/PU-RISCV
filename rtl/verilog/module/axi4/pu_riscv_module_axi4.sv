@@ -10,10 +10,11 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Processing Unit                                               //
-//              AMBA4 AXI-Lite Bus Interface                                  //
+//              Processor integration module                                  //
+//              AXI4 bus interface                                            //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -251,6 +252,9 @@ module pu_riscv_module_axi4 #(
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // Instantiate RISC-V PU
   pu_riscv_axi4 #(
     .AXI_ID_WIDTH  (AXI_ID_WIDTH),

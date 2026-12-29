@@ -10,10 +10,10 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Core - Memory Access Buffer                                   //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              Memory buffer                                                 //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -80,6 +80,9 @@ module pu_riscv_membuf #(
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // Instantiate Queue
   pu_riscv_ram_queue #(
     .DEPTH(DEPTH),

@@ -10,10 +10,11 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Memory - 1R1W RAM Block                                       //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              RAM 1r1w tasks                                                //
+//              Task-based verification                                       //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,6 +39,9 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+////////////////////////////////////////////////////////////////////////////////
+// Tasks
+////////////////////////////////////////////////////////////////////////////////
 // Drive clock edges and check memory responses for ram_1r1w in the testbench scope.
 // Separate stimulus, active edge and sampled response.
 task automatic tick;
@@ -48,9 +52,7 @@ task automatic tick;
 endtask
 
 // Fail on unknown data as well as a mismatched byte lane.
-task automatic check_word(
-// Predicted read data at the current address.
-                          input logic [DBITS-1:0] expected);
+task automatic check_word(input logic [DBITS-1:0] expected);  // Predicted read data at the current address.
   if (dout_o !== expected) begin
     $fatal(1, "RAM check %0d got %h expected %h", checks + 1, dout_o, expected);
   end

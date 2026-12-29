@@ -10,10 +10,10 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Core - Multiplier Unit                                        //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              Multiplier                                                    //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -259,6 +259,9 @@ module pu_riscv_multiplier #(
   // Correct sign
   assign mult_r_signed = mult_neg_reg ? twos_dxlen(mult_r_reg) : mult_r_reg;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Generate
+  //////////////////////////////////////////////////////////////////////////////
   generate
     // Use the zero-latency multiply path.
     if (LATENCY == 0) begin : gen_combinational_product

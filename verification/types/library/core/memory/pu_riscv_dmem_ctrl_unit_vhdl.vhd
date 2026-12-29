@@ -10,10 +10,11 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              Core - Core                                                   --
---              AMBA4 AHB-Lite Bus Interface                                  --
+--              pu_riscv_dmem_ctrl VHDL binding                               --
+--              VHDL types                                                    --
 --                                                                            --
 --------------------------------------------------------------------------------
+
 -- Copyright (c) 2017-2018 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,7 +39,6 @@
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -46,110 +46,116 @@ use work.vhdl_pkg.std_logic_matrix;
 
 -- Bind the VHDL implementation and verify the build selection.
 architecture vhdl_target of pu_riscv_dmem_ctrl_unit_dut is
+    ----------------------------------------------------------------------------
+    -- Components
+    ----------------------------------------------------------------------------
     component pu_riscv_dmem_ctrl is
       generic (
         -- Match the word width and implementation parameters to the selected DUT.
-        XLEN : integer;
-        PLEN : integer;
-        HAS_RVC : std_logic;
-        PMA_CNT : integer;
-        PMP_CNT : integer;
-        DCACHE_SIZE : integer;
-        DCACHE_BLOCK_SIZE : integer;
-        DCACHE_WAYS : integer;
+        XLEN               : integer;
+        PLEN               : integer;
+        HAS_RVC            : std_logic;
+        PMA_CNT            : integer;
+        PMP_CNT            : integer;
+        DCACHE_SIZE        : integer;
+        DCACHE_BLOCK_SIZE  : integer;
+        DCACHE_WAYS        : integer;
         DCACHE_REPLACE_ALG : integer;
-        DTCM_SIZE : integer;
-        TECHNOLOGY : string
+        DTCM_SIZE          : integer;
+        TECHNOLOGY         : string
       );
       port (
         -- Clock, reset and component signals used by the directed scenario.
-        rst_ni : in std_logic;
-        clk_i : in std_logic;
-        pma_cfg_i : std_logic_matrix(PMA_CNT-1 downto 0)(13 downto 0);
-        pma_adr_i : std_logic_matrix(PMA_CNT-1 downto 0)(XLEN-1 downto 0);
-        mem_req_i : in std_logic;
-        mem_adr_i : in std_logic_vector(XLEN-1 downto 0);
-        mem_size_i : in std_logic_vector(2 downto 0);
-        mem_lock_i : in std_logic;
-        mem_we_i : in std_logic;
-        mem_d_i : in std_logic_vector(XLEN-1 downto 0);
-        mem_q_o : out std_logic_vector(XLEN-1 downto 0);
-        mem_ack_o : out std_logic;
-        mem_err_o : out std_logic;
+        rst_ni           : in  std_logic;
+        clk_i            : in  std_logic;
+        pma_cfg_i        : std_logic_matrix(PMA_CNT-1 downto 0)(13 downto 0);
+        pma_adr_i        : std_logic_matrix(PMA_CNT-1 downto 0)(XLEN-1 downto 0);
+        mem_req_i        : in  std_logic;
+        mem_adr_i        : in  std_logic_vector(XLEN-1 downto 0);
+        mem_size_i       : in  std_logic_vector(2 downto 0);
+        mem_lock_i       : in  std_logic;
+        mem_we_i         : in  std_logic;
+        mem_d_i          : in  std_logic_vector(XLEN-1 downto 0);
+        mem_q_o          : out std_logic_vector(XLEN-1 downto 0);
+        mem_ack_o        : out std_logic;
+        mem_err_o        : out std_logic;
         mem_misaligned_o : out std_logic;
         mem_page_fault_o : out std_logic;
-        cache_flush_i : in std_logic;
-        dcflush_rdy_o : out std_logic;
-        st_pmpcfg_i : in std_logic_matrix(PMP_CNT-1 downto 0)(7 downto 0);
-        st_pmpaddr_i : in std_logic_matrix(PMP_CNT-1 downto 0)(PLEN-1 downto 0);
-        st_prv_i : in std_logic_vector(1 downto 0);
-        biu_stb_o : out std_logic;
-        biu_stb_ack_i : in std_logic;
-        biu_d_ack_i : in std_logic;
-        biu_adri_o : out std_logic_vector(PLEN-1 downto 0);
-        biu_adro_i : in std_logic_vector(PLEN-1 downto 0);
-        biu_size_o : out std_logic_vector(2 downto 0);
-        biu_type_o : out std_logic_vector(2 downto 0);
-        biu_we_o : out std_logic;
-        biu_lock_o : out std_logic;
-        biu_prot_o : out std_logic_vector(2 downto 0);
-        biu_d_o : out std_logic_vector(XLEN-1 downto 0);
-        biu_q_i : in std_logic_vector(XLEN-1 downto 0);
-        biu_ack_i : in std_logic;
-        biu_err_i : in std_logic
+        cache_flush_i    : in  std_logic;
+        dcflush_rdy_o    : out std_logic;
+        st_pmpcfg_i      : in  std_logic_matrix(PMP_CNT-1 downto 0)(7 downto 0);
+        st_pmpaddr_i     : in  std_logic_matrix(PMP_CNT-1 downto 0)(PLEN-1 downto 0);
+        st_prv_i         : in  std_logic_vector(1 downto 0);
+        biu_stb_o        : out std_logic;
+        biu_stb_ack_i    : in  std_logic;
+        biu_d_ack_i      : in  std_logic;
+        biu_adri_o       : out std_logic_vector(PLEN-1 downto 0);
+        biu_adro_i       : in  std_logic_vector(PLEN-1 downto 0);
+        biu_size_o       : out std_logic_vector(2 downto 0);
+        biu_type_o       : out std_logic_vector(2 downto 0);
+        biu_we_o         : out std_logic;
+        biu_lock_o       : out std_logic;
+        biu_prot_o       : out std_logic_vector(2 downto 0);
+        biu_d_o          : out std_logic_vector(XLEN-1 downto 0);
+        biu_q_i          : in  std_logic_vector(XLEN-1 downto 0);
+        biu_ack_i        : in  std_logic;
+        biu_err_i        : in  std_logic
       );
     end component pu_riscv_dmem_ctrl;
 begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     assert RTL_VHDL report "Wrong RTL selected" severity failure;
     -- Connect the selected RTL implementation to the test interface.
     u_dut : pu_riscv_dmem_ctrl
       generic map (
-        XLEN => XLEN,
-        PLEN => PLEN,
-        HAS_RVC => HAS_RVC,
-        PMA_CNT => PMA_CNT,
-        PMP_CNT => PMP_CNT,
-        DCACHE_SIZE => DCACHE_SIZE,
-        DCACHE_BLOCK_SIZE => DCACHE_BLOCK_SIZE,
-        DCACHE_WAYS => DCACHE_WAYS,
+        XLEN               => XLEN,
+        PLEN               => PLEN,
+        HAS_RVC            => HAS_RVC,
+        PMA_CNT            => PMA_CNT,
+        PMP_CNT            => PMP_CNT,
+        DCACHE_SIZE        => DCACHE_SIZE,
+        DCACHE_BLOCK_SIZE  => DCACHE_BLOCK_SIZE,
+        DCACHE_WAYS        => DCACHE_WAYS,
         DCACHE_REPLACE_ALG => DCACHE_REPLACE_ALG,
-        DTCM_SIZE => DTCM_SIZE,
-        TECHNOLOGY => TECHNOLOGY
+        DTCM_SIZE          => DTCM_SIZE,
+        TECHNOLOGY         => TECHNOLOGY
       )
       port map (
-        rst_ni => rst_ni,
-        clk_i => clk_i,
-        pma_cfg_i => pma_cfg_i,
-        pma_adr_i => pma_adr_i,
-        mem_req_i => mem_req_i,
-        mem_adr_i => mem_adr_i,
-        mem_size_i => mem_size_i,
-        mem_lock_i => mem_lock_i,
-        mem_we_i => mem_we_i,
-        mem_d_i => mem_d_i,
-        mem_q_o => mem_q_o,
-        mem_ack_o => mem_ack_o,
-        mem_err_o => mem_err_o,
+        rst_ni           => rst_ni,
+        clk_i            => clk_i,
+        pma_cfg_i        => pma_cfg_i,
+        pma_adr_i        => pma_adr_i,
+        mem_req_i        => mem_req_i,
+        mem_adr_i        => mem_adr_i,
+        mem_size_i       => mem_size_i,
+        mem_lock_i       => mem_lock_i,
+        mem_we_i         => mem_we_i,
+        mem_d_i          => mem_d_i,
+        mem_q_o          => mem_q_o,
+        mem_ack_o        => mem_ack_o,
+        mem_err_o        => mem_err_o,
         mem_misaligned_o => mem_misaligned_o,
         mem_page_fault_o => mem_page_fault_o,
-        cache_flush_i => cache_flush_i,
-        dcflush_rdy_o => dcflush_rdy_o,
-        st_pmpcfg_i => st_pmpcfg_i,
-        st_pmpaddr_i => st_pmpaddr_i,
-        st_prv_i => st_prv_i,
-        biu_stb_o => biu_stb_o,
-        biu_stb_ack_i => biu_stb_ack_i,
-        biu_d_ack_i => biu_d_ack_i,
-        biu_adri_o => biu_adri_o,
-        biu_adro_i => biu_adro_i,
-        biu_size_o => biu_size_o,
-        biu_type_o => biu_type_o,
-        biu_we_o => biu_we_o,
-        biu_lock_o => biu_lock_o,
-        biu_prot_o => biu_prot_o,
-        biu_d_o => biu_d_o,
-        biu_q_i => biu_q_i,
-        biu_ack_i => biu_ack_i,
-        biu_err_i => biu_err_i
+        cache_flush_i    => cache_flush_i,
+        dcflush_rdy_o    => dcflush_rdy_o,
+        st_pmpcfg_i      => st_pmpcfg_i,
+        st_pmpaddr_i     => st_pmpaddr_i,
+        st_prv_i         => st_prv_i,
+        biu_stb_o        => biu_stb_o,
+        biu_stb_ack_i    => biu_stb_ack_i,
+        biu_d_ack_i      => biu_d_ack_i,
+        biu_adri_o       => biu_adri_o,
+        biu_adro_i       => biu_adro_i,
+        biu_size_o       => biu_size_o,
+        biu_type_o       => biu_type_o,
+        biu_we_o         => biu_we_o,
+        biu_lock_o       => biu_lock_o,
+        biu_prot_o       => biu_prot_o,
+        biu_d_o          => biu_d_o,
+        biu_q_i          => biu_q_i,
+        biu_ack_i        => biu_ack_i,
+        biu_err_i        => biu_err_i
       );
 end architecture vhdl_target;

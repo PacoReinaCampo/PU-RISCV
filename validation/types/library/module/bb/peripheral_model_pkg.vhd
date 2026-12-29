@@ -1,3 +1,20 @@
+--------------------------------------------------------------------------------
+--                                            __ _      _     _               --
+--                                           / _(_)    | |   | |              --
+--                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              --
+--               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              --
+--              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              --
+--               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              --
+--                  | |                                                       --
+--                  |_|                                                       --
+--                                                                            --
+--                                                                            --
+--              MPSoC-RISCV CPU                                               --
+--              Bus interface - Model package                                 --
+--              VHDL types / BackBone                                         --
+--                                                                            --
+--------------------------------------------------------------------------------
+
 -- Copyright (c) 2020-2021 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -19,6 +36,8 @@
 -- THE SOFTWARE.
 --
 --------------------------------------------------------------------------------
+-- Author(s):
+--   Individual attribution not specified in the original source.
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -27,15 +46,25 @@ use work.peripheral_types_model_pkg.all;
 
 -- Wrapper coverage combines processor retirements with accepted debug writes.
 package pu_riscv_module_pkg is
+  ------------------------------------------------------------------------------
+  -- Types
+  ------------------------------------------------------------------------------
   -- Count commands observed at the wrapper boundary, not requests issued.
   type module_scoreboard_t is record
     -- Check processor events and accepted debug writes independently.
-    cpu : scoreboard_t;
+    cpu          : scoreboard_t;
     debug_writes : natural;
   end record;
+
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- Initialize the two independent observation paths.
   constant EMPTY_MODULE : module_scoreboard_t := (EMPTY_SCOREBOARD, 0);
 
+  ------------------------------------------------------------------------------
+  -- Procedures
+  ------------------------------------------------------------------------------
   -- Consume exactly one positive decimal command count.
   procedure check_debug(
     file stream : text;
@@ -53,17 +82,26 @@ package pu_riscv_module_pkg is
 end package pu_riscv_module_pkg;
 
 package body pu_riscv_module_pkg is
+  ------------------------------------------------------------------------------
+  -- Procedures
+  ------------------------------------------------------------------------------
   -- Reject empty, truncated, nondecimal and multi-line debug traces.
   procedure check_debug(
     file stream : text;
     -- Accumulate observations and coverage for this replay.
     variable sb : inout module_scoreboard_t
   ) is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- The trace producer writes one unpadded decimal count.
-    variable row : line;
-    variable ok : boolean;
+    variable row    : line;
+    variable ok     : boolean;
     variable writes : integer;
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     assert not endfile(stream) report "Missing debug count" severity failure;
     readline(stream, row);
     assert row.all'length > 0 report "Empty debug count" severity failure;
@@ -86,6 +124,9 @@ package body pu_riscv_module_pkg is
     constant ITEM : in retire_t
   ) is
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     if sb.cpu.hits(RETIREMENT) = 0 then
       assert ITEM.status = x"00000000" and ITEM.pc = x"0000000080000000"
         report "Module did not retire at the boot PC" severity failure;

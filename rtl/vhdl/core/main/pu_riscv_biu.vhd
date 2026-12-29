@@ -11,7 +11,6 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Processing Unit                                               --
---              Wishbone Bus Interface                                        --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -77,15 +76,15 @@ entity pu_riscv_biu is
     BP_LOCAL_BITS     : integer := 10;
     BP_LOCAL_BITS_LSB : integer := 2;
 
-    ICACHE_SIZE        : integer := 64;  -- in KBytes
-    ICACHE_BLOCK_SIZE  : integer := 64;  -- in Bytes
-    ICACHE_WAYS        : integer := 2;   -- 'n'-way set associative
+    ICACHE_SIZE : integer := 64;         -- in KBytes
+    ICACHE_BLOCK_SIZE : integer := 64;   -- in Bytes
+    ICACHE_WAYS : integer := 2;          -- 'n'-way set associative
     ICACHE_REPLACE_ALG : integer := 0;
     ITCM_SIZE          : integer := 0;
 
-    DCACHE_SIZE        : integer := 64;  -- in KBytes
-    DCACHE_BLOCK_SIZE  : integer := 64;  -- in Bytes
-    DCACHE_WAYS        : integer := 2;   -- 'n'-way set associative
+    DCACHE_SIZE : integer := 64;         -- in KBytes
+    DCACHE_BLOCK_SIZE : integer := 64;   -- in Bytes
+    DCACHE_WAYS : integer := 2;          -- 'n'-way set associative
     DCACHE_REPLACE_ALG : integer := 0;
     DTCM_SIZE          : integer := 0;
     WRITEBUFFER_SIZE   : integer := 8;
@@ -171,6 +170,9 @@ end pu_riscv_biu;
 
 -- Route instruction and data requests through separate memory controllers.
 architecture rtl of pu_riscv_biu is
+  ------------------------------------------------------------------------------
+  -- Components
+  ------------------------------------------------------------------------------
   component pu_riscv_core
     generic (
       -- Processor word size and interface dimensions.
@@ -234,7 +236,7 @@ architecture rtl of pu_riscv_biu is
     port (
       -- Reset and clock connections.
       rstn : in std_logic;              -- Reset
-      clk  : in std_logic;              -- Pipeline clock
+      clk : in std_logic;               -- Pipeline clock
 
       -- Instruction Memory Access bus
       if_stall_nxt_pc      : in  std_logic;
@@ -275,16 +277,16 @@ architecture rtl of pu_riscv_biu is
       ext_int  : in std_logic_vector(3 downto 0);
 
       -- Debug Interface
-      dbg_stall : in  std_logic;
-      dbg_strb  : in  std_logic;
-      dbg_we    : in  std_logic;
-      dbg_addr  : in  std_logic_vector(PLEN-1 downto 0);
-      dbg_dati  : in  std_logic_vector(XLEN-1 downto 0);
-      dbg_dato  : out std_logic_vector(XLEN-1 downto 0);
-      dbg_ack   : out std_logic;
-      dbg_bp    : out std_logic;
-      vm_context_o : out std_logic_vector(XLEN+4 downto 0) := (others => '0');
-      if_parcel_error : in std_logic := '0'
+      dbg_stall       : in  std_logic;
+      dbg_strb        : in  std_logic;
+      dbg_we          : in  std_logic;
+      dbg_addr        : in  std_logic_vector(PLEN-1 downto 0);
+      dbg_dati        : in  std_logic_vector(XLEN-1 downto 0);
+      dbg_dato        : out std_logic_vector(XLEN-1 downto 0);
+      dbg_ack         : out std_logic;
+      dbg_bp          : out std_logic;
+      vm_context_o    : out std_logic_vector(XLEN+4 downto 0) := (others => '0');
+      if_parcel_error : in  std_logic                         := '0'
       );
   end component;
 
@@ -358,7 +360,7 @@ architecture rtl of pu_riscv_biu is
       biu_q_i       : in  std_logic_vector(XLEN-1 downto 0);
       biu_ack_i     : in  std_logic;
       biu_err_i     : in  std_logic;
-      vm_context_i : in std_logic_vector(XLEN+4 downto 0) := (others => '0')
+      vm_context_i  : in  std_logic_vector(XLEN+4 downto 0) := (others => '0')
       );
   end component;
 
@@ -430,7 +432,7 @@ architecture rtl of pu_riscv_biu is
       biu_q_i       : in  std_logic_vector(XLEN-1 downto 0);
       biu_ack_i     : in  std_logic;
       biu_err_i     : in  std_logic;
-      vm_context_i : in std_logic_vector(XLEN+4 downto 0) := (others => '0')
+      vm_context_i  : in  std_logic_vector(XLEN+4 downto 0) := (others => '0')
       );
   end component;
 
@@ -460,26 +462,26 @@ architecture rtl of pu_riscv_biu is
       hresp     : in  std_logic;
 
       -- BIU Bus (Core ports)
-      biu_stb_i     : in  std_logic;    -- strobe
+      biu_stb_i : in std_logic;         -- strobe
       biu_stb_ack_o : out std_logic;  -- strobe acknowledge; can send new strobe
-      biu_d_ack_o   : out std_logic;  -- data acknowledge (send new biu_d_i); for pipelined buses
-      biu_adri_i    : in  std_logic_vector(PLEN-1 downto 0);
-      biu_adro_o    : out std_logic_vector(PLEN-1 downto 0);
-      biu_size_i    : in  std_logic_vector(2 downto 0);  -- transfer size
-      biu_type_i    : in  std_logic_vector(2 downto 0);  -- burst type
-      biu_prot_i    : in  std_logic_vector(2 downto 0);  -- protection
+      biu_d_ack_o : out std_logic;    -- data acknowledge (send new biu_d_i); for pipelined buses
+      biu_adri_i : in  std_logic_vector(PLEN-1 downto 0);
+      biu_adro_o : out std_logic_vector(PLEN-1 downto 0);
+      biu_size_i : in  std_logic_vector(2 downto 0);     -- transfer size
+      biu_type_i : in std_logic_vector(2 downto 0);      -- burst type
+      biu_prot_i : in std_logic_vector(2 downto 0);      -- protection
       -- Bus transfer attributes.
-      biu_lock_i    : in  std_logic;
-      biu_we_i      : in  std_logic;
-      biu_d_i       : in  std_logic_vector(XLEN-1 downto 0);
-      biu_q_o       : out std_logic_vector(XLEN-1 downto 0);
-      biu_ack_o     : out std_logic;    -- transfer acknowledge
-      biu_err_o     : out std_logic     -- transfer error
+      biu_lock_i : in  std_logic;
+      biu_we_i   : in  std_logic;
+      biu_d_i    : in  std_logic_vector(XLEN-1 downto 0);
+      biu_q_o    : out std_logic_vector(XLEN-1 downto 0);
+      biu_ack_o  : out std_logic;       -- transfer acknowledge
+      biu_err_o : out std_logic         -- transfer error
       );
   end component;
 
   ------------------------------------------------------------------------------
-  -- Variables
+  -- Signals
   ------------------------------------------------------------------------------
   -- Address generation stall control.
   signal if_stall_nxt_pc      : std_logic;
@@ -493,65 +495,64 @@ architecture rtl of pu_riscv_biu is
   signal if_parcel_page_fault : std_logic;
 
   -- Data memory request and response path.
-  signal dmem_req           : std_logic;
-  signal dmem_adr           : std_logic_vector(XLEN-1 downto 0);
-  signal dmem_size          : std_logic_vector(2 downto 0);
-  signal dmem_we            : std_logic;
-  signal dmem_d             : std_logic_vector(XLEN-1 downto 0);
-  signal dmem_q             : std_logic_vector(XLEN-1 downto 0);
-  signal dmem_ack           : std_logic;
-  signal dmem_err           : std_logic;
-  signal dmem_misaligned    : std_logic;
-  signal dmem_page_fault    : std_logic;
+  signal dmem_req        : std_logic;
+  signal dmem_adr        : std_logic_vector(XLEN-1 downto 0);
+  signal dmem_size       : std_logic_vector(2 downto 0);
+  signal dmem_we         : std_logic;
+  signal dmem_d          : std_logic_vector(XLEN-1 downto 0);
+  signal dmem_q          : std_logic_vector(XLEN-1 downto 0);
+  signal dmem_ack        : std_logic;
+  signal dmem_err        : std_logic;
+  signal dmem_misaligned : std_logic;
+  signal dmem_page_fault : std_logic;
 
   -- Privilege and processor control state.
-  signal st_prv     : std_logic_vector(1 downto 0);
+  signal st_prv          : std_logic_vector(1 downto 0);
   signal if_parcel_error : std_logic;
-  signal vm_context : std_logic_vector(XLEN+4 downto 0);
-  signal st_pmpcfg  : std_logic_matrix(PMP_CNT-1 downto 0)(7 downto 0);
-  signal st_pmpaddr : std_logic_matrix(PMP_CNT-1 downto 0)(PLEN-1 downto 0);
+  signal vm_context      : std_logic_vector(XLEN+4 downto 0);
+  signal st_pmpcfg       : std_logic_matrix(PMP_CNT-1 downto 0)(7 downto 0);
+  signal st_pmpaddr      : std_logic_matrix(PMP_CNT-1 downto 0)(PLEN-1 downto 0);
 
   -- Cache maintenance request.
   signal cacheflush  : std_logic;
   signal dcflush_rdy : std_logic;
 
   -- Instruction Memory BIU connections
-  signal ibiu_stb             : std_logic;
-  signal ibiu_stb_ack         : std_logic;
-  signal ibiu_d_ack           : std_logic;
-  signal ibiu_adri            : std_logic_vector(PLEN-1 downto 0);
-  signal ibiu_adro            : std_logic_vector(PLEN-1 downto 0);
-  signal ibiu_size            : std_logic_vector(2 downto 0);
-  signal ibiu_type            : std_logic_vector(2 downto 0);
-  signal ibiu_we              : std_logic;
-  signal ibiu_lock            : std_logic;
-  signal ibiu_prot            : std_logic_vector(2 downto 0);
-  signal ibiu_d               : std_logic_vector(XLEN-1 downto 0);
-  signal ibiu_q               : std_logic_vector(XLEN-1 downto 0);
-  signal ibiu_ack             : std_logic;
-  signal ibiu_err             : std_logic;
+  signal ibiu_stb     : std_logic;
+  signal ibiu_stb_ack : std_logic;
+  signal ibiu_d_ack   : std_logic;
+  signal ibiu_adri    : std_logic_vector(PLEN-1 downto 0);
+  signal ibiu_adro    : std_logic_vector(PLEN-1 downto 0);
+  signal ibiu_size    : std_logic_vector(2 downto 0);
+  signal ibiu_type    : std_logic_vector(2 downto 0);
+  signal ibiu_we      : std_logic;
+  signal ibiu_lock    : std_logic;
+  signal ibiu_prot    : std_logic_vector(2 downto 0);
+  signal ibiu_d       : std_logic_vector(XLEN-1 downto 0);
+  signal ibiu_q       : std_logic_vector(XLEN-1 downto 0);
+  signal ibiu_ack     : std_logic;
+  signal ibiu_err     : std_logic;
 
   -- Data Memory BIU connections
-  signal dbiu_stb             : std_logic;
-  signal dbiu_stb_ack         : std_logic;
-  signal dbiu_d_ack           : std_logic;
-  signal dbiu_adri            : std_logic_vector(PLEN-1 downto 0);
-  signal dbiu_adro            : std_logic_vector(PLEN-1 downto 0);
-  signal dbiu_size            : std_logic_vector(2 downto 0);
-  signal dbiu_type            : std_logic_vector(2 downto 0);
-  signal dbiu_we              : std_logic;
-  signal dbiu_lock            : std_logic;
-  signal dbiu_prot            : std_logic_vector(2 downto 0);
-  signal dbiu_d               : std_logic_vector(XLEN-1 downto 0);
-  signal dbiu_q               : std_logic_vector(XLEN-1 downto 0);
-  signal dbiu_ack             : std_logic;
-  signal dbiu_err             : std_logic;
+  signal dbiu_stb     : std_logic;
+  signal dbiu_stb_ack : std_logic;
+  signal dbiu_d_ack   : std_logic;
+  signal dbiu_adri    : std_logic_vector(PLEN-1 downto 0);
+  signal dbiu_adro    : std_logic_vector(PLEN-1 downto 0);
+  signal dbiu_size    : std_logic_vector(2 downto 0);
+  signal dbiu_type    : std_logic_vector(2 downto 0);
+  signal dbiu_we      : std_logic;
+  signal dbiu_lock    : std_logic;
+  signal dbiu_prot    : std_logic_vector(2 downto 0);
+  signal dbiu_d       : std_logic_vector(XLEN-1 downto 0);
+  signal dbiu_q       : std_logic_vector(XLEN-1 downto 0);
+  signal dbiu_ack     : std_logic;
+  signal dbiu_err     : std_logic;
 
 begin
   ------------------------------------------------------------------------------
-  -- Module Body
+  -- Body
   ------------------------------------------------------------------------------
-
   -- Instantiate RISC-V core
   u_core : pu_riscv_core
     generic map (
@@ -625,8 +626,8 @@ begin
       dmem_misaligned      => dmem_misaligned,
       dmem_page_fault      => dmem_page_fault,
       st_prv               => st_prv,
-      vm_context_o => vm_context,
-      if_parcel_error => if_parcel_error,
+      vm_context_o         => vm_context,
+      if_parcel_error      => if_parcel_error,
       st_pmpcfg            => st_pmpcfg,
       st_pmpaddr           => st_pmpaddr,
 

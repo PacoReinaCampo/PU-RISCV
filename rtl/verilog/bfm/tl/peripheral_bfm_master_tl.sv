@@ -10,10 +10,11 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Bus Interface Unit                                            //
-//              BIU Bus Interface                                             //
+//              BFM master                                                    //
+//              TileLink bus interface                                        //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -80,8 +81,15 @@ module peripheral_bfm_master_tl #(
   input  wire                       tl_d_corrupt
 );
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // The source tag remains zero while this single outstanding operation is active.
   localparam logic [2:0] WORD_SIZE = XLEN == 64 ? 3'd3 : 3'd2;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Types
+  //////////////////////////////////////////////////////////////////////////////
   // Track one command from acceptance to result delivery.
   typedef enum logic [1:0] {
     STATE_IDLE,
@@ -89,8 +97,16 @@ module peripheral_bfm_master_tl #(
     STATE_RESPONSE,
     STATE_DELIVER
   } state_t;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Retain the current phase until its handshake completes.
   state_t state;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   assign cmd_ready    = hreset_n && state == STATE_IDLE;
   assign result_valid = hreset_n && state == STATE_DELIVER;
   assign tl_a_valid   = hreset_n && state == STATE_REQUEST;

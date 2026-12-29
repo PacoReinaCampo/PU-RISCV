@@ -10,10 +10,11 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              Core - Core                                                   --
---              AMBA4 AHB-Lite Bus Interface                                  --
+--              pu_riscv_if unit testbench                                    --
+--              OSVVM                                                         --
 --                                                                            --
 --------------------------------------------------------------------------------
+
 -- Copyright (c) 2017-2018 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,7 +39,6 @@
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -48,46 +48,55 @@ use work.pu_riscv_if_unit_osvvm_pkg.all;
 entity pu_riscv_if_unit_testbench is
   generic (
     -- Select a physical DUT interface at elaboration.
-    XLEN : positive := 32;
-    RTL_VHDL : boolean := true
+    XLEN     : positive := 32;
+    RTL_VHDL : boolean  := true
   );
 end entity pu_riscv_if_unit_testbench;
 
 -- Keep the component oracle independent of the stimulus and observed pins.
 architecture test of pu_riscv_if_unit_testbench is
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- Freeze the directed scenario configuration.
-  constant ILEN : integer := 64;
-  constant PARCEL_SIZE : integer := 64;
-  constant EXCEPTION_SIZE : integer := 16;
-  constant PC_INIT : std_logic_vector(63 downto 0) := x"0000000080000000";
+  constant ILEN           : integer                       := 64;
+  constant PARCEL_SIZE    : integer                       := 64;
+  constant EXCEPTION_SIZE : integer                       := 16;
+  constant PC_INIT        : std_logic_vector(63 downto 0) := x"0000000080000000";
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Only the stimulus process drives input pins.
-  signal rstn : std_logic;
-  signal clk : std_logic;
-  signal id_stall : std_logic;
-  signal if_stall_nxt_pc : std_logic;
-  signal if_parcel : std_logic_vector(PARCEL_SIZE-1 downto 0);
-  signal if_parcel_pc : std_logic_vector(XLEN-1 downto 0);
-  signal if_parcel_valid : std_logic_vector(PARCEL_SIZE/16-1 downto 0);
+  signal rstn                 : std_logic;
+  signal clk                  : std_logic;
+  signal id_stall             : std_logic;
+  signal if_stall_nxt_pc      : std_logic;
+  signal if_parcel            : std_logic_vector(PARCEL_SIZE-1 downto 0);
+  signal if_parcel_pc         : std_logic_vector(XLEN-1 downto 0);
+  signal if_parcel_valid      : std_logic_vector(PARCEL_SIZE/16-1 downto 0);
   signal if_parcel_misaligned : std_logic;
   signal if_parcel_page_fault : std_logic;
-  signal bp_bp_predict : std_logic_vector(1 downto 0);
-  signal bu_flush : std_logic;
-  signal st_flush : std_logic;
-  signal du_flush : std_logic;
-  signal bu_nxt_pc : std_logic_vector(XLEN-1 downto 0);
-  signal st_nxt_pc : std_logic_vector(XLEN-1 downto 0);
+  signal bp_bp_predict        : std_logic_vector(1 downto 0);
+  signal bu_flush             : std_logic;
+  signal st_flush             : std_logic;
+  signal du_flush             : std_logic;
+  signal bu_nxt_pc            : std_logic_vector(XLEN-1 downto 0);
+  signal st_nxt_pc            : std_logic_vector(XLEN-1 downto 0);
 
   -- Sample only the component outputs.
-  signal if_instr : std_logic_vector(ILEN-1 downto 0);
-  signal if_bubble : std_logic;
-  signal if_exception : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
+  signal if_instr      : std_logic_vector(ILEN-1 downto 0);
+  signal if_bubble     : std_logic;
+  signal if_exception  : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
   signal if_bp_predict : std_logic_vector(1 downto 0);
-  signal if_nxt_pc : std_logic_vector(XLEN-1 downto 0);
-  signal if_stall : std_logic;
-  signal if_flush : std_logic;
-  signal if_pc : std_logic_vector(XLEN-1 downto 0);
+  signal if_nxt_pc     : std_logic_vector(XLEN-1 downto 0);
+  signal if_stall      : std_logic;
+  signal if_flush      : std_logic;
+  signal if_pc         : std_logic_vector(XLEN-1 downto 0);
 
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
   -- Ordered reference responses for RV32, independent of the sampled pins.
   function expected_rv32 return expected_array_t is
   begin
@@ -112,42 +121,45 @@ architecture test of pu_riscv_if_unit_testbench is
     );
   end function expected_rv32;
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   assert XLEN = 32 or XLEN = 64 report "Unsupported architectural width" severity failure;
 
   -- All controls and observed pins connect directly to this component.
   u_binding : entity work.pu_riscv_if_unit_dut
     generic map (
-      RTL_VHDL => RTL_VHDL,
-      XLEN => XLEN,
-      ILEN => ILEN,
-      PARCEL_SIZE => PARCEL_SIZE,
+      RTL_VHDL       => RTL_VHDL,
+      XLEN           => XLEN,
+      ILEN           => ILEN,
+      PARCEL_SIZE    => PARCEL_SIZE,
       EXCEPTION_SIZE => EXCEPTION_SIZE,
-      PC_INIT => PC_INIT
+      PC_INIT        => PC_INIT
     )
     port map (
-      rstn => rstn,
-      clk => clk,
-      id_stall => id_stall,
-      if_stall_nxt_pc => if_stall_nxt_pc,
-      if_parcel => if_parcel,
-      if_parcel_pc => if_parcel_pc,
-      if_parcel_valid => if_parcel_valid,
+      rstn                 => rstn,
+      clk                  => clk,
+      id_stall             => id_stall,
+      if_stall_nxt_pc      => if_stall_nxt_pc,
+      if_parcel            => if_parcel,
+      if_parcel_pc         => if_parcel_pc,
+      if_parcel_valid      => if_parcel_valid,
       if_parcel_misaligned => if_parcel_misaligned,
       if_parcel_page_fault => if_parcel_page_fault,
-      bp_bp_predict => bp_bp_predict,
-      bu_flush => bu_flush,
-      st_flush => st_flush,
-      du_flush => du_flush,
-      bu_nxt_pc => bu_nxt_pc,
-      st_nxt_pc => st_nxt_pc,
-      if_instr => if_instr,
-      if_bubble => if_bubble,
-      if_exception => if_exception,
-      if_bp_predict => if_bp_predict,
-      if_nxt_pc => if_nxt_pc,
-      if_stall => if_stall,
-      if_flush => if_flush,
-      if_pc => if_pc
+      bp_bp_predict        => bp_bp_predict,
+      bu_flush             => bu_flush,
+      st_flush             => st_flush,
+      du_flush             => du_flush,
+      bu_nxt_pc            => bu_nxt_pc,
+      st_nxt_pc            => st_nxt_pc,
+      if_instr             => if_instr,
+      if_bubble            => if_bubble,
+      if_exception         => if_exception,
+      if_bp_predict        => if_bp_predict,
+      if_nxt_pc            => if_nxt_pc,
+      if_stall             => if_stall,
+      if_flush             => if_flush,
+      if_pc                => if_pc
     );
 
   -- A missing completion cannot leave the simulator running indefinitely.
@@ -160,10 +172,17 @@ begin
 
   -- Own the stimulus, completed samples and expected sequence selection.
   p_verify : process
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- The monitor must supply exactly one value for every oracle entry.
     variable observed : expected_array_t(1 to 17);
-    variable count : natural := 0;
+    variable count    : natural                   := 0;
 
+    ----------------------------------------------------------------------------
+    -- Procedures
+    ----------------------------------------------------------------------------
     -- Drive edges explicitly. Sample one nanosecond after the falling edge.
     procedure tick is
     begin

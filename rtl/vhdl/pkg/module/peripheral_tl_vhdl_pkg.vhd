@@ -10,8 +10,8 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              RISC-V Package                                                --
---              AMBA4 AHB-Lite Bus Interface                                  --
+--              Interface package                                             --
+--              TileLink interface                                            --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -47,6 +47,9 @@ use ieee.math_real.all;
 -- Shared definitions for TL.
 package peripheral_tl_vhdl_pkg is
 
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- BIU Constants Package
   constant BYTE       : std_logic_vector(2 downto 0) := "000";
   constant HWORD      : std_logic_vector(2 downto 0) := "001";

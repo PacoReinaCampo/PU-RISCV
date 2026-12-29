@@ -11,7 +11,6 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Memory - Technology Independent (Inferrable) 1RW RAM Memory   --
---              AMBA4 AHB-Lite Bus Interface                                  --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -69,15 +68,14 @@ end pu_riscv_ram_1rw_generic;
 -- Partition writes by byte lane and handle a partially populated final byte.
 architecture rtl of pu_riscv_ram_1rw_generic is
   ------------------------------------------------------------------------------
-  -- Variables
+  -- Signals
   ------------------------------------------------------------------------------
   signal mem_array : std_logic_matrix(2 ** ABITS - 1 downto 0)(DBITS - 1 downto 0);  -- memory array
 
 begin
   ------------------------------------------------------------------------------
-  -- Module Body
+  -- Body
   ------------------------------------------------------------------------------
-
   -- A single driver owns the entire array, including partially enabled words.
   -- Both write and byte enables are active low on this port.
   p_write_word : process (clk_i)
@@ -97,7 +95,12 @@ begin
   p_read_data : process (clk_i)
   begin
     if (rising_edge(clk_i)) then
-      dout_o <= mem_array(to_integer(unsigned(addr_i)));
+      -- A speculative read before reset has no defined word address.
+      if is_x(addr_i) then
+        dout_o <= (others => 'X');
+      else
+        dout_o <= mem_array(to_integer(unsigned(addr_i)));
+      end if;
     end if;
   end process p_read_data;
 end architecture rtl;

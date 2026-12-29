@@ -10,10 +10,10 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Core - Bus-Interface-Unit Mux                                 //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              Multiplexer                                                   //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -273,6 +273,9 @@ module pu_riscv_mux #(
     endcase
   end
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Generate
+  //////////////////////////////////////////////////////////////////////////////
   // Decode MEM ports
   generate
     // Return the bus response to the selected port.

@@ -10,10 +10,11 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              PU-RISCV verification                                        //
-//              SystemVerilog interface constants for VHDL simulation        //
-//                                                                           //
+//              Wishbone constants                                            //
+//              UVM verification                                              //
+//                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -40,6 +41,10 @@
 
 // Wishbone cycle encoding used by the local bus responder.
 package peripheral_wb_verilog_pkg;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // Identify a classic single-transfer Wishbone cycle.
   localparam CTI_CLASSIC = 3'b000;
 endpackage

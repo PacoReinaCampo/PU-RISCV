@@ -11,7 +11,6 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Core - No-Instruction Cache Core Logic                        --
---              AMBA4 AHB-Lite Bus Interface                                  --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -80,13 +79,13 @@ entity pu_riscv_noicache_core is
     biu_adri    : out std_logic_vector(PLEN-1 downto 0);
     biu_adro    : in  std_logic_vector(PLEN-1 downto 0);
     biu_size    : out std_logic_vector(2 downto 0);  -- transfer size
-    biu_type    : out std_logic_vector(2 downto 0);  -- burst type -AHB style
-    biu_lock    : out std_logic;
-    biu_we      : out std_logic;
-    biu_di      : out std_logic_vector(XLEN-1 downto 0);
-    biu_do      : in  std_logic_vector(XLEN-1 downto 0);
-    biu_ack     : in  std_logic;        -- data acknowledge, 1 per data
-    biu_err     : in  std_logic;        -- data error
+    biu_type : out std_logic_vector(2 downto 0);     -- burst type -AHB style
+    biu_lock : out std_logic;
+    biu_we   : out std_logic;
+    biu_di   : out std_logic_vector(XLEN-1 downto 0);
+    biu_do   : in  std_logic_vector(XLEN-1 downto 0);
+    biu_ack  : in  std_logic;           -- data acknowledge, 1 per data
+    biu_err : in std_logic;             -- data error
 
     biu_is_cacheable   : out std_logic;
     biu_is_instruction : out std_logic;
@@ -97,7 +96,7 @@ end pu_riscv_noicache_core;
 -- Queue returned parcels and track fetches that cross a flush.
 architecture rtl of pu_riscv_noicache_core is
   ------------------------------------------------------------------------------
-  -- Variables
+  -- Signals
   ------------------------------------------------------------------------------
   -- Memory access attributes.
   signal is_cacheable : std_logic;
@@ -121,9 +120,8 @@ architecture rtl of pu_riscv_noicache_core is
 
 begin
   ------------------------------------------------------------------------------
-  -- Module Body
+  -- Body
   ------------------------------------------------------------------------------
-
   -- Is this a cacheable region?
   -- MSB=1 non-cacheable (IO region)
   -- MSB=0 cacheabel (instruction/data region)
@@ -184,6 +182,10 @@ begin
 
   -- valid bits
   p_track_fifo_valid : process (clk, rstn)
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Buffered instruction data.
     variable if_parcel_biu : std_logic_vector(1 downto 0);
     variable biu_fifo2     : std_logic_vector(1 downto 0);
@@ -238,6 +240,10 @@ begin
 
   -- Address & Data
   p_buffer_parcels : process (clk)
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Buffered instruction data.
     variable if_parcel_biu : std_logic_vector(1 downto 0);
     variable biu_fifo2     : std_logic_vector(1 downto 0);

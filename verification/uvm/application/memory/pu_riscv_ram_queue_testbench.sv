@@ -9,8 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
+//              MPSoC-RISCV CPU                                               //
+//              RAM queue testbench                                           //
+//              UVM verification                                              //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -43,11 +47,21 @@ module pu_riscv_ram_queue_testbench #(
   import uvm_pkg::*;
   import pu_riscv_memory_uvm_pkg::*;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // Local interface and the registered response before zero extension.
   pu_riscv_memory_if u_memory ();
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Response after the synchronous memory update.
   wire [XLEN-1:0] read_data;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   // Preserve all four data states at the selected width.
   assign u_memory.response = read_data;
 

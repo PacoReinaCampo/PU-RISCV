@@ -9,8 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
+//              MPSoC-RISCV CPU                                               //
+//              Multiplier unit UVM                                           //
+//              UVM verification                                              //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -37,6 +41,10 @@
 
 // The adapter drives DUT pins. UVM controls its lifetime and samples each result.
 interface pu_riscv_multiplier_unit_if;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // A directed sequence owns one complete reset and stimulus window.
   bit start_run;
   bit run_complete;
@@ -56,13 +64,17 @@ package pu_riscv_multiplier_unit_uvm_pkg;
   import uvm_pkg::*;
   `include "uvm_macros.svh"
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Classes
+  //////////////////////////////////////////////////////////////////////////////
   // The command requests a single directed run of the selected unit.
   class unit_command extends uvm_sequence_item;
     `uvm_object_utils(unit_command)
 
-    function new(
-    // Name passed to the UVM object constructor.
-                 input string name = "unit_command");
+    ////////////////////////////////////////////////////////////////////////////
+    // Functions
+    ////////////////////////////////////////////////////////////////////////////
+    function new(input string name = "unit_command");  // Name passed to the UVM object constructor.
       super.new(name);
     endfunction
   endclass
@@ -71,15 +83,16 @@ package pu_riscv_multiplier_unit_uvm_pkg;
   class unit_sample extends uvm_sequence_item;
     `uvm_object_utils(unit_sample)
 
+    ////////////////////////////////////////////////////////////////////////////
+    // Variables
+    ////////////////////////////////////////////////////////////////////////////
     // Monotonic sample number in the current stimulus window.
     int unsigned sample_id;
     // DUT response and independent expectation for that sample.
     logic [63:0] observed;
     logic [63:0] prediction;
 
-    function new(
-    // Name passed to the UVM object constructor.
-                 input string name = "unit_sample");
+    function new(input string name = "unit_sample");  // Name passed to the UVM object constructor.
       super.new(name);
     endfunction
   endclass
@@ -88,12 +101,13 @@ package pu_riscv_multiplier_unit_uvm_pkg;
   class unit_sequence extends uvm_sequence #(unit_command);
     `uvm_object_utils(unit_sequence)
 
-    function new(
-    // Name passed to the UVM object constructor.
-                 input string name = "unit_sequence");
+    function new(input string name = "unit_sequence");  // Name passed to the UVM object constructor.
       super.new(name);
     endfunction
 
+    ////////////////////////////////////////////////////////////////////////////
+    // Tasks
+    ////////////////////////////////////////////////////////////////////////////
     // Issue a single start request and wait for driver completion.
     task body();
       // One command per elaborated DUT.
@@ -111,18 +125,13 @@ package pu_riscv_multiplier_unit_uvm_pkg;
     // The testbench owns the DUT-specific signals and clock.
     virtual pu_riscv_multiplier_unit_if vif;
 
-    function new(
-    // Component name in the factory.
-                 input string name,
-                 // Owning agent.
-                 input uvm_component parent);
+    function new(input string name,  // Component name in the factory.
+                 input uvm_component parent);  // Owning agent.
       super.new(name, parent);
     endfunction
 
     // Release the pin adapter and acknowledge completion.
-    task run_phase(
-    // Current phase supplied by the UVM scheduler.
-                   uvm_phase phase);
+    task run_phase(uvm_phase phase);  // Current phase supplied by the UVM scheduler.
       // The sequencer supplies one complete stimulus request.
       unit_command request;
       seq_item_port.get_next_item(request);
@@ -141,19 +150,14 @@ package pu_riscv_multiplier_unit_uvm_pkg;
     virtual pu_riscv_multiplier_unit_if vif;
     uvm_analysis_port #(unit_sample) samples;
 
-    function new(
-    // Component name in the factory.
-                 input string name,
-                 // Owning agent.
-                 input uvm_component parent);
+    function new(input string name,  // Component name in the factory.
+                 input uvm_component parent);  // Owning agent.
       super.new(name, parent);
       samples = new("samples", this);
     endfunction
 
     // Publish one transaction for each change of the sample identifier.
-    task run_phase(
-    // Current phase supplied by the UVM scheduler.
-                   uvm_phase phase);
+    task run_phase(uvm_phase phase);  // Current phase supplied by the UVM scheduler.
       // Allocate a fresh transaction on every sample commit.
       unit_sample item;
       forever begin
@@ -180,19 +184,14 @@ package pu_riscv_multiplier_unit_uvm_pkg;
     int unsigned checked;
     int unsigned target_count;
 
-    function new(
-    // Component name in the factory.
-                 input string name,
-                 // Owning environment.
-                 input uvm_component parent);
+    function new(input string name,  // Component name in the factory.
+                 input uvm_component parent);  // Owning environment.
       super.new(name, parent);
       sink = new("sink", this);
     endfunction
 
     // Check the observation number and predicted word before accepting it.
-    function void write(
-    // Observation committed by the monitor.
-                        unit_sample item);
+    function void write(unit_sample item);  // Observation committed by the monitor.
       if (item.sample_id != checked + 1 || checked >= target_count) begin
         `uvm_fatal("ORDER", $sformatf("Sample %0d after %0d", item.sample_id, checked))
       end
@@ -204,9 +203,7 @@ package pu_riscv_multiplier_unit_uvm_pkg;
     endfunction
 
     // A truncated sequence must fail even if all earlier observations matched.
-    function void check_phase(
-    // Current phase supplied by the UVM scheduler.
-                              uvm_phase phase);
+    function void check_phase(uvm_phase phase);  // Current phase supplied by the UVM scheduler.
       super.check_phase(phase);
       if (target_count == 0 || checked != target_count) begin
         `uvm_error("DRAIN", $sformatf("Checked %0d of %0d samples", checked, target_count))
@@ -226,18 +223,13 @@ package pu_riscv_multiplier_unit_uvm_pkg;
     uvm_sequencer #(unit_command) sequencer;
     unit_driver driver;
 
-    function new(
-    // Component name in the factory.
-                 input string name,
-                 // Owning environment.
-                 input uvm_component parent);
+    function new(input string name,  // Component name in the factory.
+                 input uvm_component parent);  // Owning environment.
       super.new(name, parent);
     endfunction
 
     // Construct the sequencer, driver and monitor and supply the virtual interface.
-    function void build_phase(
-    // Current phase supplied by the UVM scheduler.
-                              uvm_phase phase);
+    function void build_phase(uvm_phase phase);  // Current phase supplied by the UVM scheduler.
       super.build_phase(phase);
       if (!uvm_config_db#(virtual pu_riscv_multiplier_unit_if)::get(this, "", "unit_vif", vif)) begin
         `uvm_fatal("CONFIG", "Missing component interface")
@@ -252,9 +244,7 @@ package pu_riscv_multiplier_unit_uvm_pkg;
     endfunction
 
     // Connect the driver to the request stream.
-    function void connect_phase(
-    // Current phase supplied by the UVM scheduler.
-                                uvm_phase phase);
+    function void connect_phase(uvm_phase phase);  // Current phase supplied by the UVM scheduler.
       super.connect_phase(phase);
       if (get_is_active() == UVM_ACTIVE) begin
         driver.seq_item_port.connect(sequencer.seq_item_export);
@@ -270,27 +260,20 @@ package pu_riscv_multiplier_unit_uvm_pkg;
     unit_agent agent;
     unit_scoreboard scoreboard;
 
-    function new(
-    // Component name in the factory.
-                 input string name,
-                 // Owning test.
-                 input uvm_component parent);
+    function new(input string name,  // Component name in the factory.
+                 input uvm_component parent);  // Owning test.
       super.new(name, parent);
     endfunction
 
     // Create the active agent and its independent scoreboard.
-    function void build_phase(
-    // Current phase supplied by the UVM scheduler.
-                              uvm_phase phase);
+    function void build_phase(uvm_phase phase);  // Current phase supplied by the UVM scheduler.
       super.build_phase(phase);
       agent      = unit_agent::type_id::create("agent", this);
       scoreboard = unit_scoreboard::type_id::create("scoreboard", this);
     endfunction
 
     // Subscribe the scoreboard to monitor observations.
-    function void connect_phase(
-    // Current phase supplied by the UVM scheduler.
-                                uvm_phase phase);
+    function void connect_phase(uvm_phase phase);  // Current phase supplied by the UVM scheduler.
       super.connect_phase(phase);
       scoreboard.target_count = agent.vif.target_count;
       agent.monitor.samples.connect(scoreboard.sink);
@@ -304,26 +287,19 @@ package pu_riscv_multiplier_unit_uvm_pkg;
     // Unit-specific signal binding is provided by the elaborated harness.
     unit_environment environment;
 
-    function new(
-    // Component name in the factory.
-                 input string name,
-                 // UVM test parent.
-                 input uvm_component parent);
+    function new(input string name,  // Component name in the factory.
+                 input uvm_component parent);  // UVM test parent.
       super.new(name, parent);
     endfunction
 
     // Create a fresh environment for this test.
-    function void build_phase(
-    // Current phase supplied by the UVM scheduler.
-                              uvm_phase phase);
+    function void build_phase(uvm_phase phase);  // Current phase supplied by the UVM scheduler.
       super.build_phase(phase);
       environment = unit_environment::type_id::create("environment", this);
     endfunction
 
     // Hold the objection until the directed sequence drains.
-    task run_phase(
-    // Current phase supplied by the UVM scheduler.
-                   uvm_phase phase);
+    task run_phase(uvm_phase phase);  // Current phase supplied by the UVM scheduler.
       // Completion of this sequence implies that the driver drained its request.
       unit_sequence scenario;
       phase.raise_objection(this);
@@ -336,9 +312,7 @@ package pu_riscv_multiplier_unit_uvm_pkg;
     endtask
 
     // Publish success only when the report server records no failures.
-    function void report_phase(
-    // Current phase supplied by the UVM scheduler.
-                               uvm_phase phase);
+    function void report_phase(uvm_phase phase);  // Current phase supplied by the UVM scheduler.
       // Any UVM failure suppresses the build system's success marker.
       uvm_report_server reports;
       super.report_phase(phase);

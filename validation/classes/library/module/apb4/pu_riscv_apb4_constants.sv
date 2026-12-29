@@ -10,10 +10,11 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              PU-RISCV verification                                        //
-//              SystemVerilog interface constants for VHDL simulation        //
-//                                                                           //
+//              APB4 constants                                                //
+//              Class-based verification                                      //
+//                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -40,6 +41,10 @@
 
 // Physical memory attribute encodings sampled by the processor.
 package pu_riscv_verilog_pkg;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // Select the main-memory region for instruction and data fetches.
   localparam MEM_TYPE_MAIN = 2'h1;
   // Mark the host and serial ports as memory-mapped I/O.

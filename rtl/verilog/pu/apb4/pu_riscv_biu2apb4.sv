@@ -10,10 +10,10 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Bus Interface Unit                                            //
-//              AMBA4 APB4     Bus Interface                                  //
+//              BIU to APB4 adapter                                           //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -81,10 +81,17 @@ module pu_riscv_biu2apb4 #(
   output reg              biu_err_o       // transfer error
 );
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // HCLK and HRESETn provide the synchronous APB clock and active-low reset.
   // RV64 uses the project's extended 64-bit APB data path.
   localparam integer LANES = XLEN / 8;
   localparam integer OFFSET = $clog2(LANES);
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Types
+  //////////////////////////////////////////////////////////////////////////////
   // Transaction state encodings for the bus adapter.
   typedef enum logic [1:0] {
     IDLE,
@@ -92,6 +99,10 @@ module pu_riscv_biu2apb4 #(
     ACCESS_PHASE,
     REJECT
   } state_t;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Current transfer phase and captured request fields.
   state_t            state;
   // Address bits used for memory selection.
@@ -101,6 +112,9 @@ module pu_riscv_biu2apb4 #(
   logic   [     2:0] size;
   logic   [     3:0] remaining;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
   // Fixed BIU bursts become 4, 8 or 16 independent APB transfers.
   function automatic [3:0] extra_beats(input [2:0] kind);  // BIU burst encoding
     case (kind)
@@ -122,6 +136,10 @@ module pu_riscv_biu2apb4 #(
   // Number of bytes covered by the active transfer.
   wire [PLEN-1:0] bytes_requested = PLEN'(1) << biu_size_i;
   wire [PLEN-1:0] next_address;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   assign next_address = (address & ~wrap_mask) | ((address + (PLEN'(1) << size)) & wrap_mask);
   // Select the participating lanes.
   wire [LANES-1:0] mask = ~({LANES{1'b1}} << (1 << size));

@@ -9,11 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-BFM for MPSoC                                      //
-//              Bus Functional Model for MPSoC                                //
-//              RISC-V bus functional model                                  //
+//              MPSoC-RISCV CPU                                               //
+//              Testbench                                                     //
+//              Task-based verification for AHB4                              //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2018-2019 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,7 +39,6 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
 `include "pu_riscv_bfm_driver.svh"
 
 // Exercise the real AHB4 adapter and its memory responder without the processor.
@@ -48,6 +48,10 @@ module pu_riscv_bfm_ahb4 #(
   parameter integer PLEN        = XLEN,
   parameter integer MEM_LATENCY = 1
 );
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Single outstanding, full-width processor transactions.
   wire            clk;
   wire            rst_n;
@@ -62,16 +66,19 @@ module pu_riscv_bfm_ahb4 #(
   wire [XLEN-1:0] read_data;
 
   // Index one carries data responses. The instruction port is unused.
-  wire [     1:0]           htrans;
-  wire [     1:0]           hready;
-  wire [     1:0]           hresp;
   wire [PLEN-1:0]           haddr;
+  wire [     1:0]           htrans;
   wire                      hwrite;
   wire [     2:0]           hsize;
   wire [     2:0]           hburst;
+  wire [     1:0]           hready;
   wire [XLEN-1:0]           hwdata;
   wire [     1:0][XLEN-1:0] hrdata;
+  wire [     1:0]           hresp;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // Keep the stimulus and scoreboard identical across all six protocols.
   pu_riscv_bfm_driver #(
     .XLEN       (XLEN),

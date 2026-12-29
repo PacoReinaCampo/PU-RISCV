@@ -10,8 +10,8 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              Bus Interface Unit                                            --
---              BackBone Extended Interface                                   --
+--              Bus interface unit                                            --
+--              BackBone interface                                            --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -54,38 +54,38 @@ entity pu_riscv_biu2bb is
   );
   port (
     -- Active-low reset for the bus interface.
-    hresetn : in    std_logic;
+    hresetn : in std_logic;
     -- Clock for the processor and memory links.
-    hclk : in    std_logic;
+    hclk : in std_logic;
 
     -- BB-Extended Bus
-    req_valid : out   std_logic;
-    req_addr  : out   std_logic_vector(PLEN - 1 downto 0);
-    rsp_rdata : in    std_logic_vector(XLEN - 1 downto 0);
-    req_wdata : out   std_logic_vector(XLEN - 1 downto 0);
-    req_write : out   std_logic;
-    rsp_ready : out   std_logic;
-    req_strb  : out   std_logic_vector(XLEN / 8 - 1 downto 0);
-    rsp_valid : in    std_logic;
-    req_ready : in    std_logic;
-    rsp_error : in    std_logic;
+    req_valid : out std_logic;
+    req_addr  : out std_logic_vector(PLEN - 1 downto 0);
+    rsp_rdata : in  std_logic_vector(XLEN - 1 downto 0);
+    req_wdata : out std_logic_vector(XLEN - 1 downto 0);
+    req_write : out std_logic;
+    rsp_ready : out std_logic;
+    req_strb  : out std_logic_vector(XLEN / 8 - 1 downto 0);
+    rsp_valid : in  std_logic;
+    req_ready : in  std_logic;
+    rsp_error : in  std_logic;
 
     -- BIU Bus (Core ports)
-    biu_stb_i     : in    std_logic;                    -- strobe
-    biu_stb_ack_o : out   std_logic;                    -- strobe acknowledge; can send new strobe
-    biu_d_ack_o   : out   std_logic;                    -- data acknowledge (send new biu_d_i); for pipelined buses
-    biu_adri_i    : in    std_logic_vector(PLEN - 1 downto 0);
-    biu_adro_o    : out   std_logic_vector(PLEN - 1 downto 0);
-    biu_size_i    : in    std_logic_vector(2 downto 0); -- transfer size
-    biu_type_i    : in    std_logic_vector(2 downto 0); -- burst type
-    biu_prot_i    : in    std_logic_vector(2 downto 0); -- protection
+    biu_stb_i : in std_logic;                           -- strobe
+    biu_stb_ack_o : out std_logic;                      -- strobe acknowledge; can send new strobe
+    biu_d_ack_o : out std_logic;                        -- data acknowledge (send new biu_d_i); for pipelined buses
+    biu_adri_i : in  std_logic_vector(PLEN - 1 downto 0);
+    biu_adro_o : out std_logic_vector(PLEN - 1 downto 0);
+    biu_size_i : in  std_logic_vector(2 downto 0);      -- transfer size
+    biu_type_i : in std_logic_vector(2 downto 0);       -- burst type
+    biu_prot_i : in std_logic_vector(2 downto 0);       -- protection
     -- Bus transfer attributes.
-    biu_lock_i    : in    std_logic;
-    biu_we_i      : in    std_logic;
-    biu_d_i       : in    std_logic_vector(XLEN - 1 downto 0);
-    biu_q_o       : out   std_logic_vector(XLEN - 1 downto 0);
-    biu_ack_o     : out   std_logic;                    -- transfer acknowledge
-    biu_err_o     : out   std_logic                     -- transfer error
+    biu_lock_i : in  std_logic;
+    biu_we_i   : in  std_logic;
+    biu_d_i    : in  std_logic_vector(XLEN - 1 downto 0);
+    biu_q_o    : out std_logic_vector(XLEN - 1 downto 0);
+    biu_ack_o  : out std_logic;                         -- transfer acknowledge
+    biu_err_o : out std_logic                           -- transfer error
   );
 end entity pu_riscv_biu2bb;
 
@@ -93,16 +93,28 @@ end entity pu_riscv_biu2bb;
 
 architecture rtl of pu_riscv_biu2bb is
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- BBE-1.0 uses a synchronous reset, derived from the core's HRESETn.
   -- The target sees an aligned address. The BIU retains the byte offset.
   signal reset : std_logic;
 
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- Byte lanes per processor word.
   constant LANES : positive := XLEN / 8;
 
+  ------------------------------------------------------------------------------
+  -- Types
+  ------------------------------------------------------------------------------
   -- Control states for this transaction.
   type state_t is (IDLE, SEND_REQUEST, WAIT_RESPONSE, REJECT_REQUEST);
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Current transfer phase and captured request fields.
   signal state   : state_t;
   signal address : unsigned(PLEN - 1 downto 0);
@@ -116,6 +128,9 @@ architecture rtl of pu_riscv_biu2bb is
 
   -- Each BIU burst is decomposed into independent BB-Extended transfers.
 
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
   -- Decode the burst length for this interface.
   function extra_beats (
     -- Encoded BIU burst type.
@@ -131,7 +146,9 @@ architecture rtl of pu_riscv_biu2bb is
   end function;
 
 begin
-
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   reset         <= not hresetn;
   req_valid     <= not reset when state = SEND_REQUEST else '0';
   rsp_ready     <= not reset when state = WAIT_RESPONSE else '0';
@@ -149,6 +166,9 @@ begin
   -- Issue one request per beat and wait for its response before advancing.
   p_bb_transfer : process (hclk)
 
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Requested byte count.
     variable bytes_requested : positive range 1 to 128;
 

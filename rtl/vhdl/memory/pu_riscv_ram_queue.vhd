@@ -11,7 +11,6 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Core - Fall-through Queue                                     --
---              AMBA4 AHB-Lite Bus Interface                                  --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -56,37 +55,46 @@ entity pu_riscv_ram_queue is
     );
   port (
     rst_ni : in std_logic;              -- asynchronous, active low reset
-    clk_i  : in std_logic;              -- rising edge triggered clock
+    clk_i : in std_logic;               -- rising edge triggered clock
 
     clr_i : in std_logic;  -- clear all queue entries (synchronous reset)
     ena_i : in std_logic;               -- clock enable
 
     -- Queue Write
     we_i : in std_logic;                           -- Queue write enable
-    d_i  : in std_logic_vector(DBITS-1 downto 0);  -- Queue write data
+    d_i : in std_logic_vector(DBITS-1 downto 0);   -- Queue write data
 
     -- Queue Read
-    re_i : in  std_logic;                           -- Queue read enable
-    q_o  : out std_logic_vector(DBITS-1 downto 0);  -- Queue read data
+    re_i : in std_logic;                            -- Queue read enable
+    q_o : out std_logic_vector(DBITS-1 downto 0);   -- Queue read data
 
     -- Status signals
-    empty_o        : out std_logic;     -- Queue is empty
-    full_o         : out std_logic;     -- Queue is full
+    empty_o : out std_logic;            -- Queue is empty
+    full_o : out std_logic;             -- Queue is full
     almost_empty_o : out std_logic;     -- Programmable almost empty
-    almost_full_o  : out std_logic      -- Programmable almost full
+    almost_full_o : out std_logic       -- Programmable almost full
     );
 end pu_riscv_ram_queue;
 
 -- Update the stored entries and flags from the read and write enables.
 architecture rtl of pu_riscv_ram_queue is
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- One slot remains reserved, as in the processor's Verilog queue.
   constant CAPACITY : positive := DEPTH - 1;
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- The head is always stored at index zero.
   signal queue_data : std_logic_matrix(0 to CAPACITY - 1)(DBITS - 1 downto 0);
   -- An integer count avoids pointer wraparound for non-power-of-two depths.
   signal occupancy : natural range 0 to CAPACITY;
 
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
   -- Test the pre-transfer count against the low watermark.
   function empty_limit return natural is
   begin
@@ -105,6 +113,9 @@ architecture rtl of pu_riscv_ram_queue is
     return ALMOST_FULL_THRESHOLD - 2;
   end function full_limit;
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   -- Apply shifts and writes together so a replacement at full capacity is legal.
   p_queue : process (clk_i, rst_ni)
   begin

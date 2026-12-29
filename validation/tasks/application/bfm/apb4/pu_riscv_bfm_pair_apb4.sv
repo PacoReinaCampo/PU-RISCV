@@ -9,11 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-BFM for MPSoC                                      //
-//              Bus Functional Model for MPSoC                                //
-//              RISC-V bus functional model                                  //
+//              MPSoC-RISCV CPU                                               //
+//              BFM pair                                                      //
+//              Task-based verification for APB4                              //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2018-2019 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,15 +39,22 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
 // End-to-end test of the command initiator, bus responder and storage model.
 module pu_riscv_bfm_pair_apb4 #(
   // Select a 32-bit or 64-bit command interface.
   parameter integer XLEN = 32
 );
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // The address width follows the selected data width for this replay.
   localparam integer PLEN = XLEN;
   localparam integer MEMORY_DEPTH = 16;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Sample transfers on the rising clock edge.
   logic        hclk = 0;
   logic        hreset_n = 0;
@@ -66,11 +74,11 @@ module pu_riscv_bfm_pair_apb4 #(
   // Connect each bus channel directly and preserve its specified width.
   wire                  psel;
   wire                  penable;
-  wire [    PLEN - 1:0] paddr;
-  wire [       3 - 1:0] pprot;
   wire                  pwrite;
-  wire [XLEN / 8 - 1:0] pstrb;
+  wire [       3 - 1:0] pprot;
+  wire [    PLEN - 1:0] paddr;
   wire [    XLEN - 1:0] pwdata;
+  wire [XLEN / 8 - 1:0] pstrb;
   wire [    XLEN - 1:0] prdata;
   wire                  pready;
   wire                  pslverr;
@@ -81,6 +89,9 @@ module pu_riscv_bfm_pair_apb4 #(
   integer errors_seen = 0;
   integer stalled = 0;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Tasks
+  //////////////////////////////////////////////////////////////////////////////
   // Reset only between completed commands. A stale response must never survive.
   task automatic reset_bus;
     @(negedge hclk);
@@ -145,6 +156,9 @@ module pu_riscv_bfm_pair_apb4 #(
     end
   endtask
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // Convert local command handshakes into bus transactions.
   peripheral_bfm_master_apb4 #(
     .XLEN(XLEN),
@@ -194,6 +208,9 @@ module pu_riscv_bfm_pair_apb4 #(
     .pslverr (pslverr)
   );
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   // Toggle the clock every five simulation time units.
   always begin : p_clock
     #5 hclk = !hclk;

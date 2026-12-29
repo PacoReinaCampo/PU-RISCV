@@ -1,3 +1,20 @@
+--------------------------------------------------------------------------------
+--                                            __ _      _     _               --
+--                                           / _(_)    | |   | |              --
+--                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              --
+--               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              --
+--              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              --
+--               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              --
+--                  | |                                                       --
+--                  |_|                                                       --
+--                                                                            --
+--                                                                            --
+--              MPSoC-RISCV CPU                                               --
+--              pu_riscv_ram_queue testbench                                  --
+--              VHDL types                                                    --
+--                                                                            --
+--------------------------------------------------------------------------------
+
 -- Copyright (c) 2020-2021 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -19,6 +36,8 @@
 -- THE SOFTWARE.
 --
 --------------------------------------------------------------------------------
+-- Author(s):
+--   Individual attribution not specified in the original source.
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -37,6 +56,9 @@ end entity pu_riscv_ram_queue_testbench;
 
 -- Drive the typed replay and compare registered responses.
 architecture test of pu_riscv_ram_queue_testbench is
+  ------------------------------------------------------------------------------
+  -- Components
+  ------------------------------------------------------------------------------
   -- Bind the same public interface to either language in the selected RTL library.
   component pu_riscv_ram_queue is
     generic (
@@ -48,14 +70,14 @@ architecture test of pu_riscv_ram_queue_testbench is
     );
     port (
       -- Clock, reset and component signals used by the directed scenario.
-      rst_ni : in std_logic;
-      clk_i  : in std_logic;
-      clr_i : in std_logic;
-      ena_i : in std_logic;
-      we_i : in std_logic;
-      d_i  : in std_logic_vector(DBITS-1 downto 0);
-      re_i : in  std_logic;
-      q_o  : out std_logic_vector(DBITS-1 downto 0);
+      rst_ni         : in  std_logic;
+      clk_i          : in  std_logic;
+      clr_i          : in  std_logic;
+      ena_i          : in  std_logic;
+      we_i           : in  std_logic;
+      d_i            : in  std_logic_vector(DBITS-1 downto 0);
+      re_i           : in  std_logic;
+      q_o            : out std_logic_vector(DBITS-1 downto 0);
       empty_o        : out std_logic;
       full_o         : out std_logic;
       almost_empty_o : out std_logic;
@@ -63,21 +85,27 @@ architecture test of pu_riscv_ram_queue_testbench is
     );
   end component pu_riscv_ram_queue;
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Requests change at falling edges and outputs settle after rising edges.
-  signal clk : std_logic := '0';
-  signal rst_n : std_logic := '0';
-  signal data_in : std_logic_vector(XLEN-1 downto 0) := (others => '0');
+  signal clk      : std_logic                         := '0';
+  signal rst_n    : std_logic                         := '0';
+  signal data_in  : std_logic_vector(XLEN-1 downto 0) := (others => '0');
   signal data_out : std_logic_vector(XLEN-1 downto 0);
 
   -- FIFO control and occupancy indicators.
   signal enable : std_logic := '0';
-  signal clear : std_logic := '0';
-  signal push : std_logic := '0';
-  signal pop : std_logic := '0';
-  signal empty : std_logic;
-  signal full : std_logic;
+  signal clear  : std_logic := '0';
+  signal push   : std_logic := '0';
+  signal pop    : std_logic := '0';
+  signal empty  : std_logic;
+  signal full   : std_logic;
 
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   drive_clock : clk <= not clk after 5 ns;
   -- Only the two architectural widths are supported.
   a_width : assert XLEN = 32 or XLEN = 64 report "Unsupported memory width" severity failure;
@@ -91,7 +119,6 @@ begin
     wait;
   end process p_timeout;
 
-
   -- Keep one physical slot reserved for simultaneous replacement.
   u_dut : pu_riscv_ram_queue
     generic map (
@@ -99,22 +126,25 @@ begin
       DBITS => XLEN
     )
     port map (
-      clk_i => clk,
-      rst_ni => rst_n,
-      ena_i => enable,
-      clr_i => clear,
-      we_i => push,
-      re_i => pop,
-      d_i => data_in,
-      q_o => data_out,
-      empty_o => empty,
-      full_o => full,
+      clk_i          => clk,
+      rst_ni         => rst_n,
+      ena_i          => enable,
+      clr_i          => clear,
+      we_i           => push,
+      re_i           => pop,
+      d_i            => data_in,
+      q_o            => data_out,
+      empty_o        => empty,
+      full_o         => full,
       almost_empty_o => open,
-      almost_full_o => open
+      almost_full_o  => open
     );
 
   -- Only this process owns the predictor and its coverage counters.
   p_replay : process is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Verification state owned by this scenario.
     variable model : fifo_state_t := ((others => (others => '0')), 0, 0, (others => 0));
     -- Current queue operation.

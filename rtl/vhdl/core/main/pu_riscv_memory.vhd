@@ -11,7 +11,6 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Core - Memory Unit                                            --
---              AMBA4 AHB-Lite Bus Interface                                  --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -95,22 +94,21 @@ end pu_riscv_memory;
 architecture rtl of pu_riscv_memory is
 
   ------------------------------------------------------------------------------
-  -- Variables
+  -- Signals
   ------------------------------------------------------------------------------
   -- Exceptions entering writeback.
   signal mem_exception_signal : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
 
 begin
   ------------------------------------------------------------------------------
-  -- Module Body
+  -- Body
   ------------------------------------------------------------------------------
-
   -- Program Counter
   p_pipeline_pc : process (clk, rstn)
   begin
     if (rstn = '0') then
       mem_pc <= PC_INIT(XLEN-1 downto 0);
-    elsif (rising_edge(clk) or falling_edge(rstn)) then
+    elsif rising_edge(clk) then
       if (wb_stall = '0') then
         mem_pc <= ex_pc;
       end if;
@@ -120,7 +118,7 @@ begin
   -- On the rising edge of clk, pipeline instruction.
   p_pipeline_instruction : process (clk)
   begin
-    if (rising_edge(clk) or falling_edge(rstn)) then
+    if rising_edge(clk) then
       if (wb_stall = '0') then
         mem_instr <= ex_instr;
       end if;
@@ -165,7 +163,7 @@ begin
   begin
     if (rstn = '0') then
       mem_exception_signal <= (others => '0');
-    elsif (rising_edge(clk) or falling_edge(rstn)) then
+    elsif rising_edge(clk) then
       if (reduce_or(mem_exception_signal) = '1' or reduce_or(wb_exception) = '1') then
         mem_exception_signal <= (others => '0');
       elsif (wb_stall = '0') then

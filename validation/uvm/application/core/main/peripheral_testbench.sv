@@ -9,8 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
+//              MPSoC-RISCV CPU                                               //
+//              Testbench                                                     //
+//              UVM verification                                              //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -55,6 +59,9 @@ module pu_riscv_observer (
   import pu_riscv_uvm_pkg::*;
   import pu_riscv_core_pkg::*;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // Forward the same retirement stream to the UVM agent at every level.
   pu_riscv_retire_if u_observations (
     .clk_i   (clk_i),
@@ -66,6 +73,9 @@ module pu_riscv_observer (
     .status_i(status_i)
   );
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   // Publish all interfaces before the factory constructs the test.
   initial begin : p_run_uvm
     // Bind the writeback stream to the agent before construction.

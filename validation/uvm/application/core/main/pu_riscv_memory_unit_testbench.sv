@@ -10,10 +10,11 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Core - Core                                                   //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              Memory unit testbench                                         //
+//              UVM verification                                              //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,19 +39,23 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
-
-
 // Exercise the memory component in isolation using the uvm methodology.
 module pu_riscv_memory_unit_testbench #(
   // Architectural width selected at elaboration.
   parameter integer XLEN = 32
 );
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // Match the native port widths and feature configuration.
   localparam ILEN = 64;
   localparam EXCEPTION_SIZE = 16;
   localparam [XLEN-1:0] PC_INIT = 'h8000_0000;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Drive every request and control input from the directed sequence.
   logic                      rstn;
   logic                      clk;
@@ -74,6 +79,9 @@ module pu_riscv_memory_unit_testbench #(
   import uvm_pkg::*;
   import pu_riscv_memory_unit_uvm_pkg::*;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // UVM drives the request and monitors the committed DUT observations.
   pu_riscv_memory_unit_if u_unit ();
 
@@ -106,6 +114,9 @@ module pu_riscv_memory_unit_testbench #(
     .mem_memadr   (mem_memadr)
   );
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Tasks
+  //////////////////////////////////////////////////////////////////////////////
   // Settle responses away from the rising edge, including combinational units.
   task automatic tick;
     #4;
@@ -116,17 +127,17 @@ module pu_riscv_memory_unit_testbench #(
   endtask
 
   // Publish one observation using a setup interval without clock transitions.
-  task automatic check_value(
-  // Four-state DUT observation.
-                             input logic [63:0] actual,
-                             // Predicted value from the directed test.
-                             input logic [63:0] expected);
+  task automatic check_value(input logic [63:0] actual,  // Four-state DUT observation.
+                             input logic [63:0] expected);  // Predicted value from the directed test.
     u_unit.observed   = actual;
     u_unit.prediction = expected;
     u_unit.sample_id++;
     #1;
   endtask
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   // Install the typed interface before UVM constructs the agent.
   initial begin : p_configure_test
     u_unit.unit_name    = "memory";

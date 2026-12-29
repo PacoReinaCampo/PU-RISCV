@@ -10,10 +10,10 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Core - Load Store Unit                                        //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              Load/store unit                                               //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -90,7 +90,11 @@ module pu_riscv_lsu #(
   input [XLEN-1:0] dmem_q,
   input            dmem_misaligned,
   input            dmem_page_fault,
-  input            dmem_err
+  input            dmem_err,
+
+  // Floating-point register payloads are independent of integer register width.
+  input      [63:0] fp_store_data,
+  output reg [63:0] fp_load_data
 );
 
   //////////////////////////////////////////////////////////////////////////////
@@ -101,6 +105,9 @@ module pu_riscv_lsu #(
   localparam STATE_IDLE = 2'b00;
   localparam STATE_READ_ATOMIC = 2'b01;
   localparam STATE_WRITE_ATOMIC = 2'b10;
+  localparam STATE_TRANSFER = 2'b11;
+  localparam LANE_BITS = (XLEN == 64) ? 3 : 2;
+  localparam [3:0] BLOCK_LAST = (XLEN == 64) ? 4'd7 : 4'd15;
   localparam LR_OP = 5'b00010;
   localparam SC_OP = 5'b00011;
 
@@ -138,18 +145,35 @@ module pu_riscv_lsu #(
 
   // One hart owns this port. Requests are serialized through the complete
   // read/modify/write sequence, including both acquire and release variants.
-  logic [     4:0] atomic_op;
-  logic [XLEN-1:0] atomic_operand;
-  logic [XLEN-1:0] atomic_result;
-  logic [XLEN-1:0] reservation_address;
-  logic [     2:0] reservation_size;
-  logic            reservation_valid;
-  wire  [     4:0] operation = id_instr[31:27];
-  wire             misaligned = |opA[1:0] || (func3 == DWORD && opA[2]);
-  wire             sc_valid = reservation_valid && reservation_address == opA && reservation_size == func3;
-  wire  [XLEN-1:0] aligned_word = dmem_q >> (XLEN == 64 && dmem_adr[2] ? 32 : 0);
-  wire  [XLEN-1:0] original = dmem_size == WORD ? {{XLEN - 32{aligned_word[31]}}, aligned_word[31:0]} : dmem_q;
-  logic [XLEN-1:0] modified;
+  logic [          4:0] atomic_op;
+  logic [     XLEN-1:0] atomic_operand;
+  logic [     XLEN-1:0] atomic_result;
+  logic [     XLEN-1:0] reservation_address;
+  logic [          2:0] reservation_size;
+  logic                 reservation_valid;
+  // The reservation must match both the byte address and the access size.
+  wire  [          4:0] operation = id_instr[31:27];
+  wire                  misaligned = |opA[1:0] || (func3 == DWORD && opA[2]);
+  wire                  sc_valid = reservation_valid && reservation_address == opA && reservation_size == func3;
+  wire  [     XLEN-1:0] aligned_word = dmem_q >> (XLEN == 64 && dmem_adr[2] ? 32 : 0);
+  wire  [     XLEN-1:0] original = dmem_size == WORD ? {{XLEN - 32{aligned_word[31]}}, aligned_word[31:0]} : dmem_q;
+  // The atomic operation produces a write value without changing the returned operand.
+  logic [     XLEN-1:0] modified;
+  // Serial transfers retain their payload and remaining beat count across stalls.
+  logic [          3:0] beats_left;
+  logic [         31:0] paired_word;
+  logic                 paired_transfer;
+  // Use the effective address for store alignment and the captured address for load extraction.
+  wire  [     XLEN-1:0] fp_offset = opcode == OPC_STORE_FP ? imm_s : {{XLEN - 12{id_instr[31]}}, id_instr[31:20]};
+  wire  [     XLEN-1:0] fp_address = opA + fp_offset;
+  wire  [LANE_BITS-1:0] fp_lane = fp_address[LANE_BITS-1:0];
+  wire  [LANE_BITS-1:0] load_lane = dmem_adr[LANE_BITS-1:0];
+  // The memory controller assembles misaligned accesses in the low lanes.
+  wire  [     XLEN-1:0] fp_read;
+  assign fp_read = ((dmem_size == HWORD && dmem_adr[0]) || (dmem_size == WORD && |dmem_adr[1:0])) ? dmem_q :
+    dmem_q >> (8 * load_lane);
+  // Use the captured direction for split transfers and the atomic opcode for reservations.
+  wire transfer_read = state == STATE_TRANSFER ? !dmem_we : atomic_op == LR_OP;
   assign lsu_r = atomic_result;
 
   // Sign extension of both word operands preserves their unsigned ordering
@@ -204,6 +228,10 @@ module pu_riscv_lsu #(
       dmem_we           <= 1'b0;
       reservation_valid <= 1'b0;
       atomic_result     <= '0;
+      fp_load_data      <= '0;
+      paired_transfer   <= 1'b0;
+      paired_word       <= '0;
+      beats_left        <= '0;
     end else begin
       dmem_req <= 1'b0;
       if (|wb_exception) begin
@@ -234,6 +262,47 @@ module pu_riscv_lsu #(
                     reservation_valid <= 1'b0;
                   end
                 end
+                OPC_LOAD_FP, OPC_STORE_FP: begin
+                  // RV32 uses two consecutive words for one aligned doubleword.
+                  dmem_adr        <= fp_address;
+                  dmem_we         <= opcode == OPC_STORE_FP;
+                  dmem_size       <= (XLEN == 32 && func3 == DWORD) ? WORD : func3;
+                  paired_transfer <= XLEN == 32 && func3 == DWORD;
+                  paired_word     <= fp_store_data[63:32];
+                  beats_left      <= (XLEN == 32 && func3 == DWORD) ? 4'd1 : 4'd0;
+                  if (func3 == HWORD && !fp_address[0]) begin
+                    dmem_d <= {{XLEN - 16{1'b0}}, fp_store_data[15:0]} << (8 * fp_lane);
+                  end else if (func3 == WORD && !(|fp_address[1:0])) begin
+                    dmem_d <= {{XLEN - 32{1'b0}}, fp_store_data[31:0]} << (8 * fp_lane);
+                  end else begin
+                    dmem_d <= fp_store_data[XLEN-1:0];
+                  end
+                  if (opcode == OPC_STORE_FP) begin
+                    reservation_valid <= 1'b0;
+                  end
+                  if (XLEN == 32 && func3 == DWORD && |fp_address[2:0]) begin
+                    lsu_exception[opcode==OPC_LOAD_FP?CAUSE_MISALIGNED_LOAD : CAUSE_MISALIGNED_STORE] <= 1'b1;
+                  end else if (func3 == HWORD || func3 == WORD || func3 == DWORD) begin
+                    state     <= STATE_TRANSFER;
+                    dmem_req  <= 1'b1;
+                    lsu_stall <= 1'b1;
+                  end
+                end
+                OPC_MISC_MEM: begin
+                  // CBO.ZERO serializes an aligned 64-byte block on the normal store path.
+                  if (id_instr[31:20] == 12'h004 && id_instr[14:0] == 15'h200f) begin
+                    state             <= STATE_TRANSFER;
+                    beats_left        <= BLOCK_LAST;
+                    paired_transfer   <= 1'b0;
+                    reservation_valid <= 1'b0;
+                    dmem_adr          <= {opA[XLEN-1:6], 6'b0};
+                    dmem_d            <= '0;
+                    dmem_size         <= XLEN == 64 ? DWORD : WORD;
+                    dmem_we           <= 1'b1;
+                    dmem_req          <= 1'b1;
+                    lsu_stall         <= 1'b1;
+                  end
+                end
                 OPC_AMO: begin
                   atomic_op         <= operation;
                   atomic_operand    <= func3 == WORD ? {{XLEN - 32{opB[31]}}, opB[31:0]} : opB;
@@ -260,17 +329,44 @@ module pu_riscv_lsu #(
             end
           end
         end
-        STATE_READ_ATOMIC, STATE_WRITE_ATOMIC: begin
+        STATE_READ_ATOMIC, STATE_WRITE_ATOMIC, STATE_TRANSFER: begin
           if (dmem_page_fault || dmem_misaligned || dmem_err) begin
             if (dmem_page_fault) begin
-              lsu_exception[atomic_op==LR_OP?CAUSE_LOAD_PAGE_FAULT : CAUSE_STORE_PAGE_FAULT] <= 1'b1;
+              lsu_exception[transfer_read?CAUSE_LOAD_PAGE_FAULT : CAUSE_STORE_PAGE_FAULT] <= 1'b1;
             end else if (dmem_misaligned) begin
-              lsu_exception[atomic_op==LR_OP?CAUSE_MISALIGNED_LOAD : CAUSE_MISALIGNED_STORE] <= 1'b1;
+              lsu_exception[transfer_read?CAUSE_MISALIGNED_LOAD : CAUSE_MISALIGNED_STORE] <= 1'b1;
             end else begin
-              lsu_exception[atomic_op==LR_OP?CAUSE_LOAD_ACCESS_FAULT : CAUSE_STORE_ACCESS_FAULT] <= 1'b1;
+              lsu_exception[transfer_read?CAUSE_LOAD_ACCESS_FAULT : CAUSE_STORE_ACCESS_FAULT] <= 1'b1;
             end
             state     <= STATE_IDLE;
             lsu_stall <= 1'b0;
+          end else if (dmem_ack && state == STATE_TRANSFER) begin
+            if (beats_left != 0) begin
+              // Preserve the first read privately until both words have succeeded.
+              if (!dmem_we) begin
+                paired_word <= dmem_q[31:0];
+              end
+              dmem_adr   <= dmem_adr + XLEN / 8;
+              dmem_d     <= paired_transfer ? {{XLEN - 32{1'b0}}, paired_word} : '0;
+              beats_left <= beats_left - 1'b1;
+              dmem_req   <= 1'b1;
+            end else begin
+              if (!dmem_we) begin
+                // Loads transfer raw bits and NaN-box narrow formats.
+                if (paired_transfer) begin
+                  fp_load_data <= {dmem_q[31:0], paired_word};
+                end else if (dmem_size == HWORD) begin
+                  fp_load_data <= {48'hffff_ffff_ffff, fp_read[15:0]};
+                end else if (dmem_size == WORD) begin
+                  fp_load_data <= {32'hffff_ffff, fp_read[31:0]};
+                end else begin
+                  fp_load_data <= {{64 - XLEN{1'b0}}, dmem_q};
+                end
+              end
+              state      <= STATE_IDLE;
+              lsu_stall  <= 1'b0;
+              lsu_bubble <= 1'b0;
+            end
           end else if (dmem_ack) begin
             if (state == STATE_READ_ATOMIC) begin
               atomic_result <= original;
@@ -367,6 +463,9 @@ module pu_riscv_lsu #(
     endcase
   end
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Generate
+  //////////////////////////////////////////////////////////////////////////////
   generate
     // memory byte enable
     if (XLEN == 64) begin : gen_rv64_store

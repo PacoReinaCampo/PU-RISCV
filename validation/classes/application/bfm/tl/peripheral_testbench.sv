@@ -9,10 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              PU-RISCV                                                      //
-//              Processor verification                                        //
+//              MPSoC-RISCV CPU                                               //
+//              Testbench                                                     //
+//              Class-based verification for TileLink                         //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -53,6 +55,10 @@ module pu_riscv_bfm_observer (
   input wire [63:0] actual_i,
   input wire        done_i
 );
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Reuse the execution watchdog and shutdown checks from the processor bench.
   peripheral_agent       agent;
   peripheral_environment environment;
@@ -62,6 +68,9 @@ module pu_riscv_bfm_observer (
   bfm_reference_driver   driver;
   bfm_scoreboard         scoreboard;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   // Each test owns the objects until the last checked read.
   initial begin : p_create_components
     agent       = new();

@@ -9,10 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              PU-RISCV                                                      //
-//              Processor verification                                        //
+//              MPSoC-RISCV CPU                                               //
+//              Generator                                                     //
+//              Class-based verification for AHB4                             //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -39,6 +41,10 @@
 
 // The task bench supplies the Intel HEX stream. Generate its expected host reply independently.
 class peripheral_generator;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
   // The RISC-V test ABI writes a one for success, with failed test IDs shifted left.
   virtual function logic [31:0] expected_status();
     expected_status = 32'd1;

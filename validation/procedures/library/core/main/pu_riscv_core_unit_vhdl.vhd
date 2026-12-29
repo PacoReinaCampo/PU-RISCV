@@ -10,10 +10,11 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              Core - Core                                                   --
---              AMBA4 AHB-Lite Bus Interface                                  --
+--              pu_riscv_core VHDL binding                                    --
+--              VHDL procedures                                               --
 --                                                                            --
 --------------------------------------------------------------------------------
+
 -- Copyright (c) 2017-2018 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,7 +39,6 @@
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -46,162 +46,168 @@ use work.vhdl_pkg.std_logic_matrix;
 
 -- Bind the VHDL implementation and verify the build selection.
 architecture vhdl_target of pu_riscv_core_unit_dut is
+    ----------------------------------------------------------------------------
+    -- Components
+    ----------------------------------------------------------------------------
     component pu_riscv_core is
       generic (
         -- Match the word width and implementation parameters to the selected DUT.
-        XLEN : integer;
-        PLEN : integer;
-        ILEN : integer;
-        EXCEPTION_SIZE : integer;
-        PC_INIT : std_logic_vector(63 downto 0);
-        HAS_USER : std_logic;
-        HAS_SUPER : std_logic;
-        HAS_HYPER : std_logic;
-        HAS_BPU : std_logic;
-        HAS_FPU : std_logic;
-        HAS_MMU : std_logic;
-        HAS_RVA : std_logic;
-        HAS_RVM : std_logic;
-        HAS_RVC : std_logic;
-        IS_RV32E : std_logic;
-        MULT_LATENCY : std_logic;
-        BREAKPOINTS : integer;
-        PMA_CNT : integer;
-        PMP_CNT : integer;
-        BP_GLOBAL_BITS : integer;
-        BP_LOCAL_BITS : integer;
-        BP_LOCAL_BITS_LSB : integer;
-        DU_ADDR_SIZE : integer;
-        MAX_BREAKPOINTS : integer;
-        TECHNOLOGY : string;
-        MNMIVEC_DEFAULT : std_logic_vector(63 downto 0);
-        MTVEC_DEFAULT : std_logic_vector(63 downto 0);
-        HTVEC_DEFAULT : std_logic_vector(63 downto 0);
-        STVEC_DEFAULT : std_logic_vector(63 downto 0);
-        UTVEC_DEFAULT : std_logic_vector(63 downto 0);
-        JEDEC_BANK : integer;
+        XLEN                  : integer;
+        PLEN                  : integer;
+        ILEN                  : integer;
+        EXCEPTION_SIZE        : integer;
+        PC_INIT               : std_logic_vector(63 downto 0);
+        HAS_USER              : std_logic;
+        HAS_SUPER             : std_logic;
+        HAS_HYPER             : std_logic;
+        HAS_BPU               : std_logic;
+        HAS_FPU               : std_logic;
+        HAS_MMU               : std_logic;
+        HAS_RVA               : std_logic;
+        HAS_RVM               : std_logic;
+        HAS_RVC               : std_logic;
+        IS_RV32E              : std_logic;
+        MULT_LATENCY          : std_logic;
+        BREAKPOINTS           : integer;
+        PMA_CNT               : integer;
+        PMP_CNT               : integer;
+        BP_GLOBAL_BITS        : integer;
+        BP_LOCAL_BITS         : integer;
+        BP_LOCAL_BITS_LSB     : integer;
+        DU_ADDR_SIZE          : integer;
+        MAX_BREAKPOINTS       : integer;
+        TECHNOLOGY            : string;
+        MNMIVEC_DEFAULT       : std_logic_vector(63 downto 0);
+        MTVEC_DEFAULT         : std_logic_vector(63 downto 0);
+        HTVEC_DEFAULT         : std_logic_vector(63 downto 0);
+        STVEC_DEFAULT         : std_logic_vector(63 downto 0);
+        UTVEC_DEFAULT         : std_logic_vector(63 downto 0);
+        JEDEC_BANK            : integer;
         JEDEC_MANUFACTURER_ID : std_logic_vector(7 downto 0);
-        HARTID : integer;
-        PARCEL_SIZE : integer
+        HARTID                : integer;
+        PARCEL_SIZE           : integer
       );
       port (
         -- The selected DUT and the stimulus process share these reset, clock and data pins.
-        rstn : in std_logic;
-        clk : in std_logic;
-        if_stall_nxt_pc : in std_logic;
-        if_nxt_pc : out std_logic_vector(XLEN-1 downto 0);
-        if_stall : out std_logic;
-        if_flush : out std_logic;
-        if_parcel : in std_logic_vector(PARCEL_SIZE-1 downto 0);
-        if_parcel_pc : in std_logic_vector(XLEN-1 downto 0);
-        if_parcel_valid : in std_logic_vector(PARCEL_SIZE/16-1 downto 0);
-        if_parcel_misaligned : in std_logic;
-        if_parcel_page_fault : in std_logic;
-        dmem_adr : out std_logic_vector(XLEN-1 downto 0);
-        dmem_d : out std_logic_vector(XLEN-1 downto 0);
-        dmem_q : in std_logic_vector(XLEN-1 downto 0);
-        dmem_we : out std_logic;
-        dmem_size : out std_logic_vector(2 downto 0);
-        dmem_req : out std_logic;
-        dmem_ack : in std_logic;
-        dmem_err : in std_logic;
-        dmem_misaligned : in std_logic;
-        dmem_page_fault : in std_logic;
-        st_prv : out std_logic_vector(1 downto 0);
-        st_pmpcfg : out std_logic_matrix(PMP_CNT-1 downto 0)(7 downto 0);
-        st_pmpaddr : out std_logic_matrix(PMP_CNT-1 downto 0)(PLEN-1 downto 0);
-        bu_cacheflush : out std_logic;
-        ext_nmi : in std_logic;
-        ext_tint : in std_logic;
-        ext_sint : in std_logic;
-        ext_int : in std_logic_vector(3 downto 0);
-        dbg_stall : in std_logic;
-        dbg_strb : in std_logic;
-        dbg_we : in std_logic;
-        dbg_addr : in std_logic_vector(PLEN-1 downto 0);
-        dbg_dati : in std_logic_vector(XLEN-1 downto 0);
-        dbg_dato : out std_logic_vector(XLEN-1 downto 0);
-        dbg_ack : out std_logic;
-        dbg_bp : out std_logic
+        rstn                 : in  std_logic;
+        clk                  : in  std_logic;
+        if_stall_nxt_pc      : in  std_logic;
+        if_nxt_pc            : out std_logic_vector(XLEN-1 downto 0);
+        if_stall             : out std_logic;
+        if_flush             : out std_logic;
+        if_parcel            : in  std_logic_vector(PARCEL_SIZE-1 downto 0);
+        if_parcel_pc         : in  std_logic_vector(XLEN-1 downto 0);
+        if_parcel_valid      : in  std_logic_vector(PARCEL_SIZE/16-1 downto 0);
+        if_parcel_misaligned : in  std_logic;
+        if_parcel_page_fault : in  std_logic;
+        dmem_adr             : out std_logic_vector(XLEN-1 downto 0);
+        dmem_d               : out std_logic_vector(XLEN-1 downto 0);
+        dmem_q               : in  std_logic_vector(XLEN-1 downto 0);
+        dmem_we              : out std_logic;
+        dmem_size            : out std_logic_vector(2 downto 0);
+        dmem_req             : out std_logic;
+        dmem_ack             : in  std_logic;
+        dmem_err             : in  std_logic;
+        dmem_misaligned      : in  std_logic;
+        dmem_page_fault      : in  std_logic;
+        st_prv               : out std_logic_vector(1 downto 0);
+        st_pmpcfg            : out std_logic_matrix(PMP_CNT-1 downto 0)(7 downto 0);
+        st_pmpaddr           : out std_logic_matrix(PMP_CNT-1 downto 0)(PLEN-1 downto 0);
+        bu_cacheflush        : out std_logic;
+        ext_nmi              : in  std_logic;
+        ext_tint             : in  std_logic;
+        ext_sint             : in  std_logic;
+        ext_int              : in  std_logic_vector(3 downto 0);
+        dbg_stall            : in  std_logic;
+        dbg_strb             : in  std_logic;
+        dbg_we               : in  std_logic;
+        dbg_addr             : in  std_logic_vector(PLEN-1 downto 0);
+        dbg_dati             : in  std_logic_vector(XLEN-1 downto 0);
+        dbg_dato             : out std_logic_vector(XLEN-1 downto 0);
+        dbg_ack              : out std_logic;
+        dbg_bp               : out std_logic
       );
     end component pu_riscv_core;
 begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     assert RTL_VHDL report "Wrong RTL selected" severity failure;
     -- Connect the selected RTL implementation to the test interface.
     u_dut : pu_riscv_core
       generic map (
-        XLEN => XLEN,
-        PLEN => PLEN,
-        ILEN => ILEN,
-        EXCEPTION_SIZE => EXCEPTION_SIZE,
-        PC_INIT => PC_INIT,
-        HAS_USER => HAS_USER,
-        HAS_SUPER => HAS_SUPER,
-        HAS_HYPER => HAS_HYPER,
-        HAS_BPU => HAS_BPU,
-        HAS_FPU => HAS_FPU,
-        HAS_MMU => HAS_MMU,
-        HAS_RVA => HAS_RVA,
-        HAS_RVM => HAS_RVM,
-        HAS_RVC => HAS_RVC,
-        IS_RV32E => IS_RV32E,
-        MULT_LATENCY => MULT_LATENCY,
-        BREAKPOINTS => BREAKPOINTS,
-        PMA_CNT => PMA_CNT,
-        PMP_CNT => PMP_CNT,
-        BP_GLOBAL_BITS => BP_GLOBAL_BITS,
-        BP_LOCAL_BITS => BP_LOCAL_BITS,
-        BP_LOCAL_BITS_LSB => BP_LOCAL_BITS_LSB,
-        DU_ADDR_SIZE => DU_ADDR_SIZE,
-        MAX_BREAKPOINTS => MAX_BREAKPOINTS,
-        TECHNOLOGY => TECHNOLOGY,
-        MNMIVEC_DEFAULT => MNMIVEC_DEFAULT,
-        MTVEC_DEFAULT => MTVEC_DEFAULT,
-        HTVEC_DEFAULT => HTVEC_DEFAULT,
-        STVEC_DEFAULT => STVEC_DEFAULT,
-        UTVEC_DEFAULT => UTVEC_DEFAULT,
-        JEDEC_BANK => JEDEC_BANK,
+        XLEN                  => XLEN,
+        PLEN                  => PLEN,
+        ILEN                  => ILEN,
+        EXCEPTION_SIZE        => EXCEPTION_SIZE,
+        PC_INIT               => PC_INIT,
+        HAS_USER              => HAS_USER,
+        HAS_SUPER             => HAS_SUPER,
+        HAS_HYPER             => HAS_HYPER,
+        HAS_BPU               => HAS_BPU,
+        HAS_FPU               => HAS_FPU,
+        HAS_MMU               => HAS_MMU,
+        HAS_RVA               => HAS_RVA,
+        HAS_RVM               => HAS_RVM,
+        HAS_RVC               => HAS_RVC,
+        IS_RV32E              => IS_RV32E,
+        MULT_LATENCY          => MULT_LATENCY,
+        BREAKPOINTS           => BREAKPOINTS,
+        PMA_CNT               => PMA_CNT,
+        PMP_CNT               => PMP_CNT,
+        BP_GLOBAL_BITS        => BP_GLOBAL_BITS,
+        BP_LOCAL_BITS         => BP_LOCAL_BITS,
+        BP_LOCAL_BITS_LSB     => BP_LOCAL_BITS_LSB,
+        DU_ADDR_SIZE          => DU_ADDR_SIZE,
+        MAX_BREAKPOINTS       => MAX_BREAKPOINTS,
+        TECHNOLOGY            => TECHNOLOGY,
+        MNMIVEC_DEFAULT       => MNMIVEC_DEFAULT,
+        MTVEC_DEFAULT         => MTVEC_DEFAULT,
+        HTVEC_DEFAULT         => HTVEC_DEFAULT,
+        STVEC_DEFAULT         => STVEC_DEFAULT,
+        UTVEC_DEFAULT         => UTVEC_DEFAULT,
+        JEDEC_BANK            => JEDEC_BANK,
         JEDEC_MANUFACTURER_ID => JEDEC_MANUFACTURER_ID,
-        HARTID => HARTID,
-        PARCEL_SIZE => PARCEL_SIZE
+        HARTID                => HARTID,
+        PARCEL_SIZE           => PARCEL_SIZE
       )
       port map (
-        rstn => rstn,
-        clk => clk,
-        if_stall_nxt_pc => if_stall_nxt_pc,
-        if_nxt_pc => if_nxt_pc,
-        if_stall => if_stall,
-        if_flush => if_flush,
-        if_parcel => if_parcel,
-        if_parcel_pc => if_parcel_pc,
-        if_parcel_valid => if_parcel_valid,
+        rstn                 => rstn,
+        clk                  => clk,
+        if_stall_nxt_pc      => if_stall_nxt_pc,
+        if_nxt_pc            => if_nxt_pc,
+        if_stall             => if_stall,
+        if_flush             => if_flush,
+        if_parcel            => if_parcel,
+        if_parcel_pc         => if_parcel_pc,
+        if_parcel_valid      => if_parcel_valid,
         if_parcel_misaligned => if_parcel_misaligned,
         if_parcel_page_fault => if_parcel_page_fault,
-        dmem_adr => dmem_adr,
-        dmem_d => dmem_d,
-        dmem_q => dmem_q,
-        dmem_we => dmem_we,
-        dmem_size => dmem_size,
-        dmem_req => dmem_req,
-        dmem_ack => dmem_ack,
-        dmem_err => dmem_err,
-        dmem_misaligned => dmem_misaligned,
-        dmem_page_fault => dmem_page_fault,
-        st_prv => st_prv,
-        st_pmpcfg => st_pmpcfg,
-        st_pmpaddr => st_pmpaddr,
-        bu_cacheflush => bu_cacheflush,
-        ext_nmi => ext_nmi,
-        ext_tint => ext_tint,
-        ext_sint => ext_sint,
-        ext_int => ext_int,
-        dbg_stall => dbg_stall,
-        dbg_strb => dbg_strb,
-        dbg_we => dbg_we,
-        dbg_addr => dbg_addr,
-        dbg_dati => dbg_dati,
-        dbg_dato => dbg_dato,
-        dbg_ack => dbg_ack,
-        dbg_bp => dbg_bp
+        dmem_adr             => dmem_adr,
+        dmem_d               => dmem_d,
+        dmem_q               => dmem_q,
+        dmem_we              => dmem_we,
+        dmem_size            => dmem_size,
+        dmem_req             => dmem_req,
+        dmem_ack             => dmem_ack,
+        dmem_err             => dmem_err,
+        dmem_misaligned      => dmem_misaligned,
+        dmem_page_fault      => dmem_page_fault,
+        st_prv               => st_prv,
+        st_pmpcfg            => st_pmpcfg,
+        st_pmpaddr           => st_pmpaddr,
+        bu_cacheflush        => bu_cacheflush,
+        ext_nmi              => ext_nmi,
+        ext_tint             => ext_tint,
+        ext_sint             => ext_sint,
+        ext_int              => ext_int,
+        dbg_stall            => dbg_stall,
+        dbg_strb             => dbg_strb,
+        dbg_we               => dbg_we,
+        dbg_addr             => dbg_addr,
+        dbg_dati             => dbg_dati,
+        dbg_dato             => dbg_dato,
+        dbg_ack              => dbg_ack,
+        dbg_bp               => dbg_bp
       );
 end architecture vhdl_target;

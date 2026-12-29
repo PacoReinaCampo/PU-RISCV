@@ -9,8 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
+//              MPSoC-RISCV CPU                                               //
+//              Module test                                                   //
+//              UVM verification for AHB4                                     //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -50,36 +54,41 @@ package pu_riscv_module_pkg;
   import pu_riscv_uvm_pkg::*;
   `include "uvm_macros.svh"
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Classes
+  //////////////////////////////////////////////////////////////////////////////
   // Check wrapper activity during the inherited retirement test.
   class pu_riscv_module_test extends peripheral_uvm_test;
     `uvm_component_utils(pu_riscv_module_test)
 
+    ////////////////////////////////////////////////////////////////////////////
+    // Variables
+    ////////////////////////////////////////////////////////////////////////////
     // Count accepted commands only after the external reset sequence.
     virtual pu_riscv_debug_if debug_vif;
     int unsigned acknowledged;
 
-    function new(
-    // Name used in the UVM hierarchy.
-                 input string name,
-                 // Component that owns this instance.
-                 input uvm_component parent);
+    ////////////////////////////////////////////////////////////////////////////
+    // Functions
+    ////////////////////////////////////////////////////////////////////////////
+    function new(input string name,  // Name used in the UVM hierarchy.
+                 input uvm_component parent);  // Component that owns this instance.
       super.new(name, parent);
     endfunction
 
     // Prepare component dependencies before starting observation.
-    function void build_phase(
-    // Phase supplied by the UVM scheduler.
-                              uvm_phase phase);
+    function void build_phase(uvm_phase phase);  // Phase supplied by the UVM scheduler.
       super.build_phase(phase);
       if (!uvm_config_db#(virtual pu_riscv_debug_if)::get(this, "", "debug_vif", debug_vif)) begin
         `uvm_fatal("CONFIG", "Missing module debug interface")
       end
     endfunction
 
+    ////////////////////////////////////////////////////////////////////////////
+    // Tasks
+    ////////////////////////////////////////////////////////////////////////////
     // The inherited run phase owns the objection and drains the terminal sample.
-    task run_phase(
-    // Phase supplied by the UVM scheduler.
-                   uvm_phase phase);
+    task run_phase(uvm_phase phase);  // Phase supplied by the UVM scheduler.
       fork : blk_monitor_execution
         super.run_phase(phase);
         observe_debug();
@@ -102,9 +111,7 @@ package pu_riscv_module_pkg;
     endtask
 
     // Check that the required activity occurred before shutdown.
-    function void check_phase(
-    // Phase supplied by the UVM scheduler.
-                              uvm_phase phase);
+    function void check_phase(uvm_phase phase);  // Phase supplied by the UVM scheduler.
       super.check_phase(phase);
       if (acknowledged == 0) begin
         `uvm_error("DEBUG", "No acknowledged debug command on the module port")

@@ -1,19 +1,20 @@
 ////////////////////////////////////////////////////////////////////////////////
-//                                           __ _      _     _                //
-//                                          / _(_)    | |   | |               //
-//               __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |               //
-//              / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |               //
-//             | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |               //
-//              \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|               //
-//                 | |                                                        //
-//                 |_|                                                        //
+//                                            __ _      _     _               //
+//                                           / _(_)    | |   | |              //
+//                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              //
+//               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              //
+//              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              //
+//               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              //
+//                  | |                                                       //
+//                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//             MPSoC-RISCV CPU                                                //
-//             TestBench                                                      //
-//             TileLink Uncached Lightweight                                   //
+//              MPSoC-RISCV CPU                                               //
+//              Testbench                                                     //
+//              Task-based verification for TileLink                          //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -54,8 +55,10 @@ module `PU_RISCV_TL_TB_NAME;
   // ModelSim maps integer generics to std_logic by enumeration position.
   // Positions two and three represent the driving values zero and one.
 `ifdef PU_RISCV_MSIM_VHDL
+  // Enumeration position of '0' in VHDL std_logic.
   localparam integer LOGIC_ZERO = 2;
 `else
+  // Binary zero for a directly mapped logic generic.
   localparam integer LOGIC_ZERO = 0;
 `endif
 
@@ -169,6 +172,9 @@ module `PU_RISCV_TL_TB_NAME;
 
   // Define PMA regions
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   // crt.0 (ROM) region
   assign pma_adr[0] = TOHOST >> 2;
   assign pma_cfg[0] = {MEM_TYPE_MAIN, 8'b1111_1000, AMO_TYPE_NONE, TOR};
@@ -238,6 +244,9 @@ module `PU_RISCV_TL_TB_NAME;
 `else
   `define PU_RISCV_TL_TB_TARGET pu_riscv_tl
 `endif
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   `PU_RISCV_TL_TB_TARGET #(
     .AXI_ID_WIDTH(AXI_ID_WIDTH),
     .XLEN        (XLEN),
@@ -400,11 +409,15 @@ module `PU_RISCV_TL_TB_NAME;
     end
   end
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
   // Independently walk the page tables held in the program RAM. A malformed
   // or non-executable mapping cannot account for a retired instruction.
-  function automatic logic [XLEN-1:0] map_fetch(input logic [XLEN-1:0] address);
+  function automatic logic [XLEN-1:0] map_fetch(input logic [XLEN-1:0] address);  // Virtual halfword byte address.
     // Traverse page-table entries independently of the processor translation cache.
     logic   [63:0] root;
+    // Track the current page table entry and the offset mask of its leaf.
     logic   [63:0] pointer;
     logic   [63:0] pte;
     logic   [63:0] page_mask;
@@ -453,7 +466,7 @@ module `PU_RISCV_TL_TB_NAME;
   endfunction
 
   // A 32-bit instruction can straddle two unrelated virtual pages.
-  function automatic logic [31:0] read_instruction(input logic [XLEN-1:0] pc);
+  function automatic logic [31:0] read_instruction(input logic [XLEN-1:0] pc);  // Virtual PC at retirement.
     // Translated byte address used to read the instruction from program RAM.
     logic [XLEN-1:0] physical;
     logic [    31:0] code;
@@ -470,7 +483,7 @@ module `PU_RISCV_TL_TB_NAME;
 
   // Recreate the expected pipeline word from the compressed program bytes.
   // Control-transfer suffix 01 represents a two-byte return address increment.
-  function automatic logic [31:0] expected_c(input logic [15:0] h);
+  function automatic logic [31:0] expected_c(input logic [15:0] h);  // Raw instruction halfword before decompression.
     // Assemble the expected operation from compressed register and immediate fields.
     logic [31:0] want;
     logic [ 4:0] src;
@@ -494,6 +507,33 @@ module `PU_RISCV_TL_TB_NAME;
     wide_off    = {4'b0000, h[6:5], h[12:10], 3'b000};
     stack_word  = {4'b0000, h[8:7], h[12:9], 2'b00};
     stack_wide  = {3'b000, h[9:7], h[12:10], 3'b000};
+    // FLD and FSD use the doubleword offset on both integer widths.
+    if (h[15:13] == 3'b001 && h[1:0] == 2'b00) begin
+      want = {wide_off, src, 3'b011, dst, 7'b0000111};
+    end
+    if (h[15:13] == 3'b101 && h[1:0] == 2'b00) begin
+      want = {wide_off[11:5], dst, src, 3'b011, wide_off[4:0], 7'b0100111};
+    end
+    // Stack-relative floating loads may use f0 as the destination.
+    if (h[15:13] == 3'b001 && h[1:0] == 2'b10) begin
+      want = {3'b000, h[4:2], h[12], h[6:5], 3'b000, 5'b00010, 3'b011, cr, 7'b0000111};
+    end
+    if (h[15:13] == 3'b101 && h[1:0] == 2'b10) begin
+      want = {stack_wide[11:5], h[6:2], 5'b00010, 3'b011, stack_wide[4:0], 7'b0100111};
+    end
+    // Only RV32 maps the LD and SD encodings to single-precision transfers.
+    if (h[15:13] == 3'b011 && h[1:0] == 2'b00 && XLEN == 32) begin
+      want = {word_off, src, 3'b010, dst, 7'b0000111};
+    end
+    if (h[15:13] == 3'b111 && h[1:0] == 2'b00 && XLEN == 32) begin
+      want = {word_off[11:5], dst, src, 3'b010, word_off[4:0], 7'b0100111};
+    end
+    if (h[15:13] == 3'b011 && h[1:0] == 2'b10 && XLEN == 32) begin
+      want = {4'b0000, h[3:2], h[12], h[6:4], 2'b00, 5'b00010, 3'b010, cr, 7'b0000111};
+    end
+    if (h[15:13] == 3'b111 && h[1:0] == 2'b10 && XLEN == 32) begin
+      want = {stack_word[11:5], h[6:2], 5'b00010, 3'b010, stack_word[4:0], 7'b0100111};
+    end
     // ADDI4SPN
     if (h[15:13] == 3'b000 && h[1:0] == 2'b00 && h[12:5] != 8'b00000000) begin
       want = {2'b00, h[10:7], h[12:11], h[5], h[6], 10'b0000010000, dst, 7'b0010011};
@@ -639,6 +679,10 @@ module `PU_RISCV_TL_TB_NAME;
     expected_c = want;
   endfunction
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Tasks
+  //////////////////////////////////////////////////////////////////////////////
+  // Compare the retiring instruction with the program image at its virtual PC.
   task automatic check_retirement(
   // Sample both fields at the same writeback edge.
                                   input logic [XLEN-1:0] pc,  // Byte address in program memory.
@@ -696,6 +740,9 @@ module `PU_RISCV_TL_TB_NAME;
     end
   end
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Generate
+  //////////////////////////////////////////////////////////////////////////////
   generate
     // Use the CSR host path when selected.
     if (HTIF) begin : gen_host_interface
@@ -869,7 +916,7 @@ module `PU_RISCV_TL_TB_NAME;
       "- RISC-V Regression TestBench ---------------------------------------------------------------------------");
     $display("  XLEN | PRIV | MMU | FPU | RVA | RVM | MULLAT");
     $display("  %4d | M%c%c  | %3d | %3d | %3d | %3d | %6d", XLEN, HAS_S > 0 ? "S" : " ", HAS_U > 0 ? "U" : " ",
-             HAS_MMU, 0, HAS_RVA, HAS_RVM, MULLAT);
+             HAS_MMU, HAS_FPU, HAS_RVA, HAS_RVM, MULLAT);
     $display("------------------------------------------------------------------------------");
     $display("  CORES | NODES | X | Y | Z | CORES_PER_TILE | CORES_PER_MISD | CORES_PER_SIMD");
     $display("    1   | %5d | %1d | %1d | %1d |       --       |       --       |       --       ", NODES, X, Y, Z);

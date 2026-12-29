@@ -11,7 +11,6 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Memory - Technology Independent (Inferrable) Memory Wrapper   --
---              AMBA4 AHB-Lite Bus Interface                                  --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -72,15 +71,14 @@ end pu_riscv_ram_1r1w_generic;
 -- Apply write enables to individual lanes while sampling the read port.
 architecture rtl of pu_riscv_ram_1r1w_generic is
   ------------------------------------------------------------------------------
-  -- Variables
+  -- Signals
   ------------------------------------------------------------------------------
   signal mem_array : std_logic_matrix(2 ** ABITS - 1 downto 0)(DBITS - 1 downto 0);  -- memory array
 
 begin
   ------------------------------------------------------------------------------
-  -- Module Body
+  -- Body
   ------------------------------------------------------------------------------
-
   -- A single driver owns the entire array, including partially enabled words.
   -- Both write and byte enables are active high on this port.
   p_write_word : process (clk_i)
@@ -100,7 +98,13 @@ begin
   p_read_data : process (clk_i)
   begin
     if (rising_edge(clk_i)) then
-      dout_o <= mem_array(to_integer(unsigned(raddr_i)));
+      -- Preserve unknown data on speculative reads before reset instead of
+      -- selecting a real word at address zero.
+      if is_x(raddr_i) then
+        dout_o <= (others => 'X');
+      else
+        dout_o <= mem_array(to_integer(unsigned(raddr_i)));
+      end if;
     end if;
   end process p_read_data;
 end architecture rtl;

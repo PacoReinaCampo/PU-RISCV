@@ -1,19 +1,20 @@
 ////////////////////////////////////////////////////////////////////////////////
-//                                           __ _      _     _                //
-//                                          / _(_)    | |   | |               //
-//               __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |               //
-//              / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |               //
-//             | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |               //
-//              \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|               //
-//                 | |                                                        //
-//                 |_|                                                        //
+//                                            __ _      _     _               //
+//                                           / _(_)    | |   | |              //
+//                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              //
+//               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              //
+//              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              //
+//               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              //
+//                  | |                                                       //
+//                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//             MPSoC-RISCV CPU                                                //
-//             Memory Model                                                   //
-//             AMBA4 APB4     Bus Interface                                   //
+//              MPSoC-RISCV CPU                                               //
+//              Memory model                                                  //
+//              UVM verification for APB4                                     //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -74,11 +75,18 @@ module pu_riscv_memory_model_apb4 #(
   output     [1:0]             pslverr
 );
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // Each RAM word contains one byte per eight data bits.
   localparam integer WORD_BYTES = XLEN / 8;
 `ifndef PU_RISCV_SPARSE_RAM
   // Bound the Icarus and XSim memory array to the simulated RAM window.
   localparam integer MEM_BYTES = 16 * 1024 * 1024;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Store full processor words indexed relative to the RAM base.
   logic [XLEN-1:0] mem_array[0:MEM_BYTES / WORD_BYTES - 1];
 `else
@@ -86,6 +94,9 @@ module pu_riscv_memory_model_apb4 #(
   logic [XLEN-1:0] mem_array[logic [PLEN-1:0]];
 `endif
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
   // Map a byte address to the containing simulated word.
   function automatic logic [PLEN-1:0] word_index(input logic [PLEN-1:0] addr);  // Byte address on the bus.
 `ifndef PU_RISCV_SPARSE_RAM
@@ -122,6 +133,9 @@ module pu_riscv_memory_model_apb4 #(
     read_hex_byte = {high_digit, read_hex_digit(file_id)};
   endfunction
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Tasks
+  //////////////////////////////////////////////////////////////////////////////
   // Intel HEX data is little endian within each RISC-V word.
   task automatic read_ihex;
     // Decode the record header, byte payload and checksum before writing RAM.
@@ -150,6 +164,7 @@ module pu_riscv_memory_model_apb4 #(
         $fatal(1, "Invalid Intel HEX header in %s", HEX_FILE);
       end
       count        = read_hex_byte(fd);
+      // The record offset is encoded high byte first, independent of CPU byte order.
       offset[15:8] = read_hex_byte(fd);
       offset[7:0]  = read_hex_byte(fd);
       kind         = read_hex_byte(fd);
@@ -161,6 +176,7 @@ module pu_riscv_memory_model_apb4 #(
       end
       octet    = read_hex_byte(fd);
       checksum = checksum + octet;
+      // The eight-bit sum includes the checksum byte and must wrap to zero.
       if (checksum !== 8'h00) begin
         $fatal(1, "Bad checksum in %s", HEX_FILE);
       end
@@ -176,6 +192,7 @@ module pu_riscv_memory_model_apb4 #(
             $fatal(1, "Invalid EOF in %s", HEX_FILE);
           end
         end
+        // Segment records shift the base by four bits and linear records by sixteen.
         2, 4: begin
           if (count != 2) begin
             $fatal(1, "Invalid extended address in %s", HEX_FILE);
@@ -193,6 +210,9 @@ module pu_riscv_memory_model_apb4 #(
     $fclose(fd);
   endtask
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   // The target inserts MEM_LATENCY ACCESS wait cycles on each port.
   for (genvar port = 0; port < 2; port++) begin : gen_apb_target
     integer                            wait_count;

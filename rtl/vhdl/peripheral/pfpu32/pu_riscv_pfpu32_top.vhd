@@ -1,3 +1,20 @@
+--------------------------------------------------------------------------------
+--                                            __ _      _     _               --
+--                                           / _(_)    | |   | |              --
+--                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              --
+--               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              --
+--              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              --
+--               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              --
+--                  | |                                                       --
+--                  |_|                                                       --
+--                                                                            --
+--                                                                            --
+--              MPSoC-RISCV CPU                                               --
+--              Instruction issue and arithmetic front end                    --
+--              PFPU32                                                        --
+--                                                                            --
+--------------------------------------------------------------------------------
+
 -- Copyright (c) 2015-2016 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -25,418 +42,307 @@
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
+use work.pu_riscv_pfpu32_rnd.all;
+use work.pu_riscv_pfpu64_rnd.all;
+use work.pu_riscv_pfpu64_cmp.all;
+use work.pu_riscv_pfpu32_f2i.all;
+use work.pu_riscv_pfpu64_f2i.all;
+use work.pu_riscv_pfpu32_i2f.all;
+use work.pu_riscv_pfpu64_i2f.all;
+use work.pu_riscv_pfpu64_addsub.all;
+use work.pu_riscv_pfpu32_muldiv.all;
 
--- Connect floating-point arithmetic, comparison, conversion and rounding stages.
--- Opcode bit 7 qualifies the request, bit 3 selects comparison,
--- bit 5 enables unordered comparisons and bits 2..0 select the operation.
+-- Issue an F or Zfh instruction, extending the same exact datapath for D when enabled.
+
 entity pu_riscv_pfpu32_top is
   generic (
-    -- Set the register width and conversion rounding convention.
-    OPTION_OPERAND_WIDTH : positive := 32;
-    OPTION_FTOI_ROUNDING : string := "CPP"
+    -- Enable binary64 decoding in the shared front end.
+    HAS_DOUBLE : boolean := false
   );
   port (
-    -- Receive the instruction and register operands and return valid results and flags.
-    clk : in std_logic;
-    rst : in std_logic;
-    flush_i : in std_logic;
-    padv_decode_i : in std_logic;
-    padv_execute_i : in std_logic;
-    op_fpu_i : in std_logic_vector(7 downto 0);
-    round_mode_i : in std_logic_vector(1 downto 0);
-    rfa_i : in std_logic_vector(OPTION_OPERAND_WIDTH - 1 downto 0);
-    rfb_i : in std_logic_vector(OPTION_OPERAND_WIDTH - 1 downto 0);
-    fpu_result_o : out std_logic_vector(OPTION_OPERAND_WIDTH - 1 downto 0);
-    fpu_arith_valid_o : out std_logic;
-    fpu_cmp_flag_o : out std_logic;
-    fpu_cmp_valid_o : out std_logic;
-    fpcsr_o : out std_logic_vector(11 downto 0)
+    -- Register the instruction, operands and effective rounding controls on issue.
+    clk       : in  std_logic;
+    rstn      : in  std_logic;
+    issue_i   : in  std_logic;
+    insn_i    : in  std_logic_vector(31 downto 0);
+    rfa_i     : in  fp_bits_t;
+    rfb_i     : in  fp_bits_t;
+    rfc_i     : in  fp_bits_t;
+    integer_i : in  fp_bits_t;
+    frm_i     : in  fp_mode_t;
+    plan_o    : out fp_plan_t;
+    format_o  : out fp_format_t;
+    mode_o    : out fp_mode_t
   );
 end entity pu_riscv_pfpu32_top;
 
--- Classify the register values and route work to the selected arithmetic unit.
+-- Capture exact arithmetic and direct results before the common rounding stage.
 architecture rtl of pu_riscv_pfpu32_top is
-  -- Decode the operation and split each operand into sign, exponent and fraction fields.
-  signal is_op_fpu : std_logic;
-  signal op_fpu : std_logic_vector(7 downto 0);
-  signal op_arith_conv : std_logic_vector(2 downto 0);
-  signal a_cmp : std_logic;
-  signal padv_fpu_units : std_logic;
-  signal new_data : std_logic;
-  signal new_fpu_data : std_logic;
-  signal in_signa : std_logic;
-  signal in_expa : std_logic_vector(7 downto 0);
-  signal in_fracta : std_logic_vector(22 downto 0);
-  signal in_expa_ff : std_logic;
-  signal in_infa : std_logic;
-  signal in_snan_a : std_logic;
-  signal in_qnan_a : std_logic;
-  signal in_opa_0 : std_logic;
-  signal in_opa_dn : std_logic;
-  signal in_signb : std_logic;
-  signal in_expb : std_logic_vector(7 downto 0);
-  signal in_fractb : std_logic_vector(22 downto 0);
-  signal in_expb_ff : std_logic;
-  signal in_infb : std_logic;
-  signal in_snan_b : std_logic;
-  signal in_qnan_b : std_logic;
-  signal in_opb_0 : std_logic;
-  signal in_opb_dn : std_logic;
-  signal in_snan : std_logic;
-  signal in_qnan : std_logic;
-  signal in_anan_sign : std_logic;
-  signal in_exp10a : std_logic_vector(9 downto 0);
-  signal in_exp10b : std_logic_vector(9 downto 0);
-  signal in_fract24a : std_logic_vector(23 downto 0);
-  signal in_fract24b : std_logic_vector(23 downto 0);
-  signal op_cmp : std_logic;
-  signal addsub_agtb_o : std_logic;
-  signal addsub_aeqb_o : std_logic;
-  signal cmp_result : std_logic;
-  signal cmp_ready : std_logic;
-  signal cmp_inv : std_logic;
-  signal cmp_inf : std_logic;
-  signal the_sub : std_logic;
-  signal op_add : std_logic;
-  signal add_start : std_logic;
-  signal add_rdy_o : std_logic;
-  signal add_sign_o : std_logic;
-  signal add_sub_0_o : std_logic;
-  signal add_shl_o : std_logic_vector(4 downto 0);
-  signal add_exp10shl_o : std_logic_vector(9 downto 0);
-  signal add_exp10sh0_o : std_logic_vector(9 downto 0);
-  signal add_fract28_o : std_logic_vector(27 downto 0);
-  signal add_inv_o : std_logic;
-  signal add_inf_o : std_logic;
-  signal add_snan_o : std_logic;
-  signal add_qnan_o : std_logic;
-  signal add_anan_sign_o : std_logic;
-  signal op_mul : std_logic;
-  signal op_div : std_logic;
-  signal mul_start : std_logic;
-  signal mul_rdy_o : std_logic;
-  signal mul_sign_o : std_logic;
-  signal mul_shr_o : std_logic_vector(4 downto 0);
-  signal mul_exp10shr_o : std_logic_vector(9 downto 0);
-  signal mul_shl_o : std_logic;
-  signal mul_exp10shl_o : std_logic_vector(9 downto 0);
-  signal mul_exp10sh0_o : std_logic_vector(9 downto 0);
-  signal mul_fract28_o : std_logic_vector(27 downto 0);
-  signal mul_inv_o : std_logic;
-  signal mul_inf_o : std_logic;
-  signal mul_snan_o : std_logic;
-  signal mul_qnan_o : std_logic;
-  signal mul_anan_sign_o : std_logic;
-  signal div_op_o : std_logic;
-  signal div_sign_rmnd_o : std_logic;
-  signal div_dbz_o : std_logic;
-  signal op_i2f_cnv : std_logic;
-  signal i2f_start : std_logic;
-  signal i2f_rdy_o : std_logic;
-  signal i2f_sign_o : std_logic;
-  signal i2f_shr_o : std_logic_vector(3 downto 0);
-  signal i2f_exp8shr_o : std_logic_vector(7 downto 0);
-  signal i2f_shl_o : std_logic_vector(4 downto 0);
-  signal i2f_exp8shl_o : std_logic_vector(7 downto 0);
-  signal i2f_exp8sh0_o : std_logic_vector(7 downto 0);
-  signal i2f_fract32_o : std_logic_vector(31 downto 0);
-  signal op_f2i_cnv : std_logic;
-  signal f2i_start : std_logic;
-  signal f2i_rdy_o : std_logic;
-  signal f2i_sign_o : std_logic;
-  signal f2i_int24_o : std_logic_vector(23 downto 0);
-  signal f2i_shr_o : std_logic_vector(4 downto 0);
-  signal f2i_shl_o : std_logic_vector(3 downto 0);
-  signal f2i_ovf_o : std_logic;
-  signal f2i_snan_o : std_logic;
-  -- Match the fixed internal conversion and rounding ports to the register file.
-  signal integer_operand : std_logic_vector(31 downto 0);
-  signal rounded_result : std_logic_vector(31 downto 0);
-
-  -- Convert a Boolean relation to a control bit in the datapath.
-  function to_logic(
-    -- Boolean comparison to convert into a logic value.
-    condition : boolean
-  ) return std_logic is
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
+  -- Classify the instruction and prepare either a direct result or a rounding request.
+  function fp_prepare(
+    -- Integer conversions use int_a while the fused instructions consume three floating-point sources.
+    insn  : std_logic_vector(31 downto 0);
+    a     : fp_bits_t;
+    b     : fp_bits_t;
+    c     : fp_bits_t;
+    int_a : fp_bits_t;
+    frm   : fp_mode_t
+  ) return fp_plan_t is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
+    -- Resolve source and destination precision and effective rounding mode.
+    variable fmt           : fp_format_t;
+    variable source_format : fp_format_t;
+    variable mode          : fp_mode_t;
+    variable op            : std_logic_vector(4 downto 0);
+    variable field         : fp_mode_t;
+    variable kind          : std_logic_vector(1 downto 0);
+    -- Decode the multiplicands and the unrounded addend.
+    variable lhs    : fp_parts_t;
+    variable rhs    : fp_parts_t;
+    variable addend : fp_parts_t;
+    -- Keep the full product and signed exponents through alignment and cancellation.
+    variable result_bits : fp_result_t := (others => '0');
+    variable polarity    : std_logic;
+    variable other_sign  : std_logic;
+    variable magnitude   : fp_wide_t;
+    variable fused       : boolean;
+    variable product     : boolean;
+    variable invalid     : boolean;
+    variable unordered   : boolean;
+    variable less        : boolean;
+    variable equal       : boolean;
+    -- Track conversion width and the output bit for classification.
+    variable int_magnitude : unsigned(63 downto 0);
+    variable sign_index    : natural range 15 to 63;
+    variable class_index   : natural range 0 to 9;
+    variable infinite      : fp_bits_t;
   begin
-    if condition then
-      return '1';
+    fmt := insn(26 downto 25);
+    field := insn(14 downto 12);
+    mode := field;
+    if field = "111" then
+      mode := frm;
     end if;
-    return '0';
-  end function to_logic;
+    op := insn(31 downto 27);
+    kind := insn(21 downto 20);
+    fused := insn(6 downto 0) /= "1010011";
+    product := fused or op = "00010";
+    source_format := fmt;
+    if not fused and op = "01000" then
+      source_format := kind;
+    end if;
+    lhs := fp_decode(a, source_format);
+    rhs := fp_decode(b, fmt);
+    addend := fp_decode(c, fmt);
+    case fmt is
+      when "01" => sign_index := 63;
+      when "10" => sign_index := 15;
+      when others => sign_index := 31;
+    end case;
+    infinite := fp_encode(fmt, '0', 2 * fp_bias(fmt) + 1, (others => '0'));
+    polarity := lhs.polarity;
+    if not fused then
+      case op is
+        when "11100" =>
+          if field = "000" then
+            -- FMV.X copies an unboxed payload and sign-extends narrow moves.
+            result_bits(63 downto 0) := fp_move_integer(a, fmt);
+          else
+            if lhs.signaling then
+              class_index := 8;
+            elsif lhs.nan then
+              class_index := 9;
+            else
+              if lhs.infinity then
+                class_index := 0;
+              elsif lhs.zero then
+                class_index := 3;
+              elsif lhs.subnormal then
+                class_index := 2;
+              else
+                class_index := 1;
+              end if;
+              if polarity = '0' then
+                class_index := 7 - class_index;
+              end if;
+            end if;
+            result_bits(class_index) := '1';
+          end if;
+          return fp_direct(result_bits);
+        when "11110" =>
+          result_bits(63 downto 0) := int_a;
+          case fmt is
+            when "10" => result_bits(63 downto 16) := (others => '1');
+            when "00" => result_bits(63 downto 32) := (others => '1');
+            when others => null;
+          end case;
+          return fp_direct(result_bits);
+        when "00100" =>
+          -- Sign injection preserves even signaling NaN payloads.
+          result_bits(63 downto 0) := lhs.raw;
+          case field is
+            when "000" => result_bits(sign_index) := rhs.polarity;
+            when "001" => result_bits(sign_index) := not rhs.polarity;
+            when others => result_bits(sign_index) := lhs.polarity xor rhs.polarity;
+          end case;
+          return fp_direct(result_bits);
+        when "00101" | "10100" =>
+          unordered := lhs.nan or rhs.nan;
+          equal := (lhs.zero and rhs.zero) or lhs.raw = rhs.raw;
+          if lhs.polarity /= rhs.polarity then
+            less := lhs.polarity = '1';
+          elsif lhs.polarity = '0' then
+            less := unsigned(lhs.raw) < unsigned(rhs.raw);
+          else
+            less := unsigned(lhs.raw) > unsigned(rhs.raw);
+          end if;
+          invalid := lhs.signaling or rhs.signaling;
+          if op = "00101" then
+            -- MIN/MAX select negative/positive zero, respectively.
+            if lhs.nan and rhs.nan then
+              result_bits(63 downto 0) := fp_canonical_nan(fmt);
+            elsif rhs.nan or (not lhs.nan and (less = (field = "000"))) then
+              result_bits(63 downto 0) := lhs.raw;
+            else
+              result_bits(63 downto 0) := rhs.raw;
+            end if;
+          elsif unordered then
+            invalid := invalid or field /= "010";
+          elsif (field = "010" and equal) or (field = "001" and less and not equal) or
+                (field = "000" and (less or equal)) then
+            result_bits(0) := '1';
+          end if;
+          if invalid then
+            result_bits(68) := '1';
+          end if;
+          return fp_direct(result_bits);
+        when "11000" =>
+          return fp_direct(fp_to_integer(lhs, kind, mode));
+        when "11010" =>
+          if kind(1) = '0' then
+            polarity := (not kind(0)) and int_a(31);
+            int_magnitude := resize(fp_magnitude_32(int_a(31 downto 0), polarity), 64);
+          else
+            polarity := (not kind(0)) and int_a(63);
+            int_magnitude := fp_magnitude_64(int_a, polarity);
+          end if;
+          magnitude := shift_left(resize(int_magnitude, 128), 61);
+          return fp_pending(magnitude, 63, polarity);
+        when "01000" | "01011" =>
+          invalid := lhs.signaling or (op = "01011" and polarity = '1' and not lhs.zero and not lhs.nan);
+          if invalid or lhs.nan then
+            result_bits(63 downto 0) := fp_canonical_nan(fmt);
+            if invalid then
+              result_bits(68) := '1';
+            end if;
+          elsif lhs.infinity then
+            result_bits(63 downto 0) := infinite;
+            result_bits(sign_index) := polarity;
+          elsif lhs.zero then
+            result_bits(63 downto 0) := fp_encode(fmt, polarity, 0, (others => '0'));
+          elsif op = "01011" then
+            return fp_div_root(lhs, rhs, true);
+          else
+            magnitude := shift_left(resize(lhs.mantissa, 128), 72);
+            return fp_pending(magnitude, lhs.exponent, polarity);
+          end if;
+          return fp_direct(result_bits);
+        when "00011" =>
+          polarity := lhs.polarity xor rhs.polarity;
+          invalid := lhs.signaling or rhs.signaling or (lhs.zero and rhs.zero) or (lhs.infinity and rhs.infinity);
+          if invalid or lhs.nan or rhs.nan then
+            result_bits(63 downto 0) := fp_canonical_nan(fmt);
+            if invalid then
+              result_bits(68) := '1';
+            end if;
+          elsif lhs.infinity or rhs.zero then
+            result_bits(63 downto 0) := infinite;
+            result_bits(sign_index) := polarity;
+            if not lhs.infinity and rhs.zero then
+              result_bits(67) := '1';
+            end if;
+          elsif lhs.zero or rhs.infinity then
+            result_bits(63 downto 0) := fp_encode(fmt, polarity, 0, (others => '0'));
+          else
+            return fp_div_root(lhs, rhs, false);
+          end if;
+          return fp_direct(result_bits);
+        when others => null;
+      end case;
+    end if;
+
+    -- Handle additive and fused special cases before finite exponent alignment.
+    -- FMSUB negates the addend. FNMSUB negates the product.
+    invalid := lhs.signaling or rhs.signaling;
+    unordered := lhs.nan or rhs.nan;
+    if product then
+      invalid := invalid or (lhs.infinity and rhs.zero) or (lhs.zero and rhs.infinity);
+      polarity := lhs.polarity xor rhs.polarity;
+      if fused then
+        polarity := polarity xor insn(3);
+        addend.polarity := addend.polarity xor insn(2);
+        invalid := invalid or addend.signaling;
+        unordered := unordered or addend.nan;
+      end if;
+    else
+      addend := rhs;
+      addend.polarity := rhs.polarity xor op(0);
+    end if;
+    other_sign := addend.polarity;
+    if not unordered and (lhs.infinity or (product and rhs.infinity)) and
+       (not product or fused) and addend.infinity and polarity /= other_sign then
+      invalid := true;
+    end if;
+    if invalid or unordered then
+      result_bits(63 downto 0) := fp_canonical_nan(fmt);
+      if invalid then
+        result_bits(68) := '1';
+      end if;
+      return fp_direct(result_bits);
+    elsif lhs.infinity or (product and rhs.infinity) then
+      result_bits(63 downto 0) := infinite;
+      result_bits(sign_index) := polarity;
+      return fp_direct(result_bits);
+    elsif (not product or fused) and addend.infinity then
+      result_bits(63 downto 0) := infinite;
+      result_bits(sign_index) := other_sign;
+      return fp_direct(result_bits);
+    end if;
+
+    return fp_addend(lhs, rhs, addend, product, fused, polarity, mode);
+  end function fp_prepare;
 
 begin
-  integer_operand <= std_logic_vector(resize(unsigned(rfa_i), 32));
-  fpu_result_o <= std_logic_vector(resize(unsigned(rounded_result), OPTION_OPERAND_WIDTH));
-  is_op_fpu <= op_fpu_i(7);
-  op_fpu <= ('0' & op_fpu_i(6 downto 0));
-  op_arith_conv <= op_fpu_i(2 downto 0);
-  a_cmp <= op_fpu_i(3);
-  padv_fpu_units <= (padv_execute_i or ((not fpu_arith_valid_o) and (not fpu_cmp_valid_o)));
-
-  -- Remember a decode event until execution can accept a new instruction.
-  p_new_data : process (clk, rst)
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
+  -- Inactive inputs can change during integer execution without decoding FP fields.
+  p_prepare : process (clk, rstn)
   begin
-    if rst = '1' then
-      new_data <= '0';
+    if rstn = '0' then
+      plan_o <= FP_IDLE;
+      format_o <= "00";
+      mode_o <= "000";
     elsif rising_edge(clk) then
-      if flush_i = '1' then
-        new_data <= '0';
-      elsif padv_decode_i = '1' then
-        new_data <= '1';
-      elsif padv_fpu_units = '1' then
-        new_data <= '0';
+      if issue_i = '1' then
+        if not HAS_DOUBLE and (insn_i(26 downto 25) = "01" or
+          (insn_i(6 downto 0) = "1010011" and insn_i(31 downto 27) = "01000" and insn_i(21 downto 20) = "01")) then
+          plan_o <= fp_direct("10000" & fp_canonical_nan("00"));
+        else
+          plan_o <= fp_prepare(insn_i, rfa_i, rfb_i, rfc_i, integer_i, frm_i);
+        end if;
+        format_o <= insn_i(26 downto 25);
+        if insn_i(14 downto 12) = "111" then
+          mode_o <= frm_i;
+        else
+          mode_o <= insn_i(14 downto 12);
+        end if;
       end if;
     end if;
-  end process p_new_data;
-
-  new_fpu_data <= (new_data and is_op_fpu);
-  in_signa <= rfa_i(31);
-  in_expa <= rfa_i(30 downto 23);
-  in_fracta <= rfa_i(22 downto 0);
-  in_expa_ff <= (and in_expa);
-  in_infa <= (in_expa_ff and (not (or in_fracta)));
-  in_snan_a <= ((in_expa_ff and (not in_fracta(22))) and (or in_fracta(21 downto 0)));
-  in_qnan_a <= (in_expa_ff and in_fracta(22));
-  in_opa_0 <= (not (or rfa_i(30 downto 0)));
-  in_opa_dn <= ((not (or in_expa)) and (or in_fracta));
-  in_signb <= rfb_i(31);
-  in_expb <= rfb_i(30 downto 23);
-  in_fractb <= rfb_i(22 downto 0);
-  in_expb_ff <= (and in_expb);
-  in_infb <= (in_expb_ff and (not (or in_fractb)));
-  in_snan_b <= ((in_expb_ff and (not in_fractb(22))) and (or in_fractb(21 downto 0)));
-  in_qnan_b <= (in_expb_ff and in_fractb(22));
-  in_opb_0 <= (not (or rfb_i(30 downto 0)));
-  in_opb_dn <= ((not (or in_expb)) and (or in_fractb));
-  in_snan <= (in_snan_a or in_snan_b);
-  in_qnan <= (in_qnan_a or in_qnan_b);
-  in_anan_sign <=
-    in_signa when (in_snan_a or in_qnan_a) = '1' else
-    in_signb;
-  in_exp10a <= ("00" & in_expa(7 downto 1) & (in_expa(0) or in_opa_dn));
-  in_exp10b <= ("00" & in_expb(7 downto 1) & (in_expb(0) or in_opb_dn));
-  in_fract24a <= (((not in_opa_dn) and (not in_opa_0)) & in_fracta);
-  in_fract24b <= (((not in_opb_dn) and (not in_opb_0)) & in_fractb);
-  op_cmp <= (a_cmp and new_fpu_data);
-
-  -- Compare classified operands and feed magnitude ordering to the adder.
-  u_f32_cmp : entity work.pfpu32_fcmp
-    port map (
-      fpu_op_is_comp_i => op_cmp,
-      generic_cmp_opc_i => op_fpu(2 downto 0),
-      unordered_cmp_bit_i => op_fpu(5),
-      signa_i => in_signa,
-      exp10a_i => in_exp10a,
-      fract24a_i => in_fract24a,
-      snana_i => in_snan_a,
-      qnana_i => in_qnan_a,
-      infa_i => in_infa,
-      zeroa_i => in_opa_0,
-      signb_i => in_signb,
-      exp10b_i => in_exp10b,
-      fract24b_i => in_fract24b,
-      snanb_i => in_snan_b,
-      qnanb_i => in_qnan_b,
-      infb_i => in_infb,
-      zerob_i => in_opb_0,
-      addsub_agtb_o => addsub_agtb_o,
-      addsub_aeqb_o => addsub_aeqb_o,
-      cmp_flag_o => cmp_result,
-      inv_o => cmp_inv,
-      inf_o => cmp_inf,
-      ready_o => cmp_ready
-    );
-  the_sub <= to_logic(op_arith_conv = "001");
-  op_add <= ((not a_cmp) and (to_logic(op_arith_conv = "000") or the_sub));
-  add_start <= (op_add and new_fpu_data);
-
-  -- Align significands and propagate cancellation and rounding metadata.
-  u_f32_addsub : entity work.pu_riscv_pfpu32_addsub
-    port map (
-      clk => clk,
-      rst => rst,
-      flush_i => flush_i,
-      adv_i => padv_fpu_units,
-      start_i => add_start,
-      is_sub_i => the_sub,
-      signa_i => in_signa,
-      exp10a_i => in_exp10a,
-      fract24a_i => in_fract24a,
-      infa_i => in_infa,
-      signb_i => in_signb,
-      exp10b_i => in_exp10b,
-      fract24b_i => in_fract24b,
-      infb_i => in_infb,
-      snan_i => in_snan,
-      qnan_i => in_qnan,
-      anan_sign_i => in_anan_sign,
-      addsub_agtb_i => addsub_agtb_o,
-      addsub_aeqb_i => addsub_aeqb_o,
-      add_rdy_o => add_rdy_o,
-      add_sign_o => add_sign_o,
-      add_sub_0_o => add_sub_0_o,
-      add_shl_o => add_shl_o,
-      add_exp10shl_o => add_exp10shl_o,
-      add_exp10sh0_o => add_exp10sh0_o,
-      add_fract28_o => add_fract28_o,
-      add_inv_o => add_inv_o,
-      add_inf_o => add_inf_o,
-      add_snan_o => add_snan_o,
-      add_qnan_o => add_qnan_o,
-      add_anan_sign_o => add_anan_sign_o
-    );
-  op_mul <= ((not a_cmp) and to_logic(op_arith_conv = "010"));
-  op_div <= ((not a_cmp) and to_logic(op_arith_conv = "011"));
-  mul_start <= ((op_mul or op_div) and new_fpu_data);
-
-  -- Share the partial-product pipeline between multiplication and division.
-  u_f32_muldiv : entity work.pu_riscv_pfpu32_muldiv
-    port map (
-      clk => clk,
-      rst => rst,
-      flush_i => flush_i,
-      adv_i => padv_fpu_units,
-      start_i => mul_start,
-      is_div_i => op_div,
-      signa_i => in_signa,
-      exp10a_i => in_exp10a,
-      fract24a_i => in_fract24a,
-      infa_i => in_infa,
-      zeroa_i => in_opa_0,
-      signb_i => in_signb,
-      exp10b_i => in_exp10b,
-      fract24b_i => in_fract24b,
-      infb_i => in_infb,
-      zerob_i => in_opb_0,
-      snan_i => in_snan,
-      qnan_i => in_qnan,
-      anan_sign_i => in_anan_sign,
-      muldiv_rdy_o => mul_rdy_o,
-      muldiv_sign_o => mul_sign_o,
-      muldiv_shr_o => mul_shr_o,
-      muldiv_exp10shr_o => mul_exp10shr_o,
-      muldiv_shl_o => mul_shl_o,
-      muldiv_exp10shl_o => mul_exp10shl_o,
-      muldiv_exp10sh0_o => mul_exp10sh0_o,
-      muldiv_fract28_o => mul_fract28_o,
-      muldiv_inv_o => mul_inv_o,
-      muldiv_inf_o => mul_inf_o,
-      muldiv_snan_o => mul_snan_o,
-      muldiv_qnan_o => mul_qnan_o,
-      muldiv_anan_sign_o => mul_anan_sign_o,
-      div_op_o => div_op_o,
-      div_sign_rmnd_o => div_sign_rmnd_o,
-      div_dbz_o => div_dbz_o
-    );
-  op_i2f_cnv <= ((not a_cmp) and to_logic(op_arith_conv = "100"));
-  i2f_start <= (op_i2f_cnv and new_fpu_data);
-
-  -- Normalize the signed integer magnitude for floating-point conversion.
-  u_i2f_cnv : entity work.pu_riscv_pfpu32_i2f
-    port map (
-      clk => clk,
-      rst => rst,
-      flush_i => flush_i,
-      adv_i => padv_fpu_units,
-      start_i => i2f_start,
-      opa_i => integer_operand,
-      i2f_rdy_o => i2f_rdy_o,
-      i2f_sign_o => i2f_sign_o,
-      i2f_shr_o => i2f_shr_o,
-      i2f_exp8shr_o => i2f_exp8shr_o,
-      i2f_shl_o => i2f_shl_o,
-      i2f_exp8shl_o => i2f_exp8shl_o,
-      i2f_exp8sh0_o => i2f_exp8sh0_o,
-      i2f_fract32_o => i2f_fract32_o
-    );
-  op_f2i_cnv <= ((not a_cmp) and to_logic(op_arith_conv = "101"));
-  f2i_start <= (op_f2i_cnv and new_fpu_data);
-
-  -- Compute shifts and overflow for floating-point to integer conversion.
-  u_f2i_cnv : entity work.pu_riscv_pfpu32_f2i
-    port map (
-      clk => clk,
-      rst => rst,
-      flush_i => flush_i,
-      adv_i => padv_fpu_units,
-      start_i => f2i_start,
-      signa_i => in_signa,
-      exp10a_i => in_exp10a,
-      fract24a_i => in_fract24a,
-      snan_i => in_snan,
-      qnan_i => in_qnan,
-      f2i_rdy_o => f2i_rdy_o,
-      f2i_sign_o => f2i_sign_o,
-      f2i_int24_o => f2i_int24_o,
-      f2i_shr_o => f2i_shr_o,
-      f2i_shl_o => f2i_shl_o,
-      f2i_ovf_o => f2i_ovf_o,
-      f2i_snan_o => f2i_snan_o
-    );
-
-  -- Select, align and round the completed operation and register its flags.
-  u_f32_rnd : entity work.pu_riscv_pfpu32_rnd
-    generic map (
-      OPTION_FTOI_ROUNDING => OPTION_FTOI_ROUNDING
-    )
-    port map (
-      clk => clk,
-      rst => rst,
-      flush_i => flush_i,
-      adv_i => padv_fpu_units,
-      rmode_i => round_mode_i,
-      add_rdy_i => add_rdy_o,
-      add_sign_i => add_sign_o,
-      add_sub_0_i => add_sub_0_o,
-      add_shl_i => add_shl_o,
-      add_exp10shl_i => add_exp10shl_o,
-      add_exp10sh0_i => add_exp10sh0_o,
-      add_fract28_i => add_fract28_o,
-      add_inv_i => add_inv_o,
-      add_inf_i => add_inf_o,
-      add_snan_i => add_snan_o,
-      add_qnan_i => add_qnan_o,
-      add_anan_sign_i => add_anan_sign_o,
-      mul_rdy_i => mul_rdy_o,
-      mul_sign_i => mul_sign_o,
-      mul_shr_i => mul_shr_o,
-      mul_exp10shr_i => mul_exp10shr_o,
-      mul_shl_i => mul_shl_o,
-      mul_exp10shl_i => mul_exp10shl_o,
-      mul_exp10sh0_i => mul_exp10sh0_o,
-      mul_fract28_i => mul_fract28_o,
-      mul_inv_i => mul_inv_o,
-      mul_inf_i => mul_inf_o,
-      mul_snan_i => mul_snan_o,
-      mul_qnan_i => mul_qnan_o,
-      mul_anan_sign_i => mul_anan_sign_o,
-      div_op_i => div_op_o,
-      div_sign_rmnd_i => div_sign_rmnd_o,
-      div_dbz_i => div_dbz_o,
-      i2f_rdy_i => i2f_rdy_o,
-      i2f_sign_i => i2f_sign_o,
-      i2f_shr_i => i2f_shr_o,
-      i2f_exp8shr_i => i2f_exp8shr_o,
-      i2f_shl_i => i2f_shl_o,
-      i2f_exp8shl_i => i2f_exp8shl_o,
-      i2f_exp8sh0_i => i2f_exp8sh0_o,
-      i2f_fract32_i => i2f_fract32_o,
-      f2i_rdy_i => f2i_rdy_o,
-      f2i_sign_i => f2i_sign_o,
-      f2i_int24_i => f2i_int24_o,
-      f2i_shr_i => f2i_shr_o,
-      f2i_shl_i => f2i_shl_o,
-      f2i_ovf_i => f2i_ovf_o,
-      f2i_snan_i => f2i_snan_o,
-      cmp_rdy_i => cmp_ready,
-      cmp_res_i => cmp_result,
-      cmp_inv_i => cmp_inv,
-      cmp_inf_i => cmp_inf,
-      fpu_result_o => rounded_result,
-      fpu_arith_valid_o => fpu_arith_valid_o,
-      fpu_cmp_flag_o => fpu_cmp_flag_o,
-      fpu_cmp_valid_o => fpu_cmp_valid_o,
-      fpcsr_o => fpcsr_o
-    );
+  end process p_prepare;
 end architecture rtl;

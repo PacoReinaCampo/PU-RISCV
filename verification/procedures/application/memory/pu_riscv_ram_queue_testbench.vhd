@@ -10,10 +10,11 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              Core - Core                                                   --
---              AMBA4 AHB-Lite Bus Interface                                  --
+--              pu_riscv_ram_queue testbench                                  --
+--              VHDL procedures                                               --
 --                                                                            --
 --------------------------------------------------------------------------------
+
 -- Copyright (c) 2017-2018 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,7 +39,6 @@
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
 library ieee;
 use ieee.std_logic_1164.all;
 use work.pu_riscv_memory_procedures_pkg.all;
@@ -55,6 +55,9 @@ end entity pu_riscv_ram_queue_testbench;
 
 -- The procedure package owns stimulus timing and the independent checker.
 architecture test of pu_riscv_ram_queue_testbench is
+  ------------------------------------------------------------------------------
+  -- Components
+  ------------------------------------------------------------------------------
   -- Bind the same public interface to either language in the selected RTL library.
   component pu_riscv_ram_queue is
     generic (
@@ -66,14 +69,14 @@ architecture test of pu_riscv_ram_queue_testbench is
     );
     port (
       -- Clock, reset and component signals used by the directed scenario.
-      rst_ni : in std_logic;
-      clk_i  : in std_logic;
-      clr_i : in std_logic;
-      ena_i : in std_logic;
-      we_i : in std_logic;
-      d_i  : in std_logic_vector(DBITS-1 downto 0);
-      re_i : in  std_logic;
-      q_o  : out std_logic_vector(DBITS-1 downto 0);
+      rst_ni         : in  std_logic;
+      clk_i          : in  std_logic;
+      clr_i          : in  std_logic;
+      ena_i          : in  std_logic;
+      we_i           : in  std_logic;
+      d_i            : in  std_logic_vector(DBITS-1 downto 0);
+      re_i           : in  std_logic;
+      q_o            : out std_logic_vector(DBITS-1 downto 0);
       empty_o        : out std_logic;
       full_o         : out std_logic;
       almost_empty_o : out std_logic;
@@ -81,24 +84,30 @@ architecture test of pu_riscv_ram_queue_testbench is
     );
   end component pu_riscv_ram_queue;
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Ten-nanosecond clock with requests launched at falling edges.
   signal clk : std_logic := '0';
   -- Active-low reset asserted through the initial rising edge.
   signal rst_n : std_logic := '0';
   -- Synchronous control, transfer gate and requests.
-  signal clear : std_logic := '0';
+  signal clear  : std_logic := '0';
   signal enable : std_logic := '0';
-  signal push : std_logic := '0';
-  signal pop : std_logic := '0';
+  signal push   : std_logic := '0';
+  signal pop    : std_logic := '0';
   -- Payload and current queue head.
   signal payload : std_logic_vector(XLEN-1 downto 0) := (others => '0');
-  signal head : std_logic_vector(XLEN-1 downto 0);
+  signal head    : std_logic_vector(XLEN-1 downto 0);
   -- Occupancy indicators.
-  signal empty : std_logic;
-  signal full : std_logic;
+  signal empty        : std_logic;
+  signal full         : std_logic;
   signal almost_empty : std_logic;
-  signal almost_full : std_logic;
+  signal almost_full  : std_logic;
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   -- Reject an unsupported architectural width before issuing any requests.
   a_width : assert XLEN = 32 or XLEN = 64 report "Unsupported word width" severity failure;
   -- Drive a free-running clock.
@@ -107,23 +116,23 @@ begin
   -- Only the requested memory is elaborated.
   u_dut : pu_riscv_ram_queue
     generic map (
-      DEPTH => 4,
-      DBITS => XLEN,
+      DEPTH                 => 4,
+      DBITS                 => XLEN,
       ALMOST_FULL_THRESHOLD => 4
     )
     port map (
-      clk_i => clk,
-      rst_ni => rst_n,
-      clr_i => clear,
-      ena_i => enable,
-      we_i => push,
-      re_i => pop,
-      d_i => payload,
-      q_o => head,
-      empty_o => empty,
-      full_o => full,
+      clk_i          => clk,
+      rst_ni         => rst_n,
+      clr_i          => clear,
+      ena_i          => enable,
+      we_i           => push,
+      re_i           => pop,
+      d_i            => payload,
+      q_o            => head,
+      empty_o        => empty,
+      full_o         => full,
       almost_empty_o => almost_empty,
-      almost_full_o => almost_full
+      almost_full_o  => almost_full
     );
 
   -- Completion requires the full sequence and all response comparisons.

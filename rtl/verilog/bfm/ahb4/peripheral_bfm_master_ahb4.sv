@@ -9,10 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-RISCV CPU                                               //
+//              BFM master                                                    //
+//              AHB4 bus interface                                            //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -69,9 +71,16 @@ module peripheral_bfm_master_ahb4 #(
   input  logic [    XLEN - 1:0] hrdata
 );
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // One transaction occupies the initiator through result acceptance.
   localparam integer LANES = XLEN / 8;
   localparam integer OFF_BITS = $clog2(LANES);  // Byte offset width for a single data word.
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Types
+  //////////////////////////////////////////////////////////////////////////////
   // Track one command from acceptance to result delivery.
   typedef enum logic [1:0] {
     STATE_IDLE,
@@ -79,6 +88,10 @@ module peripheral_bfm_master_ahb4 #(
     STATE_DATA_PHASE,
     STATE_RESPONSE
   } state_t;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Retain the current phase until its handshake completes.
   state_t state;
 
@@ -87,6 +100,10 @@ module peripheral_bfm_master_ahb4 #(
   logic [PLEN-1:0] transfer_address;
   logic [     2:0] transfer_size;
   logic            legal_command;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   // Determine the transfer address, size and mask legality.
   always @* begin : p_decode_command
     transfer_address = cmd_addr;

@@ -1,19 +1,20 @@
 ////////////////////////////////////////////////////////////////////////////////
-//                                           __ _      _     _                //
-//                                          / _(_)    | |   | |               //
-//               __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |               //
-//              / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |               //
-//             | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |               //
-//              \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|               //
-//                 | |                                                        //
-//                 |_|                                                        //
+//                                            __ _      _     _               //
+//                                           / _(_)    | |   | |              //
+//                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              //
+//               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              //
+//              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              //
+//               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              //
+//                  | |                                                       //
+//                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//             MPSoC-RISCV CPU                                                //
-//             Memory Model                                                   //
-//             AMBA4 AHB-Lite Bus Interface                                   //
+//              MPSoC-RISCV CPU                                               //
+//              Memory model                                                  //
+//              Class-based verification for AHB4                             //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -136,6 +137,9 @@ module pu_riscv_memory_model_ahb4 #(
   // Image loader functions and tasks
   //////////////////////////////////////////////////////////////////////////////
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
   // Map a byte address to the containing simulated word.
   function automatic logic [PLEN-1:0] word_index(input logic [PLEN-1:0] addr);  // Byte address on the bus.
 `ifndef PU_RISCV_SPARSE_RAM
@@ -172,6 +176,9 @@ module pu_riscv_memory_model_ahb4 #(
     read_hex_byte = {high_digit, read_hex_digit(file_id)};
   endfunction
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Tasks
+  //////////////////////////////////////////////////////////////////////////////
   // Intel HEX data is little endian within each RISC-V word.
   task automatic read_ihex;
     // Decode the record header, byte payload and checksum before writing RAM.
@@ -213,6 +220,7 @@ module pu_riscv_memory_model_ahb4 #(
         $fatal(1, "Invalid Intel HEX header in %s", HEX_FILE);
       end
       count        = read_hex_byte(fd);
+      // The record offset is encoded high byte first, independent of CPU byte order.
       offset[15:8] = read_hex_byte(fd);
       offset[7:0]  = read_hex_byte(fd);
       kind         = read_hex_byte(fd);
@@ -224,6 +232,7 @@ module pu_riscv_memory_model_ahb4 #(
       end
       octet    = read_hex_byte(fd);
       checksum = checksum + octet;
+      // The eight-bit sum includes the checksum byte and must wrap to zero.
       if (checksum !== 8'h00) begin
         $fatal(1, "Bad checksum in %s", HEX_FILE);
       end
@@ -239,6 +248,7 @@ module pu_riscv_memory_model_ahb4 #(
             $fatal(1, "Invalid EOF in %s", HEX_FILE);
           end
         end
+        // Segment records shift the base by four bits and linear records by sixteen.
         2, 4: begin
           if (count != 2) begin
             $fatal(1, "Invalid extended address in %s", HEX_FILE);
@@ -263,8 +273,10 @@ module pu_riscv_memory_model_ahb4 #(
     integer m;
     integer line = 0;
 
+    // Each elf2hex line contains one 128-bit chunk to unpack into processor words.
     reg [127:0] data;
 
+    // Start loading the image at the configured physical base.
     logic [PLEN-1:0] base_addr = BASE;
 
     fd = $fopen(HEX_FILE, "r");  // open file
@@ -303,6 +315,9 @@ module pu_riscv_memory_model_ahb4 #(
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Generate
+  //////////////////////////////////////////////////////////////////////////////
   generate
     for (u = 0; u < 2; u = u + 1) begin : gen_ports
 

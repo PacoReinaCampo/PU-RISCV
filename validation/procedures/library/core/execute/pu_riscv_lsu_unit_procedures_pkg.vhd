@@ -10,10 +10,11 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              Core - Core                                                   --
---              AMBA4 AHB-Lite Bus Interface                                  --
+--              pu_riscv_lsu test procedure package                           --
+--              VHDL procedures                                               --
 --                                                                            --
 --------------------------------------------------------------------------------
+
 -- Copyright (c) 2017-2018 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,25 +39,30 @@
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
 -- The local monitor preserves unknown bits and samples in request order.
 package pu_riscv_lsu_unit_procedures_pkg is
+  ------------------------------------------------------------------------------
+  -- Types
+  ------------------------------------------------------------------------------
   -- Preserve each sample in a fixed-width word for both architectural widths.
   subtype word_t is std_logic_vector(63 downto 0);
   -- The positive array index is the expected observation ordinal.
   type expected_array_t is array (positive range <>) of word_t;
 
+  ------------------------------------------------------------------------------
+  -- Procedures
+  ------------------------------------------------------------------------------
   -- Sample a scalar or vector without interpreting its signedness.
   procedure monitor (
     -- Value sampled directly from the component output.
     constant ACTUAL : in std_logic;
     -- Append to the sample buffer and advance its valid count.
     variable observed : inout expected_array_t;
-    variable count : inout natural
+    variable count    : inout natural
   );
   -- Capture all bits of a vector as one ordered observation.
   procedure monitor (
@@ -64,29 +70,35 @@ package pu_riscv_lsu_unit_procedures_pkg is
     constant ACTUAL : in std_logic_vector;
     -- Append to the sample buffer and advance its valid count.
     variable observed : inout expected_array_t;
-    variable count : inout natural
+    variable count    : inout natural
   );
 
   -- The reference is immutable and independent of all DUT pins.
   procedure check_sequence (
     -- Expected and captured samples with the actual number of observations.
     constant REFERENCE : in expected_array_t;
-    constant OBSERVED : in expected_array_t;
-    constant COUNT : in natural
+    constant OBSERVED  : in expected_array_t;
+    constant COUNT     : in natural
   );
 end package pu_riscv_lsu_unit_procedures_pkg;
 
 -- Compare every observation, including repeated values and zero responses.
 package body pu_riscv_lsu_unit_procedures_pkg is
+  ------------------------------------------------------------------------------
+  -- Procedures
+  ------------------------------------------------------------------------------
   -- A scalar always occupies bit zero of the sampled word.
   procedure monitor (
     -- Value sampled directly from the component output.
     constant ACTUAL : in std_logic;
     -- Append to the sample buffer and advance its valid count.
     variable observed : inout expected_array_t;
-    variable count : inout natural
+    variable count    : inout natural
   ) is
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     monitor(std_logic_vector'(0 => ACTUAL), observed, count);
   end procedure monitor;
 
@@ -96,9 +108,12 @@ package body pu_riscv_lsu_unit_procedures_pkg is
     constant ACTUAL : in std_logic_vector;
     -- Append to the sample buffer and advance its valid count.
     variable observed : inout expected_array_t;
-    variable count : inout natural
+    variable count    : inout natural
   ) is
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     assert count < observed'length report "Unexpected component observation" severity failure;
     count := count + 1;
     observed(count) := std_logic_vector(resize(unsigned(ACTUAL), word_t'length));
@@ -108,12 +123,18 @@ package body pu_riscv_lsu_unit_procedures_pkg is
   procedure check_sequence (
     -- Expected and captured samples with the actual number of observations.
     constant REFERENCE : in expected_array_t;
-    constant OBSERVED : in expected_array_t;
-    constant COUNT : in natural
+    constant OBSERVED  : in expected_array_t;
+    constant COUNT     : in natural
   ) is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Increment the check count only after an exact match.
     variable checked : natural := 0;
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     assert COUNT > 0 and COUNT = REFERENCE'length and COUNT = OBSERVED'length
       report "Missing component observations" severity failure;
     for i in REFERENCE'range loop
@@ -134,37 +155,37 @@ use ieee.numeric_std.all;
 entity pu_riscv_lsu_unit_dut is
   generic (
     -- Select the DUT binding and pass through its architectural configuration.
-    RTL_VHDL : boolean;
-    XLEN : integer;
-    ILEN : integer;
+    RTL_VHDL       : boolean;
+    XLEN           : integer;
+    ILEN           : integer;
     EXCEPTION_SIZE : integer
   );
   port (
     -- The selected DUT and the stimulus process share these reset, clock and data pins.
-    rstn : in std_logic;
-    clk : in std_logic;
-    ex_stall : in std_logic;
-    id_bubble : in std_logic;
-    id_instr : in std_logic_vector(ILEN-1 downto 0);
-    id_exception : in std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-    ex_exception : in std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-    mem_exception : in std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-    wb_exception : in std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-    op_a : in std_logic_vector(XLEN-1 downto 0);
-    op_b : in std_logic_vector(XLEN-1 downto 0);
-    st_xlen : in std_logic_vector(1 downto 0);
-    dmem_ack : in std_logic;
-    dmem_q : in std_logic_vector(XLEN-1 downto 0);
-    dmem_misaligned : in std_logic;
-    dmem_page_fault : in std_logic;
-    lsu_stall : out std_logic;
-    lsu_bubble : out std_logic;
-    lsu_r : out std_logic_vector(XLEN-1 downto 0);
-    lsu_exception : out std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-    dmem_adr : out std_logic_vector(XLEN-1 downto 0);
-    dmem_d : out std_logic_vector(XLEN-1 downto 0);
-    dmem_req : out std_logic;
-    dmem_we : out std_logic;
-    dmem_size : out std_logic_vector(2 downto 0)
+    rstn            : in  std_logic;
+    clk             : in  std_logic;
+    ex_stall        : in  std_logic;
+    id_bubble       : in  std_logic;
+    id_instr        : in  std_logic_vector(ILEN-1 downto 0);
+    id_exception    : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
+    ex_exception    : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
+    mem_exception   : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
+    wb_exception    : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
+    op_a            : in  std_logic_vector(XLEN-1 downto 0);
+    op_b            : in  std_logic_vector(XLEN-1 downto 0);
+    st_xlen         : in  std_logic_vector(1 downto 0);
+    dmem_ack        : in  std_logic;
+    dmem_q          : in  std_logic_vector(XLEN-1 downto 0);
+    dmem_misaligned : in  std_logic;
+    dmem_page_fault : in  std_logic;
+    lsu_stall       : out std_logic;
+    lsu_bubble      : out std_logic;
+    lsu_r           : out std_logic_vector(XLEN-1 downto 0);
+    lsu_exception   : out std_logic_vector(EXCEPTION_SIZE-1 downto 0);
+    dmem_adr        : out std_logic_vector(XLEN-1 downto 0);
+    dmem_d          : out std_logic_vector(XLEN-1 downto 0);
+    dmem_req        : out std_logic;
+    dmem_we         : out std_logic;
+    dmem_size       : out std_logic_vector(2 downto 0)
   );
 end entity pu_riscv_lsu_unit_dut;

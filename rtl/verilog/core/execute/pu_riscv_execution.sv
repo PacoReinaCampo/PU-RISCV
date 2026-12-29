@@ -10,10 +10,10 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Core - Execution Unit                                         //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              Execution                                                     //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -130,18 +130,39 @@ module pu_riscv_execution #(
   input             dmem_page_fault,
 
   // Debug Unit
-  input            du_stall,
-  input            du_stall_dly,
-  input            du_flush,
-  input            du_we_pc,
-  input [XLEN-1:0] du_dato,
-  input [    31:0] du_ie,
-  input            dmem_err
+  input             du_stall,
+  input             du_stall_dly,
+  input             du_flush,
+  input             du_we_pc,
+  input  [XLEN-1:0] du_dato,
+  input  [    31:0] du_ie,
+  input             dmem_err,
+  input  [     2:0] fp_rm,
+  output [     4:0] fp_flags,
+  output            fp_dirty
 );
 
   //////////////////////////////////////////////////////////////////////////////
   // Variables
   //////////////////////////////////////////////////////////////////////////////
+
+  // The RISC-V register file is always FLEN=64, independent of XLEN.
+  logic [63:0] fp_registers                                  [0:31];
+  // The five exception flags accompany the 64-bit register payload.
+  wire  [68:0] fp_result;
+  wire         fp_busy;
+  // A valid operation can retire only after the iterative path releases the pipeline.
+  logic        fp_valid;
+  // Couple the split load and store payloads to the floating-point register bank.
+  wire  [63:0] fp_load_data;
+  wire  [63:0] fp_store_data = fp_registers[id_instr[24:20]];
+  wire         fp_issue;
+  assign fp_issue = !id_bubble && (id_instr[6:0] == 7'h53 || id_instr[6:0] == 7'h43 || id_instr[6:0] == 7'h47 ||
+                                   id_instr[6:0] == 7'h4b || id_instr[6:0] == 7'h4f);
+  // Route comparisons, classification, moves and integer conversions to the integer file.
+  wire fp_integer;
+  assign
+    fp_integer = ex_instr[6:0] == 7'h53 && (ex_instr[31:27] == 20 || ex_instr[31:27] == 24 || ex_instr[31:27] == 28);
 
   // Operand generation
   logic [XLEN-1:0] op_a;
@@ -168,6 +189,9 @@ module pu_riscv_execution #(
   logic [EXCEPTION_SIZE-1:0] bu_exception;
   logic [EXCEPTION_SIZE-1:0] lsu_exception;
   logic [EXCEPTION_SIZE-1:0] branch_exception;
+
+  // The decode interlock drains older instructions before any floating-point update.
+  wire fp_load = !lsu_bubble && ex_instr[6:0] == 7'h07;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
@@ -239,6 +263,44 @@ module pu_riscv_execution #(
     endcase
   end
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
+  // The PFPU accepts an operation only when ID advances. During restoring
+  // division or square root, keep EX stable and feed bubbles to memory.
+  pu_riscv_pfpu64_top u_floating (
+    .clk          (clk),
+    .rstn         (rstn),
+    .issue_i      (fp_issue && !ex_stall),
+    .instruction_i(id_instr[31:0]),
+    .a_i          (fp_registers[id_instr[19:15]]),
+    .b_i          (fp_registers[id_instr[24:20]]),
+    .c_i          (fp_registers[id_instr[31:27]]),
+    .integer_i    ({{64 - XLEN{1'b0}}, op_a}),
+    .frm_i        (fp_rm),
+    .busy_o       (fp_busy),
+    .result_o     (fp_result)
+  );
+
+  // Suppress the CSR sideband when the instruction stalls or is discarded.
+  assign fp_flags = fp_valid && fp_dirty ? fp_result[68:64] : 5'b0;
+  assign fp_dirty = !ex_stall && !(|ex_exception || |mem_exception || |wb_exception) &&
+    (fp_load || (fp_valid && (!fp_integer || |fp_result[68:64])));
+  // Write the destination register only after exception checks and memory completion.
+  always @(posedge clk or negedge rstn) begin : p_floating_execute
+    if (!rstn) begin
+      fp_valid <= 1'b0;
+      for (integer slot = 0; slot < 32; slot = slot + 1) begin
+        fp_registers[slot] <= '0;
+      end
+    end else if (!ex_stall) begin
+      fp_valid <= fp_issue;
+      if (fp_dirty && (fp_load || !fp_integer)) begin
+        fp_registers[ex_instr[11:7]] <= fp_load ? fp_load_data : fp_result[63:0];
+      end
+    end
+  end
+
   // Execution Units
 
   // Arithmetic Logic Unit
@@ -295,6 +357,8 @@ module pu_riscv_execution #(
     .dmem_q         (dmem_q),
     .dmem_misaligned(dmem_misaligned),
     .dmem_page_fault(dmem_page_fault),
+    .fp_store_data  (fp_store_data),
+    .fp_load_data   (fp_load_data),
     .dmem_err       (dmem_err)
   );
 
@@ -336,6 +400,9 @@ module pu_riscv_execution #(
     .du_ie        (du_ie)
   );
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Generate
+  //////////////////////////////////////////////////////////////////////////////
   generate
     // Instantiate the optional integer multiply and divide units.
     if (HAS_RVM) begin : gen_multiply_divide
@@ -387,8 +454,8 @@ module pu_riscv_execution #(
 
   // Combine outputs into 1 single EX output
   assign ex_exception = branch_exception | lsu_exception;
-  assign ex_bubble    = alu_bubble & lsu_bubble & mul_bubble & div_bubble;
-  assign ex_stall     = wb_stall | lsu_stall | mul_stall | div_stall;
+  assign ex_bubble    = (!fp_valid || fp_busy) & alu_bubble & lsu_bubble & mul_bubble & div_bubble;
+  assign ex_stall     = wb_stall | lsu_stall | mul_stall | div_stall | fp_busy;
 
   // Select the execution result for the memory stage.
   always @(*) begin : p_ex_r
@@ -405,7 +472,7 @@ module pu_riscv_execution #(
         ex_r = mul_r;
       end
       default: begin
-        ex_r = alu_r;
+        ex_r = fp_valid ? fp_result[XLEN-1:0] : alu_r;
       end
     endcase
   end

@@ -9,10 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              PU-RISCV                                                      //
-//              Processor verification                                        //
+//              MPSoC-RISCV CPU                                               //
+//              Scoreboard                                                    //
+//              Class-based verification for Wishbone                         //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2022-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -39,6 +41,10 @@
 
 // Validate retirement ordering and the uncompressed RV32/RV64 pipeline contract.
 class peripheral_scoreboard;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Variables
+  //////////////////////////////////////////////////////////////////////////////
   // Each accepted writeback has one ordered comparison.
   int unsigned checked;
   int unsigned last_cycle;
@@ -46,6 +52,9 @@ class peripheral_scoreboard;
   int unsigned loads;
   int unsigned stores;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
   // Clear counters for the next execution epoch.
   function void clear();
     checked    = 0;
@@ -55,15 +64,10 @@ class peripheral_scoreboard;
   endfunction
 
   // Check instruction encoding, alignment and retirement order.
-  function void compare(
-  // Expected writeback sequence number.
-                        input int unsigned ordinal,
-                        // Cycle since reset.
-                        input int unsigned tick,
-                        // Retirement address.
-                        input logic [63:0] pc,
-                        // Retired instruction encoding.
-                        input logic [31:0] instruction);
+  function void compare(input int unsigned ordinal,  // Expected writeback sequence number.
+                        input int unsigned tick,  // Cycle since reset.
+                        input logic [63:0] pc,  // Retirement address.
+                        input logic [31:0] instruction);  // Retired instruction encoding.
     if (ordinal != checked + 1 || tick <= last_cycle) begin
       $fatal(1, "* FAILED: unordered retirement %0d at cycle %0d", ordinal, tick);
     end
@@ -74,10 +78,10 @@ class peripheral_scoreboard;
                                     instruction[6:0] != 7'h65 && instruction[6:0] != 7'h61)) begin
       $fatal(1, "* FAILED: invalid instruction %h at PC %h", instruction, pc);
     end
-    if (instruction[6:0] == 7'b0000011) begin
+    if (instruction[6:0] == 7'b0000011 || instruction[6:0] == 7'b0000111) begin
       loads = loads + 1;
     end
-    if (instruction[6:0] == 7'b0100011) begin
+    if (instruction[6:0] == 7'b0100011 || instruction[6:0] == 7'b0100111) begin
       stores = stores + 1;
     end
     checked    = checked + 1;

@@ -9,8 +9,9 @@
 --                  |_|                                                       --
 --                                                                            --
 --                                                                            --
---              Peripheral-NTM for MPSoC                                      --
---              Neural Turing Machine for MPSoC                               --
+--              MPSoC-RISCV CPU                                               --
+--              Bus interface - Model package                                 --
+--              OSVVM / BackBone                                              --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -35,6 +36,8 @@
 -- THE SOFTWARE.
 --
 --------------------------------------------------------------------------------
+-- Author(s):
+--   Individual attribution not specified in the original source.
 
 library ieee;
   use ieee.std_logic_1164.all;
@@ -49,8 +52,10 @@ library osvvm;
 -- One checker consumes the same accepted writeback stream for every PU bus.
 package peripheral_osvvm_model_pkg is
 
+  ------------------------------------------------------------------------------
+  -- Procedures
+  ------------------------------------------------------------------------------
   -- Check event ordering, coverage and terminal status with OSVVM.
-
   procedure verify_retirement (
     -- Path to the captured processor trace.
     constant TRACE_FILE : in string
@@ -60,24 +65,36 @@ end package peripheral_osvvm_model_pkg;
 
 package body peripheral_osvvm_model_pkg is
 
+  ------------------------------------------------------------------------------
+  -- Procedures
+  ------------------------------------------------------------------------------
   -- Replay captures the DUT clock count, so file IO adds no simulated latency.
-
   procedure verify_retirement (
     -- Path to the captured processor trace.
     constant TRACE_FILE : in string
   ) is
 
+    ----------------------------------------------------------------------------
+    -- Files
+    ----------------------------------------------------------------------------
     file stream : text open read_mode is TRACE_FILE;
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- The bus monitor emits a single accepted status after the last instruction.
     variable item           : retire_t;
-    variable previous_cycle : natural := 0;
-    variable retired        : natural := 0;
-    variable completed      : boolean := false;
+    variable previous_cycle : natural  := 0;
+    variable retired        : natural  := 0;
+    variable completed      : boolean  := false;
     -- These independent goals require both retirement and successful completion.
     variable events          : CoverageIDType;
     variable expected_status : ScoreboardIDType;
 
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     events          := NewID("CPU events");
     AddBins(events, "retirement", GenBin(0));
     AddBins(events, "successful completion", GenBin(1));

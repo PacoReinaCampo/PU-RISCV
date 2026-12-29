@@ -9,11 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-BFM for MPSoC                                      //
-//              Bus Functional Model for MPSoC                                //
-//              RISC-V bus functional model                                  //
+//              MPSoC-RISCV CPU                                               //
+//              BFM testbench                                                 //
+//              UVM verification for AXI4                                     //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2018-2019 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -38,7 +39,6 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-
 `include "pu_riscv_bfm_driver.svh"
 
 // Exercise the real AXI4 adapter and its memory responder without the processor.
@@ -48,6 +48,10 @@ module pu_riscv_bfm_axi4 #(
   parameter integer PLEN        = XLEN,
   parameter integer MEM_LATENCY = 1
 );
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Single outstanding, full-width processor transactions.
   wire            clk;
   wire            rst_n;
@@ -75,6 +79,17 @@ module pu_riscv_bfm_axi4 #(
   wire [       9:0]           axi4_aw_user;
   wire                        axi4_aw_valid;
   wire [       1:0]           axi4_aw_ready;
+  wire [  XLEN-1:0]           axi4_w_data;
+  wire [XLEN/8-1:0]           axi4_w_strb;
+  wire                        axi4_w_last;
+  wire [       9:0]           axi4_w_user;
+  wire                        axi4_w_valid;
+  wire [       1:0]           axi4_w_ready;
+  wire [       1:0][     9:0] axi4_b_id;
+  wire [       1:0][     1:0] axi4_b_resp;
+  wire [       1:0][     9:0] axi4_b_user;
+  wire [       1:0]           axi4_b_valid;
+  wire                        axi4_b_ready;
   wire [       9:0]           axi4_ar_id;
   wire [  PLEN-1:0]           axi4_ar_addr;
   wire [       7:0]           axi4_ar_len;
@@ -88,12 +103,6 @@ module pu_riscv_bfm_axi4 #(
   wire [       9:0]           axi4_ar_user;
   wire                        axi4_ar_valid;
   wire [       1:0]           axi4_ar_ready;
-  wire [  XLEN-1:0]           axi4_w_data;
-  wire [XLEN/8-1:0]           axi4_w_strb;
-  wire                        axi4_w_last;
-  wire [       9:0]           axi4_w_user;
-  wire                        axi4_w_valid;
-  wire [       1:0]           axi4_w_ready;
   wire [       1:0][     9:0] axi4_r_id;
   wire [       1:0][XLEN-1:0] axi4_r_data;
   wire [       1:0][     1:0] axi4_r_resp;
@@ -101,12 +110,10 @@ module pu_riscv_bfm_axi4 #(
   wire [       1:0][     9:0] axi4_r_user;
   wire [       1:0]           axi4_r_valid;
   wire                        axi4_r_ready;
-  wire [       1:0][     9:0] axi4_b_id;
-  wire [       1:0][     1:0] axi4_b_resp;
-  wire [       1:0][     9:0] axi4_b_user;
-  wire [       1:0]           axi4_b_valid;
-  wire                        axi4_b_ready;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // Keep the stimulus and scoreboard identical across all six protocols.
   pu_riscv_bfm_driver #(
     .XLEN       (XLEN),

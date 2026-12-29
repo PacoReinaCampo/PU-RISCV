@@ -1,13 +1,43 @@
+////////////////////////////////////////////////////////////////////////////////
+//                                            __ _      _     _               //
+//                                           / _(_)    | |   | |              //
+//                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              //
+//               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              //
+//              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              //
+//               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              //
+//                  | |                                                       //
+//                  |_|                                                       //
+//                                                                            //
+//                                                                            //
+//              MPSoC-RISCV CPU                                               //
+//              Coverage                                                      //
+//              UVM verification for AXI4                                     //
+//                                                                            //
+////////////////////////////////////////////////////////////////////////////////
+
+// SPDX-License-Identifier: MIT
+// See the project LICENSE for the copyright and permission notice.
+////////////////////////////////////////////////////////////////////////////////
+// Author(s):
+//   Individual attribution not specified in the original source.
+
 // Sample the registered coverpoints for every observed transaction.
 class peripheral_uvm_coverage #(
   type T = peripheral_uvm_transaction
 ) extends uvm_subscriber #(T);
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Variables
+  //////////////////////////////////////////////////////////////////////////////
   // Hold the current sample for the covergroup.
   peripheral_uvm_transaction cov_transaction;
 
   // Declaration of component utils to register with factory
   `uvm_component_utils(peripheral_uvm_coverage)
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Coverage
+  //////////////////////////////////////////////////////////////////////////////
   // Functional coverage: covergroup for peripheral_design
   covergroup peripheral_uvm_cg;
     option.per_instance = 1;
@@ -24,6 +54,9 @@ class peripheral_uvm_coverage #(
     peripheral_uvm_address: coverpoint cov_transaction.address {bins address_values[] = {[0 : $]};}
   endgroup
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
   // Register the instance under its parent in the UVM hierarchy.
   function new(input string name = "peripheral_uvm_reference_model",  // Factory instance name.
                input uvm_component parent  // Parent of the component.

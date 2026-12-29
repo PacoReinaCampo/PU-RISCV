@@ -9,6 +9,9 @@
 --                  |_|                                                       --
 --                                                                            --
 --                                                                            --
+--              MPSoC-RISCV CPU                                               --
+--              Bus interface - Model package                                 --
+--              VHDL procedures / Wishbone                                    --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -33,6 +36,8 @@
 -- THE SOFTWARE.
 --
 --------------------------------------------------------------------------------
+-- Author(s):
+--   Individual attribution not specified in the original source.
 
 library ieee;
   use ieee.std_logic_1164.all;
@@ -43,8 +48,10 @@ library ieee;
 -- Replay one completed tasks run. The trace has already crossed the clock boundary.
 package peripheral_procedures_pkg is
 
+  ------------------------------------------------------------------------------
+  -- Procedures
+  ------------------------------------------------------------------------------
   -- Keep the interface file-based so a single test can replay every bus.
-
   procedure replay_trace (
     -- Captured trace stream.
     file stream : text;
@@ -56,14 +63,19 @@ end package peripheral_procedures_pkg;
 
 package body peripheral_procedures_pkg is
 
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
   -- Check linear execution only across consecutive cycles. Missing cycles may
   -- contain exceptions, pipeline flushes, stalls or debugger transitions.
-
   pure function is_linear (
     -- Captured instruction or terminal event.
     constant ITEM : retire_t
   ) return boolean is
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     case ITEM.instr(6 downto 0) is
       when "0010011" | "0110011" | "0011011" | "0111011" | "0110111" | "0010111" =>
         return true;
@@ -72,8 +84,10 @@ package body peripheral_procedures_pkg is
     end case;
   end function is_linear;
 
+  ------------------------------------------------------------------------------
+  -- Procedures
+  ------------------------------------------------------------------------------
   -- Sample exactly one trace entry before evaluating its contents.
-
   procedure drive_sample (
     -- Captured trace stream.
     file stream : text;
@@ -81,6 +95,9 @@ package body peripheral_procedures_pkg is
     variable item : out retire_t
   ) is
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     read_retire(stream, item);
   end procedure drive_sample;
 
@@ -93,6 +110,9 @@ package body peripheral_procedures_pkg is
     constant ITEM : in retire_t
   ) is
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     observe(sb, ITEM);
 
     if ITEM.status = x"00000000" then
@@ -112,6 +132,9 @@ package body peripheral_procedures_pkg is
     variable checked : inout natural
   ) is
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     if ITEM.status = x"00000000" and ITEM.cycle - PRIOR.cycle = 1 and is_linear(PRIOR) then
       assert unsigned(ITEM.pc) = unsigned(PRIOR.pc) + 4
         report "Unexpected fall-through PC at cycle " & positive'image(ITEM.cycle) severity failure;
@@ -128,6 +151,9 @@ package body peripheral_procedures_pkg is
     constant BUS_NAME : in string
   ) is
 
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- All history belongs to this invocation.
     variable sb      : scoreboard_t := EMPTY_SCOREBOARD;
     variable prior   : retire_t;
@@ -135,6 +161,9 @@ package body peripheral_procedures_pkg is
     variable checked : natural      := 0;
 
   begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     while not endfile(stream) loop
       drive_sample(stream, item);
 

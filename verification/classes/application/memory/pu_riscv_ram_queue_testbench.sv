@@ -10,10 +10,11 @@
 //                                                                            //
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
-//              Core - Fall-through Queue                                     //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              RAM queue testbench                                           //
+//              Class-based verification                                      //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
+
 // Copyright (c) 2017-2018 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -45,11 +46,18 @@ module pu_riscv_ram_queue_testbench #(
   // Number of bits stored in each word.
   parameter integer DBITS = XLEN
 );
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
   // The write pointer reserves one slot for the full indication.
   localparam integer DEPTH = 8;
 
   import pu_riscv_memory_classes_pkg::*;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
   // Verification objects live for exactly one directed scenario.
   memory_transaction        request;
   memory_generator          generator;
@@ -96,6 +104,9 @@ module pu_riscv_ram_queue_testbench #(
   // High watermark indication.
   wire              almost_full_o;
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Instances
+  //////////////////////////////////////////////////////////////////////////////
   // Instantiate the queue with its native occupancy thresholds.
   pu_riscv_ram_queue #(
     .DEPTH(DEPTH),
@@ -116,6 +127,9 @@ module pu_riscv_ram_queue_testbench #(
   );
 
 
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   // Stop a stalled scenario even if no transaction completes.
   initial begin : p_timeout
     #10000;

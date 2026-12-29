@@ -1,3 +1,20 @@
+--------------------------------------------------------------------------------
+--                                            __ _      _     _               --
+--                                           / _(_)    | |   | |              --
+--                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              --
+--               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              --
+--              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              --
+--               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              --
+--                  | |                                                       --
+--                  |_|                                                       --
+--                                                                            --
+--                                                                            --
+--              MPSoC-RISCV CPU                                               --
+--              Program execution testbench                                   --
+--              VHDL procedures / AXI4                                        --
+--                                                                            --
+--------------------------------------------------------------------------------
+
 -- Copyright (c) 2020-2021 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -19,6 +36,8 @@
 -- THE SOFTWARE.
 --
 --------------------------------------------------------------------------------
+-- Author(s):
+--   Individual attribution not specified in the original source.
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -29,24 +48,30 @@ use work.pu_riscv_program_pkg.all;
 entity pu_riscv_program_testbench is
   generic (
     -- Processor configuration and local memory response timing.
-    XLEN : positive := 32;
-    MULT_LATENCY : positive := 1;
-    ICACHE_SIZE : natural := 4;
-    DCACHE_SIZE : natural := 4;
-    WRITEBUFFER_SIZE : natural := 0;
-    WRAPPER : boolean := false;
-    MEM_LATENCY : natural := 1;
-    HEX_FILE : string := "test.hex";
-    TOHOST_OFFSET : natural := 4096;
-    MAX_CYCLES : positive := 1000000
+    XLEN             : positive := 32;
+    MULT_LATENCY     : positive := 1;
+    ICACHE_SIZE      : natural  := 4;
+    DCACHE_SIZE      : natural  := 4;
+    WRITEBUFFER_SIZE : natural  := 0;
+    WRAPPER          : boolean  := false;
+    MEM_LATENCY      : natural  := 1;
+    HEX_FILE         : string   := "test.hex";
+    TOHOST_OFFSET    : natural  := 4096;
+    MAX_CYCLES       : positive := 1000000
   );
 end entity pu_riscv_program_testbench;
 
 -- Keep the instruction and data interfaces coherent through one RAM owner.
 architecture test of pu_riscv_program_testbench is
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
   -- Translate the linked host offset to its absolute address.
   constant TOHOST : unsigned(XLEN - 1 downto 0) := resize(RESET_PC, XLEN) + TOHOST_OFFSET;
 
+  ------------------------------------------------------------------------------
+  -- Types
+  ------------------------------------------------------------------------------
   -- Transfers and observations retain the complete architectural data width.
   subtype word_t is std_logic_vector(XLEN - 1 downto 0);
   -- Use one write enable bit for each byte of a word.
@@ -55,15 +80,15 @@ architecture test of pu_riscv_program_testbench is
   -- Buffer outstanding requests across independent bus phases.
   type transaction_t is record
     -- Request state, payload and delay counters held until completion.
-    pending : boolean;
-    writing : boolean;
+    pending     : boolean;
+    writing     : boolean;
     got_address : boolean;
-    got_data : boolean;
-    address : word_t;
-    data : word_t;
-    mask : mask_t;
-    size : std_logic_vector(2 downto 0);
-    delay : natural;
+    got_data    : boolean;
+    address     : word_t;
+    data        : word_t;
+    mask        : mask_t;
+    size        : std_logic_vector(2 downto 0);
+    delay       : natural;
     write_delay : natural;
   end record transaction_t;
 
@@ -71,114 +96,120 @@ architecture test of pu_riscv_program_testbench is
   type observation_t is record
     -- Count accepted accesses and retain the terminal software result.
     fetches : natural;
-    stores : natural;
-    done : boolean;
-    status : std_logic_vector(31 downto 0);
+    stores  : natural;
+    done    : boolean;
+    status  : std_logic_vector(31 downto 0);
   end record observation_t;
 
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
   -- Public processor connections.
-  signal debug_done : std_logic := '0';
-  signal hresetn : std_logic := '0';
-  signal hclk : std_logic := '0';
-  signal pma_cfg_i : std_logic_vector(4 * 14 - 1 downto 0) := (others => '0');
-  signal pma_adr_i : std_logic_vector(4 * XLEN - 1 downto 0) := (others => '0');
-  signal axi4_ins_aw_id : std_logic_vector(10 - 1 downto 0);
-  signal axi4_ins_aw_addr : std_logic_vector(XLEN - 1 downto 0);
-  signal axi4_ins_aw_len : std_logic_vector(8 - 1 downto 0);
-  signal axi4_ins_aw_size : std_logic_vector(3 - 1 downto 0);
-  signal axi4_ins_aw_burst : std_logic_vector(2 - 1 downto 0);
-  signal axi4_ins_aw_lock : std_logic;
-  signal axi4_ins_aw_cache : std_logic_vector(4 - 1 downto 0);
-  signal axi4_ins_aw_prot : std_logic_vector(3 - 1 downto 0);
-  signal axi4_ins_aw_qos : std_logic_vector(4 - 1 downto 0);
+  signal debug_done         : std_logic                               := '0';
+  signal hresetn            : std_logic                               := '0';
+  signal hclk               : std_logic                               := '0';
+  signal pma_cfg_i          : std_logic_vector(4 * 14 - 1 downto 0)   := (others => '0');
+  signal pma_adr_i          : std_logic_vector(4 * XLEN - 1 downto 0) := (others => '0');
+  signal axi4_ins_aw_id     : std_logic_vector(10 - 1 downto 0);
+  signal axi4_ins_aw_addr   : std_logic_vector(XLEN - 1 downto 0);
+  signal axi4_ins_aw_len    : std_logic_vector(8 - 1 downto 0);
+  signal axi4_ins_aw_size   : std_logic_vector(3 - 1 downto 0);
+  signal axi4_ins_aw_burst  : std_logic_vector(2 - 1 downto 0);
+  signal axi4_ins_aw_lock   : std_logic;
+  signal axi4_ins_aw_cache  : std_logic_vector(4 - 1 downto 0);
+  signal axi4_ins_aw_prot   : std_logic_vector(3 - 1 downto 0);
+  signal axi4_ins_aw_qos    : std_logic_vector(4 - 1 downto 0);
   signal axi4_ins_aw_region : std_logic_vector(4 - 1 downto 0);
-  signal axi4_ins_aw_user : std_logic_vector(10 - 1 downto 0);
-  signal axi4_ins_aw_valid : std_logic;
-  signal axi4_ins_aw_ready : std_logic := '1';
-  signal axi4_ins_ar_id : std_logic_vector(10 - 1 downto 0);
-  signal axi4_ins_ar_addr : std_logic_vector(XLEN - 1 downto 0);
-  signal axi4_ins_ar_len : std_logic_vector(8 - 1 downto 0);
-  signal axi4_ins_ar_size : std_logic_vector(3 - 1 downto 0);
-  signal axi4_ins_ar_burst : std_logic_vector(2 - 1 downto 0);
-  signal axi4_ins_ar_lock : std_logic;
-  signal axi4_ins_ar_cache : std_logic_vector(4 - 1 downto 0);
-  signal axi4_ins_ar_prot : std_logic_vector(3 - 1 downto 0);
-  signal axi4_ins_ar_qos : std_logic_vector(4 - 1 downto 0);
+  signal axi4_ins_aw_user   : std_logic_vector(10 - 1 downto 0);
+  signal axi4_ins_aw_valid  : std_logic;
+  signal axi4_ins_aw_ready  : std_logic                               := '1';
+  signal axi4_ins_ar_id     : std_logic_vector(10 - 1 downto 0);
+  signal axi4_ins_ar_addr   : std_logic_vector(XLEN - 1 downto 0);
+  signal axi4_ins_ar_len    : std_logic_vector(8 - 1 downto 0);
+  signal axi4_ins_ar_size   : std_logic_vector(3 - 1 downto 0);
+  signal axi4_ins_ar_burst  : std_logic_vector(2 - 1 downto 0);
+  signal axi4_ins_ar_lock   : std_logic;
+  signal axi4_ins_ar_cache  : std_logic_vector(4 - 1 downto 0);
+  signal axi4_ins_ar_prot   : std_logic_vector(3 - 1 downto 0);
+  signal axi4_ins_ar_qos    : std_logic_vector(4 - 1 downto 0);
   signal axi4_ins_ar_region : std_logic_vector(4 - 1 downto 0);
-  signal axi4_ins_ar_user : std_logic_vector(10 - 1 downto 0);
-  signal axi4_ins_ar_valid : std_logic;
-  signal axi4_ins_ar_ready : std_logic := '1';
-  signal axi4_ins_w_data : std_logic_vector(XLEN - 1 downto 0);
-  signal axi4_ins_w_strb : std_logic_vector(XLEN/8 - 1 downto 0);
-  signal axi4_ins_w_last : std_logic;
-  signal axi4_ins_w_user : std_logic_vector(10 - 1 downto 0);
-  signal axi4_ins_w_valid : std_logic;
-  signal axi4_ins_w_ready : std_logic := '1';
-  signal axi4_ins_r_id : std_logic_vector(10 - 1 downto 0) := (others => '0');
-  signal axi4_ins_r_data : std_logic_vector(XLEN - 1 downto 0) := (others => '0');
-  signal axi4_ins_r_resp : std_logic_vector(2 - 1 downto 0) := (others => '0');
-  signal axi4_ins_r_last : std_logic := '0';
-  signal axi4_ins_r_user : std_logic_vector(10 - 1 downto 0) := (others => '0');
-  signal axi4_ins_r_valid : std_logic := '0';
-  signal axi4_ins_r_ready : std_logic;
-  signal axi4_ins_b_id : std_logic_vector(10 - 1 downto 0) := (others => '0');
-  signal axi4_ins_b_resp : std_logic_vector(2 - 1 downto 0) := (others => '0');
-  signal axi4_ins_b_user : std_logic_vector(10 - 1 downto 0) := (others => '0');
-  signal axi4_ins_b_valid : std_logic := '0';
-  signal axi4_ins_b_ready : std_logic;
-  signal axi4_dat_aw_id : std_logic_vector(10 - 1 downto 0);
-  signal axi4_dat_aw_addr : std_logic_vector(XLEN - 1 downto 0);
-  signal axi4_dat_aw_len : std_logic_vector(8 - 1 downto 0);
-  signal axi4_dat_aw_size : std_logic_vector(3 - 1 downto 0);
-  signal axi4_dat_aw_burst : std_logic_vector(2 - 1 downto 0);
-  signal axi4_dat_aw_lock : std_logic;
-  signal axi4_dat_aw_cache : std_logic_vector(4 - 1 downto 0);
-  signal axi4_dat_aw_prot : std_logic_vector(3 - 1 downto 0);
-  signal axi4_dat_aw_qos : std_logic_vector(4 - 1 downto 0);
+  signal axi4_ins_ar_user   : std_logic_vector(10 - 1 downto 0);
+  signal axi4_ins_ar_valid  : std_logic;
+  signal axi4_ins_ar_ready  : std_logic                               := '1';
+  signal axi4_ins_w_data    : std_logic_vector(XLEN - 1 downto 0);
+  signal axi4_ins_w_strb    : std_logic_vector(XLEN/8 - 1 downto 0);
+  signal axi4_ins_w_last    : std_logic;
+  signal axi4_ins_w_user    : std_logic_vector(10 - 1 downto 0);
+  signal axi4_ins_w_valid   : std_logic;
+  signal axi4_ins_w_ready   : std_logic                               := '1';
+  signal axi4_ins_r_id      : std_logic_vector(10 - 1 downto 0)       := (others => '0');
+  signal axi4_ins_r_data    : std_logic_vector(XLEN - 1 downto 0)     := (others => '0');
+  signal axi4_ins_r_resp    : std_logic_vector(2 - 1 downto 0)        := (others => '0');
+  signal axi4_ins_r_last    : std_logic                               := '0';
+  signal axi4_ins_r_user    : std_logic_vector(10 - 1 downto 0)       := (others => '0');
+  signal axi4_ins_r_valid   : std_logic                               := '0';
+  signal axi4_ins_r_ready   : std_logic;
+  signal axi4_ins_b_id      : std_logic_vector(10 - 1 downto 0)       := (others => '0');
+  signal axi4_ins_b_resp    : std_logic_vector(2 - 1 downto 0)        := (others => '0');
+  signal axi4_ins_b_user    : std_logic_vector(10 - 1 downto 0)       := (others => '0');
+  signal axi4_ins_b_valid   : std_logic                               := '0';
+  signal axi4_ins_b_ready   : std_logic;
+  signal axi4_dat_aw_id     : std_logic_vector(10 - 1 downto 0);
+  signal axi4_dat_aw_addr   : std_logic_vector(XLEN - 1 downto 0);
+  signal axi4_dat_aw_len    : std_logic_vector(8 - 1 downto 0);
+  signal axi4_dat_aw_size   : std_logic_vector(3 - 1 downto 0);
+  signal axi4_dat_aw_burst  : std_logic_vector(2 - 1 downto 0);
+  signal axi4_dat_aw_lock   : std_logic;
+  signal axi4_dat_aw_cache  : std_logic_vector(4 - 1 downto 0);
+  signal axi4_dat_aw_prot   : std_logic_vector(3 - 1 downto 0);
+  signal axi4_dat_aw_qos    : std_logic_vector(4 - 1 downto 0);
   signal axi4_dat_aw_region : std_logic_vector(4 - 1 downto 0);
-  signal axi4_dat_aw_user : std_logic_vector(10 - 1 downto 0);
-  signal axi4_dat_aw_valid : std_logic;
-  signal axi4_dat_aw_ready : std_logic := '1';
-  signal axi4_dat_ar_id : std_logic_vector(10 - 1 downto 0);
-  signal axi4_dat_ar_addr : std_logic_vector(XLEN - 1 downto 0);
-  signal axi4_dat_ar_len : std_logic_vector(8 - 1 downto 0);
-  signal axi4_dat_ar_size : std_logic_vector(3 - 1 downto 0);
-  signal axi4_dat_ar_burst : std_logic_vector(2 - 1 downto 0);
-  signal axi4_dat_ar_lock : std_logic;
-  signal axi4_dat_ar_cache : std_logic_vector(4 - 1 downto 0);
-  signal axi4_dat_ar_prot : std_logic_vector(3 - 1 downto 0);
-  signal axi4_dat_ar_qos : std_logic_vector(4 - 1 downto 0);
+  signal axi4_dat_aw_user   : std_logic_vector(10 - 1 downto 0);
+  signal axi4_dat_aw_valid  : std_logic;
+  signal axi4_dat_aw_ready  : std_logic                               := '1';
+  signal axi4_dat_ar_id     : std_logic_vector(10 - 1 downto 0);
+  signal axi4_dat_ar_addr   : std_logic_vector(XLEN - 1 downto 0);
+  signal axi4_dat_ar_len    : std_logic_vector(8 - 1 downto 0);
+  signal axi4_dat_ar_size   : std_logic_vector(3 - 1 downto 0);
+  signal axi4_dat_ar_burst  : std_logic_vector(2 - 1 downto 0);
+  signal axi4_dat_ar_lock   : std_logic;
+  signal axi4_dat_ar_cache  : std_logic_vector(4 - 1 downto 0);
+  signal axi4_dat_ar_prot   : std_logic_vector(3 - 1 downto 0);
+  signal axi4_dat_ar_qos    : std_logic_vector(4 - 1 downto 0);
   signal axi4_dat_ar_region : std_logic_vector(4 - 1 downto 0);
-  signal axi4_dat_ar_user : std_logic_vector(10 - 1 downto 0);
-  signal axi4_dat_ar_valid : std_logic;
-  signal axi4_dat_ar_ready : std_logic := '1';
-  signal axi4_dat_w_data : std_logic_vector(XLEN - 1 downto 0);
-  signal axi4_dat_w_strb : std_logic_vector(XLEN/8 - 1 downto 0);
-  signal axi4_dat_w_last : std_logic;
-  signal axi4_dat_w_user : std_logic_vector(10 - 1 downto 0);
-  signal axi4_dat_w_valid : std_logic;
-  signal axi4_dat_w_ready : std_logic := '1';
-  signal axi4_dat_r_id : std_logic_vector(10 - 1 downto 0) := (others => '0');
-  signal axi4_dat_r_data : std_logic_vector(XLEN - 1 downto 0) := (others => '0');
-  signal axi4_dat_r_resp : std_logic_vector(2 - 1 downto 0) := (others => '0');
-  signal axi4_dat_r_last : std_logic := '0';
-  signal axi4_dat_r_user : std_logic_vector(10 - 1 downto 0) := (others => '0');
-  signal axi4_dat_r_valid : std_logic := '0';
-  signal axi4_dat_r_ready : std_logic;
-  signal axi4_dat_b_id : std_logic_vector(10 - 1 downto 0) := (others => '0');
-  signal axi4_dat_b_resp : std_logic_vector(2 - 1 downto 0) := (others => '0');
-  signal axi4_dat_b_user : std_logic_vector(10 - 1 downto 0) := (others => '0');
-  signal axi4_dat_b_valid : std_logic := '0';
-  signal axi4_dat_b_ready : std_logic;
-  signal dbg_stall : std_logic := '0';
-  signal dbg_strb : std_logic := '0';
-  signal dbg_we : std_logic := '0';
-  signal dbg_addr : std_logic_vector(XLEN - 1 downto 0) := (others => '0');
-  signal dbg_dati : std_logic_vector(XLEN - 1 downto 0) := (others => '0');
+  signal axi4_dat_ar_user   : std_logic_vector(10 - 1 downto 0);
+  signal axi4_dat_ar_valid  : std_logic;
+  signal axi4_dat_ar_ready  : std_logic                               := '1';
+  signal axi4_dat_w_data    : std_logic_vector(XLEN - 1 downto 0);
+  signal axi4_dat_w_strb    : std_logic_vector(XLEN/8 - 1 downto 0);
+  signal axi4_dat_w_last    : std_logic;
+  signal axi4_dat_w_user    : std_logic_vector(10 - 1 downto 0);
+  signal axi4_dat_w_valid   : std_logic;
+  signal axi4_dat_w_ready   : std_logic                               := '1';
+  signal axi4_dat_r_id      : std_logic_vector(10 - 1 downto 0)       := (others => '0');
+  signal axi4_dat_r_data    : std_logic_vector(XLEN - 1 downto 0)     := (others => '0');
+  signal axi4_dat_r_resp    : std_logic_vector(2 - 1 downto 0)        := (others => '0');
+  signal axi4_dat_r_last    : std_logic                               := '0';
+  signal axi4_dat_r_user    : std_logic_vector(10 - 1 downto 0)       := (others => '0');
+  signal axi4_dat_r_valid   : std_logic                               := '0';
+  signal axi4_dat_r_ready   : std_logic;
+  signal axi4_dat_b_id      : std_logic_vector(10 - 1 downto 0)       := (others => '0');
+  signal axi4_dat_b_resp    : std_logic_vector(2 - 1 downto 0)        := (others => '0');
+  signal axi4_dat_b_user    : std_logic_vector(10 - 1 downto 0)       := (others => '0');
+  signal axi4_dat_b_valid   : std_logic                               := '0';
+  signal axi4_dat_b_ready   : std_logic;
+  signal dbg_stall          : std_logic                               := '0';
+  signal dbg_strb           : std_logic                               := '0';
+  signal dbg_we             : std_logic                               := '0';
+  signal dbg_addr           : std_logic_vector(XLEN - 1 downto 0)     := (others => '0');
+  signal dbg_dati           : std_logic_vector(XLEN - 1 downto 0)     := (others => '0');
   -- Check acknowledged read data independently of the write request.
   signal dbg_dato : word_t;
-  signal dbg_ack : std_logic;
+  signal dbg_ack  : std_logic;
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   assert XLEN = 32 or XLEN = 64 report "Unsupported word width" severity failure;
   assert TOHOST_OFFSET mod 4 = 0 and TOHOST_OFFSET < MEMORY_BYTES
     report "Invalid host address" severity failure;
@@ -190,113 +221,113 @@ begin
   -- Route processor requests to the local program memory and monitor.
   u_processor : entity work.pu_riscv_program_dut
     generic map (
-      XLEN => XLEN,
-      MULT_LATENCY => MULT_LATENCY,
-      ICACHE_SIZE => ICACHE_SIZE,
-      DCACHE_SIZE => DCACHE_SIZE,
+      XLEN             => XLEN,
+      MULT_LATENCY     => MULT_LATENCY,
+      ICACHE_SIZE      => ICACHE_SIZE,
+      DCACHE_SIZE      => DCACHE_SIZE,
       WRITEBUFFER_SIZE => WRITEBUFFER_SIZE,
-      WRAPPER => WRAPPER
+      WRAPPER          => WRAPPER
     )
     port map (
-      hresetn => hresetn,
-      hclk => hclk,
-      pma_cfg_i => pma_cfg_i,
-      pma_adr_i => pma_adr_i,
-      axi4_ins_aw_id => axi4_ins_aw_id,
-      axi4_ins_aw_addr => axi4_ins_aw_addr,
-      axi4_ins_aw_len => axi4_ins_aw_len,
-      axi4_ins_aw_size => axi4_ins_aw_size,
-      axi4_ins_aw_burst => axi4_ins_aw_burst,
-      axi4_ins_aw_lock => axi4_ins_aw_lock,
-      axi4_ins_aw_cache => axi4_ins_aw_cache,
-      axi4_ins_aw_prot => axi4_ins_aw_prot,
-      axi4_ins_aw_qos => axi4_ins_aw_qos,
+      hresetn            => hresetn,
+      hclk               => hclk,
+      pma_cfg_i          => pma_cfg_i,
+      pma_adr_i          => pma_adr_i,
+      axi4_ins_aw_id     => axi4_ins_aw_id,
+      axi4_ins_aw_addr   => axi4_ins_aw_addr,
+      axi4_ins_aw_len    => axi4_ins_aw_len,
+      axi4_ins_aw_size   => axi4_ins_aw_size,
+      axi4_ins_aw_burst  => axi4_ins_aw_burst,
+      axi4_ins_aw_lock   => axi4_ins_aw_lock,
+      axi4_ins_aw_cache  => axi4_ins_aw_cache,
+      axi4_ins_aw_prot   => axi4_ins_aw_prot,
+      axi4_ins_aw_qos    => axi4_ins_aw_qos,
       axi4_ins_aw_region => axi4_ins_aw_region,
-      axi4_ins_aw_user => axi4_ins_aw_user,
-      axi4_ins_aw_valid => axi4_ins_aw_valid,
-      axi4_ins_aw_ready => axi4_ins_aw_ready,
-      axi4_ins_ar_id => axi4_ins_ar_id,
-      axi4_ins_ar_addr => axi4_ins_ar_addr,
-      axi4_ins_ar_len => axi4_ins_ar_len,
-      axi4_ins_ar_size => axi4_ins_ar_size,
-      axi4_ins_ar_burst => axi4_ins_ar_burst,
-      axi4_ins_ar_lock => axi4_ins_ar_lock,
-      axi4_ins_ar_cache => axi4_ins_ar_cache,
-      axi4_ins_ar_prot => axi4_ins_ar_prot,
-      axi4_ins_ar_qos => axi4_ins_ar_qos,
+      axi4_ins_aw_user   => axi4_ins_aw_user,
+      axi4_ins_aw_valid  => axi4_ins_aw_valid,
+      axi4_ins_aw_ready  => axi4_ins_aw_ready,
+      axi4_ins_ar_id     => axi4_ins_ar_id,
+      axi4_ins_ar_addr   => axi4_ins_ar_addr,
+      axi4_ins_ar_len    => axi4_ins_ar_len,
+      axi4_ins_ar_size   => axi4_ins_ar_size,
+      axi4_ins_ar_burst  => axi4_ins_ar_burst,
+      axi4_ins_ar_lock   => axi4_ins_ar_lock,
+      axi4_ins_ar_cache  => axi4_ins_ar_cache,
+      axi4_ins_ar_prot   => axi4_ins_ar_prot,
+      axi4_ins_ar_qos    => axi4_ins_ar_qos,
       axi4_ins_ar_region => axi4_ins_ar_region,
-      axi4_ins_ar_user => axi4_ins_ar_user,
-      axi4_ins_ar_valid => axi4_ins_ar_valid,
-      axi4_ins_ar_ready => axi4_ins_ar_ready,
-      axi4_ins_w_data => axi4_ins_w_data,
-      axi4_ins_w_strb => axi4_ins_w_strb,
-      axi4_ins_w_last => axi4_ins_w_last,
-      axi4_ins_w_user => axi4_ins_w_user,
-      axi4_ins_w_valid => axi4_ins_w_valid,
-      axi4_ins_w_ready => axi4_ins_w_ready,
-      axi4_ins_r_id => axi4_ins_r_id,
-      axi4_ins_r_data => axi4_ins_r_data,
-      axi4_ins_r_resp => axi4_ins_r_resp,
-      axi4_ins_r_last => axi4_ins_r_last,
-      axi4_ins_r_user => axi4_ins_r_user,
-      axi4_ins_r_valid => axi4_ins_r_valid,
-      axi4_ins_r_ready => axi4_ins_r_ready,
-      axi4_ins_b_id => axi4_ins_b_id,
-      axi4_ins_b_resp => axi4_ins_b_resp,
-      axi4_ins_b_user => axi4_ins_b_user,
-      axi4_ins_b_valid => axi4_ins_b_valid,
-      axi4_ins_b_ready => axi4_ins_b_ready,
-      axi4_dat_aw_id => axi4_dat_aw_id,
-      axi4_dat_aw_addr => axi4_dat_aw_addr,
-      axi4_dat_aw_len => axi4_dat_aw_len,
-      axi4_dat_aw_size => axi4_dat_aw_size,
-      axi4_dat_aw_burst => axi4_dat_aw_burst,
-      axi4_dat_aw_lock => axi4_dat_aw_lock,
-      axi4_dat_aw_cache => axi4_dat_aw_cache,
-      axi4_dat_aw_prot => axi4_dat_aw_prot,
-      axi4_dat_aw_qos => axi4_dat_aw_qos,
+      axi4_ins_ar_user   => axi4_ins_ar_user,
+      axi4_ins_ar_valid  => axi4_ins_ar_valid,
+      axi4_ins_ar_ready  => axi4_ins_ar_ready,
+      axi4_ins_w_data    => axi4_ins_w_data,
+      axi4_ins_w_strb    => axi4_ins_w_strb,
+      axi4_ins_w_last    => axi4_ins_w_last,
+      axi4_ins_w_user    => axi4_ins_w_user,
+      axi4_ins_w_valid   => axi4_ins_w_valid,
+      axi4_ins_w_ready   => axi4_ins_w_ready,
+      axi4_ins_r_id      => axi4_ins_r_id,
+      axi4_ins_r_data    => axi4_ins_r_data,
+      axi4_ins_r_resp    => axi4_ins_r_resp,
+      axi4_ins_r_last    => axi4_ins_r_last,
+      axi4_ins_r_user    => axi4_ins_r_user,
+      axi4_ins_r_valid   => axi4_ins_r_valid,
+      axi4_ins_r_ready   => axi4_ins_r_ready,
+      axi4_ins_b_id      => axi4_ins_b_id,
+      axi4_ins_b_resp    => axi4_ins_b_resp,
+      axi4_ins_b_user    => axi4_ins_b_user,
+      axi4_ins_b_valid   => axi4_ins_b_valid,
+      axi4_ins_b_ready   => axi4_ins_b_ready,
+      axi4_dat_aw_id     => axi4_dat_aw_id,
+      axi4_dat_aw_addr   => axi4_dat_aw_addr,
+      axi4_dat_aw_len    => axi4_dat_aw_len,
+      axi4_dat_aw_size   => axi4_dat_aw_size,
+      axi4_dat_aw_burst  => axi4_dat_aw_burst,
+      axi4_dat_aw_lock   => axi4_dat_aw_lock,
+      axi4_dat_aw_cache  => axi4_dat_aw_cache,
+      axi4_dat_aw_prot   => axi4_dat_aw_prot,
+      axi4_dat_aw_qos    => axi4_dat_aw_qos,
       axi4_dat_aw_region => axi4_dat_aw_region,
-      axi4_dat_aw_user => axi4_dat_aw_user,
-      axi4_dat_aw_valid => axi4_dat_aw_valid,
-      axi4_dat_aw_ready => axi4_dat_aw_ready,
-      axi4_dat_ar_id => axi4_dat_ar_id,
-      axi4_dat_ar_addr => axi4_dat_ar_addr,
-      axi4_dat_ar_len => axi4_dat_ar_len,
-      axi4_dat_ar_size => axi4_dat_ar_size,
-      axi4_dat_ar_burst => axi4_dat_ar_burst,
-      axi4_dat_ar_lock => axi4_dat_ar_lock,
-      axi4_dat_ar_cache => axi4_dat_ar_cache,
-      axi4_dat_ar_prot => axi4_dat_ar_prot,
-      axi4_dat_ar_qos => axi4_dat_ar_qos,
+      axi4_dat_aw_user   => axi4_dat_aw_user,
+      axi4_dat_aw_valid  => axi4_dat_aw_valid,
+      axi4_dat_aw_ready  => axi4_dat_aw_ready,
+      axi4_dat_ar_id     => axi4_dat_ar_id,
+      axi4_dat_ar_addr   => axi4_dat_ar_addr,
+      axi4_dat_ar_len    => axi4_dat_ar_len,
+      axi4_dat_ar_size   => axi4_dat_ar_size,
+      axi4_dat_ar_burst  => axi4_dat_ar_burst,
+      axi4_dat_ar_lock   => axi4_dat_ar_lock,
+      axi4_dat_ar_cache  => axi4_dat_ar_cache,
+      axi4_dat_ar_prot   => axi4_dat_ar_prot,
+      axi4_dat_ar_qos    => axi4_dat_ar_qos,
       axi4_dat_ar_region => axi4_dat_ar_region,
-      axi4_dat_ar_user => axi4_dat_ar_user,
-      axi4_dat_ar_valid => axi4_dat_ar_valid,
-      axi4_dat_ar_ready => axi4_dat_ar_ready,
-      axi4_dat_w_data => axi4_dat_w_data,
-      axi4_dat_w_strb => axi4_dat_w_strb,
-      axi4_dat_w_last => axi4_dat_w_last,
-      axi4_dat_w_user => axi4_dat_w_user,
-      axi4_dat_w_valid => axi4_dat_w_valid,
-      axi4_dat_w_ready => axi4_dat_w_ready,
-      axi4_dat_r_id => axi4_dat_r_id,
-      axi4_dat_r_data => axi4_dat_r_data,
-      axi4_dat_r_resp => axi4_dat_r_resp,
-      axi4_dat_r_last => axi4_dat_r_last,
-      axi4_dat_r_user => axi4_dat_r_user,
-      axi4_dat_r_valid => axi4_dat_r_valid,
-      axi4_dat_r_ready => axi4_dat_r_ready,
-      axi4_dat_b_id => axi4_dat_b_id,
-      axi4_dat_b_resp => axi4_dat_b_resp,
-      axi4_dat_b_user => axi4_dat_b_user,
-      axi4_dat_b_valid => axi4_dat_b_valid,
-      axi4_dat_b_ready => axi4_dat_b_ready,
-      dbg_stall => dbg_stall,
-      dbg_strb => dbg_strb,
-      dbg_we => dbg_we,
-      dbg_addr => dbg_addr,
-      dbg_dati => dbg_dati,
-      dbg_dato => dbg_dato,
-      dbg_ack => dbg_ack
+      axi4_dat_ar_user   => axi4_dat_ar_user,
+      axi4_dat_ar_valid  => axi4_dat_ar_valid,
+      axi4_dat_ar_ready  => axi4_dat_ar_ready,
+      axi4_dat_w_data    => axi4_dat_w_data,
+      axi4_dat_w_strb    => axi4_dat_w_strb,
+      axi4_dat_w_last    => axi4_dat_w_last,
+      axi4_dat_w_user    => axi4_dat_w_user,
+      axi4_dat_w_valid   => axi4_dat_w_valid,
+      axi4_dat_w_ready   => axi4_dat_w_ready,
+      axi4_dat_r_id      => axi4_dat_r_id,
+      axi4_dat_r_data    => axi4_dat_r_data,
+      axi4_dat_r_resp    => axi4_dat_r_resp,
+      axi4_dat_r_last    => axi4_dat_r_last,
+      axi4_dat_r_user    => axi4_dat_r_user,
+      axi4_dat_r_valid   => axi4_dat_r_valid,
+      axi4_dat_r_ready   => axi4_dat_r_ready,
+      axi4_dat_b_id      => axi4_dat_b_id,
+      axi4_dat_b_resp    => axi4_dat_b_resp,
+      axi4_dat_b_user    => axi4_dat_b_user,
+      axi4_dat_b_valid   => axi4_dat_b_valid,
+      axi4_dat_b_ready   => axi4_dat_b_ready,
+      dbg_stall          => dbg_stall,
+      dbg_strb           => dbg_strb,
+      dbg_we             => dbg_we,
+      dbg_addr           => dbg_addr,
+      dbg_dati           => dbg_dati,
+      dbg_dato           => dbg_dato,
+      dbg_ack            => dbg_ack
     );
 
   -- Configure four PMA regions matching the ROM, host, UART and RAM windows.
@@ -309,11 +340,15 @@ begin
 
   -- A wrapper run exercises the debug bus before releasing the processor.
   p_debug : process
+
+    ----------------------------------------------------------------------------
+    -- Procedures
+    ----------------------------------------------------------------------------
     -- Wait for the acknowledged request and insert a gap between accesses.
     procedure debug_access(
       -- Address and transfer parameters supplied by the requester.
       constant ADDRESS : in natural;
-      constant DATA : in natural;
+      constant DATA    : in natural;
       constant WRITING : in std_logic
     ) is
     begin
@@ -365,12 +400,20 @@ begin
 
   -- Capture accepted requests and complete only a legal host write.
   p_memory : process
+
+    ----------------------------------------------------------------------------
+    -- Types
+    ----------------------------------------------------------------------------
     -- Keep one word per architectural register at the active XLEN.
     type registers_t is array (0 to 31) of unsigned(XLEN - 1 downto 0);
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Local memory, progress counters and pending bus operations.
-    variable ram : memory_t;
-    variable seen : observation_t := (0, 0, false, (others => '0'));
-    variable sample : word_t;
+    variable ram       : memory_t;
+    variable seen      : observation_t := (0, 0, false, (others => '0'));
+    variable sample    : word_t;
     variable dat_state : transaction_t;
     variable ins_state : transaction_t;
     -- Compare committed words to independently addressed program bytes.
@@ -378,20 +421,23 @@ begin
     -- The writeback registers hold their values when the previous edge stalled.
     variable stalled_at_capture : std_logic := '0';
     -- An exception can leave one younger word ahead of the trap target.
-    variable redirect_window : natural range 0 to 2 := 0;
-    variable target_pc : unsigned(XLEN - 1 downto 0);
-    variable sequential_pc : unsigned(XLEN - 1 downto 0);
-    variable step_bytes : natural range 2 to 4;
-    variable check_next : boolean := false;
+    variable redirect_window : natural range 0 to 2        := 0;
+    variable target_pc       : unsigned(XLEN - 1 downto 0);
+    variable sequential_pc   : unsigned(XLEN - 1 downto 0);
+    variable step_bytes      : natural range 2 to 4;
+    variable check_next      : boolean                     := false;
     -- Only x0 has an architectural value before a predicted write.
-    variable registers : registers_t := (others => (others => '0'));
-    variable known : std_logic_vector(31 downto 0) := (0 => '1', others => '0');
+    variable registers : registers_t                   := (others => (others => '0'));
+    variable known     : std_logic_vector(31 downto 0) := (0 => '1', others => '0');
 
+    ----------------------------------------------------------------------------
+    -- Procedures
+    ----------------------------------------------------------------------------
     -- Require real activity and an acknowledged wrapper transaction.
     procedure check_completion(
       -- Program completion evidence and debug handshake state.
       constant OBSERVED : in observation_t;
-      constant DEBUG : in std_logic
+      constant DEBUG    : in std_logic
     ) is
     begin
       assert OBSERVED.fetches > 0 and OBSERVED.stores > 0 report "Missing fetch or store" severity failure;
@@ -399,23 +445,32 @@ begin
       assert OBSERVED.status = x"00000001" report "Unexpected tohost value" severity failure;
     end procedure check_completion;
 
+    ----------------------------------------------------------------------------
+    -- Functions
+    ----------------------------------------------------------------------------
     -- Predict register writes directly from the instruction encoding. Results
     -- outside this model never seed an expected operand for later operations.
     -- Recreate the expected pipeline word from the compressed program bytes.
     -- Control-transfer suffix 01 represents a two-byte return address increment.
-    function expected_c(h : std_logic_vector(15 downto 0)) return std_logic_vector is
+    function expected_c(
+      -- Raw instruction halfword before decompression.
+      h : std_logic_vector(15 downto 0)
+    ) return std_logic_vector is
+      --------------------------------------------------------------------------
+      -- Variables
+      --------------------------------------------------------------------------
       -- Assemble the expected pipeline word from register fields and immediate fragments.
-      variable want : std_logic_vector(31 downto 0);
-      variable src : std_logic_vector(4 downto 0);
-      variable dst : std_logic_vector(4 downto 0);
-      variable cr : std_logic_vector(4 downto 0);
-      variable imm_ci : std_logic_vector(11 downto 0);
-      variable jump_disp : std_logic_vector(20 downto 0);
+      variable want        : std_logic_vector(31 downto 0);
+      variable src         : std_logic_vector(4 downto 0);
+      variable dst         : std_logic_vector(4 downto 0);
+      variable cr          : std_logic_vector(4 downto 0);
+      variable imm_ci      : std_logic_vector(11 downto 0);
+      variable jump_disp   : std_logic_vector(20 downto 0);
       variable branch_disp : std_logic_vector(12 downto 0);
-      variable word_off : std_logic_vector(11 downto 0);
-      variable wide_off : std_logic_vector(11 downto 0);
-      variable stack_word : std_logic_vector(11 downto 0);
-      variable stack_wide : std_logic_vector(11 downto 0);
+      variable word_off    : std_logic_vector(11 downto 0);
+      variable wide_off    : std_logic_vector(11 downto 0);
+      variable stack_word  : std_logic_vector(11 downto 0);
+      variable stack_wide  : std_logic_vector(11 downto 0);
     begin
       want := "11111111111111111111111111111111";
       src := "01" & h(9 downto 7);
@@ -428,6 +483,29 @@ begin
       wide_off := "0000" & h(6 downto 5) & h(12 downto 10) & "000";
       stack_word := "0000" & h(8 downto 7) & h(12 downto 9) & "00";
       stack_wide := "000" & h(9 downto 7) & h(12 downto 10) & "000";
+        -- Compressed FP transfers use f0 as a legal stack destination.
+        -- The single-precision forms share their encodings with RV64 LD/SD.
+        if h(1 downto 0) = "00" then
+          if h(15 downto 13) = "001" then
+            want := wide_off & src & "011" & dst & "0000111";
+          elsif h(15 downto 13) = "101" then
+            want := wide_off(11 downto 5) & dst & src & "011" & wide_off(4 downto 0) & "0100111";
+          elsif XLEN = 32 and h(15 downto 13) = "011" then
+            want := word_off & src & "010" & dst & "0000111";
+          elsif XLEN = 32 and h(15 downto 13) = "111" then
+            want := word_off(11 downto 5) & dst & src & "010" & word_off(4 downto 0) & "0100111";
+          end if;
+        elsif h(1 downto 0) = "10" then
+          if h(15 downto 13) = "001" then
+            want := "000" & h(4 downto 2) & h(12) & h(6 downto 5) & "00000010011" & cr & "0000111";
+          elsif h(15 downto 13) = "101" then
+            want := stack_wide(11 downto 5) & h(6 downto 2) & "00010" & "011" & stack_wide(4 downto 0) & "0100111";
+          elsif XLEN = 32 and h(15 downto 13) = "011" then
+            want := "0000" & h(3 downto 2) & h(12) & h(6 downto 4) & "0000010010" & cr & "0000111";
+          elsif XLEN = 32 and h(15 downto 13) = "111" then
+            want := stack_word(11 downto 5) & h(6 downto 2) & "00010" & "010" & stack_word(4 downto 0) & "0100111";
+          end if;
+        end if;
         -- ADDI4SPN
         if h(15 downto 13) = "000" and h(1 downto 0) = "00" and h(12 downto 5) /= "00000000" then
           want := "00" & h(10 downto 7) & h(12 downto 11) & h(5) & h(6) & "0000010000" & dst & "0010011";
@@ -567,6 +645,9 @@ begin
       return want;
     end function expected_c;
 
+    ----------------------------------------------------------------------------
+    -- Procedures
+    ----------------------------------------------------------------------------
     -- Resolve the committed virtual PC independently through the RAM page
     -- tables. This checker never consumes the DUT's translated address or TLB.
     procedure map_fetch(
@@ -575,15 +656,18 @@ begin
       -- Physical byte address for the independent memory check.
       variable physical : out std_logic_vector(XLEN-1 downto 0)
     ) is
+      --------------------------------------------------------------------------
+      -- Variables
+      --------------------------------------------------------------------------
       -- Page table base, current PTE and level-dependent VPN geometry.
-      variable root : unsigned(63 downto 0);
-      variable pointer : unsigned(63 downto 0);
-      variable pte : std_logic_vector(XLEN-1 downto 0);
-      variable entry : unsigned(63 downto 0);
-      variable vpn_bits : positive := 10;
-      variable top_level : natural := 1;
-      variable shift : natural;
-      variable index : natural;
+      variable root      : unsigned(63 downto 0);
+      variable pointer   : unsigned(63 downto 0);
+      variable pte       : std_logic_vector(XLEN-1 downto 0);
+      variable entry     : unsigned(63 downto 0);
+      variable vpn_bits  : positive                          := 10;
+      variable top_level : natural                           := 1;
+      variable shift     : natural;
+      variable index     : natural;
     begin
       physical := std_logic_vector(ADDRESS);
       assert not is_x(retirement.privilege & retirement.satp)
@@ -630,9 +714,12 @@ begin
       -- Decoded instruction as seen by the execution pipeline.
       variable code : out std_logic_vector(31 downto 0)
     ) is
+      --------------------------------------------------------------------------
+      -- Variables
+      --------------------------------------------------------------------------
       -- Keep both halves separate across a page boundary.
-      variable half : std_logic_vector(15 downto 0);
-      variable upper : std_logic_vector(15 downto 0);
+      variable half     : std_logic_vector(15 downto 0);
+      variable upper    : std_logic_vector(15 downto 0);
       variable physical : std_logic_vector(XLEN-1 downto 0);
     begin
       map_fetch(CODE_PC, physical);
@@ -655,16 +742,19 @@ begin
       -- One unfiltered writeback observation from the passive probe.
       constant ITEM : in retirement_t
     ) is
+      --------------------------------------------------------------------------
+      -- Variables
+      --------------------------------------------------------------------------
       -- Decode operands and predict register writes at the active width.
       variable instruction : std_logic_vector(31 downto 0);
-      variable held : std_logic;
-      variable pc : unsigned(XLEN - 1 downto 0);
-      variable expected : unsigned(XLEN - 1 downto 0);
-      variable predict : boolean := false;
-      variable writes : boolean;
-      variable rd : natural;
-      variable rs1 : natural;
-      variable rs2 : natural;
+      variable held        : std_logic;
+      variable pc          : unsigned(XLEN - 1 downto 0);
+      variable expected    : unsigned(XLEN - 1 downto 0);
+      variable predict     : boolean                       := false;
+      variable writes      : boolean;
+      variable rd          : natural;
+      variable rs1         : natural;
+      variable rs2         : natural;
     begin
       -- The current stall belongs to the next instruction in the memory stage.
       held := stalled_at_capture;
@@ -740,6 +830,18 @@ begin
         when "1101111" | "1100111" | "1101101" | "1100101" =>
           expected := sequential_pc;
           predict := true;
+        -- F/D/Zfh memory and fused operations never write integer registers.
+        when "0000111" | "0100111" | "1000011" | "1000111" | "1001011" | "1001111" =>
+          writes := false;
+        when "1010011" =>
+          -- Only comparisons, conversions to integers, FMV.X and FCLASS write x[rd].
+          writes := rd /= 0 and instruction(26 downto 25) /= "11" and (
+            (instruction(31 downto 27) = "10100" and instruction(14 downto 12) <= "010") or
+            (instruction(31 downto 27) = "11000" and (rs2 < 2 or (XLEN = 64 and rs2 < 4)) and
+             (instruction(14 downto 12) <= "100" or instruction(14 downto 12) = "111")) or
+            (instruction(31 downto 27) = "11100" and rs2 = 0 and
+             (instruction(14 downto 12) = "001" or
+              (instruction(14 downto 12) = "000" and (XLEN = 64 or instruction(26 downto 25) /= "01")))));
         when "0100011" | "1100011" | "1100001" | "0001111" =>
           writes := false;
         when others =>
@@ -764,7 +866,7 @@ begin
     -- Only a fetch at the architectural reset vector can start a program.
     procedure load(
       -- Address and transfer parameters supplied by the requester.
-      constant ADDRESS : in word_t;
+      constant ADDRESS     : in word_t;
       constant INSTRUCTION : in boolean;
       -- Return the word read at the requested address.
       variable value : out word_t
@@ -783,9 +885,12 @@ begin
     procedure store(
       -- Address and transfer parameters supplied by the requester.
       constant ADDRESS : in word_t;
-      constant DATA : in word_t;
-      constant MASK : in mask_t
+      constant DATA    : in word_t;
+      constant MASK    : in mask_t
     ) is
+      --------------------------------------------------------------------------
+      -- Variables
+      --------------------------------------------------------------------------
       -- Locate the host status field within the write data.
       variable lane : natural;
     begin

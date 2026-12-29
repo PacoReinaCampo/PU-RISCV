@@ -1,18 +1,20 @@
---//////////////////////////////////////////////////////////////////////////////
---                                            __ _      _     _               //
---                                           / _(_)    | |   | |              //
---                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              //
---               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              //
---              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              //
---               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              //
---                  | |                                                       //
---                  |_|                                                       //
---                                                                            //
---                                                                            //
---              Peripheral-NTM for MPSoC                                      //
---              Neural Turing Machine for MPSoC                               //
---                                                                            //
---//////////////////////////////////////////////////////////////////////////////
+--------------------------------------------------------------------------------
+--                                            __ _      _     _               --
+--                                           / _(_)    | |   | |              --
+--                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              --
+--               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              --
+--              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              --
+--               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              --
+--                  | |                                                       --
+--                  |_|                                                       --
+--                                                                            --
+--                                                                            --
+--              MPSoC-RISCV CPU                                               --
+--              Bus functional model for the slave                            --
+--              AHB4 interface                                                --
+--                                                                            --
+--------------------------------------------------------------------------------
+
 -- Copyright (c) 2022-2025 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -33,7 +35,7 @@
 -- OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 -- THE SOFTWARE.
 --
---//////////////////////////////////////////////////////////////////////////////
+--------------------------------------------------------------------------------
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
@@ -45,72 +47,78 @@ use ieee.numeric_std.all;
 entity peripheral_bfm_slave_ahb4 is
   generic (
     -- Widths in bits and depth in words.
-    XLEN : positive := 64;
-    PLEN : positive := 64;
+    XLEN         : positive := 64;
+    PLEN         : positive := 64;
     MEMORY_DEPTH : positive := 256
   );
   port (
     -- Rising-edge clock and active-low asynchronous reset.
-    hclk         : in  std_logic;
-    hreset_n     : in  std_logic;
+    hclk     : in std_logic;
+    hreset_n : in std_logic;
     -- AHB4 transfer and response pins.
-    htrans       : in  std_logic_vector(2 - 1 downto 0);
-    hready       : out std_logic;
-    hresp        : out std_logic;
-    haddr        : in  std_logic_vector(PLEN - 1 downto 0);
-    hwrite       : in  std_logic;
-    hsize        : in  std_logic_vector(3 - 1 downto 0);
-    hburst       : in  std_logic_vector(3 - 1 downto 0);
-    hwdata       : in  std_logic_vector(XLEN - 1 downto 0);
-    hrdata       : out std_logic_vector(XLEN - 1 downto 0)
+    htrans : in  std_logic_vector(2 - 1 downto 0);
+    hready : out std_logic;
+    hresp  : out std_logic;
+    haddr  : in  std_logic_vector(PLEN - 1 downto 0);
+    hwrite : in  std_logic;
+    hsize  : in  std_logic_vector(3 - 1 downto 0);
+    hburst : in  std_logic_vector(3 - 1 downto 0);
+    hwdata : in  std_logic_vector(XLEN - 1 downto 0);
+    hrdata : out std_logic_vector(XLEN - 1 downto 0)
   );
 end entity peripheral_bfm_slave_ahb4;
 
 -- Connect the native bus to its local generic memory model.
 architecture rtl of peripheral_bfm_slave_ahb4 is
+  ------------------------------------------------------------------------------
+  -- Components
+  ------------------------------------------------------------------------------
   -- The implementation is bound when this target is elaborated.
   component peripheral_bfm_slave_generic_ahb4 is
     generic (
       -- Widths in bits and depth in words.
-      XLEN : positive := 64;
-      PLEN : positive := 64;
+      XLEN         : positive := 64;
+      PLEN         : positive := 64;
       MEMORY_DEPTH : positive := 256
     );
     port (
       -- Rising-edge clock and active-low asynchronous reset.
-      hclk         : in  std_logic;
-      hreset_n     : in  std_logic;
+      hclk     : in std_logic;
+      hreset_n : in std_logic;
       -- AHB4 transfer and response pins.
-      htrans       : in  std_logic_vector(2 - 1 downto 0);
-      hready       : out std_logic;
-      hresp        : out std_logic;
-      haddr        : in  std_logic_vector(PLEN - 1 downto 0);
-      hwrite       : in  std_logic;
-      hsize        : in  std_logic_vector(3 - 1 downto 0);
-      hburst       : in  std_logic_vector(3 - 1 downto 0);
-      hwdata       : in  std_logic_vector(XLEN - 1 downto 0);
-      hrdata       : out std_logic_vector(XLEN - 1 downto 0)
+      htrans : in  std_logic_vector(2 - 1 downto 0);
+      hready : out std_logic;
+      hresp  : out std_logic;
+      haddr  : in  std_logic_vector(PLEN - 1 downto 0);
+      hwrite : in  std_logic;
+      hsize  : in  std_logic_vector(3 - 1 downto 0);
+      hburst : in  std_logic_vector(3 - 1 downto 0);
+      hwdata : in  std_logic_vector(XLEN - 1 downto 0);
+      hrdata : out std_logic_vector(XLEN - 1 downto 0)
     );
   end component peripheral_bfm_slave_generic_ahb4;
 begin
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   -- Bind the storage model to the protocol signals.
   u_memory : peripheral_bfm_slave_generic_ahb4
     generic map (
-      XLEN => XLEN,
-      PLEN => PLEN,
+      XLEN         => XLEN,
+      PLEN         => PLEN,
       MEMORY_DEPTH => MEMORY_DEPTH
     )
     port map (
-      hclk => hclk,
+      hclk     => hclk,
       hreset_n => hreset_n,
-      htrans => htrans,
-      hready => hready,
-      hresp => hresp,
-      haddr => haddr,
-      hwrite => hwrite,
-      hsize => hsize,
-      hburst => hburst,
-      hwdata => hwdata,
-      hrdata => hrdata
+      htrans   => htrans,
+      hready   => hready,
+      hresp    => hresp,
+      haddr    => haddr,
+      hwrite   => hwrite,
+      hsize    => hsize,
+      hburst   => hburst,
+      hwdata   => hwdata,
+      hrdata   => hrdata
     );
 end architecture rtl;
