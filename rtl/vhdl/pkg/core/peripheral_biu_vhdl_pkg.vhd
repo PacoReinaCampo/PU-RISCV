@@ -39,9 +39,9 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use ieee.math_real.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use ieee.math_real.all;
 
 -- Shared definitions for BIU.
 package peripheral_biu_vhdl_pkg is

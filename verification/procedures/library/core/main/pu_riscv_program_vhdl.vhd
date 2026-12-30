@@ -40,9 +40,9 @@
 --   Individual attribution not specified in the original source.
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.vhdl_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.vhdl_pkg.all;
 
 -- Keep the component declaration local to the selected RTL interface.
 architecture native of pu_riscv_program_dut is
@@ -52,6 +52,7 @@ architecture native of pu_riscv_program_dut is
   -- The native decoder has a 64-bit instruction port, even for RV32I.
   signal parcel : std_logic_vector(63 downto 0);
   signal valid  : std_logic_vector(3 downto 0);
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -59,7 +60,7 @@ begin
   assert MULT_LATENCY <= 3 report "Multiplier latency exceeds the hardware limit" severity failure;
   -- One zero-extended instruction is presented for each four-byte PC step.
   parcel <= x"00000000" & if_parcel;
-  valid <= if_parcel_valid & if_parcel_valid;
+  valid  <= if_parcel_valid & if_parcel_valid;
 
   -- Connect the selected RTL implementation to the test interface.
   u_dut : entity work.pu_riscv_core
@@ -112,4 +113,5 @@ begin
       dbg_ack              => open,
       dbg_bp               => open
     );
+
 end architecture;

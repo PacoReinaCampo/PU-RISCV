@@ -40,10 +40,10 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.pu_riscv_pmpchk_unit_procedures_pkg.all;
-use work.vhdl_pkg.std_logic_matrix;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_pmpchk_unit_procedures_pkg.all;
+  use work.vhdl_pkg.std_logic_matrix_t;
 
 -- Drive and sample the pmpchk DUT directly at RV32 or RV64.
 entity pu_riscv_pmpchk_unit_testbench is
@@ -67,12 +67,12 @@ architecture test of pu_riscv_pmpchk_unit_testbench is
   -- Signals
   ------------------------------------------------------------------------------
   -- Only the stimulus process drives input pins.
-  signal st_pmpcfg_i   : std_logic_matrix(PMP_CNT-1 downto 0)(7 downto 0);
-  signal st_pmpaddr_i  : std_logic_matrix(PMP_CNT-1 downto 0)(XLEN-1 downto 0);
+  signal st_pmpcfg_i   : std_logic_matrix_t(PMP_CNT - 1 downto 0)(7 downto 0);
+  signal st_pmpaddr_i  : std_logic_matrix_t(PMP_CNT - 1 downto 0)(XLEN - 1 downto 0);
   signal st_prv_i      : std_logic_vector(1 downto 0);
   signal instruction_i : std_logic;
   signal req_i         : std_logic;
-  signal adr_i         : std_logic_vector(PLEN-1 downto 0);
+  signal adr_i         : std_logic_vector(PLEN - 1 downto 0);
   signal size_i        : std_logic_vector(2 downto 0);
   signal we_i          : std_logic;
 
@@ -86,16 +86,17 @@ architecture test of pu_riscv_pmpchk_unit_testbench is
   function expected_rv32 return expected_array_t is
   begin
     return (
-      1 => x"0000000000000001",  -- exception_o
-      2 => x"0000000000000000",  -- exception_o
-      3 => x"0000000000000000",  -- exception_o
-      4 => x"0000000000000001",  -- exception_o
-      5 => x"0000000000000001",  -- exception_o
-      6 => x"0000000000000000",  -- exception_o
-      7 => x"0000000000000001",  -- exception_o
+      1 => x"0000000000000001", -- exception_o
+      2 => x"0000000000000000", -- exception_o
+      3 => x"0000000000000000", -- exception_o
+      4 => x"0000000000000001", -- exception_o
+      5 => x"0000000000000001", -- exception_o
+      6 => x"0000000000000000", -- exception_o
+      7 => x"0000000000000001", -- exception_o
       8 => x"0000000000000000"  -- exception_o
     );
   end function expected_rv32;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -132,13 +133,12 @@ begin
 
   -- Own the stimulus, completed samples and expected sequence selection.
   p_verify : process
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- The monitor must supply exactly one value for every oracle entry.
     variable observed : expected_array_t(1 to 8);
-    variable count    : natural                  := 0;
+    variable count    : natural := 0;
 
     ----------------------------------------------------------------------------
     -- Procedures
@@ -152,21 +152,21 @@ begin
     -- Apply directed transactions and capture responses after settling.
     procedure exercise is
     begin
-      st_pmpcfg_i <= (others => (others => '0'));
-      st_pmpaddr_i <= (others => (others => '0'));
-      st_prv_i <= (others => '0');
+      st_pmpcfg_i   <= (others => (others => '0'));
+      st_pmpaddr_i  <= (others => (others => '0'));
+      st_prv_i      <= (others => '0');
       instruction_i <= '0';
-      req_i <= '0';
-      adr_i <= (others => '0');
-      size_i <= (others => '0');
-      we_i <= '0';
+      req_i         <= '0';
+      adr_i         <= (others => '0');
+      size_i        <= (others => '0');
+      we_i          <= '0';
       tick;
       tick;
 
       -- A user access to an unmatched address fails while machine mode can proceed.
-      req_i <= '1';
-      adr_i <= std_logic_vector(to_unsigned(16#FFC#, PLEN));
-      size_i <= std_logic_vector(to_unsigned(2, 3));
+      req_i    <= '1';
+      adr_i    <= std_logic_vector(to_unsigned(16#FFC#, PLEN));
+      size_i   <= std_logic_vector(to_unsigned(2, 3));
       wait for 1 ns;
       monitor(exception_o, observed, count);
       st_prv_i <= std_logic_vector(to_unsigned(3, 2));
@@ -174,30 +174,34 @@ begin
       monitor(exception_o, observed, count);
 
       -- Entry zero grants user reads below 4096 bytes and blocks writes and fetches.
-      st_prv_i <= (others => '0');
+      st_prv_i        <= (others => '0');
       st_pmpaddr_i(0) <= std_logic_vector(to_unsigned(16#400#, XLEN));
-      st_pmpcfg_i(0) <= std_logic_vector(to_unsigned(9, 8));
+      st_pmpcfg_i(0)  <= std_logic_vector(to_unsigned(9, 8));
       wait for 1 ns;
       monitor(exception_o, observed, count);
-      instruction_i <= '1';
+      instruction_i   <= '1';
       wait for 1 ns;
       monitor(exception_o, observed, count);
-      instruction_i <= '0';
-      we_i <= '1';
+      instruction_i   <= '0';
+      we_i            <= '1';
       wait for 1 ns;
       monitor(exception_o, observed, count);
 
       -- Locking this entry extends the write restriction to machine mode.
-      st_prv_i <= std_logic_vector(to_unsigned(3, 2));
+      st_prv_i       <= std_logic_vector(to_unsigned(3, 2));
       wait for 1 ns;
       monitor(exception_o, observed, count);
       st_pmpcfg_i(0) <= std_logic_vector(to_unsigned(16#89#, 8));
       wait for 1 ns;
       monitor(exception_o, observed, count);
-      req_i <= '0';
+      req_i          <= '0';
       wait for 1 ns;
       monitor(exception_o, observed, count);
     end procedure exercise;
+
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
     exercise;
     if XLEN = 32 then
@@ -210,4 +214,5 @@ begin
     std.env.finish;
     wait;
   end process p_verify;
+
 end architecture test;

@@ -11,7 +11,7 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Bus functional model for the generic slave                    --
---              Wishbone interface                                            --
+--              WishBone B4 Bus Interface                                     --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -40,8 +40,8 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- Wishbone Classic memory with registered termination.
 entity peripheral_bfm_slave_generic_wb is
@@ -52,21 +52,24 @@ entity peripheral_bfm_slave_generic_wb is
     MEMORY_DEPTH : positive := 256
   );
   port (
-    -- Clock, reset and bus signals.
-    hclk     : in  std_logic;
-    hreset_n : in  std_logic;
-    wb_adr_i : in  std_logic_vector(PLEN - 1 downto 0);
-    wb_dat_i : in  std_logic_vector(XLEN - 1 downto 0);
-    wb_sel_i : in  std_logic_vector(XLEN / 8 - 1 downto 0);
-    wb_we_i  : in  std_logic;
-    wb_cyc_i : in  std_logic;
-    wb_stb_i : in  std_logic;
-    wb_cti_i : in  std_logic_vector(2 downto 0);
-    wb_bte_i : in  std_logic_vector(1 downto 0);
-    wb_dat_o : out std_logic_vector(XLEN - 1 downto 0);
-    wb_ack_o : out std_logic;
-    wb_err_o : out std_logic;
-    wb_rty_o : out std_logic_vector(2 downto 0)
+    -- Rising bus clock and asynchronous active-low reset.
+    hclk     : in    std_logic;
+    hreset_n : in    std_logic;
+    -- WishBone control and address.
+    wb_cyc_i : in    std_logic;
+    wb_stb_i : in    std_logic;
+    wb_we_i  : in    std_logic;
+    wb_adr_i : in    std_logic_vector(PLEN - 1 downto 0);
+    wb_sel_i : in    std_logic_vector(XLEN / 8 - 1 downto 0);
+    wb_cti_i : in    std_logic_vector(2 downto 0);
+    wb_bte_i : in    std_logic_vector(1 downto 0);
+    -- WishBone data.
+    wb_dat_i : in    std_logic_vector(XLEN - 1 downto 0);
+    wb_dat_o : out   std_logic_vector(XLEN - 1 downto 0);
+    -- WishBone termination and flow control.
+    wb_ack_o : out   std_logic;
+    wb_err_o : out   std_logic;
+    wb_rty_o : out   std_logic_vector(2 downto 0)
   );
 end entity peripheral_bfm_slave_generic_wb;
 
@@ -83,8 +86,11 @@ architecture rtl of peripheral_bfm_slave_generic_wb is
   -- Types
   ------------------------------------------------------------------------------
   -- Derive the word width from the data port.
+
   subtype word_t is std_logic_vector(XLEN - 1 downto 0);
+
   -- Index memory by word after removing the byte offset.
+
   type memory_t is array (0 to MEMORY_DEPTH - 1) of word_t;
 
   ------------------------------------------------------------------------------
@@ -102,7 +108,7 @@ architecture rtl of peripheral_bfm_slave_generic_wb is
   -- Functions
   ------------------------------------------------------------------------------
   -- Return a sentinel for invalid addresses before any integer conversion.
-  function decode(
+  function decode (
     -- Byte address of the transfer.
     address : std_logic_vector
   ) return natural is
@@ -124,6 +130,7 @@ architecture rtl of peripheral_bfm_slave_generic_wb is
     end if;
     return byte_index / LANES;
   end function decode;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -139,7 +146,6 @@ begin
 
   -- Only a completed transfer can modify memory, even if the cycle aborts.
   p_cycle : process (hclk)
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
@@ -148,10 +154,10 @@ begin
   begin
     if rising_edge(hclk) then
       if hreset_n = '0' then
-        memory <= (others => (others => '0'));
+        memory   <= (others => (others => '0'));
         wb_dat_o <= (others => '0');
-        pending <= '0';
-        failed <= '0';
+        pending  <= '0';
+        failed   <= '0';
       elsif pending = '1' then
         pending <= '0';
         if wb_ack_o = '1' and wb_we_i = '1' then
@@ -163,9 +169,9 @@ begin
         end if;
       elsif selected = '1' then
         word_index := decode(wb_adr_i);
-        pending <= '1';
-        failed <= '0';
-        wb_dat_o <= (others => '0');
+        pending    <= '1';
+        failed     <= '0';
+        wb_dat_o   <= (others => '0');
         if word_index = MEMORY_DEPTH then
           failed <= '1';
         elsif wb_we_i = '0' then
@@ -174,4 +180,5 @@ begin
       end if;
     end if;
   end process p_cycle;
+
 end architecture rtl;

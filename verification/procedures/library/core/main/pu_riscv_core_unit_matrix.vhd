@@ -40,7 +40,7 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
+  use ieee.std_logic_1164.all;
 
 -- Private procedures interface for the pu_riscv_core Verilog binding.
 -- Analyze this declaration before the unit package in the isolated work library.
@@ -49,5 +49,7 @@ package vhdl_pkg is
   -- Types
   ------------------------------------------------------------------------------
   -- Let the testbench constrain the word count and the width of each word.
-  type std_logic_matrix is array (natural range <>) of std_logic_vector;
+
+  type std_logic_matrix_t is array (natural range <>) of std_logic_vector;
+
 end package vhdl_pkg;

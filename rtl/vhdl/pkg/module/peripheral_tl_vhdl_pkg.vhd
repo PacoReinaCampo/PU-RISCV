@@ -11,7 +11,7 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Interface package                                             --
---              TileLink interface                                            --
+--              TileLink Bus Interface                                        --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -40,9 +40,9 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use ieee.math_real.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use ieee.math_real.all;
 
 -- Shared definitions for TL.
 package peripheral_tl_vhdl_pkg is
@@ -51,40 +51,40 @@ package peripheral_tl_vhdl_pkg is
   -- Constants
   ------------------------------------------------------------------------------
   -- BIU Constants Package
-  constant BYTE       : std_logic_vector(2 downto 0) := "000";
-  constant HWORD      : std_logic_vector(2 downto 0) := "001";
-  constant WORD       : std_logic_vector(2 downto 0) := "010";
-  constant DWORD      : std_logic_vector(2 downto 0) := "011";
-  constant QWORD      : std_logic_vector(2 downto 0) := "100";
-  constant UNDEF_SIZE : std_logic_vector(2 downto 0) := "XXX";
+  constant TL_BYTE       : std_logic_vector(2 downto 0) := "000";
+  constant TL_HWORD      : std_logic_vector(2 downto 0) := "001";
+  constant TL_WORD       : std_logic_vector(2 downto 0) := "010";
+  constant TL_DWORD      : std_logic_vector(2 downto 0) := "011";
+  constant TL_QWORD      : std_logic_vector(2 downto 0) := "100";
+  constant TL_UNDEF_SIZE : std_logic_vector(2 downto 0) := "XXX";
 
   -- Single and burst transfer encodings.
-  constant SINGLE      : std_logic_vector(2 downto 0) := "000";
-  constant INCR        : std_logic_vector(2 downto 0) := "001";
-  constant WRAP4       : std_logic_vector(2 downto 0) := "010";
-  constant INCR4       : std_logic_vector(2 downto 0) := "011";
-  constant WRAP8       : std_logic_vector(2 downto 0) := "100";
-  constant INCR8       : std_logic_vector(2 downto 0) := "101";
-  constant WRAP16      : std_logic_vector(2 downto 0) := "110";
-  constant INCR16      : std_logic_vector(2 downto 0) := "111";
-  constant UNDEF_BURST : std_logic_vector(2 downto 0) := "XXX";
+  constant TL_SINGLE      : std_logic_vector(2 downto 0) := "000";
+  constant TL_INCR        : std_logic_vector(2 downto 0) := "001";
+  constant TL_WRAP4       : std_logic_vector(2 downto 0) := "010";
+  constant TL_INCR4       : std_logic_vector(2 downto 0) := "011";
+  constant TL_WRAP8       : std_logic_vector(2 downto 0) := "100";
+  constant TL_INCR8       : std_logic_vector(2 downto 0) := "101";
+  constant TL_WRAP16      : std_logic_vector(2 downto 0) := "110";
+  constant TL_INCR16      : std_logic_vector(2 downto 0) := "111";
+  constant TL_UNDEF_BURST : std_logic_vector(2 downto 0) := "XXX";
 
   -- Enumeration Codes
-  constant PROT_INSTRUCTION  : std_logic_vector(2 downto 0) := "000";
-  constant PROT_DATA         : std_logic_vector(2 downto 0) := "001";
-  constant PROT_USER         : std_logic_vector(2 downto 0) := "000";
-  constant PROT_PRIVILEGED   : std_logic_vector(2 downto 0) := "010";
-  constant PROT_NONCACHEABLE : std_logic_vector(2 downto 0) := "000";
-  constant PROT_CACHEABLE    : std_logic_vector(2 downto 0) := "100";
+  constant TL_PROT_INSTRUCTION  : std_logic_vector(2 downto 0) := "000";
+  constant TL_PROT_DATA         : std_logic_vector(2 downto 0) := "001";
+  constant TL_PROT_USER         : std_logic_vector(2 downto 0) := "000";
+  constant TL_PROT_PRIVILEGED   : std_logic_vector(2 downto 0) := "010";
+  constant TL_PROT_NONCACHEABLE : std_logic_vector(2 downto 0) := "000";
+  constant TL_PROT_CACHEABLE    : std_logic_vector(2 downto 0) := "100";
 
   -- Complex Enumerations
-  constant NONCACHEABLE_USER_INSTRUCTION       : std_logic_vector(2 downto 0) := "000";
-  constant NONCACHEABLE_USER_DATA              : std_logic_vector(2 downto 0) := "001";
-  constant NONCACHEABLE_PRIVILEGED_INSTRUCTION : std_logic_vector(2 downto 0) := "010";
-  constant NONCACHEABLE_PRIVILEGED_DATA        : std_logic_vector(2 downto 0) := "011";
-  constant CACHEABLE_USER_INSTRUCTION          : std_logic_vector(2 downto 0) := "100";
-  constant CACHEABLE_USER_DATA                 : std_logic_vector(2 downto 0) := "101";
-  constant CACHEABLE_PRIVILEGED_INSTRUCTION    : std_logic_vector(2 downto 0) := "110";
-  constant CACHEABLE_PRIVILEGED_DATA           : std_logic_vector(2 downto 0) := "111";
+  constant TL_NONCACHEABLE_USER_INSTRUCTION       : std_logic_vector(2 downto 0) := "000";
+  constant TL_NONCACHEABLE_USER_DATA              : std_logic_vector(2 downto 0) := "001";
+  constant TL_NONCACHEABLE_PRIVILEGED_INSTRUCTION : std_logic_vector(2 downto 0) := "010";
+  constant TL_NONCACHEABLE_PRIVILEGED_DATA        : std_logic_vector(2 downto 0) := "011";
+  constant TL_CACHEABLE_USER_INSTRUCTION          : std_logic_vector(2 downto 0) := "100";
+  constant TL_CACHEABLE_USER_DATA                 : std_logic_vector(2 downto 0) := "101";
+  constant TL_CACHEABLE_PRIVILEGED_INSTRUCTION    : std_logic_vector(2 downto 0) := "110";
+  constant TL_CACHEABLE_PRIVILEGED_DATA           : std_logic_vector(2 downto 0) := "111";
 
 end peripheral_tl_vhdl_pkg;

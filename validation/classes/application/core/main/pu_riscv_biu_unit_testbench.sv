@@ -230,8 +230,8 @@ module pu_riscv_biu_unit_testbench #(
     .HARTID               (HARTID),
     .PARCEL_SIZE          (PARCEL_SIZE)
   ) u_dut (
-    .HRESETn      (hreset_n),
-    .HCLK         (hclk),
+    .hresetn      (hreset_n),
+    .hclk         (hclk),
     .pma_cfg_i    (pma_cfg_i),
     .pma_adr_i    (pma_adr_i),
 `ifdef PU_RISCV_VHDL

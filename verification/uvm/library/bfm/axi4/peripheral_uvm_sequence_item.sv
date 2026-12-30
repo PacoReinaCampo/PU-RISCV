@@ -97,7 +97,7 @@ class peripheral_uvm_sequence_item extends uvm_sequence_item;
   // Functions
   //////////////////////////////////////////////////////////////////////////////
   // Constructor
-  function new(string name = "peripheral_uvm_sequence_item");
+  function new(string name = "peripheral_uvm_sequence_item");  // Instance name registered with UVM.
     super.new(name);
   endfunction
 

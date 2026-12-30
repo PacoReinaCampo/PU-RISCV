@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              AHB to TileLink bridge                                        //
-//                                                                            //
+//              AHB4 to TileLink Bridge                                       //
 ////////////////////////////////////////////////////////////////////////////////
 
 // SPDX-License-Identifier: MIT
@@ -31,21 +31,23 @@ module riscv_ahb2tl #(
   // Shared rising clock and asynchronous active-low reset.
   input  logic                       clk,
   input  logic                       rst_l,
-  // AHB address phase and pipelined data phase.
+  // AHB4 address and control.
   input  logic                       ahb4_hsel,
   input  logic [           PLEN-1:0] ahb4_haddr,
-  input  logic [           XLEN-1:0] ahb4_hwdata,
-  output logic [           XLEN-1:0] ahb4_hrdata,
+  input  logic [              2-1:0] ahb4_htrans,
   input  logic                       ahb4_hwrite,
   input  logic [              3-1:0] ahb4_hsize,
   input  logic [              3-1:0] ahb4_hburst,
   input  logic [              4-1:0] ahb4_hprot,
-  input  logic [              2-1:0] ahb4_htrans,
   input  logic                       ahb4_hmastlock,
   input  logic                       ahb4_hreadyin,
+  // AHB4 write data.
+  input  logic [           XLEN-1:0] ahb4_hwdata,
+  // AHB4 read data and response.
+  output logic [           XLEN-1:0] ahb4_hrdata,
   output logic                       ahb4_hreadyout,
   output logic                       ahb4_hresp,
-  // TileLink A requests and matching D responses.
+  // TileLink request a.
   output logic                       tl_a_valid,
   input  logic                       tl_a_ready,
   output logic [              3-1:0] tl_a_opcode,
@@ -56,6 +58,7 @@ module riscv_ahb2tl #(
   output logic [         XLEN/8-1:0] tl_a_mask,
   output logic [           XLEN-1:0] tl_a_data,
   output logic                       tl_a_corrupt,
+  // TileLink response d.
   input  logic                       tl_d_valid,
   output logic                       tl_d_ready,
   input  logic [              3-1:0] tl_d_opcode,

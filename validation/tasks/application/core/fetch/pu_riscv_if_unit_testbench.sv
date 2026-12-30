@@ -74,7 +74,7 @@ module pu_riscv_if_unit_testbench #(
   logic [          XLEN-1:0] bu_nxt_pc;
   logic [          XLEN-1:0] st_nxt_pc;
 
-  logic if_parcel_error;
+  logic if_parcel_error;  // Mark an error associated with the fetched instruction parcel.
 
   // Observe only the DUT response pins.
   wire [          ILEN-1:0] if_instr;

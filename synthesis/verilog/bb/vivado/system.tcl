@@ -225,7 +225,7 @@ if {$mode eq "rtl"} {
     -generic WRITEBUFFER_SIZE=0
   set unresolved [get_cells -quiet -hier -filter {IS_BLACKBOX == 1}]
   if {[llength $unresolved]} {error "Unresolved cells $unresolved"}
-  create_clock -period $period [get_ports HCLK]
+  create_clock -period $period [get_ports hclk]
   report_utilization -hierarchical -file ${name}_hier.rpt
   report_utilization -file ${name}_area.rpt
   report_timing_summary -file ${name}_synth.rpt
@@ -240,7 +240,7 @@ if {!$implement} {return}
 if {[llength [get_ports -quiet -regexp {dbg_dati\[[0-9]+\]}]] != $width} {
   error "Unexpected processor width"
 }
-attach_scan $name HCLK HRESETn
+attach_scan $name hclk hresetn
 
 # Relink the edited netlist in full-device mode without changing the CPU top.
 # Vivado requires the EDIF file name to match the design unit.

@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              APB to AXI bridge                                             //
-//                                                                            //
+//              APB4 to AXI4 Bridge                                           //
 ////////////////////////////////////////////////////////////////////////////////
 
 // SPDX-License-Identifier: MIT
@@ -34,18 +34,20 @@ module riscv_apb2axi #(
   // Shared rising clock and asynchronous active-low reset.
   input  logic                      clk,
   input  logic                      rst_l,
-  // APB setup, access and selected byte lanes.
+  // APB4 selection and control.
   input  logic                      psel,
   input  logic                      penable,
-  input  logic [          PLEN-1:0] paddr,
-  input  logic [             3-1:0] pprot,
   input  logic                      pwrite,
-  input  logic [        XLEN/8-1:0] pstrb,
+  input  logic [             3-1:0] pprot,
+  // APB4 address, write data and byte strobes.
+  input  logic [          PLEN-1:0] paddr,
   input  logic [          XLEN-1:0] pwdata,
+  input  logic [        XLEN/8-1:0] pstrb,
+  // APB4 read data and response.
   output logic [          XLEN-1:0] prdata,
   output logic                      pready,
   output logic                      pslverr,
-  // AXI write and read addresses with independent handshakes.
+  // AXI4 write address.
   output logic [  AXI_ID_WIDTH-1:0] axi4_aw_id,
   output logic [          PLEN-1:0] axi4_aw_addr,
   output logic [             8-1:0] axi4_aw_len,
@@ -59,6 +61,20 @@ module riscv_apb2axi #(
   output logic [AXI_USER_WIDTH-1:0] axi4_aw_user,
   output logic                      axi4_aw_valid,
   input  logic                      axi4_aw_ready,
+  // AXI4 write data.
+  output logic [          XLEN-1:0] axi4_w_data,
+  output logic [        XLEN/8-1:0] axi4_w_strb,
+  output logic                      axi4_w_last,
+  output logic [AXI_USER_WIDTH-1:0] axi4_w_user,
+  output logic                      axi4_w_valid,
+  input  logic                      axi4_w_ready,
+  // AXI4 write response.
+  input  logic [  AXI_ID_WIDTH-1:0] axi4_b_id,
+  input  logic [             2-1:0] axi4_b_resp,
+  input  logic [AXI_USER_WIDTH-1:0] axi4_b_user,
+  input  logic                      axi4_b_valid,
+  output logic                      axi4_b_ready,
+  // AXI4 read address.
   output logic [  AXI_ID_WIDTH-1:0] axi4_ar_id,
   output logic [          PLEN-1:0] axi4_ar_addr,
   output logic [             8-1:0] axi4_ar_len,
@@ -72,26 +88,14 @@ module riscv_apb2axi #(
   output logic [AXI_USER_WIDTH-1:0] axi4_ar_user,
   output logic                      axi4_ar_valid,
   input  logic                      axi4_ar_ready,
-  // AXI write data and per-byte write strobes.
-  output logic [          XLEN-1:0] axi4_w_data,
-  output logic [        XLEN/8-1:0] axi4_w_strb,
-  output logic                      axi4_w_last,
-  output logic [AXI_USER_WIDTH-1:0] axi4_w_user,
-  output logic                      axi4_w_valid,
-  input  logic                      axi4_w_ready,
-  // AXI read data and write completion channels.
+  // AXI4 read data.
   input  logic [  AXI_ID_WIDTH-1:0] axi4_r_id,
   input  logic [          XLEN-1:0] axi4_r_data,
   input  logic [             2-1:0] axi4_r_resp,
   input  logic                      axi4_r_last,
   input  logic [AXI_USER_WIDTH-1:0] axi4_r_user,
   input  logic                      axi4_r_valid,
-  output logic                      axi4_r_ready,
-  input  logic [  AXI_ID_WIDTH-1:0] axi4_b_id,
-  input  logic [             2-1:0] axi4_b_resp,
-  input  logic [AXI_USER_WIDTH-1:0] axi4_b_user,
-  input  logic                      axi4_b_valid,
-  output logic                      axi4_b_ready
+  output logic                      axi4_r_ready
 );
 
   //////////////////////////////////////////////////////////////////////////////

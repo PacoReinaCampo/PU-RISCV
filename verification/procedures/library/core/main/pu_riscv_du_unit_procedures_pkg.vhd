@@ -40,8 +40,8 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- The local monitor preserves unknown bits and samples in request order.
 package pu_riscv_du_unit_procedures_pkg is
@@ -49,8 +49,11 @@ package pu_riscv_du_unit_procedures_pkg is
   -- Types
   ------------------------------------------------------------------------------
   -- Preserve each sample in a fixed-width word for both architectural widths.
+
   subtype word_t is std_logic_vector(63 downto 0);
+
   -- The positive array index is the expected observation ordinal.
+
   type expected_array_t is array (positive range <>) of word_t;
 
   ------------------------------------------------------------------------------
@@ -58,6 +61,9 @@ package pu_riscv_du_unit_procedures_pkg is
   ------------------------------------------------------------------------------
   -- Sample a scalar or vector without interpreting its signedness.
   procedure monitor (
+    ----------------------------------------------------------------------------
+    -- Constants
+    ----------------------------------------------------------------------------
     -- Value sampled directly from the component output.
     constant ACTUAL : in std_logic;
     -- Append to the sample buffer and advance its valid count.
@@ -115,7 +121,7 @@ package body pu_riscv_du_unit_procedures_pkg is
     -- Body
     ----------------------------------------------------------------------------
     assert count < observed'length report "Unexpected component observation" severity failure;
-    count := count + 1;
+    count           := count + 1;
     observed(count) := std_logic_vector(resize(unsigned(ACTUAL), word_t'length));
   end procedure monitor;
 
@@ -145,11 +151,12 @@ package body pu_riscv_du_unit_procedures_pkg is
     end loop;
     assert checked = COUNT report "Incomplete check sequence" severity failure;
   end procedure check_sequence;
+
 end package body pu_riscv_du_unit_procedures_pkg;
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- Use a common pin view for the component and the selected RTL binding.
 entity pu_riscv_du_unit_dut is
@@ -166,43 +173,43 @@ entity pu_riscv_du_unit_dut is
   );
   port (
     -- The selected DUT and the stimulus process share these reset, clock and data pins.
-    rstn          : in  std_logic;
-    clk           : in  std_logic;
-    dbg_stall     : in  std_logic;
-    dbg_strb      : in  std_logic;
-    dbg_we        : in  std_logic;
-    dbg_addr      : in  std_logic_vector(PLEN-1 downto 0);
-    dbg_dati      : in  std_logic_vector(XLEN-1 downto 0);
-    du_dati_rf    : in  std_logic_vector(XLEN-1 downto 0);
-    du_dati_frf   : in  std_logic_vector(XLEN-1 downto 0);
-    st_csr_rval   : in  std_logic_vector(XLEN-1 downto 0);
-    if_pc         : in  std_logic_vector(XLEN-1 downto 0);
-    id_pc         : in  std_logic_vector(XLEN-1 downto 0);
-    ex_pc         : in  std_logic_vector(XLEN-1 downto 0);
-    bu_nxt_pc     : in  std_logic_vector(XLEN-1 downto 0);
-    bu_flush      : in  std_logic;
-    st_flush      : in  std_logic;
-    if_instr      : in  std_logic_vector(ILEN-1 downto 0);
-    mem_instr     : in  std_logic_vector(ILEN-1 downto 0);
-    if_bubble     : in  std_logic;
-    mem_bubble    : in  std_logic;
-    mem_exception : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-    mem_memadr    : in  std_logic_vector(XLEN-1 downto 0);
-    dmem_ack      : in  std_logic;
-    ex_stall      : in  std_logic;
-    du_exceptions : in  std_logic_vector(31 downto 0);
-    dbg_dato      : out std_logic_vector(XLEN-1 downto 0);
-    dbg_ack       : out std_logic;
-    dbg_bp        : out std_logic;
-    du_stall      : out std_logic;
-    du_stall_dly  : out std_logic;
-    du_flush      : out std_logic;
-    du_we_rf      : out std_logic;
-    du_we_frf     : out std_logic;
-    du_we_csr     : out std_logic;
-    du_we_pc      : out std_logic;
-    du_addr       : out std_logic_vector(DU_ADDR_SIZE-1 downto 0);
-    du_dato       : out std_logic_vector(XLEN-1 downto 0);
-    du_ie         : out std_logic_vector(31 downto 0)
+    rstn          : in    std_logic;
+    clk           : in    std_logic;
+    dbg_stall     : in    std_logic;
+    dbg_strb      : in    std_logic;
+    dbg_we        : in    std_logic;
+    dbg_addr      : in    std_logic_vector(PLEN - 1 downto 0);
+    dbg_dati      : in    std_logic_vector(XLEN - 1 downto 0);
+    du_dati_rf    : in    std_logic_vector(XLEN - 1 downto 0);
+    du_dati_frf   : in    std_logic_vector(XLEN - 1 downto 0);
+    st_csr_rval   : in    std_logic_vector(XLEN - 1 downto 0);
+    if_pc         : in    std_logic_vector(XLEN - 1 downto 0);
+    id_pc         : in    std_logic_vector(XLEN - 1 downto 0);
+    ex_pc         : in    std_logic_vector(XLEN - 1 downto 0);
+    bu_nxt_pc     : in    std_logic_vector(XLEN - 1 downto 0);
+    bu_flush      : in    std_logic;
+    st_flush      : in    std_logic;
+    if_instr      : in    std_logic_vector(ILEN - 1 downto 0);
+    mem_instr     : in    std_logic_vector(ILEN - 1 downto 0);
+    if_bubble     : in    std_logic;
+    mem_bubble    : in    std_logic;
+    mem_exception : in    std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+    mem_memadr    : in    std_logic_vector(XLEN - 1 downto 0);
+    dmem_ack      : in    std_logic;
+    ex_stall      : in    std_logic;
+    du_exceptions : in    std_logic_vector(31 downto 0);
+    dbg_dato      : out   std_logic_vector(XLEN - 1 downto 0);
+    dbg_ack       : out   std_logic;
+    dbg_bp        : out   std_logic;
+    du_stall      : out   std_logic;
+    du_stall_dly  : out   std_logic;
+    du_flush      : out   std_logic;
+    du_we_rf      : out   std_logic;
+    du_we_frf     : out   std_logic;
+    du_we_csr     : out   std_logic;
+    du_we_pc      : out   std_logic;
+    du_addr       : out   std_logic_vector(DU_ADDR_SIZE - 1 downto 0);
+    du_dato       : out   std_logic_vector(XLEN - 1 downto 0);
+    du_ie         : out   std_logic_vector(31 downto 0)
   );
 end entity pu_riscv_du_unit_dut;

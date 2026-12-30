@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              BFM master                                                    //
-//              Wishbone bus interface                                        //
+//              WishBone B4 Bus Interface                                     //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -45,7 +45,7 @@ module peripheral_bfm_master_wb #(
   parameter integer XLEN = 64,
   parameter integer PLEN = 64
 ) (
-  // Sample transfers on the rising clock edge.
+  // Rising bus clock and asynchronous active-low reset.
   input  logic                  hclk,
   input  logic                  hreset_n,
   input  logic                  cmd_valid,
@@ -58,15 +58,18 @@ module peripheral_bfm_master_wb #(
   output logic [    XLEN - 1:0] result_rdata,
   output logic                  result_error,
   input  logic                  result_ready,
-  output logic [    PLEN - 1:0] wb_adr_i,
-  output logic [    XLEN - 1:0] wb_dat_i,
-  output logic [XLEN / 8 - 1:0] wb_sel_i,
-  output logic                  wb_we_i,
+  // WishBone control and address.
   output logic                  wb_cyc_i,
   output logic                  wb_stb_i,
+  output logic                  wb_we_i,
+  output logic [    PLEN - 1:0] wb_adr_i,
+  output logic [XLEN / 8 - 1:0] wb_sel_i,
   output logic [           2:0] wb_cti_i,
   output logic [           1:0] wb_bte_i,
+  // WishBone data.
+  output logic [    XLEN - 1:0] wb_dat_i,
   input  logic [    XLEN - 1:0] wb_dat_o,
+  // WishBone termination and flow control.
   input  logic                  wb_ack_o,
   input  logic                  wb_err_o,
   input  logic [           2:0] wb_rty_o

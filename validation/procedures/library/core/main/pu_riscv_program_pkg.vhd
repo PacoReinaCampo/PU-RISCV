@@ -40,9 +40,9 @@
 --   Individual attribution not specified in the original source.
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use std.textio.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use std.textio.all;
 
 -- Checked Intel HEX input and sparse, byte-addressed program memory.
 package pu_riscv_program_pkg is
@@ -57,15 +57,23 @@ package pu_riscv_program_pkg is
   -- Types
   ------------------------------------------------------------------------------
   -- Allocate program storage on demand in pages of 4096 bytes.
+
   subtype octet_t is std_logic_vector(7 downto 0);
+
   -- Group contiguous bytes into a page and allocate only active pages.
+
   type page_t is array (0 to 4095) of octet_t;
+
   -- Each nullable entry locates a page of initialized storage.
+
   type page_ptr_t is access page_t;
+
   -- Index all potential pages in the configured address range.
+
   type memory_t is array (0 to MEMORY_BYTES / page_t'length - 1) of page_ptr_t;
 
   -- Capture raw writeback before any transaction filtering by a driver.
+
   type retirement_t is record
     -- Retain the PC, pipeline qualification and register side effects.
     pc           : std_logic_vector(63 downto 0);
@@ -121,7 +129,7 @@ package pu_riscv_program_pkg is
   -- Functions
   ------------------------------------------------------------------------------
   -- Convert the access width and byte offset to active write lanes.
-  function byte_mask(
+  function byte_mask (
     -- Select the byte lanes using the bus address and transfer size.
     address : std_logic_vector;
     size    : std_logic_vector
@@ -133,7 +141,7 @@ package body pu_riscv_program_pkg is
   -- Functions
   ------------------------------------------------------------------------------
   -- Check the full unsigned address before narrowing to an array index.
-  function offset(
+  function offset (
     -- Absolute byte address on the program bus.
     address : std_logic_vector
   ) return natural is
@@ -156,7 +164,7 @@ package body pu_riscv_program_pkg is
   -- Procedures
   ------------------------------------------------------------------------------
   -- Allocate only touched pages. Reads of unwritten bytes return zero.
-  procedure put(
+  procedure put (
     -- Sparse memory state owned by the program driver.
     variable ram : inout memory_t;
     -- Byte offset and payload within the sparse memory image.
@@ -180,7 +188,7 @@ package body pu_riscv_program_pkg is
   end procedure put;
 
   -- Validate each Intel HEX record before writing its bytes.
-  procedure load_image(
+  procedure load_image (
     -- Sparse memory state owned by the program driver.
     variable ram : inout memory_t;
     -- Intel HEX image loaded before the first instruction fetch.
@@ -203,10 +211,10 @@ package body pu_riscv_program_pkg is
     variable payload  : page_t;
     variable checksum : octet_t;
     variable total    : unsigned(7 downto 0);
-    variable base     : unsigned(31 downto 0)         := (others => '0');
+    variable base     : unsigned(31 downto 0) := (others => '0');
     variable pos      : natural;
-    variable loaded   : natural                       := 0;
-    variable complete : boolean                       := false;
+    variable loaded   : natural               := 0;
+    variable complete : boolean               := false;
   begin
     ----------------------------------------------------------------------------
     -- Body
@@ -254,7 +262,7 @@ package body pu_riscv_program_pkg is
   end procedure load_image;
 
   -- Read an aligned word, returning zero for unallocated bytes.
-  procedure read_word(
+  procedure read_word (
     -- Sparse memory state owned by the program driver.
     variable ram : inout memory_t;
     -- Byte address within the simulated program memory.
@@ -285,7 +293,7 @@ package body pu_riscv_program_pkg is
   end procedure read_word;
 
   -- Update only the byte lanes selected by the store mask.
-  procedure write_word(
+  procedure write_word (
     -- Sparse memory state owned by the program driver.
     variable ram : inout memory_t;
     -- Byte address within the simulated program memory.
@@ -316,7 +324,7 @@ package body pu_riscv_program_pkg is
   -- Functions
   ------------------------------------------------------------------------------
   -- Decode one naturally aligned little-endian transfer.
-  function byte_mask(
+  function byte_mask (
     -- Select the byte lanes using the bus address and transfer size.
     address : std_logic_vector;
     size    : std_logic_vector
@@ -332,25 +340,26 @@ package body pu_riscv_program_pkg is
     ----------------------------------------------------------------------------
     -- Body
     ----------------------------------------------------------------------------
-    first := offset(address) mod mask'length;
-    width := 2 ** to_integer(unsigned(size));
+    first                                := offset(address) mod mask'length;
+    width                                := 2 ** to_integer(unsigned(size));
     assert not is_x(size) and first + width <= mask'length and first mod width = 0
       report "Invalid or unaligned transfer" severity failure;
     mask(first + width - 1 downto first) := (others => '1');
     return mask;
   end function byte_mask;
+
 end package body pu_riscv_program_pkg;
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- Flat pins keep the bench independent of the selected DUT language.
 entity pu_riscv_program_dut is
   generic (
     -- Match the word width and implementation parameters to the selected DUT.
     XLEN             : positive := 32;
-    MULT_LATENCY     : natural := 1;
+    MULT_LATENCY     : natural  := 1;
     ICACHE_SIZE      : natural  := 4;
     DCACHE_SIZE      : natural  := 4;
     WRITEBUFFER_SIZE : natural  := 0;
@@ -358,52 +367,52 @@ entity pu_riscv_program_dut is
   );
   port (
     -- The selected DUT and the stimulus process share these reset, clock and data pins.
-    rstn                 : in  std_logic;
-    clk                  : in  std_logic;
-    if_stall_nxt_pc      : in  std_logic;
-    if_nxt_pc            : out std_logic_vector(XLEN - 1 downto 0);
-    if_stall             : out std_logic;
-    if_flush             : out std_logic;
-    if_parcel            : in  std_logic_vector(32 - 1 downto 0);
-    if_parcel_pc         : in  std_logic_vector(XLEN - 1 downto 0);
-    if_parcel_valid      : in  std_logic_vector(2 - 1 downto 0);
-    if_parcel_misaligned : in  std_logic;
-    if_parcel_page_fault : in  std_logic;
-    dmem_adr             : out std_logic_vector(XLEN - 1 downto 0);
-    dmem_d               : out std_logic_vector(XLEN - 1 downto 0);
-    dmem_q               : in  std_logic_vector(XLEN - 1 downto 0);
-    dmem_we              : out std_logic;
-    dmem_size            : out std_logic_vector(3 - 1 downto 0);
-    dmem_req             : out std_logic;
-    dmem_ack             : in  std_logic;
-    dmem_err             : in  std_logic;
-    dmem_misaligned      : in  std_logic;
-    dmem_page_fault      : in  std_logic
+    rstn                 : in    std_logic;
+    clk                  : in    std_logic;
+    if_stall_nxt_pc      : in    std_logic;
+    if_nxt_pc            : out   std_logic_vector(XLEN - 1 downto 0);
+    if_stall             : out   std_logic;
+    if_flush             : out   std_logic;
+    if_parcel            : in    std_logic_vector(32 - 1 downto 0);
+    if_parcel_pc         : in    std_logic_vector(XLEN - 1 downto 0);
+    if_parcel_valid      : in    std_logic_vector(2 - 1 downto 0);
+    if_parcel_misaligned : in    std_logic;
+    if_parcel_page_fault : in    std_logic;
+    dmem_adr             : out   std_logic_vector(XLEN - 1 downto 0);
+    dmem_d               : out   std_logic_vector(XLEN - 1 downto 0);
+    dmem_q               : in    std_logic_vector(XLEN - 1 downto 0);
+    dmem_we              : out   std_logic;
+    dmem_size            : out   std_logic_vector(3 - 1 downto 0);
+    dmem_req             : out   std_logic;
+    dmem_ack             : in    std_logic;
+    dmem_err             : in    std_logic;
+    dmem_misaligned      : in    std_logic;
+    dmem_page_fault      : in    std_logic
   );
 end entity pu_riscv_program_dut;
 
 library ieee;
-use ieee.std_logic_1164.all;
-use work.pu_riscv_program_pkg.all;
+  use ieee.std_logic_1164.all;
+  use work.pu_riscv_program_pkg.all;
 
 -- The launcher connects this passive observation point in the simulation copy.
 entity pu_riscv_writeback_probe is
   port (
     -- Capture all fields together before the processor updates its state.
-    clk_i       : in std_logic;
-    ex_stall_i  : in std_logic;
-    satp_i      : in std_logic_vector(63 downto 0);
-    prv_i       : in std_logic_vector(1 downto 0);
-    pc_i        : in std_logic_vector(63 downto 0);
-    instr_i     : in std_logic_vector(31 downto 0);
-    bubble_i    : in std_logic;
-    stall_i     : in std_logic;
-    exception_i : in std_logic;
-    redirect_i  : in std_logic;
-    target_i    : in std_logic_vector(63 downto 0);
-    we_i        : in std_logic;
-    rd_i        : in std_logic_vector(4 downto 0);
-    data_i      : in std_logic_vector(63 downto 0)
+    clk_i       : in    std_logic;
+    ex_stall_i  : in    std_logic;
+    satp_i      : in    std_logic_vector(63 downto 0);
+    prv_i       : in    std_logic_vector(1 downto 0);
+    pc_i        : in    std_logic_vector(63 downto 0);
+    instr_i     : in    std_logic_vector(31 downto 0);
+    bubble_i    : in    std_logic;
+    stall_i     : in    std_logic;
+    exception_i : in    std_logic;
+    redirect_i  : in    std_logic;
+    target_i    : in    std_logic_vector(63 downto 0);
+    we_i        : in    std_logic;
+    rd_i        : in    std_logic_vector(4 downto 0);
+    data_i      : in    std_logic_vector(63 downto 0)
   );
 end entity pu_riscv_writeback_probe;
 
@@ -416,12 +425,13 @@ architecture passive of pu_riscv_writeback_probe is
   signal ex_context  : std_logic_vector(65 downto 0);
   signal mem_context : std_logic_vector(65 downto 0);
   signal wb_context  : std_logic_vector(65 downto 0);
+
 begin
   ------------------------------------------------------------------------------
   -- Body
   ------------------------------------------------------------------------------
   -- Advance privilege and address translation state with the sampled instruction.
-  p_track_context : process(clk_i)
+  p_track_context : process (clk_i)
   begin
     if rising_edge(clk_i) then
       if ex_stall_i = '0' then
@@ -429,11 +439,11 @@ begin
       end if;
       if stall_i = '0' then
         mem_context <= ex_context;
-        wb_context <= mem_context;
+        wb_context  <= mem_context;
       end if;
     end if;
   end process p_track_context;
 
   retirement <= (pc_i, instr_i, bubble_i, stall_i, exception_i, redirect_i, target_i, we_i, rd_i, data_i,
-                 wb_context(63 downto 0), wb_context(65 downto 64));
+                  wb_context(63 downto 0), wb_context(65 downto 64));
 end architecture passive;

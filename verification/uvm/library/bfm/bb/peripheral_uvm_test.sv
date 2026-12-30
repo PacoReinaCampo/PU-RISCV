@@ -74,7 +74,7 @@ package pu_riscv_bfm_pkg;
     ////////////////////////////////////////////////////////////////////////////
     // Functions
     ////////////////////////////////////////////////////////////////////////////
-    function new(string name = "readback");
+    function new(string name = "readback");  // Instance name registered with UVM.
       super.new(name);
     endfunction
   endclass
@@ -95,6 +95,9 @@ package pu_riscv_bfm_pkg;
 
     // Prepare component dependencies before starting observation.
     function void build_phase(uvm_phase phase);  // Phase supplied by the UVM scheduler.
+      //////////////////////////////////////////////////////////////////////////
+      // Body
+      //////////////////////////////////////////////////////////////////////////
       super.build_phase(phase);
       if (!uvm_config_db#(virtual pu_riscv_bfm_if)::get(this, "", "vif", vif)) begin
         `uvm_fatal("CONFIG", "Missing BFM interface")

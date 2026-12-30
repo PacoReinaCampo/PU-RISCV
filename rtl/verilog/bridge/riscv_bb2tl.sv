@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              BackBone to TileLink bridge                                   //
-//                                                                            //
+//              BackBone to TileLink Bridge                                   //
 ////////////////////////////////////////////////////////////////////////////////
 
 // SPDX-License-Identifier: MIT
@@ -32,18 +32,19 @@ module riscv_bb2tl #(
   // Shared rising clock and asynchronous active-low reset.
   input  logic                       clk,
   input  logic                       rst_l,
-  // BackBone request and completion handshakes.
+  // BackBone request.
   input  logic                       req_valid,
-  input  logic                       rsp_ready,
-  input  logic [           PLEN-1:0] req_addr,
-  output logic                       rsp_valid,
-  input  logic                       req_write,
-  input  logic [         XLEN/8-1:0] req_strb,
-  input  logic [           XLEN-1:0] req_wdata,
-  output logic [           XLEN-1:0] rsp_rdata,
   output logic                       req_ready,
+  input  logic                       req_write,
+  input  logic [           PLEN-1:0] req_addr,
+  input  logic [           XLEN-1:0] req_wdata,
+  input  logic [         XLEN/8-1:0] req_strb,
+  // BackBone response.
+  output logic                       rsp_valid,
+  input  logic                       rsp_ready,
+  output logic [           XLEN-1:0] rsp_rdata,
   output logic                       rsp_error,
-  // TileLink A requests and matching D responses.
+  // TileLink request a.
   output logic                       tl_a_valid,
   input  logic                       tl_a_ready,
   output logic [              3-1:0] tl_a_opcode,
@@ -54,6 +55,7 @@ module riscv_bb2tl #(
   output logic [         XLEN/8-1:0] tl_a_mask,
   output logic [           XLEN-1:0] tl_a_data,
   output logic                       tl_a_corrupt,
+  // TileLink response d.
   input  logic                       tl_d_valid,
   output logic                       tl_d_ready,
   input  logic [              3-1:0] tl_d_opcode,

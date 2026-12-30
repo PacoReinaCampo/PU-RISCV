@@ -82,6 +82,9 @@ package pu_riscv_core_pkg;
     function void write(peripheral_uvm_sequence_item item);  // Observation delivered by the analysis port.
       // The encoded jump displacement is signed and relative to the instruction PC.
       logic [63:0] displacement;
+      //////////////////////////////////////////////////////////////////////////
+      // Body
+      //////////////////////////////////////////////////////////////////////////
       if (item.valid) begin
         if (item.pc[0] !== 1'b0 || item.instr[4:2] === 3'b111) begin
           `uvm_fatal("ISA", "Expected a word-aligned, 32-bit RISC-V instruction")

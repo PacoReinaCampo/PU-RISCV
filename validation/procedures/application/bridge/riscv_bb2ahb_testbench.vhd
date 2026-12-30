@@ -21,8 +21,9 @@
 --   PU-RISCV contributors
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.riscv_bb2ahb_procedures_pkg.all;
 
 -- Exercise both data widths against an independent single-beat responder.
 entity riscv_bb2ahb_testbench is
@@ -38,81 +39,81 @@ architecture test of riscv_bb2ahb_testbench is
   -- Constants
   ------------------------------------------------------------------------------
   -- Keep the reference payload, address and upper byte lane independent of the responder.
-  constant LANES : positive := XLEN / 8;
-  constant TEST_ADDR : std_logic_vector(XLEN - 1 downto 0) := std_logic_vector(resize(unsigned'(x"81A51030"), XLEN));
-  constant WRITE_DATA : std_logic_vector(XLEN - 1 downto 0) := std_logic_vector(resize(unsigned'(x"893D27FC140B56A9"), XLEN));
-  constant READ_DATA : std_logic_vector(XLEN - 1 downto 0) := std_logic_vector(resize(unsigned'(x"E0C5A23D1B96874F"), XLEN));
-  constant ALL_LANES : std_logic_vector(LANES - 1 downto 0) := (others => '1');
-  constant LAST_LANE : std_logic_vector(LANES - 1 downto 0) := std_logic_vector(shift_left(to_unsigned(1, LANES), LANES - 1));
-  constant FULL_SIZE : std_logic_vector(2 downto 0) := std_logic_vector(to_unsigned(2 + XLEN / 64, 3));
-  constant LAST_ADDR : std_logic_vector(XLEN - 1 downto 0) := std_logic_vector(unsigned(TEST_ADDR) + (LANES - 1));
+  constant LANES      : positive                             := XLEN / 8;
+  constant TEST_ADDR  : std_logic_vector(XLEN - 1 downto 0)  := std_logic_vector(resize(unsigned'(x"81A51030"), XLEN));
+  constant WRITE_DATA : std_logic_vector(XLEN - 1 downto 0)  := std_logic_vector(resize(unsigned'(x"893D27FC140B56A9"), XLEN));
+  constant READ_DATA  : std_logic_vector(XLEN - 1 downto 0)  := std_logic_vector(resize(unsigned'(x"E0C5A23D1B96874F"), XLEN));
+  constant ALL_LANES  : std_logic_vector(LANES - 1 downto 0) := (others => '1');
+  constant LAST_LANE  : std_logic_vector(LANES - 1 downto 0) := std_logic_vector(shift_left(to_unsigned(1, LANES), LANES - 1));
+  constant FULL_SIZE  : std_logic_vector(2 downto 0)         := std_logic_vector(to_unsigned(2 + XLEN / 64, 3));
+  constant LAST_ADDR  : std_logic_vector(XLEN - 1 downto 0)  := std_logic_vector(unsigned(TEST_ADDR) + (LANES - 1));
 
   ------------------------------------------------------------------------------
   -- Signals
   ------------------------------------------------------------------------------
   -- Start in reset and drive only the request and response inputs of the bridge.
-  signal clk : std_logic := '0';
-  signal rst_l : std_logic := '0';
-  signal req_valid : std_logic := '0';
-  signal rsp_ready : std_logic := '0';
-  signal req_addr : std_logic_vector(XLEN - 1 downto 0) := (others => '0');
-  signal rsp_valid : std_logic;
-  signal req_write : std_logic := '0';
-  signal req_strb : std_logic_vector(LANES - 1 downto 0) := (others => '0');
-  signal req_wdata : std_logic_vector(XLEN - 1 downto 0) := (others => '0');
-  signal rsp_rdata : std_logic_vector(XLEN - 1 downto 0);
-  signal req_ready : std_logic;
-  signal rsp_error : std_logic;
-  signal ahb4_hsel : std_logic;
-  signal ahb4_haddr : std_logic_vector(XLEN - 1 downto 0);
-  signal ahb4_hwdata : std_logic_vector(XLEN - 1 downto 0);
-  signal ahb4_hrdata : std_logic_vector(XLEN - 1 downto 0) := (others => '0');
-  signal ahb4_hwrite : std_logic;
-  signal ahb4_hsize : std_logic_vector(2 downto 0);
-  signal ahb4_hburst : std_logic_vector(2 downto 0);
-  signal ahb4_hprot : std_logic_vector(3 downto 0);
-  signal ahb4_htrans : std_logic_vector(1 downto 0);
+  signal clk            : std_logic                            := '0';
+  signal rst_l          : std_logic                            := '0';
+  signal req_valid      : std_logic                            := '0';
+  signal req_ready      : std_logic;
+  signal req_write      : std_logic                            := '0';
+  signal req_addr       : std_logic_vector(XLEN - 1 downto 0)  := (others => '0');
+  signal req_wdata      : std_logic_vector(XLEN - 1 downto 0)  := (others => '0');
+  signal req_strb       : std_logic_vector(LANES - 1 downto 0) := (others => '0');
+  signal rsp_valid      : std_logic;
+  signal rsp_ready      : std_logic                            := '0';
+  signal rsp_rdata      : std_logic_vector(XLEN - 1 downto 0);
+  signal rsp_error      : std_logic;
+  signal ahb4_hsel      : std_logic;
+  signal ahb4_haddr     : std_logic_vector(XLEN - 1 downto 0);
+  signal ahb4_htrans    : std_logic_vector(1 downto 0);
+  signal ahb4_hwrite    : std_logic;
+  signal ahb4_hsize     : std_logic_vector(2 downto 0);
+  signal ahb4_hburst    : std_logic_vector(2 downto 0);
+  signal ahb4_hprot     : std_logic_vector(3 downto 0);
   signal ahb4_hmastlock : std_logic;
-  signal ahb4_hreadyin : std_logic;
-  signal ahb4_hreadyout : std_logic := '0';
-  signal ahb4_hresp : std_logic := '0';
+  signal ahb4_hreadyin  : std_logic;
+  signal ahb4_hwdata    : std_logic_vector(XLEN - 1 downto 0);
+  signal ahb4_hrdata    : std_logic_vector(XLEN - 1 downto 0)  := (others => '0');
+  signal ahb4_hreadyout : std_logic                            := '0';
+  signal ahb4_hresp     : std_logic                            := '0';
 
 begin
   ------------------------------------------------------------------------------
   -- Instances
   ------------------------------------------------------------------------------
   -- Connect the selected widths to the two sides of the bridge.
-  u_dut : entity work.riscv_bb2ahb
+  u_dut : component riscv_bb2ahb
     generic map (
       PLEN => XLEN,
       XLEN => XLEN
     )
     port map (
-      clk => clk,
-      rst_l => rst_l,
-      req_valid => req_valid,
-      rsp_ready => rsp_ready,
-      req_addr => req_addr,
-      rsp_valid => rsp_valid,
-      req_write => req_write,
-      req_strb => req_strb,
-      req_wdata => req_wdata,
-      rsp_rdata => rsp_rdata,
-      req_ready => req_ready,
-      rsp_error => rsp_error,
-      ahb4_hsel => ahb4_hsel,
-      ahb4_haddr => ahb4_haddr,
-      ahb4_hwdata => ahb4_hwdata,
-      ahb4_hrdata => ahb4_hrdata,
-      ahb4_hwrite => ahb4_hwrite,
-      ahb4_hsize => ahb4_hsize,
-      ahb4_hburst => ahb4_hburst,
-      ahb4_hprot => ahb4_hprot,
-      ahb4_htrans => ahb4_htrans,
+      clk            => clk,
+      rst_l          => rst_l,
+      req_valid      => req_valid,
+      rsp_ready      => rsp_ready,
+      req_addr       => req_addr,
+      rsp_valid      => rsp_valid,
+      req_write      => req_write,
+      req_strb       => req_strb,
+      req_wdata      => req_wdata,
+      rsp_rdata      => rsp_rdata,
+      req_ready      => req_ready,
+      rsp_error      => rsp_error,
+      ahb4_hsel      => ahb4_hsel,
+      ahb4_haddr     => ahb4_haddr,
+      ahb4_hwdata    => ahb4_hwdata,
+      ahb4_hrdata    => ahb4_hrdata,
+      ahb4_hwrite    => ahb4_hwrite,
+      ahb4_hsize     => ahb4_hsize,
+      ahb4_hburst    => ahb4_hburst,
+      ahb4_hprot     => ahb4_hprot,
+      ahb4_htrans    => ahb4_htrans,
       ahb4_hmastlock => ahb4_hmastlock,
-      ahb4_hreadyin => ahb4_hreadyin,
+      ahb4_hreadyin  => ahb4_hreadyin,
       ahb4_hreadyout => ahb4_hreadyout,
-      ahb4_hresp => ahb4_hresp
+      ahb4_hresp     => ahb4_hresp
     );
 
   ------------------------------------------------------------------------------
@@ -121,59 +122,45 @@ begin
   -- Hold reset for two ticks before exercising the stalled and error cases.
   p_stimulus : process
     ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
+    -- Each bit records one distinct request after its response has been checked.
+    variable scenarios_seen : std_logic_vector(4 downto 0) := (others => '0');
+    variable checked_count  : natural                      := 0;
+
+    ----------------------------------------------------------------------------
     -- Procedures
     ----------------------------------------------------------------------------
-    -- Select the expected bus response without reading the DUT output.
-    function choose(
-      -- The condition chooses between two equally sized transfer fields.
-      flag     : std_logic;
-      on_true  : std_logic_vector;
-      on_false : std_logic_vector
-    ) return std_logic_vector is
-    begin
-      if flag = '1' then
-        return on_true;
-      end if;
-      return on_false;
-    end function choose;
-
-    -- Drive requests while the clock is low and sample after all registered updates.
-    procedure tick is
-    begin
-      wait for 5 ns;
-      clk <= '1';
-      wait for 5 ns;
-      clk <= '0';
-    end procedure tick;
-
     -- One outstanding request, a stalled destination and exactly one response.
-    procedure transfer(
+    procedure transfer (
       -- Select the transfer direction, injected error and single-lane mode.
       write_en : std_logic;
-      failed : std_logic;
-      partial : std_logic
+      failed   : std_logic;
+      partial  : std_logic
     ) is
+      -- Encode the request from the original stimulus, independently of DUT pins.
+      variable scenario : std_logic_vector(2 downto 0);
       -- Derive enabled bytes independently of the outgoing bus mask.
-      variable mask : std_logic_vector(LANES - 1 downto 0);
-      variable address : std_logic_vector(XLEN - 1 downto 0);
+      variable mask      : std_logic_vector(LANES - 1 downto 0);
+      variable address   : std_logic_vector(XLEN - 1 downto 0);
       variable size_code : std_logic_vector(2 downto 0);
     begin
-      mask := ALL_LANES;
-      address := TEST_ADDR;
+      mask      := ALL_LANES;
+      address   := TEST_ADDR;
       size_code := FULL_SIZE;
       if partial = '1' then
-        mask := LAST_LANE;
-        address := LAST_ADDR;
+        mask      := LAST_LANE;
+        address   := LAST_ADDR;
         size_code := std_logic_vector(to_unsigned(0, 3));
       end if;
       -- Issue the upstream request with a nonzero tag where supported.
-      req_addr <= TEST_ADDR;
+      req_addr  <= TEST_ADDR;
       req_valid <= '1';
       req_write <= write_en;
-      req_strb <= choose(write_en, mask, (LANES - 1 downto 0 => '0'));
+      req_strb  <= choose(write_en, mask, (LANES - 1 downto 0 => '0'));
       req_wdata <= WRITE_DATA;
       assert req_ready = '1' report "riscv_bb2ahb mismatch on req_ready" severity failure;
-      tick;
+      tick(clk);
       req_valid <= '0';
       -- Check payload and control on consecutive cycles under backpressure.
       for cycle in 1 to 2 loop
@@ -183,23 +170,23 @@ begin
         assert ahb4_haddr = address report "riscv_bb2ahb mismatch on ahb4_haddr" severity failure;
         assert ahb4_hwrite = write_en report "riscv_bb2ahb mismatch on ahb4_hwrite" severity failure;
         assert ahb4_hsize = size_code report "riscv_bb2ahb mismatch on ahb4_hsize" severity failure;
-        tick;
+        tick(clk);
       end loop;
       ahb4_hreadyout <= '1';
-      tick;
+      tick(clk);
       ahb4_hreadyout <= '0';
-      ahb4_hresp <= failed;
-      ahb4_hrdata <= READ_DATA;
+      ahb4_hresp     <= failed;
+      ahb4_hrdata    <= READ_DATA;
       assert ahb4_hsel = '0' report "riscv_bb2ahb mismatch on ahb4_hsel" severity failure;
       if write_en = '1' then
         assert ahb4_hwdata = WRITE_DATA report "riscv_bb2ahb mismatch on ahb4_hwdata" severity failure;
       end if;
-      tick;
+      tick(clk);
       assert rsp_valid = '0' report "riscv_bb2ahb mismatch on rsp_valid" severity failure;
       ahb4_hreadyout <= '1';
-      tick;
+      tick(clk);
       ahb4_hreadyout <= '0';
-      ahb4_hresp <= '0';
+      ahb4_hresp     <= '0';
       -- Check response identity, data and error propagation before consuming it.
       for cycle in 1 to 2 loop
         assert rsp_valid = '1' report "riscv_bb2ahb mismatch on rsp_valid" severity failure;
@@ -207,28 +194,47 @@ begin
         if write_en = '0' and failed = '0' then
           assert rsp_rdata = READ_DATA report "riscv_bb2ahb mismatch on rsp_rdata" severity failure;
         end if;
-        tick;
+        tick(clk);
       end loop;
       rsp_ready <= '1';
-      tick;
+      tick(clk);
       rsp_ready <= '0';
       assert rsp_valid = '0' report "riscv_bb2ahb mismatch on rsp_valid" severity failure;
       assert ahb4_hsel = '0' report "riscv_bb2ahb mismatch on ahb4_hsel" severity failure;
+      -- Count only completed transfers. A repeated scenario cannot replace a missing one.
+      scenario := write_en & failed & partial;
+      case scenario is
+        when "000" => scenarios_seen(0) := '1'; -- Full read
+        when "100" => scenarios_seen(1) := '1'; -- Full write
+        when "101" => scenarios_seen(2) := '1'; -- Highest byte write
+        when "010" => scenarios_seen(3) := '1'; -- Read error
+        when "110" => scenarios_seen(4) := '1'; -- Write error
+        when others => assert false report "Unexpected bridge scenario" severity failure;
+      end case;
+      checked_count := checked_count + 1;
     end procedure transfer;
 
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
-    tick;
-    tick;
+    tick(clk);
+    tick(clk);
     rst_l <= '1';
-    tick;
+    tick(clk);
     -- Full read and write, top byte write, failed read and failed write.
     transfer('0', '0', '0');
     transfer('1', '0', '0');
     transfer('1', '0', '1');
     transfer('0', '1', '0');
     transfer('1', '1', '0');
-    tick;
-    report "PASS riscv_bb2ahb_testbench XLEN=" & integer'image(XLEN) & " transactions=5" severity note;
+    tick(clk);
+    assert checked_count = 5 report "Unexpected checked bridge transaction count" severity failure;
+    assert scenarios_seen = "11111" report "Missing bridge scenario" severity failure;
+    report "PASS riscv_bb2ahb_testbench XLEN=" & integer'image(XLEN) & " transactions=" & integer'image(checked_count) severity note;
     std.env.finish;
+    -- Keep this one-shot process suspended if the simulator resumes after finish.
+    wait;
   end process p_stimulus;
+
 end architecture test;

@@ -45,9 +45,10 @@ class bfm_readback;
   //////////////////////////////////////////////////////////////////////////////
   // Variables
   //////////////////////////////////////////////////////////////////////////////
+  // Retain the address of the transfer checked by the scoreboard.
   logic [63:0] address;
-  logic [63:0] expected;
-  logic [63:0] actual;
+  logic [63:0] expected;  // Reference value for the next comparison.
+  logic [63:0] actual;  // Response captured from the interface under test.
 
   //////////////////////////////////////////////////////////////////////////////
   // Functions
@@ -65,7 +66,7 @@ endclass
 // Generate the directed reference sequence from the read ordinal.
 class bfm_generator;
   // Derive the expected data independently from the observed response.
-  function logic [63:0] pattern(input int unsigned index);
+  function logic [63:0] pattern(input int unsigned index);  // Select the address-dependent pattern.
     case (index)
       0: begin
         pattern = 64'h0123_4567_dead_beef;
@@ -160,7 +161,7 @@ class bfm_scoreboard;
   endfunction
 
   // Every address must have exactly one successful comparison.
-  function void drain(input int unsigned samples);
+  function void drain(input int unsigned samples);  // Number of transactions expected by the monitor.
     if (checked != 4 || samples != checked || hits != 4'hf) begin
       $fatal(1, "* FAILED: observed %0d checked %0d required 4", samples, checked);
     end

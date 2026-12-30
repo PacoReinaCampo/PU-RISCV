@@ -324,6 +324,7 @@ module pu_riscv_memory_model_ahb4 #(
       // Generate ACK
 
       if (MEM_LATENCY > 0) begin : gen_wait_cycles
+        // Delay completion by the configured number of clock edges.
         always @(posedge hclk, negedge hreset_n) begin : p_wait_cycles
           if (!hreset_n) begin
             ack_latency[u] <= {MEM_LATENCY{1'b1}};
@@ -338,6 +339,7 @@ module pu_riscv_memory_model_ahb4 #(
           end
         end
         assign hready[u] = ack_latency[u][MEM_LATENCY];
+        // Keep the slave ready when the model inserts no wait cycles.
       end else begin : gen_zero_wait
         assign hready[u] = 1'b1;
       end
@@ -356,6 +358,7 @@ module pu_riscv_memory_model_ahb4 #(
         end
       end
 
+      // Commit enabled bytes at the active clock edge.
       always @(posedge hclk) begin : p_write_lanes
         if (hready[u] && htrans[u] != HTRANS_BUSY) begin
           waddr[u] <= haddr[u] & ({PLEN{1'b1}} << $clog2(XLEN / 8));
@@ -377,6 +380,7 @@ module pu_riscv_memory_model_ahb4 #(
         end
       end
 
+      // Keep the write request until the data phase can complete.
       always @(posedge hclk, negedge hreset_n) begin : p_write_pending
         if (!hreset_n) begin
           wreq[u] <= 1'b0;

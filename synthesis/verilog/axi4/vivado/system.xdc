@@ -45,7 +45,7 @@
 # pu_riscv_axi4 (verilog), XC7A200T-SBG484, RV32 and RV64.
 # USER1 exposes the complete module without assigning parallel buses to pads.
 # The buffered TCK clocks the scan registers. A synchronous BUFGCE passes
-# one TCK edge to HCLK for each accepted STEP command. Keep the two paths
+# one TCK edge to hclk for each accepted STEP command. Keep the two paths
 # related for both setup and hold analysis. Use a cable frequency <= 1 MHz.
 create_clock -name jtag_tck -period 1000.000 [get_pins scan_tap/TCK]
 

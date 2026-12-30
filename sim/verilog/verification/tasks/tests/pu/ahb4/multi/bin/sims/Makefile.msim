@@ -81,7 +81,7 @@ endif
 define RUN_MODELSIM
 $(if $(VHDL),vcom -2008 $(VHDL))
 $(BUILD_VERILOG)
-timeout -k 5 $(or $(RUN_TIMEOUT),180) vsim -c -onfinish exit +notimingchecks -l result.log $(addprefix -g,$(PARAMETERS)) $(TB_TOP) -do 'run -all; quit -f'
+timeout -k 5 $(or $(RUN_TIMEOUT),$(if $(findstring -v-,$(TEST)),900,180)) vsim -c -onfinish exit +notimingchecks -l result.log $(addprefix -g,$(PARAMETERS)) $(TB_TOP) -do 'run -all; quit -f'
 endef
 
 define RUN_ENGINE

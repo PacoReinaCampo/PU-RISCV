@@ -40,18 +40,18 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.pu_riscv_pfpu32_rnd.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_pfpu32_rnd_pkg.all;
 
 -- Align the exact significands and apply the sign rule for exact cancellation.
-package pu_riscv_pfpu32_addsub is
+package pu_riscv_pfpu32_addsub_pkg is
 
   ------------------------------------------------------------------------------
   -- Functions
   ------------------------------------------------------------------------------
   -- Sum two signed, scaled magnitudes before rounding.
-  function fp_accumulate(
+  function fp_accumulate (
     -- The exponent pair gives the relative shift. The mode determines the sign of exact zero.
     first           : fp_wide_t;
     second          : fp_wide_t;
@@ -61,16 +61,16 @@ package pu_riscv_pfpu32_addsub is
     other_sign      : std_logic;
     mode            : fp_mode_t
   ) return fp_plan_t;
-end package pu_riscv_pfpu32_addsub;
+end package pu_riscv_pfpu32_addsub_pkg;
 
 -- Implement the datapath operations declared above.
-package body pu_riscv_pfpu32_addsub is
+package body pu_riscv_pfpu32_addsub_pkg is
 
   ------------------------------------------------------------------------------
   -- Functions
   ------------------------------------------------------------------------------
   -- Align the operand of lower weight with sticky information.
-  function fp_accumulate(
+  function fp_accumulate (
     -- Each term carries an independent magnitude, exponent and polarity.
     first           : fp_wide_t;
     second          : fp_wide_t;
@@ -100,7 +100,7 @@ package body pu_riscv_pfpu32_addsub is
     end if;
     if exponent < other_exponent then
       magnitude := fp_jam(magnitude, other_exponent - exponent);
-      exponent := other_exponent;
+      exponent  := other_exponent;
     else
       other_magnitude := fp_jam(other_magnitude, exponent - other_exponent);
     end if;
@@ -110,14 +110,15 @@ package body pu_riscv_pfpu32_addsub is
       magnitude := magnitude - other_magnitude;
     elsif magnitude < other_magnitude then
       magnitude := other_magnitude - magnitude;
-      polarity := other_sign;
+      polarity  := other_sign;
     else
       magnitude := (others => '0');
-      polarity := '0';
+      polarity  := '0';
       if mode = "010" then
         polarity := '1';
       end if;
     end if;
     return fp_pending(magnitude, exponent, polarity);
   end function fp_accumulate;
-end package body pu_riscv_pfpu32_addsub;
+
+end package body pu_riscv_pfpu32_addsub_pkg;

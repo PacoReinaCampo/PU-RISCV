@@ -40,27 +40,27 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.pu_riscv_pfpu32_rnd.all;
-use work.pu_riscv_pfpu64_rnd.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_pfpu32_rnd_pkg.all;
+  use work.pu_riscv_pfpu64_rnd_pkg.all;
 
 -- Couple the widened PFPU32 front end to the double-precision iterative unit and rounder.
 
 entity pu_riscv_pfpu64_top is
   port (
     -- Capture one instruction and its register operands on issue. Busy delays retirement.
-    clk       : in  std_logic;
-    rstn      : in  std_logic;
-    issue_i   : in  std_logic;
-    insn_i    : in  std_logic_vector(31 downto 0);
-    rfa_i     : in  fp_bits_t;
-    rfb_i     : in  fp_bits_t;
-    rfc_i     : in  fp_bits_t;
-    integer_i : in  fp_bits_t;
-    frm_i     : in  fp_mode_t;
-    busy_o    : out std_logic;
-    result_o  : out fp_result_t
+    clk       : in    std_logic;
+    rstn      : in    std_logic;
+    issue_i   : in    std_logic;
+    insn_i    : in    std_logic_vector(31 downto 0);
+    rfa_i     : in    fp_bits_t;
+    rfb_i     : in    fp_bits_t;
+    rfc_i     : in    fp_bits_t;
+    integer_i : in    fp_bits_t;
+    frm_i     : in    fp_mode_t;
+    busy_o    : out   std_logic;
+    result_o  : out   fp_result_t
   );
 end entity pu_riscv_pfpu64_top;
 
@@ -77,14 +77,15 @@ architecture rtl of pu_riscv_pfpu64_top is
   signal start            : std_logic;
   signal accept           : std_logic;
   signal busy             : std_logic;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
   ------------------------------------------------------------------------------
   accept <= issue_i and not busy;
   busy_o <= busy;
-  start <= '1' when accept = '1' and insn_i(6 downto 0) = "1010011" and
-           (insn_i(31 downto 27) = "00011" or insn_i(31 downto 27) = "01011") else '0';
+  start  <= '1' when accept = '1' and insn_i(6 downto 0) = "1010011" and
+              (insn_i(31 downto 27) = "00011" or insn_i(31 downto 27) = "01011") else '0';
 
   -- Use the narrow request interface with the full binary64 extension enabled.
   u_front : entity work.pu_riscv_pfpu32_top
@@ -119,7 +120,6 @@ begin
 
   -- Suppress uncommitted flags until the final digit has been registered.
   p_round : process (all)
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
@@ -138,4 +138,5 @@ begin
       result_o <= plan.direct;
     end if;
   end process p_round;
+
 end architecture rtl;

@@ -90,7 +90,7 @@ module pu_riscv_memory_model_axi4 #(
   input  wire [1:0]                       axi4_aw_valid,
   output reg  [1:0]                       axi4_aw_ready,
 
-  input  wire [1:0][AXI_ID_WIDTH    -1:0] axi4_ar_id,
+  input  wire [1:0][AXI_ID_WIDTH    -1:0] axi4_ar_id,      // AXI read address and request attributes.
   input  wire [1:0][AXI_ADDR_WIDTH  -1:0] axi4_ar_addr,
   input  wire [1:0][                 7:0] axi4_ar_len,
   input  wire [1:0][                 2:0] axi4_ar_size,
@@ -104,14 +104,14 @@ module pu_riscv_memory_model_axi4 #(
   input  wire [1:0]                       axi4_ar_valid,
   output reg  [1:0]                       axi4_ar_ready,
 
-  input  wire [1:0][AXI_DATA_WIDTH  -1:0] axi4_w_data,
+  input  wire [1:0][AXI_DATA_WIDTH  -1:0] axi4_w_data,   // AXI write data and byte enables.
   input  wire [1:0][AXI_STRB_WIDTH  -1:0] axi4_w_strb,
   input  wire [1:0]                       axi4_w_last,
   input  wire [1:0][AXI_USER_WIDTH  -1:0] axi4_w_user,
   input  wire [1:0]                       axi4_w_valid,
   output reg  [1:0]                       axi4_w_ready,
 
-  output reg  [1:0][AXI_ID_WIDTH    -1:0] axi4_r_id,
+  output reg  [1:0][AXI_ID_WIDTH    -1:0] axi4_r_id,     // AXI read responses and returned data.
   output reg  [1:0][AXI_DATA_WIDTH  -1:0] axi4_r_data,
   output reg  [1:0][                 1:0] axi4_r_resp,
   output reg  [1:0]                       axi4_r_last,
@@ -119,7 +119,7 @@ module pu_riscv_memory_model_axi4 #(
   output reg  [1:0]                       axi4_r_valid,
   input  wire [1:0]                       axi4_r_ready,
 
-  output reg  [1:0][AXI_ID_WIDTH    -1:0] axi4_b_id,
+  output reg  [1:0][AXI_ID_WIDTH    -1:0] axi4_b_id,     // AXI write responses.
   output reg  [1:0][                 1:0] axi4_b_resp,
   output reg  [1:0][AXI_USER_WIDTH  -1:0] axi4_b_user,
   output reg  [1:0]                       axi4_b_valid,
@@ -312,12 +312,13 @@ module pu_riscv_memory_model_axi4 #(
   // occupies its slot until accepted, even when the initiator stalls.
   for (genvar u = 0; u < 2; u = u + 1) begin : gen_memory_port
     logic                    have_address;
+    // Record acceptance of the write payload independently of the address.
     logic                    have_data;
-    logic   [      PLEN-1:0] write_addr;
-    logic   [      XLEN-1:0] write_data;
-    logic   [WORD_BYTES-1:0] write_mask;
-    integer                  read_delay;
-    integer                  write_delay;
+    logic   [      PLEN-1:0] write_addr;  // Retain the destination address of the pending write.
+    logic   [      XLEN-1:0] write_data;  // Retain the data until the write completes.
+    logic   [WORD_BYTES-1:0] write_mask;  // Select the bytes enabled by the pending write.
+    integer                  read_delay;  // Delay read completion by the configured number of cycles.
+    integer                  write_delay;  // Delay write completion by the configured number of cycles.
 
     assign axi4_aw_ready[u] = hreset_n && !have_address && !axi4_b_valid[u] && write_delay == 0;
     assign axi4_w_ready[u]  = hreset_n && !have_data && !axi4_b_valid[u] && write_delay == 0;

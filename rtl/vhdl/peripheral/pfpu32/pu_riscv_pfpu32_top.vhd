@@ -40,17 +40,17 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.pu_riscv_pfpu32_rnd.all;
-use work.pu_riscv_pfpu64_rnd.all;
-use work.pu_riscv_pfpu64_cmp.all;
-use work.pu_riscv_pfpu32_f2i.all;
-use work.pu_riscv_pfpu64_f2i.all;
-use work.pu_riscv_pfpu32_i2f.all;
-use work.pu_riscv_pfpu64_i2f.all;
-use work.pu_riscv_pfpu64_addsub.all;
-use work.pu_riscv_pfpu32_muldiv.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_pfpu32_rnd_pkg.all;
+  use work.pu_riscv_pfpu64_rnd_pkg.all;
+  use work.pu_riscv_pfpu64_cmp_pkg.all;
+  use work.pu_riscv_pfpu32_f2i_pkg.all;
+  use work.pu_riscv_pfpu64_f2i_pkg.all;
+  use work.pu_riscv_pfpu32_i2f_pkg.all;
+  use work.pu_riscv_pfpu64_i2f_pkg.all;
+  use work.pu_riscv_pfpu64_addsub_pkg.all;
+  use work.pu_riscv_pfpu32_muldiv_pkg.all;
 
 -- Issue an F or Zfh instruction, extending the same exact datapath for D when enabled.
 
@@ -61,18 +61,18 @@ entity pu_riscv_pfpu32_top is
   );
   port (
     -- Register the instruction, operands and effective rounding controls on issue.
-    clk       : in  std_logic;
-    rstn      : in  std_logic;
-    issue_i   : in  std_logic;
-    insn_i    : in  std_logic_vector(31 downto 0);
-    rfa_i     : in  fp_bits_t;
-    rfb_i     : in  fp_bits_t;
-    rfc_i     : in  fp_bits_t;
-    integer_i : in  fp_bits_t;
-    frm_i     : in  fp_mode_t;
-    plan_o    : out fp_plan_t;
-    format_o  : out fp_format_t;
-    mode_o    : out fp_mode_t
+    clk       : in    std_logic;
+    rstn      : in    std_logic;
+    issue_i   : in    std_logic;
+    insn_i    : in    std_logic_vector(31 downto 0);
+    rfa_i     : in    fp_bits_t;
+    rfb_i     : in    fp_bits_t;
+    rfc_i     : in    fp_bits_t;
+    integer_i : in    fp_bits_t;
+    frm_i     : in    fp_mode_t;
+    plan_o    : out   fp_plan_t;
+    format_o  : out   fp_format_t;
+    mode_o    : out   fp_mode_t
   );
 end entity pu_riscv_pfpu32_top;
 
@@ -82,7 +82,7 @@ architecture rtl of pu_riscv_pfpu32_top is
   -- Functions
   ------------------------------------------------------------------------------
   -- Classify the instruction and prepare either a direct result or a rounding request.
-  function fp_prepare(
+  function fp_prepare (
     -- Integer conversions use int_a while the fused instructions consume three floating-point sources.
     insn  : std_logic_vector(31 downto 0);
     a     : fp_bits_t;
@@ -122,22 +122,22 @@ architecture rtl of pu_riscv_pfpu32_top is
     variable class_index   : natural range 0 to 9;
     variable infinite      : fp_bits_t;
   begin
-    fmt := insn(26 downto 25);
+    fmt   := insn(26 downto 25);
     field := insn(14 downto 12);
-    mode := field;
+    mode  := field;
     if field = "111" then
       mode := frm;
     end if;
-    op := insn(31 downto 27);
-    kind := insn(21 downto 20);
-    fused := insn(6 downto 0) /= "1010011";
-    product := fused or op = "00010";
+    op            := insn(31 downto 27);
+    kind          := insn(21 downto 20);
+    fused         := insn(6 downto 0) /= "1010011";
+    product       := fused or op = "00010";
     source_format := fmt;
     if not fused and op = "01000" then
       source_format := kind;
     end if;
-    lhs := fp_decode(a, source_format);
-    rhs := fp_decode(b, fmt);
+    lhs    := fp_decode(a, source_format);
+    rhs    := fp_decode(b, fmt);
     addend := fp_decode(c, fmt);
     case fmt is
       when "01" => sign_index := 63;
@@ -193,7 +193,7 @@ architecture rtl of pu_riscv_pfpu32_top is
           return fp_direct(result_bits);
         when "00101" | "10100" =>
           unordered := lhs.nan or rhs.nan;
-          equal := (lhs.zero and rhs.zero) or lhs.raw = rhs.raw;
+          equal     := (lhs.zero and rhs.zero) or lhs.raw = rhs.raw;
           if lhs.polarity /= rhs.polarity then
             less := lhs.polarity = '1';
           elsif lhs.polarity = '0' then
@@ -225,10 +225,10 @@ architecture rtl of pu_riscv_pfpu32_top is
           return fp_direct(fp_to_integer(lhs, kind, mode));
         when "11010" =>
           if kind(1) = '0' then
-            polarity := (not kind(0)) and int_a(31);
+            polarity      := (not kind(0)) and int_a(31);
             int_magnitude := resize(fp_magnitude_32(int_a(31 downto 0), polarity), 64);
           else
-            polarity := (not kind(0)) and int_a(63);
+            polarity      := (not kind(0)) and int_a(63);
             int_magnitude := fp_magnitude_64(int_a, polarity);
           end if;
           magnitude := shift_left(resize(int_magnitude, 128), 61);
@@ -242,7 +242,7 @@ architecture rtl of pu_riscv_pfpu32_top is
             end if;
           elsif lhs.infinity then
             result_bits(63 downto 0) := infinite;
-            result_bits(sign_index) := polarity;
+            result_bits(sign_index)  := polarity;
           elsif lhs.zero then
             result_bits(63 downto 0) := fp_encode(fmt, polarity, 0, (others => '0'));
           elsif op = "01011" then
@@ -254,7 +254,7 @@ architecture rtl of pu_riscv_pfpu32_top is
           return fp_direct(result_bits);
         when "00011" =>
           polarity := lhs.polarity xor rhs.polarity;
-          invalid := lhs.signaling or rhs.signaling or (lhs.zero and rhs.zero) or (lhs.infinity and rhs.infinity);
+          invalid  := lhs.signaling or rhs.signaling or (lhs.zero and rhs.zero) or (lhs.infinity and rhs.infinity);
           if invalid or lhs.nan or rhs.nan then
             result_bits(63 downto 0) := fp_canonical_nan(fmt);
             if invalid then
@@ -262,7 +262,7 @@ architecture rtl of pu_riscv_pfpu32_top is
             end if;
           elsif lhs.infinity or rhs.zero then
             result_bits(63 downto 0) := infinite;
-            result_bits(sign_index) := polarity;
+            result_bits(sign_index)  := polarity;
             if not lhs.infinity and rhs.zero then
               result_bits(67) := '1';
             end if;
@@ -278,19 +278,19 @@ architecture rtl of pu_riscv_pfpu32_top is
 
     -- Handle additive and fused special cases before finite exponent alignment.
     -- FMSUB negates the addend. FNMSUB negates the product.
-    invalid := lhs.signaling or rhs.signaling;
+    invalid   := lhs.signaling or rhs.signaling;
     unordered := lhs.nan or rhs.nan;
     if product then
-      invalid := invalid or (lhs.infinity and rhs.zero) or (lhs.zero and rhs.infinity);
+      invalid  := invalid or (lhs.infinity and rhs.zero) or (lhs.zero and rhs.infinity);
       polarity := lhs.polarity xor rhs.polarity;
       if fused then
-        polarity := polarity xor insn(3);
+        polarity        := polarity xor insn(3);
         addend.polarity := addend.polarity xor insn(2);
-        invalid := invalid or addend.signaling;
-        unordered := unordered or addend.nan;
+        invalid         := invalid or addend.signaling;
+        unordered       := unordered or addend.nan;
       end if;
     else
-      addend := rhs;
+      addend          := rhs;
       addend.polarity := rhs.polarity xor op(0);
     end if;
     other_sign := addend.polarity;
@@ -306,11 +306,11 @@ architecture rtl of pu_riscv_pfpu32_top is
       return fp_direct(result_bits);
     elsif lhs.infinity or (product and rhs.infinity) then
       result_bits(63 downto 0) := infinite;
-      result_bits(sign_index) := polarity;
+      result_bits(sign_index)  := polarity;
       return fp_direct(result_bits);
     elsif (not product or fused) and addend.infinity then
       result_bits(63 downto 0) := infinite;
-      result_bits(sign_index) := other_sign;
+      result_bits(sign_index)  := other_sign;
       return fp_direct(result_bits);
     end if;
 
@@ -325,13 +325,13 @@ begin
   p_prepare : process (clk, rstn)
   begin
     if rstn = '0' then
-      plan_o <= FP_IDLE;
+      plan_o   <= FP_IDLE;
       format_o <= "00";
-      mode_o <= "000";
+      mode_o   <= "000";
     elsif rising_edge(clk) then
       if issue_i = '1' then
         if not HAS_DOUBLE and (insn_i(26 downto 25) = "01" or
-          (insn_i(6 downto 0) = "1010011" and insn_i(31 downto 27) = "01000" and insn_i(21 downto 20) = "01")) then
+                               (insn_i(6 downto 0) = "1010011" and insn_i(31 downto 27) = "01000" and insn_i(21 downto 20) = "01")) then
           plan_o <= fp_direct("10000" & fp_canonical_nan("00"));
         else
           plan_o <= fp_prepare(insn_i, rfa_i, rfb_i, rfc_i, integer_i, frm_i);
@@ -345,4 +345,5 @@ begin
       end if;
     end if;
   end process p_prepare;
+
 end architecture rtl;

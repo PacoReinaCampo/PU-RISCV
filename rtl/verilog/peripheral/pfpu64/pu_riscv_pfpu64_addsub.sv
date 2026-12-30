@@ -62,6 +62,9 @@ package pu_riscv_pfpu64_addsub_pkg;
     input logic [2:0] mode,  // Resolved rounding mode.
     input logic [63:0] canonical,  // Canonical NaN for the target precision.
     input logic [63:0] sign_mask);
+    ////////////////////////////////////////////////////////////////////////////
+    // Variables
+    ////////////////////////////////////////////////////////////////////////////
     // Retain the full product until after addition and cancellation.
     logic   [105:0] product;
     logic   [127:0] left;
@@ -82,6 +85,9 @@ package pu_riscv_pfpu64_addsub_pkg;
     logic   [127:0] aligned;
     logic           swap;
     begin
+      //////////////////////////////////////////////////////////////////////////
+      // Body
+      //////////////////////////////////////////////////////////////////////////
       left_negative = x.sign_bit ^ (use_product && y.sign_bit) ^ negate_product;
       right_negative = z.sign_bit ^ negate_addend;
       left_infinite = x.infinity || (use_product && y.infinity);

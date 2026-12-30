@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              BIU to TileLink adapter                                       //
-//                                                                            //
+//              TileLink Bus Interface                                        //
 ////////////////////////////////////////////////////////////////////////////////
 
 // Copyright (c) 2017-2018 by the author(s)
@@ -55,13 +55,11 @@ module pu_riscv_biu2tl #(
   parameter AHB_ADDR_WIDTH = 64,
   parameter AHB_DATA_WIDTH = 64
 ) (
-  // Active-low reset for the bus interface.
-  input wire HRESETn,
-  // Clock for the processor and memory links.
-  input wire HCLK,
+  // Rising bus clock and asynchronous active-low reset.
+  input wire hclk,
+  input wire hresetn,
 
-  // Single outstanding TL-UL source. Legacy width parameters remain for
-  // named instantiations. PLEN and XLEN define address and data widths.
+  // TileLink request a.
   output wire                    tl_a_valid,
   input  wire                    tl_a_ready,
   output wire [             2:0] tl_a_opcode,
@@ -72,6 +70,7 @@ module pu_riscv_biu2tl #(
   output wire [      XLEN/8-1:0] tl_a_mask,
   output wire [        XLEN-1:0] tl_a_data,
   output wire                    tl_a_corrupt,
+  // TileLink response d.
   input  wire                    tl_d_valid,
   output wire                    tl_d_ready,
   input  wire [             2:0] tl_d_opcode,
@@ -179,14 +178,14 @@ module pu_riscv_biu2tl #(
     tl_d_opcode != (writing ? 3'd0 : 3'd1);
   assign biu_adro_o = address;
   assign biu_q_o = tl_d_data;
-  assign biu_stb_ack_o = HRESETn && state == IDLE && biu_stb_i;
+  assign biu_stb_ack_o = hresetn && state == IDLE && biu_stb_i;
   assign biu_ack_o = done && !failed;
   assign biu_err_o = state == REJECT || (done && failed);
   assign biu_d_ack_o = biu_ack_o && writing && beats_left != 0;
 
   // Hold the active beat until the bus returns its response.
-  always @(posedge HCLK or negedge HRESETn) begin : p_transfer
-    if (!HRESETn) begin
+  always @(posedge hclk or negedge hresetn) begin : p_transfer
+    if (!hresetn) begin
       state      <= IDLE;
       beats_left <= '0;
       wrap_mask  <= '0;

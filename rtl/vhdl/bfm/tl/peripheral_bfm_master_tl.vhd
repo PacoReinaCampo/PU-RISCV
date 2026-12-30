@@ -11,7 +11,7 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Bus functional model for the master                           --
---              TileLink interface                                            --
+--              TileLink Bus Interface                                        --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -40,8 +40,8 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- Issue one aligned word command at a time and hold its result until accepted.
 entity peripheral_bfm_master_tl is
@@ -52,39 +52,41 @@ entity peripheral_bfm_master_tl is
     AXI_ID_WIDTH : positive := 10
   );
   port (
-    -- Local command and TileLink A/D handshakes share a clock and reset.
-    hclk         : in  std_logic;
-    hreset_n     : in  std_logic;
-    cmd_valid    : in  std_logic;
-    cmd_ready    : out std_logic;
-    cmd_write    : in  std_logic;
-    cmd_addr     : in  std_logic_vector(PLEN - 1 downto 0);
-    cmd_wdata    : in  std_logic_vector(XLEN - 1 downto 0);
-    cmd_strb     : in  std_logic_vector(XLEN / 8 - 1 downto 0);
-    result_valid : out std_logic;
-    result_ready : in  std_logic;
-    result_rdata : out std_logic_vector(XLEN - 1 downto 0);
-    result_error : out std_logic;
-    tl_a_valid   : out std_logic;
-    tl_a_ready   : in  std_logic;
-    tl_a_opcode  : out std_logic_vector(2 downto 0);
-    tl_a_param   : out std_logic_vector(2 downto 0);
-    tl_a_size    : out std_logic_vector(2 downto 0);
-    tl_a_source  : out std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-    tl_a_address : out std_logic_vector(PLEN - 1 downto 0);
-    tl_a_mask    : out std_logic_vector(XLEN / 8 - 1 downto 0);
-    tl_a_data    : out std_logic_vector(XLEN - 1 downto 0);
-    tl_a_corrupt : out std_logic;
-    tl_d_valid   : in  std_logic;
-    tl_d_ready   : out std_logic;
-    tl_d_opcode  : in  std_logic_vector(2 downto 0);
-    tl_d_param   : in  std_logic_vector(1 downto 0);
-    tl_d_size    : in  std_logic_vector(2 downto 0);
-    tl_d_source  : in  std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-    tl_d_sink    : in  std_logic;
-    tl_d_denied  : in  std_logic;
-    tl_d_data    : in  std_logic_vector(XLEN - 1 downto 0);
-    tl_d_corrupt : in  std_logic
+    -- Rising bus clock and asynchronous active-low reset.
+    hclk         : in    std_logic;
+    hreset_n     : in    std_logic;
+    cmd_valid    : in    std_logic;
+    cmd_ready    : out   std_logic;
+    cmd_write    : in    std_logic;
+    cmd_addr     : in    std_logic_vector(PLEN - 1 downto 0);
+    cmd_wdata    : in    std_logic_vector(XLEN - 1 downto 0);
+    cmd_strb     : in    std_logic_vector(XLEN / 8 - 1 downto 0);
+    result_valid : out   std_logic;
+    result_ready : in    std_logic;
+    result_rdata : out   std_logic_vector(XLEN - 1 downto 0);
+    result_error : out   std_logic;
+    -- TileLink request a.
+    tl_a_valid   : out   std_logic;
+    tl_a_ready   : in    std_logic;
+    tl_a_opcode  : out   std_logic_vector(2 downto 0);
+    tl_a_param   : out   std_logic_vector(2 downto 0);
+    tl_a_size    : out   std_logic_vector(2 downto 0);
+    tl_a_source  : out   std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    tl_a_address : out   std_logic_vector(PLEN - 1 downto 0);
+    tl_a_mask    : out   std_logic_vector(XLEN / 8 - 1 downto 0);
+    tl_a_data    : out   std_logic_vector(XLEN - 1 downto 0);
+    tl_a_corrupt : out   std_logic;
+    -- TileLink response d.
+    tl_d_valid   : in    std_logic;
+    tl_d_ready   : out   std_logic;
+    tl_d_opcode  : in    std_logic_vector(2 downto 0);
+    tl_d_param   : in    std_logic_vector(1 downto 0);
+    tl_d_size    : in    std_logic_vector(2 downto 0);
+    tl_d_source  : in    std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    tl_d_sink    : in    std_logic;
+    tl_d_denied  : in    std_logic;
+    tl_d_data    : in    std_logic_vector(XLEN - 1 downto 0);
+    tl_d_corrupt : in    std_logic
   );
 end entity peripheral_bfm_master_tl;
 
@@ -101,6 +103,7 @@ architecture rtl of peripheral_bfm_master_tl is
   -- Types
   ------------------------------------------------------------------------------
   -- Track ownership on the request, response and local result channels.
+
   type state_t is (STATE_IDLE, STATE_REQUEST, STATE_RESPONSE, STATE_DELIVER);
 
   ------------------------------------------------------------------------------
@@ -108,29 +111,30 @@ architecture rtl of peripheral_bfm_master_tl is
   ------------------------------------------------------------------------------
   -- Retain the current phase until its handshake completes.
   signal state : state_t;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
   ------------------------------------------------------------------------------
   assert XLEN = 32 or XLEN = 64 report "Expected a 32-bit or 64-bit data bus" severity failure;
-  cmd_ready <= hreset_n when state = STATE_IDLE else '0';
+  cmd_ready    <= hreset_n when state = STATE_IDLE else '0';
   result_valid <= hreset_n when state = STATE_DELIVER else '0';
-  tl_a_valid <= hreset_n when state = STATE_REQUEST else '0';
-  tl_a_param <= (others => '0');
-  tl_a_source <= (others => '0');
-  tl_a_size <= std_logic_vector(to_unsigned(WORD_SIZE, 3));
+  tl_a_valid   <= hreset_n when state = STATE_REQUEST else '0';
+  tl_a_param   <= (others => '0');
+  tl_a_source  <= (others => '0');
+  tl_a_size    <= std_logic_vector(to_unsigned(WORD_SIZE, 3));
   tl_a_corrupt <= '0';
-  tl_d_ready <= hreset_n when state = STATE_RESPONSE else '0';
+  tl_d_ready   <= hreset_n when state = STATE_RESPONSE else '0';
 
   -- Capture input payload once and retire the response only after the handshake.
   p_transfer : process (hclk, hreset_n)
   begin
     if hreset_n = '0' then
-      state <= STATE_IDLE;
+      state        <= STATE_IDLE;
       tl_a_address <= (others => '0');
-      tl_a_data <= (others => '0');
-      tl_a_mask <= (others => '0');
-      tl_a_opcode <= (others => '0');
+      tl_a_data    <= (others => '0');
+      tl_a_mask    <= (others => '0');
+      tl_a_opcode  <= (others => '0');
       result_error <= '0';
       result_rdata <= (others => '0');
     elsif rising_edge(hclk) then
@@ -147,14 +151,14 @@ begin
                 tl_a_opcode <= "001";
               end if;
             else
-              tl_a_data <= (others => '0');
-              tl_a_mask <= (others => '1');
+              tl_a_data   <= (others => '0');
+              tl_a_mask   <= (others => '1');
               tl_a_opcode <= OPCODE_GET;
             end if;
             result_rdata <= (others => '0');
             result_error <= '0';
             if unsigned(cmd_addr(WORD_SIZE - 1 downto 0)) /= 0 then
-              state <= STATE_DELIVER;
+              state        <= STATE_DELIVER;
               result_error <= '1';
             else
               state <= STATE_REQUEST;
@@ -184,4 +188,5 @@ begin
       end case;
     end if;
   end process p_transfer;
+
 end architecture rtl;

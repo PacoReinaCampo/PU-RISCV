@@ -160,6 +160,9 @@ package pu_riscv_bu_unit_uvm_pkg;
     task run_phase(uvm_phase phase);  // Current phase supplied by the UVM scheduler.
       // Allocate a fresh transaction on every sample commit.
       unit_sample item;
+      //////////////////////////////////////////////////////////////////////////
+      // Body
+      //////////////////////////////////////////////////////////////////////////
       forever begin
         @(vif.sample_id);
         if (!vif.start_run || vif.run_complete) begin

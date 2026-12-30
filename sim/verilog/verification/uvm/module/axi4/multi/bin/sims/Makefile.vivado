@@ -102,7 +102,7 @@ logic = re.compile(r"(\w+)\s*:\s*std_logic\s*:=\s*'([01])'", re.I)
 bits = {m[1] for m in logic.finditer(generics)}
 generics = logic.sub(r"\1 : integer := \2", generics)
 params = [n + " => " + (f"std_logic'val(2 + {n})" if n in bits else n) for n in names(generics)]
-matrix = re.compile(r"(\w+)\s*:\s*(in|out)?\s*(std_logic_matrix\(([^()]+) downto 0\)\(([^()]+) downto 0\))", re.I)
+matrix = re.compile(r"(\w+)\s*:\s*(in|out)?\s*(std_logic_matrix_t\(([^()]+) downto 0\)\(([^()]+) downto 0\))", re.I)
 refs = {}
 def flatten(match):
     name, direction, typ, rows, cols = match.groups()
@@ -115,7 +115,7 @@ def flatten(match):
     body.append(f"g_{name} : for i in 0 to {rows} generate {lhs} <= {rhs}; end generate;")
     return f"{name} : {direction or 'in'} std_logic_vector((({rows})+1)*{width}-1 downto 0)"
 ports = matrix.sub(flatten, ports)
-if "std_logic_matrix" in ports:
+if "std_logic_matrix_t" in ports:
     raise ValueError("Unsupported matrix declaration")
 if bits or signals or extras:
     pins = [n + " => " + refs.get(n,n) for n in names(ports)]

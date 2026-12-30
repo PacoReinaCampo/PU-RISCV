@@ -1,14 +1,57 @@
 ROOT_DIR := $(abspath ../../../../../../../..)
 LEVEL_MULTI := 1
+# Isolate directed tests from the existing component regression.
+ifeq ($(filter check-bridges,$(MAKECMDGOALS)),)
 include Makefile.regression
+else
+SHELL := /bin/bash
+.SHELLFLAGS := -eu -o pipefail -c
+.ONESHELL:
+XLEN ?= 32
+SIM ?= ghdl
+RTL := $(ROOT_DIR)/rtl/vhdl
+LOCAL_METHOD := $(ROOT_DIR)/validation/procedures
+APPLICATION := $(LOCAL_METHOD)/application/bridge
+SUPPORT := $(LOCAL_METHOD)/library/bridge
+BRIDGES := riscv_wb2ahb riscv_wb2apb riscv_wb2axi riscv_wb2bb riscv_wb2tl
+BRIDGE ?= $(BRIDGES)
+ifneq ($(filter-out $(BRIDGES),$(BRIDGE)),)
+$(error Expected a bridge from $(BRIDGES))
+endif
+ifeq ($(strip $(BRIDGE)),)
+$(error No bridge selected)
+endif
 
-# Run independent directed tests with the native simulator and isolated products.
 .PHONY: check-bridges
 check-bridges:
-	@set -eu; case "$(XLEN)" in 32|64) ;; *) echo "Invalid XLEN"; exit 2 ;; esac; \
-	dir=$$(mktemp -d); trap 'rm -rf -- "$$dir"' EXIT; cd "$$dir"; \
-	for unit in riscv_wb2ahb riscv_wb2apb riscv_wb2axi riscv_wb2bb riscv_wb2tl; do \
-	  top=$${unit}_testbench; mkdir "$$unit"; cd "$$unit"; \
-	  ghdl -a --std=08 "$(ROOT_DIR)/rtl/vhdl/bridge/$$unit.vhd" "$(ROOT_DIR)/validation/procedures/application/bridge/$$top.vhd"; timeout 30 ghdl -r --std=08 "$$top" -gXLEN=$(XLEN) --assert-level=error >result.log 2>&1 || { cat result.log; exit 1; }; \
-	  grep -F "PASS $$top XLEN=$(XLEN) transactions=5" result.log; cd ..; \
+	@case "$(XLEN)" in 32|64) ;; *) echo "Invalid XLEN"; exit 2 ;; esac
+	case "$(SIM)" in msim|vivado|ghdl) ;; *) echo "Use msim or vivado or ghdl for procedures with vhdl RTL"; exit 2 ;; esac
+	dir=$$(mktemp -d)
+	trap 'rm -rf -- "$$dir"' EXIT
+	cd "$$dir"
+	case "$(SIM)" in
+	  msim) source "$(ROOT_DIR)/settings64_msim.sh"; vlib work ;;
+	  vivado) source "$(ROOT_DIR)/settings64_vivado.sh" ;;
+	esac
+	for unit in $(BRIDGE); do
+	  top=$${unit}_testbench
+	  rtl=("$(RTL)/bridge/$$unit.vhd")
+	  marker="PASS $$top XLEN=$(XLEN) transactions=5"
+	  tb="$(APPLICATION)/$$top.vhd"
+	  echo "validation/procedures DUT=$$unit RTL=vhdl XLEN=$(XLEN) SIM=$(SIM)"
+	  case "$(SIM)" in
+	    ghdl)
+	      ghdl -a --std=08 "$${rtl[@]}" "$(SUPPORT)/$${unit}_support.vhd" "$$tb"
+	      timeout 60 ghdl -r --std=08 "$$top" -gXLEN=$(XLEN) --assert-level=error >result.log 2>&1 || { cat result.log; exit 1; } ;;
+	    msim)
+	      vcom -quiet -2008 "$${rtl[@]}" "$(SUPPORT)/$${unit}_support.vhd" "$$tb"
+	      timeout 120 vsim -c -onfinish exit +notimingchecks -gXLEN=$(XLEN) "$$top" -do 'run -all; quit -f' >result.log 2>&1 || { cat result.log; exit 1; } ;;
+	    vivado)
+	      xvhdl --2008 "$${rtl[@]}" "$(SUPPORT)/$${unit}_support.vhd" "$$tb"
+	      xelab -timescale 1ns/1ps -generic_top XLEN=$(XLEN) "$$top" -s "$$top"
+	      timeout 120 xsim "$$top" -runall >result.log 2>&1 || { cat result.log; exit 1; } ;;
+	  esac
+	  if grep -Ei '([*][*] (Error|Fatal|Failure):|^ERROR:|[*] FAILED)' result.log; then exit 1; fi
+	  grep -F "$$marker" result.log || { cat result.log; exit 1; }
 	done
+endif

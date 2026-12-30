@@ -40,8 +40,8 @@
 --   Individual attribution not specified in the original source.
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- Keep the component declaration local to the selected RTL interface.
 architecture mixed of pu_riscv_program_dut is
@@ -55,8 +55,8 @@ architecture mixed of pu_riscv_program_dut is
       PLEN             : integer;
       PARCEL_SIZE      : integer;
       MULT_LATENCY     : integer;
-      HAS_FPU : integer;
-      HAS_MMU : integer;
+      HAS_FPU          : integer;
+      HAS_MMU          : integer;
       IS_RV32E         : integer;
       ICACHE_SIZE      : integer;
       DCACHE_SIZE      : integer;
@@ -65,45 +65,50 @@ architecture mixed of pu_riscv_program_dut is
       MTVEC_DEFAULT    : std_logic_vector(XLEN - 1 downto 0)
     );
     port (
-      -- Clock, reset and bus transactions for the selected processor interface.
-      hresetn       : in  std_logic;
-      hclk          : in  std_logic;
-      pma_cfg_i     : in  std_logic_vector(4 * 14 - 1 downto 0);
-      pma_adr_i     : in  std_logic_vector(4 * XLEN - 1 downto 0);
-      ins_req_valid : out std_logic;
-      ins_req_addr  : out std_logic_vector(XLEN - 1 downto 0);
-      ins_req_wdata : out std_logic_vector(XLEN - 1 downto 0);
-      ins_rsp_rdata : in  std_logic_vector(XLEN - 1 downto 0);
-      ins_req_write : out std_logic;
-      ins_rsp_ready : out std_logic;
-      ins_req_strb  : out std_logic_vector(XLEN/8 - 1 downto 0);
-      ins_rsp_valid : in  std_logic;
-      ins_req_ready : in  std_logic;
-      ins_rsp_error : in  std_logic;
-      dat_req_valid : out std_logic;
-      dat_req_addr  : out std_logic_vector(XLEN - 1 downto 0);
-      dat_req_wdata : out std_logic_vector(XLEN - 1 downto 0);
-      dat_rsp_rdata : in  std_logic_vector(XLEN - 1 downto 0);
-      dat_req_write : out std_logic;
-      dat_rsp_ready : out std_logic;
-      dat_req_strb  : out std_logic_vector(XLEN/8 - 1 downto 0);
-      dat_rsp_valid : in  std_logic;
-      dat_req_ready : in  std_logic;
-      dat_rsp_error : in  std_logic;
-      ext_nmi       : in  std_logic;
-      ext_tint      : in  std_logic;
-      ext_sint      : in  std_logic;
-      ext_int       : in  std_logic_vector(4 - 1 downto 0);
-      dbg_stall     : in  std_logic;
-      dbg_strb      : in  std_logic;
-      dbg_we        : in  std_logic;
-      dbg_addr      : in  std_logic_vector(XLEN - 1 downto 0);
-      dbg_dati      : in  std_logic_vector(XLEN - 1 downto 0);
-      dbg_dato      : out std_logic_vector(XLEN - 1 downto 0);
-      dbg_ack       : out std_logic;
-      dbg_bp        : out std_logic
+      -- Rising bus clock and asynchronous active-low reset.
+      hclk      : in    std_logic;
+      hresetn   : in    std_logic;
+      pma_cfg_i : in    std_logic_vector(4 * 14 - 1 downto 0);
+      pma_adr_i : in    std_logic_vector(4 * XLEN - 1 downto 0);
+      -- Instruction BackBone request.
+      ins_req_valid : out   std_logic;
+      ins_req_ready : in    std_logic;
+      ins_req_write : out   std_logic;
+      ins_req_addr  : out   std_logic_vector(XLEN - 1 downto 0);
+      ins_req_wdata : out   std_logic_vector(XLEN - 1 downto 0);
+      ins_req_strb  : out   std_logic_vector(XLEN / 8 - 1 downto 0);
+      -- Instruction BackBone response.
+      ins_rsp_valid : in    std_logic;
+      ins_rsp_ready : out   std_logic;
+      ins_rsp_rdata : in    std_logic_vector(XLEN - 1 downto 0);
+      ins_rsp_error : in    std_logic;
+      -- Data BackBone request.
+      dat_req_valid : out   std_logic;
+      dat_req_ready : in    std_logic;
+      dat_req_write : out   std_logic;
+      dat_req_addr  : out   std_logic_vector(XLEN - 1 downto 0);
+      dat_req_wdata : out   std_logic_vector(XLEN - 1 downto 0);
+      dat_req_strb  : out   std_logic_vector(XLEN / 8 - 1 downto 0);
+      -- Data BackBone response.
+      dat_rsp_valid : in    std_logic;
+      dat_rsp_ready : out   std_logic;
+      dat_rsp_rdata : in    std_logic_vector(XLEN - 1 downto 0);
+      dat_rsp_error : in    std_logic;
+      ext_nmi       : in    std_logic;
+      ext_tint      : in    std_logic;
+      ext_sint      : in    std_logic;
+      ext_int       : in    std_logic_vector(4 - 1 downto 0);
+      dbg_stall     : in    std_logic;
+      dbg_strb      : in    std_logic;
+      dbg_we        : in    std_logic;
+      dbg_addr      : in    std_logic_vector(XLEN - 1 downto 0);
+      dbg_dati      : in    std_logic_vector(XLEN - 1 downto 0);
+      dbg_dato      : out   std_logic_vector(XLEN - 1 downto 0);
+      dbg_ack       : out   std_logic;
+      dbg_bp        : out   std_logic
     );
   end component;
+
   component pu_riscv_module_bb is
     generic (
       -- Match the word width and implementation parameters to the selected DUT.
@@ -111,8 +116,8 @@ architecture mixed of pu_riscv_program_dut is
       PLEN             : integer;
       PARCEL_SIZE      : integer;
       MULT_LATENCY     : integer;
-      HAS_FPU : integer;
-      HAS_MMU : integer;
+      HAS_FPU          : integer;
+      HAS_MMU          : integer;
       IS_RV32E         : integer;
       ICACHE_SIZE      : integer;
       DCACHE_SIZE      : integer;
@@ -121,45 +126,50 @@ architecture mixed of pu_riscv_program_dut is
       MTVEC_DEFAULT    : std_logic_vector(XLEN - 1 downto 0)
     );
     port (
-      -- Clock, reset and bus transactions for the selected processor interface.
-      hresetn       : in  std_logic;
-      hclk          : in  std_logic;
-      pma_cfg_i     : in  std_logic_vector(4 * 14 - 1 downto 0);
-      pma_adr_i     : in  std_logic_vector(4 * XLEN - 1 downto 0);
-      ins_req_valid : out std_logic;
-      ins_req_addr  : out std_logic_vector(XLEN - 1 downto 0);
-      ins_req_wdata : out std_logic_vector(XLEN - 1 downto 0);
-      ins_rsp_rdata : in  std_logic_vector(XLEN - 1 downto 0);
-      ins_req_write : out std_logic;
-      ins_rsp_ready : out std_logic;
-      ins_req_strb  : out std_logic_vector(XLEN/8 - 1 downto 0);
-      ins_rsp_valid : in  std_logic;
-      ins_req_ready : in  std_logic;
-      ins_rsp_error : in  std_logic;
-      dat_req_valid : out std_logic;
-      dat_req_addr  : out std_logic_vector(XLEN - 1 downto 0);
-      dat_req_wdata : out std_logic_vector(XLEN - 1 downto 0);
-      dat_rsp_rdata : in  std_logic_vector(XLEN - 1 downto 0);
-      dat_req_write : out std_logic;
-      dat_rsp_ready : out std_logic;
-      dat_req_strb  : out std_logic_vector(XLEN/8 - 1 downto 0);
-      dat_rsp_valid : in  std_logic;
-      dat_req_ready : in  std_logic;
-      dat_rsp_error : in  std_logic;
-      ext_nmi       : in  std_logic;
-      ext_tint      : in  std_logic;
-      ext_sint      : in  std_logic;
-      ext_int       : in  std_logic_vector(4 - 1 downto 0);
-      dbg_stall     : in  std_logic;
-      dbg_strb      : in  std_logic;
-      dbg_we        : in  std_logic;
-      dbg_addr      : in  std_logic_vector(XLEN - 1 downto 0);
-      dbg_dati      : in  std_logic_vector(XLEN - 1 downto 0);
-      dbg_dato      : out std_logic_vector(XLEN - 1 downto 0);
-      dbg_ack       : out std_logic;
-      dbg_bp        : out std_logic
+      -- Rising bus clock and asynchronous active-low reset.
+      hclk      : in    std_logic;
+      hresetn   : in    std_logic;
+      pma_cfg_i : in    std_logic_vector(4 * 14 - 1 downto 0);
+      pma_adr_i : in    std_logic_vector(4 * XLEN - 1 downto 0);
+      -- Instruction BackBone request.
+      ins_req_valid : out   std_logic;
+      ins_req_ready : in    std_logic;
+      ins_req_write : out   std_logic;
+      ins_req_addr  : out   std_logic_vector(XLEN - 1 downto 0);
+      ins_req_wdata : out   std_logic_vector(XLEN - 1 downto 0);
+      ins_req_strb  : out   std_logic_vector(XLEN / 8 - 1 downto 0);
+      -- Instruction BackBone response.
+      ins_rsp_valid : in    std_logic;
+      ins_rsp_ready : out   std_logic;
+      ins_rsp_rdata : in    std_logic_vector(XLEN - 1 downto 0);
+      ins_rsp_error : in    std_logic;
+      -- Data BackBone request.
+      dat_req_valid : out   std_logic;
+      dat_req_ready : in    std_logic;
+      dat_req_write : out   std_logic;
+      dat_req_addr  : out   std_logic_vector(XLEN - 1 downto 0);
+      dat_req_wdata : out   std_logic_vector(XLEN - 1 downto 0);
+      dat_req_strb  : out   std_logic_vector(XLEN / 8 - 1 downto 0);
+      -- Data BackBone response.
+      dat_rsp_valid : in    std_logic;
+      dat_rsp_ready : out   std_logic;
+      dat_rsp_rdata : in    std_logic_vector(XLEN - 1 downto 0);
+      dat_rsp_error : in    std_logic;
+      ext_nmi       : in    std_logic;
+      ext_tint      : in    std_logic;
+      ext_sint      : in    std_logic;
+      ext_int       : in    std_logic_vector(4 - 1 downto 0);
+      dbg_stall     : in    std_logic;
+      dbg_strb      : in    std_logic;
+      dbg_we        : in    std_logic;
+      dbg_addr      : in    std_logic_vector(XLEN - 1 downto 0);
+      dbg_dati      : in    std_logic_vector(XLEN - 1 downto 0);
+      dbg_dato      : out   std_logic_vector(XLEN - 1 downto 0);
+      dbg_ack       : out   std_logic;
+      dbg_bp        : out   std_logic
     );
   end component;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -173,8 +183,8 @@ begin
         PLEN             => XLEN,
         PARCEL_SIZE      => 32,
         MULT_LATENCY     => MULT_LATENCY,
-      HAS_FPU => HAS_FPU,
-      HAS_MMU => HAS_MMU,
+        HAS_FPU          => HAS_FPU,
+        HAS_MMU          => HAS_MMU,
         IS_RV32E         => 0,
         ICACHE_SIZE      => ICACHE_SIZE,
         DCACHE_SIZE      => DCACHE_SIZE,
@@ -220,6 +230,7 @@ begin
         dbg_ack       => dbg_ack,
         dbg_bp        => open
       );
+
   end generate gen_pu;
 
   -- Exercise the module wrapper when selected at elaboration.
@@ -231,8 +242,8 @@ begin
         PLEN             => XLEN,
         PARCEL_SIZE      => 32,
         MULT_LATENCY     => MULT_LATENCY,
-      HAS_FPU => HAS_FPU,
-      HAS_MMU => HAS_MMU,
+        HAS_FPU          => HAS_FPU,
+        HAS_MMU          => HAS_MMU,
         IS_RV32E         => 0,
         ICACHE_SIZE      => ICACHE_SIZE,
         DCACHE_SIZE      => DCACHE_SIZE,
@@ -278,5 +289,7 @@ begin
         dbg_ack       => dbg_ack,
         dbg_bp        => open
       );
+
   end generate gen_module;
+
 end architecture;

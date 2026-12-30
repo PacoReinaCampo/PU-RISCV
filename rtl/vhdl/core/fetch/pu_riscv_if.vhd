@@ -39,11 +39,10 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-
-use work.pu_riscv_vhdl_pkg.all;
-use work.vhdl_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_vhdl_pkg.all;
+  use work.vhdl_pkg.all;
 
 -- Instruction parcel alignment, prediction and fetch exceptions.
 entity pu_riscv_if is
@@ -57,42 +56,42 @@ entity pu_riscv_if is
     -- Startup addresses and processor configuration.
     PC_INIT : std_logic_vector(63 downto 0) := X"0000000080000000";
     HAS_RVC : std_logic                     := '1'
-    );
+  );
   port (
     -- Reset and clock connections.
-    rstn : in std_logic;                -- Reset
-    clk : in std_logic;                 -- Pipeline clock
+    rstn : in    std_logic; -- Reset
+    clk  : in    std_logic; -- Pipeline clock
     -- Decode backpressure.
-    id_stall : in std_logic;
+    id_stall : in    std_logic;
 
     -- Next fetch address control.
-    if_stall_nxt_pc      : in std_logic;
-    if_parcel            : in std_logic_vector(PARCEL_SIZE-1 downto 0);
-    if_parcel_pc         : in std_logic_vector(XLEN-1 downto 0);
-    if_parcel_valid      : in std_logic_vector(PARCEL_SIZE/16-1 downto 0);
-    if_parcel_misaligned : in std_logic;
-    if_parcel_page_fault : in std_logic;
+    if_stall_nxt_pc      : in    std_logic;
+    if_parcel            : in    std_logic_vector(PARCEL_SIZE - 1 downto 0);
+    if_parcel_pc         : in    std_logic_vector(XLEN - 1 downto 0);
+    if_parcel_valid      : in    std_logic_vector(PARCEL_SIZE / 16 - 1 downto 0);
+    if_parcel_misaligned : in    std_logic;
+    if_parcel_page_fault : in    std_logic;
 
-    if_instr : out std_logic_vector(ILEN-1 downto 0);      -- Instruction out
-    if_bubble : out std_logic;     -- Insert bubble in the pipe (NOP instruction)
-    if_exception : out std_logic_vector(EXCEPTION_SIZE-1 downto 0);  -- Exceptions
+    if_instr     : out   std_logic_vector(ILEN - 1 downto 0);           -- Instruction out
+    if_bubble    : out   std_logic;                                     -- Insert bubble in the pipe (NOP instruction)
+    if_exception : out   std_logic_vector(EXCEPTION_SIZE - 1 downto 0); -- Exceptions
 
-    bp_bp_predict : in std_logic_vector(1 downto 0);   -- Branch Prediction bits
-    if_bp_predict : out std_logic_vector(1 downto 0);  -- push down the pipe
+    bp_bp_predict : in    std_logic_vector(1 downto 0); -- Branch Prediction bits
+    if_bp_predict : out   std_logic_vector(1 downto 0); -- push down the pipe
 
-    bu_flush : in std_logic;            -- flush pipe & load new program counter
-    st_flush : in std_logic;
-    du_flush : in std_logic;            -- flush pipe after debug exit
+    bu_flush : in    std_logic; -- flush pipe & load new program counter
+    st_flush : in    std_logic;
+    du_flush : in    std_logic; -- flush pipe after debug exit
 
-    bu_nxt_pc : in std_logic_vector(XLEN-1 downto 0);  -- Branch Unit Next Program Counter
-    st_nxt_pc : in std_logic_vector(XLEN-1 downto 0);  -- State Next Program Counter
+    bu_nxt_pc : in    std_logic_vector(XLEN - 1 downto 0); -- Branch Unit Next Program Counter
+    st_nxt_pc : in    std_logic_vector(XLEN - 1 downto 0); -- State Next Program Counter
 
-    if_nxt_pc : out std_logic_vector(XLEN-1 downto 0);  -- next Program Counter
-    if_stall : out std_logic;   -- stall instruction fetch BIU (cache/bus-interface)
-    if_flush : out std_logic;   -- flush instruction fetch BIU (cache/bus-interface)
-    if_pc           : out std_logic_vector(XLEN-1 downto 0);
-    if_parcel_error : in  std_logic                         := '0'
-    );
+    if_nxt_pc       : out   std_logic_vector(XLEN - 1 downto 0); -- next Program Counter
+    if_stall        : out   std_logic;                           -- stall instruction fetch BIU (cache/bus-interface)
+    if_flush        : out   std_logic;                           -- flush instruction fetch BIU (cache/bus-interface)
+    if_pc           : out   std_logic_vector(XLEN - 1 downto 0);
+    if_parcel_error : in    std_logic := '0'
+  );
 end pu_riscv_if;
 
 -- Buffer incoming parcels and associate each decoded instruction with its fetch address.
@@ -109,14 +108,15 @@ architecture rtl of pu_riscv_if is
   signal count        : natural range 0 to 3;
   signal used         : natural range 0 to 2;
   signal skip_lower   : std_logic;
-  signal pd_pc        : std_logic_vector(XLEN-1 downto 0);
-  signal branch_pc    : std_logic_vector(XLEN-1 downto 0);
-  signal target       : std_logic_vector(XLEN-1 downto 0);
-  signal immb         : std_logic_vector(XLEN-1 downto 0);
-  signal immj         : std_logic_vector(XLEN-1 downto 0);
+  signal pd_pc        : std_logic_vector(XLEN - 1 downto 0);
+  signal branch_pc    : std_logic_vector(XLEN - 1 downto 0);
+  signal target       : std_logic_vector(XLEN - 1 downto 0);
+  signal immb         : std_logic_vector(XLEN - 1 downto 0);
+  signal immj         : std_logic_vector(XLEN - 1 downto 0);
   signal pd_instr     : std_logic_vector(31 downto 0);
   signal branch_taken : std_logic;
   signal flushes      : std_logic;
+
   -- Expose predecode fields for the mixed-language observation interface.
   signal active_parcel        : std_logic_vector(31 downto 0);
   signal parcel_sr_valid      : std_logic_vector(2 downto 0);
@@ -128,7 +128,7 @@ architecture rtl of pu_riscv_if is
   signal address_fault        : std_logic;
   signal access_fault         : std_logic;
   signal opcode               : std_logic_vector(6 downto 2);
-  signal next_address         : std_logic_vector(XLEN-1 downto 0);
+  signal next_address         : std_logic_vector(XLEN - 1 downto 0);
   signal clear_queue          : std_logic;
   signal stall_queue          : std_logic;
 
@@ -137,7 +137,7 @@ architecture rtl of pu_riscv_if is
   ------------------------------------------------------------------------------
   -- Expand RV32C/RV64C for the execution pipeline. Reserved encodings remain illegal.
   -- Only control transfers use internal suffix 01 to retain their two-byte link or fall-through.
-  function expand_c(
+  function expand_c (
     -- The input parcel holds a compressed instruction.
     c : std_logic_vector(15 downto 0)
   ) return std_logic_vector is
@@ -155,14 +155,14 @@ architecture rtl of pu_riscv_if is
     variable cb       : std_logic_vector(8 downto 0);
     variable selector : std_logic_vector(4 downto 0);
   begin
-    result := "11111111111111111111111111111111";
-    rd := c(11 downto 7);
-    rs := c(6 downto 2);
-    base := "01" & c(9 downto 7);
+    result   := "11111111111111111111111111111111";
+    rd       := c(11 downto 7);
+    rs       := c(6 downto 2);
+    base     := "01" & c(9 downto 7);
     data_reg := "01" & c(4 downto 2);
-    ci := (6 downto 0 => c(12)) & c(6 downto 2);
-    cj := c(12) & c(8) & c(10 downto 9) & c(6) & c(7) & c(2) & c(11) & c(5 downto 3) & '0';
-    cb := c(12) & c(6 downto 5) & c(2) & c(11 downto 10) & c(4 downto 3) & '0';
+    ci       := (6 downto 0 => c(12)) & c(6 downto 2);
+    cj       := c(12) & c(8) & c(10 downto 9) & c(6) & c(7) & c(2) & c(11) & c(5 downto 3) & '0';
+    cb       := c(12) & c(6 downto 5) & c(2) & c(11 downto 10) & c(4 downto 3) & '0';
     selector := c(1 downto 0) & c(15 downto 13);
     case selector is
       when "00000" =>
@@ -341,29 +341,28 @@ begin
   ------------------------------------------------------------------------------
   -- Body
   ------------------------------------------------------------------------------
-  flushes <= bu_flush or st_flush or du_flush;
-  target <= st_nxt_pc when st_flush = '1' else bu_nxt_pc when flushes = '1' else branch_pc;
-  active_parcel <= parcels(31 downto 0);
-  parcel_sr_valid <= "111" when count = 3 else "011" when count = 2 else "001" when count = 1 else "000";
+  flushes              <= bu_flush or st_flush or du_flush;
+  target               <= st_nxt_pc when st_flush = '1' else bu_nxt_pc when flushes = '1' else branch_pc;
+  active_parcel        <= parcels(31 downto 0);
+  parcel_sr_valid      <= "111" when count = 3 else "011" when count = 2 else "001" when count = 1 else "000";
   is_32bit_instruction <= active_parcel(1) and active_parcel(0);
   -- A fault on the first halfword is complete even if its data is unknown.
-  first_fault <= faults(0) or misaligned(0) or bus_errors(0);
-  short_op <= first_fault or (HAS_RVC and not is_32bit_instruction);
-  pd_bubble <= not parcel_sr_valid(0) or (not parcel_sr_valid(1) and not short_op);
-  used <= 0 when pd_bubble = '1' else 1 when short_op = '1' else 2;
-  page_fault <= faults(0) or (not short_op and faults(1));
+  first_fault   <= faults(0) or misaligned(0) or bus_errors(0);
+  short_op      <= first_fault or (HAS_RVC and not is_32bit_instruction);
+  pd_bubble     <= not parcel_sr_valid(0) or (not parcel_sr_valid(1) and not short_op);
+  used          <= 0 when pd_bubble = '1' else 1 when short_op = '1' else 2;
+  page_fault    <= faults(0) or (not short_op and faults(1));
   address_fault <= misaligned(0) or (not short_op and misaligned(1));
-  access_fault <= bus_errors(0) or (not short_op and bus_errors(1));
-  stall_queue <= '1' when id_stall = '1' or (count = 3 and flushes = '0') else '0';
-  clear_queue <= flushes or (branch_taken and not id_stall);
-  if_stall <= stall_queue;
-  if_flush <= clear_queue;
-  if_nxt_pc <= next_address;
+  access_fault  <= bus_errors(0) or (not short_op and bus_errors(1));
+  stall_queue   <= '1' when id_stall = '1' or (count = 3 and flushes = '0') else '0';
+  clear_queue   <= flushes or (branch_taken and not id_stall);
+  if_stall      <= stall_queue;
+  if_flush      <= clear_queue;
+  if_nxt_pc     <= next_address;
 
   -- Bus requests stay word aligned. A redirect to the upper halfword skips
   -- the lower half once, including at the end of a cache line or a page.
-  p_fetch_queue : process(clk, rstn)
-
+  p_fetch_queue : process (clk, rstn)
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
@@ -371,55 +370,55 @@ begin
     variable remaining : natural range 0 to 3;
   begin
     if rstn = '0' then
-      next_address <= PC_INIT(XLEN-1 downto 2) & "00";
-      pd_pc <= PC_INIT(XLEN-1 downto 0);
-      skip_lower <= PC_INIT(1);
-      count <= 0;
-      parcels <= (others => '0');
-      faults <= (others => '0');
-      misaligned <= (others => '0');
-      bus_errors <= (others => '0');
+      next_address <= PC_INIT(XLEN - 1 downto 2) & "00";
+      pd_pc        <= PC_INIT(XLEN - 1 downto 0);
+      skip_lower   <= PC_INIT(1);
+      count        <= 0;
+      parcels      <= (others => '0');
+      faults       <= (others => '0');
+      misaligned   <= (others => '0');
+      bus_errors   <= (others => '0');
     elsif rising_edge(clk) then
       if clear_queue = '1' then
-        next_address <= target(XLEN-1 downto 2) & "00";
-        pd_pc <= target;
-        skip_lower <= target(1);
-        count <= 0;
-        parcels <= (others => '0');
-        faults <= (others => '0');
-        misaligned <= (others => '0');
-        bus_errors <= (others => '0');
+        next_address <= target(XLEN - 1 downto 2) & "00";
+        pd_pc        <= target;
+        skip_lower   <= target(1);
+        count        <= 0;
+        parcels      <= (others => '0');
+        faults       <= (others => '0');
+        misaligned   <= (others => '0');
+        bus_errors   <= (others => '0');
       else
         if if_stall_nxt_pc = '0' then
           next_address <= std_logic_vector(unsigned(next_address) + 4);
         end if;
         if id_stall = '0' then
-          remaining := count - used;
-          pd_pc <= std_logic_vector(unsigned(pd_pc) + 2 * used);
-          count <= remaining;
-          parcels <= std_logic_vector(shift_right(unsigned(parcels), 16 * used));
-          faults <= std_logic_vector(shift_right(unsigned(faults), used));
+          remaining  := count - used;
+          pd_pc      <= std_logic_vector(unsigned(pd_pc) + 2 * used);
+          count      <= remaining;
+          parcels    <= std_logic_vector(shift_right(unsigned(parcels), 16 * used));
+          faults     <= std_logic_vector(shift_right(unsigned(faults), used));
           misaligned <= std_logic_vector(shift_right(unsigned(misaligned), used));
           bus_errors <= std_logic_vector(shift_right(unsigned(bus_errors), used));
           if stall_queue = '0' and if_parcel_valid(1 downto 0) = "11" then
             skip_lower <= '0';
             if skip_lower = '1' then
-              parcels <= x"00000000" & if_parcel(31 downto 16);
-              count <= 1;
-              faults <= "00" & if_parcel_page_fault;
+              parcels    <= x"00000000" & if_parcel(31 downto 16);
+              count      <= 1;
+              faults     <= "00" & if_parcel_page_fault;
               misaligned <= "00" & if_parcel_misaligned;
               bus_errors <= "00" & if_parcel_error;
             elsif remaining = 1 then
-              parcels <= if_parcel(31 downto 0) & parcels(used*16+15 downto used*16);
-              count <= 3;
-              faults <= if_parcel_page_fault & if_parcel_page_fault & faults(used);
+              parcels    <= if_parcel(31 downto 0) & parcels(used * 16 + 15 downto used * 16);
+              count      <= 3;
+              faults     <= if_parcel_page_fault & if_parcel_page_fault & faults(used);
               misaligned <= if_parcel_misaligned & if_parcel_misaligned & misaligned(used);
               bus_errors <= if_parcel_error & if_parcel_error & bus_errors(used);
             else
-              pd_pc <= if_parcel_pc;
-              parcels <= x"0000" & if_parcel(31 downto 0);
-              count <= 2;
-              faults <= '0' & if_parcel_page_fault & if_parcel_page_fault;
+              pd_pc      <= if_parcel_pc;
+              parcels    <= x"0000" & if_parcel(31 downto 0);
+              count      <= 2;
+              faults     <= '0' & if_parcel_page_fault & if_parcel_page_fault;
               misaligned <= '0' & if_parcel_misaligned & if_parcel_misaligned;
               bus_errors <= '0' & if_parcel_error & if_parcel_error;
             end if;
@@ -437,39 +436,38 @@ begin
               x"FFFFFFFF" when is_32bit_instruction = '0' else active_parcel;
 
   -- Capture instruction, address and matching exceptions together.
-  p_fetch_output : process(clk, rstn)
+  p_fetch_output : process (clk, rstn)
   begin
     if rstn = '0' then
-      if_pc <= PC_INIT(XLEN-1 downto 0);
-      if_instr <= INSTR_NOP(ILEN-1 downto 0);
-      if_bubble <= '1';
+      if_pc        <= PC_INIT(XLEN - 1 downto 0);
+      if_instr     <= INSTR_NOP(ILEN - 1 downto 0);
+      if_bubble    <= '1';
       if_exception <= (others => '0');
     elsif rising_edge(clk) then
       if flushes = '1' then
-        if_pc <= target;
-        if_instr <= INSTR_NOP(ILEN-1 downto 0);
-        if_bubble <= '1';
+        if_pc        <= target;
+        if_instr     <= INSTR_NOP(ILEN - 1 downto 0);
+        if_bubble    <= '1';
         if_exception <= (others => '0');
       elsif id_stall = '0' then
-        if_pc <= pd_pc;
-        if_instr <= std_logic_vector(resize(unsigned(pd_instr), ILEN));
-        if_bubble <= pd_bubble;
-        if_exception <= (others => '0');
-        if_exception(CAUSE_INSTRUCTION_PAGE_FAULT) <= not pd_bubble and page_fault;
-        if_exception(CAUSE_MISALIGNED_INSTRUCTION) <= not pd_bubble and address_fault;
+        if_pc                                        <= pd_pc;
+        if_instr                                     <= std_logic_vector(resize(unsigned(pd_instr), ILEN));
+        if_bubble                                    <= pd_bubble;
+        if_exception                                 <= (others => '0');
+        if_exception(CAUSE_INSTRUCTION_PAGE_FAULT)   <= not pd_bubble and page_fault;
+        if_exception(CAUSE_MISALIGNED_INSTRUCTION)   <= not pd_bubble and address_fault;
         if_exception(CAUSE_INSTRUCTION_ACCESS_FAULT) <= not pd_bubble and access_fault;
       end if;
     end if;
   end process p_fetch_output;
 
-  immb <= ((XLEN-1 downto 12 => pd_instr(31)) & pd_instr(7) & pd_instr(30 downto 25) & pd_instr(11 downto 8) & '0');
-  immj <= ((XLEN-1 downto 20 => pd_instr(31)) & pd_instr(19 downto 12) & pd_instr(20) & pd_instr(30 downto 25) & pd_instr(24 downto 21) & '0');
+  immb <= ((XLEN - 1 downto 12 => pd_instr(31)) & pd_instr(7) & pd_instr(30 downto 25) & pd_instr(11 downto 8) & '0');
+  immj <= ((XLEN - 1 downto 20 => pd_instr(31)) & pd_instr(19 downto 12) & pd_instr(20) & pd_instr(30 downto 25) & pd_instr(24 downto 21) & '0');
 
   opcode <= pd_instr(6 downto 2);
 
   -- Branch and Jump prediction
   p_predict_branch : process (bp_bp_predict(1), immb, immj, opcode, pd_bubble, pd_pc)
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
@@ -480,7 +478,7 @@ begin
     case (prediction) is
       when (OPC0_JAL) =>
         branch_taken <= '1';
-        branch_pc    <= std_logic_vector(unsigned(pd_pc)+unsigned(immj));
+        branch_pc    <= std_logic_vector(unsigned(pd_pc) + unsigned(immj));
       when (OPC0_BRANCH) =>
         -- if this CPU has a Branch Predict Unit, then use it's prediction
         -- otherwise assume backwards jumps taken, forward jumps not taken
@@ -489,7 +487,7 @@ begin
         else
           branch_taken <= immb(31);
         end if;
-        branch_pc <= std_logic_vector(unsigned(pd_pc)+unsigned(immb));
+        branch_pc <= std_logic_vector(unsigned(pd_pc) + unsigned(immb));
       when others =>
         branch_taken <= '0';
         branch_pc    <= (others => 'X');

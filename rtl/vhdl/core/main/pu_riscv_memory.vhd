@@ -39,10 +39,9 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-
-use work.vhdl_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.vhdl_pkg.all;
 
 -- Memory stage result and exception propagation.
 entity pu_riscv_memory is
@@ -56,38 +55,38 @@ entity pu_riscv_memory is
 
     -- Startup addresses and processor configuration.
     PC_INIT : std_logic_vector(63 downto 0) := X"0000000080000000"
-    );
+  );
   port (
     -- Reset and clock connections.
-    rstn : in std_logic;
-    clk  : in std_logic;
+    rstn : in    std_logic;
+    clk  : in    std_logic;
 
     -- Writeback stage backpressure.
-    wb_stall : in std_logic;
+    wb_stall : in    std_logic;
 
     -- Program counter
-    ex_pc  : in  std_logic_vector(XLEN-1 downto 0);
-    mem_pc : out std_logic_vector(XLEN-1 downto 0);
+    ex_pc  : in    std_logic_vector(XLEN - 1 downto 0);
+    mem_pc : out   std_logic_vector(XLEN - 1 downto 0);
 
     -- Execution stage status.
-    ex_bubble  : in  std_logic;
-    ex_instr   : in  std_logic_vector(ILEN-1 downto 0);
-    mem_bubble : out std_logic;
-    mem_instr  : out std_logic_vector(ILEN-1 downto 0);
+    ex_bubble  : in    std_logic;
+    ex_instr   : in    std_logic_vector(ILEN - 1 downto 0);
+    mem_bubble : out   std_logic;
+    mem_instr  : out   std_logic_vector(ILEN - 1 downto 0);
 
     -- Execution exception vector.
-    ex_exception  : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-    wb_exception  : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-    mem_exception : out std_logic_vector(EXCEPTION_SIZE-1 downto 0);
+    ex_exception  : in    std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+    wb_exception  : in    std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+    mem_exception : out   std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
 
     -- From EX
-    ex_r     : in std_logic_vector(XLEN-1 downto 0);
-    dmem_adr : in std_logic_vector(XLEN-1 downto 0);
+    ex_r     : in    std_logic_vector(XLEN - 1 downto 0);
+    dmem_adr : in    std_logic_vector(XLEN - 1 downto 0);
 
     -- To WB
-    mem_r      : out std_logic_vector(XLEN-1 downto 0);
-    mem_memadr : out std_logic_vector(XLEN-1 downto 0)
-    );
+    mem_r      : out   std_logic_vector(XLEN - 1 downto 0);
+    mem_memadr : out   std_logic_vector(XLEN - 1 downto 0)
+  );
 end pu_riscv_memory;
 
 -- Carry instruction metadata and exceptions alongside the memory result.
@@ -97,7 +96,7 @@ architecture rtl of pu_riscv_memory is
   -- Signals
   ------------------------------------------------------------------------------
   -- Exceptions entering writeback.
-  signal mem_exception_signal : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
+  signal mem_exception_signal : std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
 
 begin
   ------------------------------------------------------------------------------
@@ -107,7 +106,7 @@ begin
   p_pipeline_pc : process (clk, rstn)
   begin
     if (rstn = '0') then
-      mem_pc <= PC_INIT(XLEN-1 downto 0);
+      mem_pc <= PC_INIT(XLEN - 1 downto 0);
     elsif rising_edge(clk) then
       if (wb_stall = '0') then
         mem_pc <= ex_pc;

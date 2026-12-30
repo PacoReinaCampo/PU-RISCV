@@ -40,31 +40,31 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.pu_riscv_pfpu32_rnd.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_pfpu32_rnd_pkg.all;
 
 -- Classify boxed binary16 and binary32 inputs and normalize the subnormal significand.
-package pu_riscv_pfpu32_cmp is
+package pu_riscv_pfpu32_cmp_pkg is
 
   ------------------------------------------------------------------------------
   -- Functions
   ------------------------------------------------------------------------------
   -- Return a normalized significand and the special-value classification.
-  function fp_decode_narrow(
+  function fp_decode_narrow (
     -- Inspect the register encoding using the source precision.
     bits : fp_bits_t;
     fmt  : fp_format_t
   ) return fp_parts_t;
-end package pu_riscv_pfpu32_cmp;
+end package pu_riscv_pfpu32_cmp_pkg;
 
 -- Implement the datapath operations declared above.
-package body pu_riscv_pfpu32_cmp is
+package body pu_riscv_pfpu32_cmp_pkg is
   ------------------------------------------------------------------------------
   -- Functions
   ------------------------------------------------------------------------------
   -- Replace malformed narrow boxes with the canonical quiet NaN before decoding.
-  function fp_decode_narrow(
+  function fp_decode_narrow (
     -- Inspect the register encoding using the source precision.
     bits : fp_bits_t;
     fmt  : fp_format_t
@@ -75,7 +75,7 @@ package body pu_riscv_pfpu32_cmp is
     -- Normalize subnormals by shifting the significand and reducing the exponent.
     variable parts  : fp_parts_t;
     variable biased : natural range 0 to 2047;
-    variable count  : natural range 0 to 52   := 0;
+    variable count  : natural range 0 to 52 := 0;
   begin
     ----------------------------------------------------------------------------
     -- Body
@@ -88,20 +88,20 @@ package body pu_riscv_pfpu32_cmp is
     parts.mantissa := (others => '0');
     case fmt is
       when "10" =>
-        parts.polarity := parts.raw(15);
-        biased := to_integer(unsigned(parts.raw(14 downto 10)));
+        parts.polarity               := parts.raw(15);
+        biased                       := to_integer(unsigned(parts.raw(14 downto 10)));
         parts.mantissa(51 downto 42) := unsigned(parts.raw(9 downto 0));
       when others =>
-        parts.polarity := parts.raw(31);
-        biased := to_integer(unsigned(parts.raw(30 downto 23)));
+        parts.polarity               := parts.raw(31);
+        biased                       := to_integer(unsigned(parts.raw(30 downto 23)));
         parts.mantissa(51 downto 29) := unsigned(parts.raw(22 downto 0));
     end case;
-    parts.zero := biased = 0 and parts.mantissa = 0;
+    parts.zero      := biased = 0 and parts.mantissa = 0;
     parts.subnormal := biased = 0 and not parts.zero;
-    parts.infinity := biased = fp_bias(fmt) * 2 + 1 and parts.mantissa = 0;
-    parts.nan := biased = fp_bias(fmt) * 2 + 1 and parts.mantissa /= 0;
+    parts.infinity  := biased = fp_bias(fmt) * 2 + 1 and parts.mantissa = 0;
+    parts.nan       := biased = fp_bias(fmt) * 2 + 1 and parts.mantissa /= 0;
     parts.signaling := parts.nan and parts.mantissa(51) = '0';
-    parts.exponent := biased - fp_bias(fmt);
+    parts.exponent  := biased - fp_bias(fmt);
     if parts.zero then
       parts.exponent := -2048;
     elsif parts.subnormal then
@@ -117,4 +117,5 @@ package body pu_riscv_pfpu32_cmp is
     end if;
     return parts;
   end function fp_decode_narrow;
-end package body pu_riscv_pfpu32_cmp;
+
+end package body pu_riscv_pfpu32_cmp_pkg;

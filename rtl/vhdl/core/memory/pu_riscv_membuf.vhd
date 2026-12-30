@@ -39,11 +39,10 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use ieee.math_real.all;
-
-use work.vhdl_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use ieee.math_real.all;
+  use work.vhdl_pkg.all;
 
 -- Pending data access tracking and request buffering.
 entity pu_riscv_membuf is
@@ -51,28 +50,28 @@ entity pu_riscv_membuf is
     -- Storage depth and queue dimensions.
     DEPTH : integer := 2;
     DBITS : integer := 64
-    );
+  );
   port (
     -- Reset and clock connections.
-    rst_ni : in std_logic;
-    clk_i  : in std_logic;
+    rst_ni : in    std_logic;
+    clk_i  : in    std_logic;
 
-    clr_i : in std_logic;               -- clear pending requests
-    ena_i : in std_logic;
+    clr_i : in    std_logic;               -- clear pending requests
+    ena_i : in    std_logic;
 
     -- CPU side
-    req_i : in std_logic;
-    d_i   : in std_logic_vector(DBITS-1 downto 0);
+    req_i : in    std_logic;
+    d_i   : in    std_logic_vector(DBITS - 1 downto 0);
 
     -- Memory system side
-    req_o : out std_logic;
-    ack_i : in  std_logic;
-    q_o   : out std_logic_vector(DBITS-1 downto 0);
+    req_o : out   std_logic;
+    ack_i : in    std_logic;
+    q_o   : out   std_logic_vector(DBITS - 1 downto 0);
 
     -- Queue status flags.
-    empty_o : out std_logic;
-    full_o  : out std_logic
-    );
+    empty_o : out   std_logic;
+    full_o  : out   std_logic
+  );
 end pu_riscv_membuf;
 
 -- Track acknowledged requests separately from outstanding accesses.
@@ -87,32 +86,32 @@ architecture rtl of pu_riscv_membuf is
       DBITS                  : integer := 32;
       ALMOST_EMPTY_THRESHOLD : integer := 0;
       ALMOST_FULL_THRESHOLD  : integer := 2
-      );
+    );
     port (
-      rst_ni : in std_logic;            -- asynchronous, active low reset
-      clk_i : in std_logic;             -- rising edge triggered clock
+      rst_ni : in    std_logic; -- asynchronous, active low reset
+      clk_i  : in    std_logic; -- rising edge triggered clock
 
-      clr_i : in std_logic;  -- clear all queue entries (synchronous reset)
-      ena_i : in std_logic;             -- clock enable
+      clr_i : in    std_logic; -- clear all queue entries (synchronous reset)
+      ena_i : in    std_logic; -- clock enable
 
-      we_i : in std_logic;                           -- Queue write enable
-      d_i : in std_logic_vector(DBITS-1 downto 0);   -- Queue write data
+      we_i : in    std_logic;                            -- Queue write enable
+      d_i  : in    std_logic_vector(DBITS - 1 downto 0); -- Queue write data
 
-      re_i : in std_logic;                            -- Queue read enable
-      q_o : out std_logic_vector(DBITS-1 downto 0);   -- Queue read data
+      re_i : in    std_logic;                            -- Queue read enable
+      q_o  : out   std_logic_vector(DBITS - 1 downto 0); -- Queue read data
 
-      empty_o : out std_logic;          -- Queue is empty
-      full_o : out std_logic;           -- Queue is full
-      almost_empty_o : out std_logic;   -- Programmable almost empty
-      almost_full_o : out std_logic     -- Programmable almost full
-      );
+      empty_o        : out   std_logic; -- Queue is empty
+      full_o         : out   std_logic; -- Queue is full
+      almost_empty_o : out   std_logic; -- Programmable almost empty
+      almost_full_o  : out   std_logic  -- Programmable almost full
+    );
   end component;
 
   ------------------------------------------------------------------------------
   -- Signals
   ------------------------------------------------------------------------------
   -- Payload returned by the queue.
-  signal queue_q  : std_logic_vector(DBITS-1 downto 0);
+  signal queue_q  : std_logic_vector(DBITS - 1 downto 0);
   signal queue_we : std_logic;
   signal queue_re : std_logic;
 
@@ -133,7 +132,7 @@ begin
       DBITS                  => DBITS,
       ALMOST_EMPTY_THRESHOLD => 0,
       ALMOST_FULL_THRESHOLD  => DEPTH
-      )
+    )
     port map (
       rst_ni         => rst_ni,
       clk_i          => clk_i,
@@ -147,11 +146,10 @@ begin
       full_o         => full_o,
       almost_empty_o => open,
       almost_full_o  => open
-      );
+    );
 
   -- control signals
   p_track_pending_access : process (clk_i, rst_ni)
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
@@ -167,9 +165,9 @@ begin
         req_ack := req_i & ack_i;
         case (req_ack) is
           when "01" =>
-            access_pending <= std_logic_vector(unsigned(access_pending)-(access_pending'range => '1'));
+            access_pending <= std_logic_vector(unsigned(access_pending) - (access_pending'range => '1'));
           when "10" =>
-            access_pending <= std_logic_vector(unsigned(access_pending)+(access_pending'range => '1'));
+            access_pending <= std_logic_vector(unsigned(access_pending) + (access_pending'range => '1'));
           when others =>
             -- do nothing
             null;

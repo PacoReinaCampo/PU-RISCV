@@ -229,10 +229,11 @@ module pu_riscv_memory_model_apb4 #(
   // The target inserts MEM_LATENCY ACCESS wait cycles on each port.
   for (genvar port = 0; port < 2; port++) begin : gen_apb_target
     integer                            wait_count;
+    // Index the bytes enabled within the current data word.
     integer                            lane;
-    logic                              active;
-    logic   [PLEN+XLEN+WORD_BYTES+3:0] request;
-    wire    [PLEN+XLEN+WORD_BYTES+3:0] payload;
+    logic                              active;  // Keep track of an outstanding transaction.
+    logic   [PLEN+XLEN+WORD_BYTES+3:0] request;  // Qualify the current transfer before sampling its payload.
+    wire    [PLEN+XLEN+WORD_BYTES+3:0] payload;  // Preserve the complete transfer payload.
     assign payload = {paddr[port], pwdata[port], pstrb[port], pwrite[port], pprot[port]};
     assign pready[port] = active && wait_count == 0;
     assign

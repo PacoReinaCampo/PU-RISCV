@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              APB to Wishbone bridge                                        //
-//                                                                            //
+//              APB4 to WishBone Bridge                                       //
 ////////////////////////////////////////////////////////////////////////////////
 
 // SPDX-License-Identifier: MIT
@@ -31,27 +31,31 @@ module riscv_apb2wb #(
   // Shared rising clock and asynchronous active-low reset.
   input  logic              clk,
   input  logic              rst_l,
-  // APB setup, access and selected byte lanes.
+  // APB4 selection and control.
   input  logic              psel,
   input  logic              penable,
-  input  logic [  PLEN-1:0] paddr,
-  input  logic [     3-1:0] pprot,
   input  logic              pwrite,
-  input  logic [XLEN/8-1:0] pstrb,
+  input  logic [     3-1:0] pprot,
+  // APB4 address, write data and byte strobes.
+  input  logic [  PLEN-1:0] paddr,
   input  logic [  XLEN-1:0] pwdata,
+  input  logic [XLEN/8-1:0] pstrb,
+  // APB4 read data and response.
   output logic [  XLEN-1:0] prdata,
   output logic              pready,
   output logic              pslverr,
-  // Classic Wishbone byte address, lane selects and termination.
-  output logic [  PLEN-1:0] wb_adr_o,
-  output logic [  XLEN-1:0] wb_dat_o,
-  output logic [XLEN/8-1:0] wb_sel_o,
-  output logic              wb_we_o,
+  // WishBone control and address.
   output logic              wb_cyc_o,
   output logic              wb_stb_o,
+  output logic              wb_we_o,
+  output logic [  PLEN-1:0] wb_adr_o,
+  output logic [XLEN/8-1:0] wb_sel_o,
   output logic [     3-1:0] wb_cti_o,
   output logic [     2-1:0] wb_bte_o,
+  // WishBone data.
   input  logic [  XLEN-1:0] wb_dat_i,
+  output logic [  XLEN-1:0] wb_dat_o,
+  // WishBone termination and flow control.
   input  logic              wb_ack_i,
   input  logic              wb_err_i,
   input  logic [     3-1:0] wb_rty_i

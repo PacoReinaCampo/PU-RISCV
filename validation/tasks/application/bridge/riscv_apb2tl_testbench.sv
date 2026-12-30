@@ -47,16 +47,21 @@ module riscv_apb2tl_testbench #(
   //////////////////////////////////////////////////////////////////////////////
   // Signals
   //////////////////////////////////////////////////////////////////////////////
+  // Track only transfers that reached the end of response and drain checks.
+  integer       completed_transfers = 0;
+  // Index by {write_en, failed, partial} to detect missing or repeated scenarios.
+  logic   [7:0] checked_scenarios = '0;
+
   // Start in reset and drive only the request and response inputs of the bridge.
   logic               clk = 1'b0;
   logic               rst_l = 1'b0;
   logic               psel = 1'b0;
   logic               penable = 1'b0;
-  logic [ XLEN - 1:0] paddr = '0;
-  logic [        2:0] pprot = '0;
   logic               pwrite = 1'b0;
-  logic [LANES - 1:0] pstrb = '0;
+  logic [        2:0] pprot = '0;
+  logic [ XLEN - 1:0] paddr = '0;
   logic [ XLEN - 1:0] pwdata = '0;
+  logic [LANES - 1:0] pstrb = '0;
   logic [ XLEN - 1:0] prdata;
   logic               pready;
   logic               pslverr;
@@ -123,103 +128,8 @@ module riscv_apb2tl_testbench #(
     .tl_d_corrupt(tl_d_corrupt)
   );
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Tasks
-  //////////////////////////////////////////////////////////////////////////////
-  // Drive requests while the clock is low and sample after all registered updates.
-  task automatic tick;
-    #5 clk = 1'b1;
-    #5 clk = 1'b0;
-  endtask
-
-  // One outstanding request, a stalled destination and exactly one response.
-  task automatic transfer(input logic write_en,  // Set for writes and clear for reads.
-                          input logic failed,  // Inject a downstream error response.
-                          input logic partial);  // Select just the most significant byte lane.
-    // Derive enabled bytes independently of the outgoing bus mask.
-    logic [LANES - 1:0] mask;
-    mask = ALL_LANES;
-    if (partial) begin
-      mask = LAST_LANE;
-    end
-    // Issue the upstream request with a nonzero tag where supported.
-    psel   = 1'b1;
-    paddr  = TEST_ADDR;
-    pwrite = write_en;
-    pstrb  = (write_en ? mask : '0);
-    pwdata = WRITE_DATA;
-    tick();
-    penable = 1'b1;
-    tick();
-    // Check payload and control on consecutive cycles under backpressure.
-    repeat (2) begin
-      if (pready !== 1'b0) begin
-        $fatal(1, "riscv_apb2tl mismatch on pready");
-      end
-      if (tl_a_valid !== 1'b1) begin
-        $fatal(1, "riscv_apb2tl mismatch on tl_a_valid");
-      end
-      if (tl_a_address !== TEST_ADDR) begin
-        $fatal(1, "riscv_apb2tl mismatch on tl_a_address");
-      end
-      if (tl_a_size !== FULL_SIZE) begin
-        $fatal(1, "riscv_apb2tl mismatch on tl_a_size");
-      end
-      if (tl_a_opcode !== (write_en ? (partial ? TL_PUT_PARTIAL : TL_PUT_FULL) : TL_GET)) begin
-        $fatal(1, "riscv_apb2tl mismatch on tl_a_opcode");
-      end
-      if (tl_a_mask !== mask) begin
-        $fatal(1, "riscv_apb2tl mismatch on tl_a_mask");
-      end
-      if (tl_a_source !== 10'd0) begin
-        $fatal(1, "riscv_apb2tl mismatch on tl_a_source");
-      end
-      if (write_en) begin
-        if (tl_a_data !== WRITE_DATA) begin
-          $fatal(1, "riscv_apb2tl mismatch on tl_a_data");
-        end
-      end
-      tick();
-    end
-    tl_a_ready = 1'b1;
-    tick();
-    tl_a_ready = 1'b0;
-    if (tl_a_valid !== 1'b0) begin
-      $fatal(1, "riscv_apb2tl mismatch on tl_a_valid");
-    end
-    if (tl_d_ready !== 1'b1) begin
-      $fatal(1, "riscv_apb2tl mismatch on tl_d_ready");
-    end
-    tl_d_valid   = 1'b1;
-    tl_d_data    = READ_DATA;
-    tl_d_opcode  = (write_en ? TL_ACCESS_ACK : TL_ACCESS_ACK_DATA);
-    tl_d_size    = FULL_SIZE;
-    tl_d_denied  = failed;
-    tl_d_corrupt = failed && !write_en;
-    tick();
-    tl_d_valid = 1'b0;
-    // Check response identity, data and error propagation before consuming it.
-    if (pready !== 1'b1) begin
-      $fatal(1, "riscv_apb2tl mismatch on pready");
-    end
-    if (pslverr !== failed) begin
-      $fatal(1, "riscv_apb2tl mismatch on pslverr");
-    end
-    if (!write_en && !failed) begin
-      if (prdata !== READ_DATA) begin
-        $fatal(1, "riscv_apb2tl mismatch on prdata");
-      end
-    end
-    tick();
-    psel    = 1'b0;
-    penable = 1'b0;
-    if (pready !== 1'b0) begin
-      $fatal(1, "riscv_apb2tl mismatch on pready");
-    end
-    if (tl_a_valid !== 1'b0) begin
-      $fatal(1, "riscv_apb2tl mismatch on tl_a_valid");
-    end
-  endtask
+  // Attach only the local bridge tasks to this instance.
+  `include "riscv_apb2tl_support.svh"
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
@@ -238,7 +148,11 @@ module riscv_apb2tl_testbench #(
     transfer(1'b0, 1'b1, 1'b0);
     transfer(1'b1, 1'b1, 1'b0);
     tick();
-    $display("PASS riscv_apb2tl_testbench XLEN=%0d transactions=5", XLEN);
+    // Require successful read, full and partial writes, and both error responses.
+    if (completed_transfers !== 5 || checked_scenarios !== 8'h75) begin
+      $fatal(1, "Incomplete bridge coverage: transactions=%0d scenarios=%b", completed_transfers, checked_scenarios);
+    end
+    $display("PASS riscv_apb2tl_testbench XLEN=%0d transactions=%0d", XLEN, completed_transfers);
     $finish;
   end
 endmodule

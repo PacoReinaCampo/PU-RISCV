@@ -40,9 +40,9 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.pu_riscv_du_unit_procedures_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_du_unit_procedures_pkg.all;
 
 -- Drive and sample the du DUT directly at RV32 or RV64.
 entity pu_riscv_du_unit_testbench is
@@ -75,29 +75,29 @@ architecture test of pu_riscv_du_unit_testbench is
   signal dbg_stall     : std_logic;
   signal dbg_strb      : std_logic;
   signal dbg_we        : std_logic;
-  signal dbg_addr      : std_logic_vector(PLEN-1 downto 0);
-  signal dbg_dati      : std_logic_vector(XLEN-1 downto 0);
-  signal du_dati_rf    : std_logic_vector(XLEN-1 downto 0);
-  signal du_dati_frf   : std_logic_vector(XLEN-1 downto 0);
-  signal st_csr_rval   : std_logic_vector(XLEN-1 downto 0);
-  signal if_pc         : std_logic_vector(XLEN-1 downto 0);
-  signal id_pc         : std_logic_vector(XLEN-1 downto 0);
-  signal ex_pc         : std_logic_vector(XLEN-1 downto 0);
-  signal bu_nxt_pc     : std_logic_vector(XLEN-1 downto 0);
+  signal dbg_addr      : std_logic_vector(PLEN - 1 downto 0);
+  signal dbg_dati      : std_logic_vector(XLEN - 1 downto 0);
+  signal du_dati_rf    : std_logic_vector(XLEN - 1 downto 0);
+  signal du_dati_frf   : std_logic_vector(XLEN - 1 downto 0);
+  signal st_csr_rval   : std_logic_vector(XLEN - 1 downto 0);
+  signal if_pc         : std_logic_vector(XLEN - 1 downto 0);
+  signal id_pc         : std_logic_vector(XLEN - 1 downto 0);
+  signal ex_pc         : std_logic_vector(XLEN - 1 downto 0);
+  signal bu_nxt_pc     : std_logic_vector(XLEN - 1 downto 0);
   signal bu_flush      : std_logic;
   signal st_flush      : std_logic;
-  signal if_instr      : std_logic_vector(ILEN-1 downto 0);
-  signal mem_instr     : std_logic_vector(ILEN-1 downto 0);
+  signal if_instr      : std_logic_vector(ILEN - 1 downto 0);
+  signal mem_instr     : std_logic_vector(ILEN - 1 downto 0);
   signal if_bubble     : std_logic;
   signal mem_bubble    : std_logic;
-  signal mem_exception : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-  signal mem_memadr    : std_logic_vector(XLEN-1 downto 0);
+  signal mem_exception : std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+  signal mem_memadr    : std_logic_vector(XLEN - 1 downto 0);
   signal dmem_ack      : std_logic;
   signal ex_stall      : std_logic;
   signal du_exceptions : std_logic_vector(31 downto 0);
 
   -- Sample only the component outputs.
-  signal dbg_dato     : std_logic_vector(XLEN-1 downto 0);
+  signal dbg_dato     : std_logic_vector(XLEN - 1 downto 0);
   signal dbg_ack      : std_logic;
   signal dbg_bp       : std_logic;
   signal du_stall     : std_logic;
@@ -107,8 +107,8 @@ architecture test of pu_riscv_du_unit_testbench is
   signal du_we_frf    : std_logic;
   signal du_we_csr    : std_logic;
   signal du_we_pc     : std_logic;
-  signal du_addr      : std_logic_vector(DU_ADDR_SIZE-1 downto 0);
-  signal du_dato      : std_logic_vector(XLEN-1 downto 0);
+  signal du_addr      : std_logic_vector(DU_ADDR_SIZE - 1 downto 0);
+  signal du_dato      : std_logic_vector(XLEN - 1 downto 0);
   signal du_ie        : std_logic_vector(31 downto 0);
 
   ------------------------------------------------------------------------------
@@ -127,18 +127,19 @@ architecture test of pu_riscv_du_unit_testbench is
       7 => x"0000000000000000",  -- dbg_bp
       8 => x"0000000000000000",  -- dbg_dato
       9 => x"0000000000000000",  -- du_ie
-      10 => x"0000000000000001",  -- du_stall
-      11 => x"0000000000000000",  -- du_we_frf
-      12 => x"0000000000000000",  -- du_we_pc
-      13 => x"0000000000000000",  -- du_we_csr
-      14 => x"0000000000000000",  -- dbg_ack
-      15 => x"0000000000000001",  -- dbg_ack
-      16 => x"0000000000000000",  -- dbg_ack
-      17 => x"0000000000000001",  -- du_flush
-      18 => x"0000000000000000",  -- du_flush
+      10 => x"0000000000000001", -- du_stall
+      11 => x"0000000000000000", -- du_we_frf
+      12 => x"0000000000000000", -- du_we_pc
+      13 => x"0000000000000000", -- du_we_csr
+      14 => x"0000000000000000", -- dbg_ack
+      15 => x"0000000000000001", -- dbg_ack
+      16 => x"0000000000000000", -- dbg_ack
+      17 => x"0000000000000001", -- du_flush
+      18 => x"0000000000000000", -- du_flush
       19 => x"0000000000000000"  -- du_stall
     );
   end function expected_rv32;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -208,13 +209,12 @@ begin
 
   -- Own the stimulus, completed samples and expected sequence selection.
   p_verify : process
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- The monitor must supply exactly one value for every oracle entry.
     variable observed : expected_array_t(1 to 19);
-    variable count    : natural                   := 0;
+    variable count    : natural := 0;
 
     ----------------------------------------------------------------------------
     -- Procedures
@@ -232,42 +232,42 @@ begin
     -- Apply directed transactions and capture responses after settling.
     procedure exercise is
     begin
-      rstn <= '0';
-      clk <= '0';
-      dbg_stall <= '0';
-      dbg_strb <= '0';
-      dbg_we <= '0';
-      dbg_addr <= (others => '0');
-      dbg_dati <= (others => '0');
-      du_dati_rf <= (others => '0');
-      du_dati_frf <= (others => '0');
-      st_csr_rval <= (others => '0');
-      if_pc <= (others => '0');
-      id_pc <= (others => '0');
-      ex_pc <= (others => '0');
-      bu_nxt_pc <= (others => '0');
-      bu_flush <= '0';
-      st_flush <= '0';
-      if_instr <= (others => '0');
-      mem_instr <= (others => '0');
-      if_bubble <= '0';
-      mem_bubble <= '0';
+      rstn          <= '0';
+      clk           <= '0';
+      dbg_stall     <= '0';
+      dbg_strb      <= '0';
+      dbg_we        <= '0';
+      dbg_addr      <= (others => '0');
+      dbg_dati      <= (others => '0');
+      du_dati_rf    <= (others => '0');
+      du_dati_frf   <= (others => '0');
+      st_csr_rval   <= (others => '0');
+      if_pc         <= (others => '0');
+      id_pc         <= (others => '0');
+      ex_pc         <= (others => '0');
+      bu_nxt_pc     <= (others => '0');
+      bu_flush      <= '0';
+      st_flush      <= '0';
+      if_instr      <= (others => '0');
+      mem_instr     <= (others => '0');
+      if_bubble     <= '0';
+      mem_bubble    <= '0';
       mem_exception <= (others => '0');
-      mem_memadr <= (others => '0');
-      dmem_ack <= '0';
-      ex_stall <= '0';
+      mem_memadr    <= (others => '0');
+      dmem_ack      <= '0';
+      ex_stall      <= '0';
       du_exceptions <= (others => '0');
       tick;
       tick;
-      rstn <= '1';
+      rstn          <= '1';
       wait for 1 ns;
 
       -- A stalled debug write selects only the CSR bank.
       dbg_stall <= '1';
-      dbg_we <= '1';
-      dbg_strb <= '1';
-      dbg_addr <= std_logic_vector(to_unsigned(16#2340#, PLEN));
-      dbg_dati <= std_logic_vector(to_unsigned(16#13579BDF#, XLEN));
+      dbg_we    <= '1';
+      dbg_strb  <= '1';
+      dbg_addr  <= std_logic_vector(to_unsigned(16#2340#, PLEN));
+      dbg_dati  <= std_logic_vector(to_unsigned(16#13579BDF#, XLEN));
       tick;
       monitor(du_stall_dly, observed, count);
       monitor(du_we_csr, observed, count);
@@ -289,19 +289,23 @@ begin
       tick;
       monitor(dbg_ack, observed, count);
       dbg_strb <= '0';
-      dbg_we <= '0';
+      dbg_we   <= '0';
       tick;
       monitor(dbg_ack, observed, count);
 
       -- Releasing a stalled processor with an exception pending requests a flush.
       du_exceptions <= std_logic_vector(to_unsigned(4, 32));
-      dbg_stall <= '0';
+      dbg_stall     <= '0';
       wait for 1 ns;
       monitor(du_flush, observed, count);
       tick;
       monitor(du_flush, observed, count);
       monitor(du_stall, observed, count);
     end procedure exercise;
+
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
     exercise;
     if XLEN = 32 then
@@ -314,4 +318,5 @@ begin
     std.env.finish;
     wait;
   end process p_verify;
+
 end architecture test;

@@ -40,9 +40,9 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.pu_riscv_lsu_unit_procedures_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_lsu_unit_procedures_pkg.all;
 
 -- Drive and sample the lsu DUT directly at RV32 or RV64.
 entity pu_riscv_lsu_unit_testbench is
@@ -70,26 +70,26 @@ architecture test of pu_riscv_lsu_unit_testbench is
   signal clk             : std_logic;
   signal ex_stall        : std_logic;
   signal id_bubble       : std_logic;
-  signal id_instr        : std_logic_vector(ILEN-1 downto 0);
-  signal id_exception    : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-  signal ex_exception    : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-  signal mem_exception   : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-  signal wb_exception    : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-  signal op_a            : std_logic_vector(XLEN-1 downto 0);
-  signal op_b            : std_logic_vector(XLEN-1 downto 0);
+  signal id_instr        : std_logic_vector(ILEN - 1 downto 0);
+  signal id_exception    : std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+  signal ex_exception    : std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+  signal mem_exception   : std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+  signal wb_exception    : std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+  signal op_a            : std_logic_vector(XLEN - 1 downto 0);
+  signal op_b            : std_logic_vector(XLEN - 1 downto 0);
   signal st_xlen         : std_logic_vector(1 downto 0);
   signal dmem_ack        : std_logic;
-  signal dmem_q          : std_logic_vector(XLEN-1 downto 0);
+  signal dmem_q          : std_logic_vector(XLEN - 1 downto 0);
   signal dmem_misaligned : std_logic;
   signal dmem_page_fault : std_logic;
 
   -- Sample only the component outputs.
   signal lsu_stall     : std_logic;
   signal lsu_bubble    : std_logic;
-  signal lsu_r         : std_logic_vector(XLEN-1 downto 0);
-  signal lsu_exception : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-  signal dmem_adr      : std_logic_vector(XLEN-1 downto 0);
-  signal dmem_d        : std_logic_vector(XLEN-1 downto 0);
+  signal lsu_r         : std_logic_vector(XLEN - 1 downto 0);
+  signal lsu_exception : std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+  signal dmem_adr      : std_logic_vector(XLEN - 1 downto 0);
+  signal dmem_d        : std_logic_vector(XLEN - 1 downto 0);
   signal dmem_req      : std_logic;
   signal dmem_we       : std_logic;
   signal dmem_size     : std_logic_vector(2 downto 0);
@@ -110,15 +110,16 @@ architecture test of pu_riscv_lsu_unit_testbench is
       7 => x"0000000000000000",  -- lsu_r
       8 => x"0000000000000000",  -- lsu_stall
       9 => x"0000000000000001",  -- dmem_req
-      10 => x"0000000000000001",  -- dmem_we
-      11 => x"0000000000000000",  -- dmem_size
-      12 => x"0000000000001001",  -- dmem_adr
-      13 => x"0000000000007800",  -- dmem_d
-      14 => x"0000000000000000",  -- dmem_req
-      15 => x"0000000000000001",  -- lsu_bubble
+      10 => x"0000000000000001", -- dmem_we
+      11 => x"0000000000000000", -- dmem_size
+      12 => x"0000000000001001", -- dmem_adr
+      13 => x"0000000000007800", -- dmem_d
+      14 => x"0000000000000000", -- dmem_req
+      15 => x"0000000000000001", -- lsu_bubble
       16 => x"0000000000000000"  -- dmem_req
     );
   end function expected_rv32;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -171,13 +172,12 @@ begin
 
   -- Own the stimulus, completed samples and expected sequence selection.
   p_verify : process
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- The monitor must supply exactly one value for every oracle entry.
     variable observed : expected_array_t(1 to 16);
-    variable count    : natural                   := 0;
+    variable count    : natural := 0;
 
     ----------------------------------------------------------------------------
     -- Procedures
@@ -195,32 +195,32 @@ begin
     -- Apply directed transactions and capture responses after settling.
     procedure exercise is
     begin
-      rstn <= '0';
-      clk <= '0';
-      ex_stall <= '0';
-      id_bubble <= '0';
-      id_instr <= (others => '0');
-      id_exception <= (others => '0');
-      ex_exception <= (others => '0');
-      mem_exception <= (others => '0');
-      wb_exception <= (others => '0');
-      op_a <= (others => '0');
-      op_b <= (others => '0');
-      st_xlen <= (others => '0');
-      dmem_ack <= '0';
-      dmem_q <= (others => '0');
+      rstn            <= '0';
+      clk             <= '0';
+      ex_stall        <= '0';
+      id_bubble       <= '0';
+      id_instr        <= (others => '0');
+      id_exception    <= (others => '0');
+      ex_exception    <= (others => '0');
+      mem_exception   <= (others => '0');
+      wb_exception    <= (others => '0');
+      op_a            <= (others => '0');
+      op_b            <= (others => '0');
+      st_xlen         <= (others => '0');
+      dmem_ack        <= '0';
+      dmem_q          <= (others => '0');
       dmem_misaligned <= '0';
       dmem_page_fault <= '0';
       tick;
       tick;
-      rstn <= '1';
+      rstn            <= '1';
       wait for 1 ns;
 
       -- LW x3,12(x1) selects a four-byte read at the computed address.
-      st_xlen <= std_logic_vector(to_unsigned(XLEN / 32, 2));
+      st_xlen  <= std_logic_vector(to_unsigned(XLEN / 32, 2));
       id_instr <= std_logic_vector(to_unsigned(16#C0A183#, ILEN));
-      op_a <= std_logic_vector(to_unsigned(16#1000#, XLEN));
-      op_b <= std_logic_vector(to_unsigned(12, XLEN));
+      op_a     <= std_logic_vector(to_unsigned(16#1000#, XLEN));
+      op_b     <= std_logic_vector(to_unsigned(12, XLEN));
       tick;
       monitor(dmem_req, observed, count);
       monitor(dmem_we, observed, count);
@@ -233,7 +233,7 @@ begin
 
       -- SB x2,1(x1) writes only the low byte into the second lane.
       id_instr <= std_logic_vector(to_unsigned(16#2080A3#, ILEN));
-      op_b <= std_logic_vector(to_unsigned(16#12345678#, XLEN));
+      op_b     <= std_logic_vector(to_unsigned(16#12345678#, XLEN));
       tick;
       monitor(dmem_req, observed, count);
       monitor(dmem_we, observed, count);
@@ -247,10 +247,14 @@ begin
       monitor(dmem_req, observed, count);
       monitor(lsu_bubble, observed, count);
       mem_exception <= (others => '0');
-      id_bubble <= '1';
+      id_bubble     <= '1';
       tick;
       monitor(dmem_req, observed, count);
     end procedure exercise;
+
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
     exercise;
     if XLEN = 32 then
@@ -263,4 +267,5 @@ begin
     std.env.finish;
     wait;
   end process p_verify;
+
 end architecture test;

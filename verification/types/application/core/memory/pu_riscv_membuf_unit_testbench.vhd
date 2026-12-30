@@ -40,9 +40,9 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.pu_riscv_membuf_unit_types_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_membuf_unit_types_pkg.all;
 
 -- Drive and sample the membuf DUT directly at RV32 or RV64.
 entity pu_riscv_membuf_unit_testbench is
@@ -71,12 +71,12 @@ architecture test of pu_riscv_membuf_unit_testbench is
   signal clr_i  : std_logic;
   signal ena_i  : std_logic;
   signal req_i  : std_logic;
-  signal d_i    : std_logic_vector(DBITS-1 downto 0);
+  signal d_i    : std_logic_vector(DBITS - 1 downto 0);
   signal ack_i  : std_logic;
 
   -- Sample only the component outputs.
   signal req_o   : std_logic;
-  signal q_o     : std_logic_vector(DBITS-1 downto 0);
+  signal q_o     : std_logic_vector(DBITS - 1 downto 0);
   signal empty_o : std_logic;
   signal full_o  : std_logic;
 
@@ -96,14 +96,15 @@ architecture test of pu_riscv_membuf_unit_testbench is
       7 => x"00000000000000A5",  -- q_o
       8 => x"0000000000000001",  -- full_o
       9 => x"0000000000000001",  -- req_o
-      10 => x"0000000000000001",  -- empty_o
-      11 => x"0000000000000000",  -- req_o
-      12 => x"0000000000000000",  -- full_o
-      13 => x"0000000000000000",  -- req_o
-      14 => x"0000000000000001",  -- req_o
+      10 => x"0000000000000001", -- empty_o
+      11 => x"0000000000000000", -- req_o
+      12 => x"0000000000000000", -- full_o
+      13 => x"0000000000000000", -- req_o
+      14 => x"0000000000000001", -- req_o
       15 => x"0000000000000033"  -- q_o
     );
   end function expected_rv32;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -141,13 +142,12 @@ begin
 
   -- Own the stimulus, completed samples and expected sequence selection.
   p_verify : process
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- The monitor must supply exactly one value for every oracle entry.
     variable observed : expected_array_t(1 to 15);
-    variable count    : natural                   := 0;
+    variable count    : natural := 0;
 
     ----------------------------------------------------------------------------
     -- Procedures
@@ -166,12 +166,12 @@ begin
     procedure exercise is
     begin
       rst_ni <= '0';
-      clk_i <= '0';
-      clr_i <= '0';
-      ena_i <= '0';
-      req_i <= '0';
-      d_i <= (others => '0');
-      ack_i <= '0';
+      clk_i  <= '0';
+      clr_i  <= '0';
+      ena_i  <= '0';
+      req_i  <= '0';
+      d_i    <= (others => '0');
+      ack_i  <= '0';
       tick;
       tick;
       rst_ni <= '1';
@@ -180,7 +180,7 @@ begin
       -- The first request bypasses the empty FIFO and becomes outstanding.
       ena_i <= '1';
       req_i <= '1';
-      d_i <= std_logic_vector(to_unsigned(90, DBITS));
+      d_i   <= std_logic_vector(to_unsigned(90, DBITS));
       wait for 1 ns;
       monitor(empty_o, observed, count);
       monitor(full_o, observed, count);
@@ -189,12 +189,12 @@ begin
       tick;
 
       -- A second request waits for the first acknowledgement.
-      d_i <= std_logic_vector(to_unsigned(16#A5#, DBITS));
+      d_i   <= std_logic_vector(to_unsigned(16#A5#, DBITS));
       wait for 1 ns;
       monitor(req_o, observed, count);
       tick;
       req_i <= '0';
-      d_i <= std_logic_vector(to_unsigned(51, DBITS));
+      d_i   <= std_logic_vector(to_unsigned(51, DBITS));
       wait for 1 ns;
       monitor(empty_o, observed, count);
       monitor(q_o, observed, count);
@@ -220,6 +220,10 @@ begin
       monitor(req_o, observed, count);
       monitor(q_o, observed, count);
     end procedure exercise;
+
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
     exercise;
     if XLEN = 32 then
@@ -232,4 +236,5 @@ begin
     std.env.finish;
     wait;
   end process p_verify;
+
 end architecture test;

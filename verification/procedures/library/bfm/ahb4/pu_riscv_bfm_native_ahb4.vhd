@@ -40,8 +40,8 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- Exercise the native AHB4 target without a processor or a program image.
 entity pu_riscv_bfm_native_ahb4 is
@@ -64,8 +64,11 @@ architecture test of pu_riscv_bfm_native_ahb4 is
   -- Types
   ------------------------------------------------------------------------------
   -- Match the active data width for reads, full writes and lane updates.
+
   subtype word_t is std_logic_vector(XLEN - 1 downto 0);
+
   -- Select a read, a full-width write or a single byte update.
+
   type operation_t is (READ_WORD, WRITE_WORD, WRITE_LANE);
 
   ------------------------------------------------------------------------------
@@ -89,15 +92,15 @@ architecture test of pu_riscv_bfm_native_ahb4 is
   -- Keep every input defined from time zero.
   signal hclk     : std_logic                           := '0';
   signal hreset_n : std_logic                           := '0';
-  signal htrans   : std_logic_vector(1 downto 0)        := (others => '0');
-  signal hready   : std_logic;
-  signal hresp    : std_logic;
   signal haddr    : std_logic_vector(XLEN - 1 downto 0) := (others => '0');
+  signal htrans   : std_logic_vector(1 downto 0)        := (others => '0');
   signal hwrite   : std_logic                           := '0';
   signal hsize    : std_logic_vector(2 downto 0)        := (others => '0');
   signal hburst   : std_logic_vector(2 downto 0)        := (others => '0');
+  signal hready   : std_logic;
   signal hwdata   : std_logic_vector(XLEN - 1 downto 0) := (others => '0');
   signal hrdata   : std_logic_vector(XLEN - 1 downto 0);
+  signal hresp    : std_logic;
 
   ------------------------------------------------------------------------------
   -- Components
@@ -111,21 +114,24 @@ architecture test of pu_riscv_bfm_native_ahb4 is
       MEMORY_DEPTH : positive := 256
     );
     port (
-      -- Rising-edge clock and active-low asynchronous reset.
-      hclk     : in std_logic;
-      hreset_n : in std_logic;
-      -- AHB4 transfer and response pins.
-      htrans : in  std_logic_vector(2 - 1 downto 0);
-      hready : out std_logic;
-      hresp  : out std_logic;
-      haddr  : in  std_logic_vector(PLEN - 1 downto 0);
-      hwrite : in  std_logic;
-      hsize  : in  std_logic_vector(3 - 1 downto 0);
-      hburst : in  std_logic_vector(3 - 1 downto 0);
-      hwdata : in  std_logic_vector(XLEN - 1 downto 0);
-      hrdata : out std_logic_vector(XLEN - 1 downto 0)
+      -- Rising bus clock and asynchronous active-low reset.
+      hclk     : in    std_logic;
+      hreset_n : in    std_logic;
+      -- AHB4 address and control.
+      haddr  : in    std_logic_vector(PLEN - 1 downto 0);
+      htrans : in    std_logic_vector(2 - 1 downto 0);
+      hwrite : in    std_logic;
+      hsize  : in    std_logic_vector(3 - 1 downto 0);
+      hburst : in    std_logic_vector(3 - 1 downto 0);
+      hready : out   std_logic;
+      -- AHB4 write data.
+      hwdata : in    std_logic_vector(XLEN - 1 downto 0);
+      -- AHB4 read data and response.
+      hrdata : out   std_logic_vector(XLEN - 1 downto 0);
+      hresp  : out   std_logic
     );
   end component;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -164,7 +170,6 @@ begin
 
   -- Change inputs on falling edges and inspect handshakes on rising edges.
   p_scenarios : process
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
@@ -182,7 +187,7 @@ begin
       constant ACTION     : in operation_t;
       constant INDEX_WORD : in natural;
       constant PAYLOAD    : in word_t;
-      constant REJECTED   : in std_logic   := '0'
+      constant REJECTED   : in std_logic := '0'
     ) is
       --------------------------------------------------------------------------
       -- Variables
@@ -198,12 +203,12 @@ begin
         writing := '1';
       end if;
       wait until falling_edge(hclk);
-      -- Drive address and data in separate phases. Inactive HADDR must not
+      -- Drive address and data in separate phases. Inactive haddr must not
       -- affect the selected word or the result of a pending error response.
       htrans <= "10";
-      haddr <= address;
+      haddr  <= address;
       hwrite <= writing;
-      hsize <= WORD_SIZE;
+      hsize  <= WORD_SIZE;
       if action = WRITE_LANE then
         haddr <= std_logic_vector(unsigned(address) + 1);
         hsize <= "000";
@@ -213,7 +218,7 @@ begin
       assert hready = '1' and hresp = '0' report "AHB address phase blocked" severity failure;
       wait until falling_edge(hclk);
       htrans <= "00";
-      haddr <= (others => '1');
+      haddr  <= (others => '1');
       hwrite <= '0';
       hwdata <= payload;
       wait until rising_edge(hclk);
@@ -237,6 +242,10 @@ begin
       wait until rising_edge(hclk);
       assert hready = '1' and hresp = '0' report "AHB4 did not return to idle" severity failure;
     end procedure transfer;
+
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
     wait until falling_edge(hclk);
     wait until falling_edge(hclk);
@@ -258,14 +267,14 @@ begin
 
     -- Reset between address and data phases cancels the pending write.
     wait until falling_edge(hclk);
-    htrans <= "10";
-    haddr <= (others => '0');
-    hwrite <= '1';
-    hsize <= WORD_SIZE;
+    htrans   <= "10";
+    haddr    <= (others => '0');
+    hwrite   <= '1';
+    hsize    <= WORD_SIZE;
     wait until rising_edge(hclk);
     wait until falling_edge(hclk);
-    hwdata <= SECOND_WORD;
-    htrans <= "00";
+    hwdata   <= SECOND_WORD;
+    htrans   <= "00";
     hreset_n <= '0';
     wait until falling_edge(hclk);
     hreset_n <= '1';
@@ -283,4 +292,5 @@ begin
     std.env.finish;
     wait;
   end process p_scenarios;
+
 end architecture test;

@@ -40,13 +40,13 @@
 --   Individual attribution not specified in the original source.
 
 library ieee;
-use ieee.std_logic_1164.all;
-use std.textio.all;
+  use ieee.std_logic_1164.all;
+  use std.textio.all;
 
 library osvvm;
-use osvvm.AlertLogPkg.all;
-use work.peripheral_types_model_pkg.all;
-use work.peripheral_osvvm_model_pkg.all;
+  use osvvm.AlertLogPkg.all;
+  use work.peripheral_types_model_pkg.all;
+  use work.peripheral_osvvm_model_pkg.all;
 
 -- Apply the MODULE contract to one deterministic regression.
 package pu_riscv_osvvm_module_pkg is
@@ -55,6 +55,9 @@ package pu_riscv_osvvm_module_pkg is
   ------------------------------------------------------------------------------
   -- Read the observation files from the simulation working directory.
   procedure verify_module (
+    ----------------------------------------------------------------------------
+    -- Constants
+    ----------------------------------------------------------------------------
     -- Path to the captured event stream.
     constant TRACE_FILE : in string;
     -- Path to the wrapper debug activity count.
@@ -121,4 +124,5 @@ package body pu_riscv_osvvm_module_pkg is
     -- Include these level-specific affirmations in the PU completion gate.
     verify_retirement(TRACE_FILE);
   end procedure verify_module;
+
 end package body pu_riscv_osvvm_module_pkg;

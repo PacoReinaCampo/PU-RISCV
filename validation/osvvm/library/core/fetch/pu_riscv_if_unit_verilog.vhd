@@ -40,89 +40,91 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- Bind the VERILOG implementation and verify the build selection.
 architecture verilog_target of pu_riscv_if_unit_dut is
-    ----------------------------------------------------------------------------
-    -- Components
-    ----------------------------------------------------------------------------
-    component pu_riscv_if is
-      generic (
-        -- Match the word width and implementation parameters to the selected DUT.
-        XLEN           : integer;
-        ILEN           : integer;
-        PARCEL_SIZE    : integer;
-        EXCEPTION_SIZE : integer;
-        PC_INIT        : std_logic_vector(XLEN - 1 downto 0)
-      );
-      port (
-        -- The selected DUT and the stimulus process share these reset, clock and data pins.
-        rstn                 : in  std_logic;
-        clk                  : in  std_logic;
-        id_stall             : in  std_logic;
-        if_stall_nxt_pc      : in  std_logic;
-        if_parcel            : in  std_logic_vector(PARCEL_SIZE-1 downto 0);
-        if_parcel_pc         : in  std_logic_vector(XLEN-1 downto 0);
-        if_parcel_valid      : in  std_logic_vector(PARCEL_SIZE/16-1 downto 0);
-        if_parcel_misaligned : in  std_logic;
-        if_parcel_error : in  std_logic;
-        if_parcel_page_fault : in  std_logic;
-        if_instr             : out std_logic_vector(ILEN-1 downto 0);
-        if_bubble            : out std_logic;
-        if_exception         : out std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-        bp_bp_predict        : in  std_logic_vector(1 downto 0);
-        if_bp_predict        : out std_logic_vector(1 downto 0);
-        bu_flush             : in  std_logic;
-        st_flush             : in  std_logic;
-        du_flush             : in  std_logic;
-        bu_nxt_pc            : in  std_logic_vector(XLEN-1 downto 0);
-        st_nxt_pc            : in  std_logic_vector(XLEN-1 downto 0);
-        if_nxt_pc            : out std_logic_vector(XLEN-1 downto 0);
-        if_stall             : out std_logic;
-        if_flush             : out std_logic;
-        if_pc                : out std_logic_vector(XLEN-1 downto 0)
-      );
-    end component pu_riscv_if;
+  ------------------------------------------------------------------------------
+  -- Components
+  ------------------------------------------------------------------------------
+  component pu_riscv_if is
+    generic (
+      -- Match the word width and implementation parameters to the selected DUT.
+      XLEN           : integer;
+      ILEN           : integer;
+      PARCEL_SIZE    : integer;
+      EXCEPTION_SIZE : integer;
+      PC_INIT        : std_logic_vector(XLEN - 1 downto 0)
+    );
+    port (
+      -- The selected DUT and the stimulus process share these reset, clock and data pins.
+      rstn                 : in    std_logic;
+      clk                  : in    std_logic;
+      id_stall             : in    std_logic;
+      if_stall_nxt_pc      : in    std_logic;
+      if_parcel            : in    std_logic_vector(PARCEL_SIZE - 1 downto 0);
+      if_parcel_pc         : in    std_logic_vector(XLEN - 1 downto 0);
+      if_parcel_valid      : in    std_logic_vector(PARCEL_SIZE / 16 - 1 downto 0);
+      if_parcel_misaligned : in    std_logic;
+      if_parcel_error      : in    std_logic;
+      if_parcel_page_fault : in    std_logic;
+      if_instr             : out   std_logic_vector(ILEN - 1 downto 0);
+      if_bubble            : out   std_logic;
+      if_exception         : out   std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+      bp_bp_predict        : in    std_logic_vector(1 downto 0);
+      if_bp_predict        : out   std_logic_vector(1 downto 0);
+      bu_flush             : in    std_logic;
+      st_flush             : in    std_logic;
+      du_flush             : in    std_logic;
+      bu_nxt_pc            : in    std_logic_vector(XLEN - 1 downto 0);
+      st_nxt_pc            : in    std_logic_vector(XLEN - 1 downto 0);
+      if_nxt_pc            : out   std_logic_vector(XLEN - 1 downto 0);
+      if_stall             : out   std_logic;
+      if_flush             : out   std_logic;
+      if_pc                : out   std_logic_vector(XLEN - 1 downto 0)
+    );
+  end component pu_riscv_if;
+
 begin
-    ----------------------------------------------------------------------------
-    -- Body
-    ----------------------------------------------------------------------------
-    assert not RTL_VHDL report "Wrong RTL selected" severity failure;
-    -- Connect the selected RTL implementation to the test interface.
-    u_dut : pu_riscv_if
-      generic map (
-        XLEN           => XLEN,
-        ILEN           => ILEN,
-        PARCEL_SIZE    => PARCEL_SIZE,
-        EXCEPTION_SIZE => EXCEPTION_SIZE,
-        PC_INIT        => PC_INIT(XLEN - 1 downto 0)
-      )
-      port map (
-        rstn                 => rstn,
-        clk                  => clk,
-        id_stall             => id_stall,
-        if_stall_nxt_pc      => if_stall_nxt_pc,
-        if_parcel            => if_parcel,
-        if_parcel_pc         => if_parcel_pc,
-        if_parcel_valid      => if_parcel_valid,
-        if_parcel_misaligned => if_parcel_misaligned,
-        if_parcel_error => '0',
-        if_parcel_page_fault => if_parcel_page_fault,
-        if_instr             => if_instr,
-        if_bubble            => if_bubble,
-        if_exception         => if_exception,
-        bp_bp_predict        => bp_bp_predict,
-        if_bp_predict        => if_bp_predict,
-        bu_flush             => bu_flush,
-        st_flush             => st_flush,
-        du_flush             => du_flush,
-        bu_nxt_pc            => bu_nxt_pc,
-        st_nxt_pc            => st_nxt_pc,
-        if_nxt_pc            => if_nxt_pc,
-        if_stall             => if_stall,
-        if_flush             => if_flush,
-        if_pc                => if_pc
-      );
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
+  assert not RTL_VHDL report "Wrong RTL selected" severity failure;
+  -- Connect the selected RTL implementation to the test interface.
+  u_dut : pu_riscv_if
+    generic map (
+      XLEN           => XLEN,
+      ILEN           => ILEN,
+      PARCEL_SIZE    => PARCEL_SIZE,
+      EXCEPTION_SIZE => EXCEPTION_SIZE,
+      PC_INIT        => PC_INIT(XLEN - 1 downto 0)
+    )
+    port map (
+      rstn                 => rstn,
+      clk                  => clk,
+      id_stall             => id_stall,
+      if_stall_nxt_pc      => if_stall_nxt_pc,
+      if_parcel            => if_parcel,
+      if_parcel_pc         => if_parcel_pc,
+      if_parcel_valid      => if_parcel_valid,
+      if_parcel_misaligned => if_parcel_misaligned,
+      if_parcel_error      => '0',
+      if_parcel_page_fault => if_parcel_page_fault,
+      if_instr             => if_instr,
+      if_bubble            => if_bubble,
+      if_exception         => if_exception,
+      bp_bp_predict        => bp_bp_predict,
+      if_bp_predict        => if_bp_predict,
+      bu_flush             => bu_flush,
+      st_flush             => st_flush,
+      du_flush             => du_flush,
+      bu_nxt_pc            => bu_nxt_pc,
+      st_nxt_pc            => st_nxt_pc,
+      if_nxt_pc            => if_nxt_pc,
+      if_stall             => if_stall,
+      if_flush             => if_flush,
+      if_pc                => if_pc
+    );
+
 end architecture verilog_target;

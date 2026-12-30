@@ -54,6 +54,9 @@ package pu_riscv_pfpu64_rnd_pkg;
                                     input logic negative,  // Sign retained for zero and overflow.
                                     input logic [1:0] fmt,  // Destination precision.
                                     input logic [2:0] mode);
+    ////////////////////////////////////////////////////////////////////////////
+    // Variables
+    ////////////////////////////////////////////////////////////////////////////
     // Track the target format and the position of the leading one.
     integer         fraction_width;
     integer         bias;
@@ -71,6 +74,9 @@ package pu_riscv_pfpu64_rnd_pkg;
     logic   [  4:0] flags;
     logic           overflow_infinite;
     begin
+      //////////////////////////////////////////////////////////////////////////
+      // Body
+      //////////////////////////////////////////////////////////////////////////
       fraction_width = (fmt == 1) ? 52 : (fmt == 2) ? 10 : 23;
       bias           = (fmt == 1) ? 1023 : (fmt == 2) ? 15 : 127;
       sign_mask      = 64'b1 << ((fmt == 1) ? 63 : (fmt == 2) ? 15 : 31);

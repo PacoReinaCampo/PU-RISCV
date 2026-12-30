@@ -40,10 +40,10 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.pu_riscv_biu_unit_osvvm_pkg.all;
-use work.vhdl_pkg.std_logic_matrix;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_biu_unit_osvvm_pkg.all;
+  use work.vhdl_pkg.std_logic_matrix_t;
 
 -- Drive and sample the biu DUT directly at RV32 or RV64.
 entity pu_riscv_biu_unit_testbench is
@@ -72,7 +72,7 @@ architecture test of pu_riscv_biu_unit_testbench is
   constant HAS_RVA               : std_logic                     := '1';
   constant HAS_RVC               : std_logic                     := '1';
   constant IS_RV32E              : std_logic                     := '0';
-  constant MULT_LATENCY          : integer := 1;
+  constant MULT_LATENCY          : integer                       := 1;
   constant BREAKPOINTS           : integer                       := 8;
   constant PMA_CNT               : integer                       := 4;
   constant PMP_CNT               : integer                       := 16;
@@ -107,18 +107,18 @@ architecture test of pu_riscv_biu_unit_testbench is
   -- Only the stimulus process drives input pins.
   signal hreset_n     : std_logic;
   signal hclk         : std_logic;
-  signal pma_cfg_i    : std_logic_matrix(PMA_CNT-1 downto 0)(13 downto 0);
-  signal pma_adr_i    : std_logic_matrix(PMA_CNT-1 downto 0)(XLEN-1 downto 0);
+  signal pma_cfg_i    : std_logic_matrix_t(PMA_CNT - 1 downto 0)(13 downto 0);
+  signal pma_adr_i    : std_logic_matrix_t(PMA_CNT - 1 downto 0)(XLEN - 1 downto 0);
   signal ibiu_stb_ack : std_logic;
   signal ibiu_d_ack   : std_logic;
-  signal ibiu_adro    : std_logic_vector(PLEN-1 downto 0);
-  signal ibiu_q       : std_logic_vector(XLEN-1 downto 0);
+  signal ibiu_adro    : std_logic_vector(PLEN - 1 downto 0);
+  signal ibiu_q       : std_logic_vector(XLEN - 1 downto 0);
   signal ibiu_ack     : std_logic;
   signal ibiu_err     : std_logic;
   signal dbiu_stb_ack : std_logic;
   signal dbiu_d_ack   : std_logic;
-  signal dbiu_adro    : std_logic_vector(PLEN-1 downto 0);
-  signal dbiu_q       : std_logic_vector(XLEN-1 downto 0);
+  signal dbiu_adro    : std_logic_vector(PLEN - 1 downto 0);
+  signal dbiu_q       : std_logic_vector(XLEN - 1 downto 0);
   signal dbiu_ack     : std_logic;
   signal dbiu_err     : std_logic;
   signal ext_nmi      : std_logic;
@@ -128,27 +128,27 @@ architecture test of pu_riscv_biu_unit_testbench is
   signal dbg_stall    : std_logic;
   signal dbg_strb     : std_logic;
   signal dbg_we       : std_logic;
-  signal dbg_addr     : std_logic_vector(PLEN-1 downto 0);
-  signal dbg_dati     : std_logic_vector(XLEN-1 downto 0);
+  signal dbg_addr     : std_logic_vector(PLEN - 1 downto 0);
+  signal dbg_dati     : std_logic_vector(XLEN - 1 downto 0);
 
   -- Sample only the component outputs.
   signal ibiu_stb  : std_logic;
-  signal ibiu_adri : std_logic_vector(PLEN-1 downto 0);
+  signal ibiu_adri : std_logic_vector(PLEN - 1 downto 0);
   signal ibiu_size : std_logic_vector(2 downto 0);
   signal ibiu_type : std_logic_vector(2 downto 0);
   signal ibiu_we   : std_logic;
   signal ibiu_lock : std_logic;
   signal ibiu_prot : std_logic_vector(2 downto 0);
-  signal ibiu_d    : std_logic_vector(XLEN-1 downto 0);
+  signal ibiu_d    : std_logic_vector(XLEN - 1 downto 0);
   signal dbiu_stb  : std_logic;
-  signal dbiu_adri : std_logic_vector(PLEN-1 downto 0);
+  signal dbiu_adri : std_logic_vector(PLEN - 1 downto 0);
   signal dbiu_size : std_logic_vector(2 downto 0);
   signal dbiu_type : std_logic_vector(2 downto 0);
   signal dbiu_we   : std_logic;
   signal dbiu_lock : std_logic;
   signal dbiu_prot : std_logic_vector(2 downto 0);
-  signal dbiu_d    : std_logic_vector(XLEN-1 downto 0);
-  signal dbg_dato  : std_logic_vector(XLEN-1 downto 0);
+  signal dbiu_d    : std_logic_vector(XLEN - 1 downto 0);
+  signal dbg_dato  : std_logic_vector(XLEN - 1 downto 0);
   signal dbg_ack   : std_logic;
   signal dbg_bp    : std_logic;
 
@@ -168,24 +168,25 @@ architecture test of pu_riscv_biu_unit_testbench is
       7 => x"0000000000000000",  -- dbiu_stb
       8 => x"0000000000000002",  -- ibiu_size
       9 => x"0000000000000006",  -- ibiu_type
-      10 => x"0000000000000000",  -- ibiu_lock
-      11 => x"0000000000000006",  -- ibiu_prot
-      12 => x"0000000000000000",  -- dbg_ack
-      13 => x"0000000000000000",  -- dbg_bp
-      14 => x"0000000000000000",  -- dbg_dato
-      15 => x"0000000000000000",  -- ibiu_stb
-      16 => x"0000000000000000",  -- ibiu_d
-      17 => x"0000000000000000",  -- ibiu_stb
-      18 => x"0000000000000000",  -- dbiu_stb
-      19 => x"0000000000000100",  -- dbiu_adri
-      20 => x"0000000000000001",  -- dbiu_we
-      21 => x"0000000000000002",  -- dbiu_size
-      22 => x"0000000000000000",  -- dbiu_type
-      23 => x"0000000000000003",  -- dbiu_prot
-      24 => x"0000000000000000",  -- dbiu_lock
+      10 => x"0000000000000000", -- ibiu_lock
+      11 => x"0000000000000006", -- ibiu_prot
+      12 => x"0000000000000000", -- dbg_ack
+      13 => x"0000000000000000", -- dbg_bp
+      14 => x"0000000000000000", -- dbg_dato
+      15 => x"0000000000000000", -- ibiu_stb
+      16 => x"0000000000000000", -- ibiu_d
+      17 => x"0000000000000000", -- ibiu_stb
+      18 => x"0000000000000000", -- dbiu_stb
+      19 => x"0000000000000100", -- dbiu_adri
+      20 => x"0000000000000001", -- dbiu_we
+      21 => x"0000000000000002", -- dbiu_size
+      22 => x"0000000000000000", -- dbiu_type
+      23 => x"0000000000000003", -- dbiu_prot
+      24 => x"0000000000000000", -- dbiu_lock
       25 => x"0000000000000000"  -- dbiu_d
     );
   end function expected_rv32;
+
   -- The wider configuration changes at least one architectural result.
   function expected_rv64 return expected_array_t is
   begin
@@ -199,24 +200,25 @@ architecture test of pu_riscv_biu_unit_testbench is
       7 => x"0000000000000000",  -- dbiu_stb
       8 => x"0000000000000003",  -- ibiu_size
       9 => x"0000000000000004",  -- ibiu_type
-      10 => x"0000000000000000",  -- ibiu_lock
-      11 => x"0000000000000006",  -- ibiu_prot
-      12 => x"0000000000000000",  -- dbg_ack
-      13 => x"0000000000000000",  -- dbg_bp
-      14 => x"0000000000000000",  -- dbg_dato
-      15 => x"0000000000000000",  -- ibiu_stb
-      16 => x"0000000000000000",  -- ibiu_d
-      17 => x"0000000000000000",  -- ibiu_stb
-      18 => x"0000000000000000",  -- dbiu_stb
-      19 => x"0000000000000100",  -- dbiu_adri
-      20 => x"0000000000000001",  -- dbiu_we
-      21 => x"0000000000000002",  -- dbiu_size
-      22 => x"0000000000000000",  -- dbiu_type
-      23 => x"0000000000000003",  -- dbiu_prot
-      24 => x"0000000000000000",  -- dbiu_lock
+      10 => x"0000000000000000", -- ibiu_lock
+      11 => x"0000000000000006", -- ibiu_prot
+      12 => x"0000000000000000", -- dbg_ack
+      13 => x"0000000000000000", -- dbg_bp
+      14 => x"0000000000000000", -- dbg_dato
+      15 => x"0000000000000000", -- ibiu_stb
+      16 => x"0000000000000000", -- ibiu_d
+      17 => x"0000000000000000", -- ibiu_stb
+      18 => x"0000000000000000", -- dbiu_stb
+      19 => x"0000000000000100", -- dbiu_adri
+      20 => x"0000000000000001", -- dbiu_we
+      21 => x"0000000000000002", -- dbiu_size
+      22 => x"0000000000000000", -- dbiu_type
+      23 => x"0000000000000003", -- dbiu_prot
+      24 => x"0000000000000000", -- dbiu_lock
       25 => x"0000000000000000"  -- dbiu_d
     );
   end function expected_rv64;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -326,13 +328,12 @@ begin
 
   -- Own the stimulus, completed samples and expected sequence selection.
   p_verify : process
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- The monitor must supply exactly one value for every oracle entry.
     variable observed : expected_array_t(1 to 25);
-    variable count    : natural                   := 0;
+    variable count    : natural := 0;
 
     ----------------------------------------------------------------------------
     -- Procedures
@@ -356,34 +357,34 @@ begin
       variable store_seen   : boolean := false;
       variable data_pending : boolean := false;
     begin
-      hreset_n <= '0';
-      hclk <= '0';
-      pma_cfg_i <= (others => (others => '0'));
-      pma_adr_i <= (others => (others => '0'));
+      hreset_n     <= '0';
+      hclk         <= '0';
+      pma_cfg_i    <= (others => (others => '0'));
+      pma_adr_i    <= (others => (others => '0'));
       ibiu_stb_ack <= '0';
-      ibiu_d_ack <= '0';
-      ibiu_adro <= (others => '0');
-      ibiu_q <= (others => '0');
-      ibiu_ack <= '0';
-      ibiu_err <= '0';
+      ibiu_d_ack   <= '0';
+      ibiu_adro    <= (others => '0');
+      ibiu_q       <= (others => '0');
+      ibiu_ack     <= '0';
+      ibiu_err     <= '0';
       dbiu_stb_ack <= '0';
-      dbiu_d_ack <= '0';
-      dbiu_adro <= (others => '0');
-      dbiu_q <= (others => '0');
-      dbiu_ack <= '0';
-      dbiu_err <= '0';
-      ext_nmi <= '0';
-      ext_tint <= '0';
-      ext_sint <= '0';
-      ext_int <= (others => '0');
-      dbg_stall <= '0';
-      dbg_strb <= '0';
-      dbg_we <= '0';
-      dbg_addr <= (others => '0');
-      dbg_dati <= (others => '0');
+      dbiu_d_ack   <= '0';
+      dbiu_adro    <= (others => '0');
+      dbiu_q       <= (others => '0');
+      dbiu_ack     <= '0';
+      dbiu_err     <= '0';
+      ext_nmi      <= '0';
+      ext_tint     <= '0';
+      ext_sint     <= '0';
+      ext_int      <= (others => '0');
+      dbg_stall    <= '0';
+      dbg_strb     <= '0';
+      dbg_we       <= '0';
+      dbg_addr     <= (others => '0');
+      dbg_dati     <= (others => '0');
       tick;
       tick;
-      hreset_n <= '1';
+      hreset_n     <= '1';
       wait for 1 ns;
 
       -- Separate writable I/O below 4 KiB from executable main memory.
@@ -429,7 +430,7 @@ begin
       -- Feed SW x0,256(x0) at reset and NOPs for the rest of the cache line.
       ibiu_stb_ack <= '1';
       dbiu_stb_ack <= '1';
-      ibiu_ack <= '1';
+      ibiu_ack     <= '1';
       for beat in 0 to 64 / (XLEN / 8) - 1 loop
         ibiu_adro <= std_logic_vector(resize(unsigned(PC_INIT), PLEN) + beat * (XLEN / 8));
         if beat = 0 then
@@ -458,6 +459,10 @@ begin
       assert store_seen and not data_pending report "Missing SW transaction" severity failure;
       ibiu_ack <= '0';
     end procedure exercise;
+
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
     exercise;
     if XLEN = 32 then
@@ -470,4 +475,5 @@ begin
     std.env.finish;
     wait;
   end process p_verify;
+
 end architecture test;

@@ -40,9 +40,9 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.pu_riscv_mmu_unit_procedures_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_mmu_unit_procedures_pkg.all;
 
 -- Drive and sample the mmu DUT directly at RV32 or RV64.
 entity pu_riscv_mmu_unit_testbench is
@@ -69,23 +69,23 @@ architecture test of pu_riscv_mmu_unit_testbench is
   signal clk_i   : std_logic;
   signal clr_i   : std_logic;
   signal vreq_i  : std_logic;
-  signal vadr_i  : std_logic_vector(XLEN-1 downto 0);
+  signal vadr_i  : std_logic_vector(XLEN - 1 downto 0);
   signal vsize_i : std_logic_vector(2 downto 0);
   signal vlock_i : std_logic;
   signal vprot_i : std_logic_vector(2 downto 0);
   signal vwe_i   : std_logic;
-  signal vd_i    : std_logic_vector(XLEN-1 downto 0);
-  signal pq_i    : std_logic_vector(XLEN-1 downto 0);
+  signal vd_i    : std_logic_vector(XLEN - 1 downto 0);
+  signal pq_i    : std_logic_vector(XLEN - 1 downto 0);
   signal pack_i  : std_logic;
 
   -- Sample only the component outputs.
   signal preq_o       : std_logic;
-  signal padr_o       : std_logic_vector(PLEN-1 downto 0);
+  signal padr_o       : std_logic_vector(PLEN - 1 downto 0);
   signal psize_o      : std_logic_vector(2 downto 0);
   signal plock_o      : std_logic;
   signal pprot_o      : std_logic_vector(2 downto 0);
   signal pwe_o        : std_logic;
-  signal pd_o         : std_logic_vector(XLEN-1 downto 0);
+  signal pd_o         : std_logic_vector(XLEN - 1 downto 0);
   signal page_fault_o : std_logic;
 
   ------------------------------------------------------------------------------
@@ -104,12 +104,13 @@ architecture test of pu_riscv_mmu_unit_testbench is
       7 => x"000000001234ABCD",  -- pd_o
       8 => x"0000000000000000",  -- page_fault_o
       9 => x"0000000000000000",  -- preq_o
-      10 => x"0000000000000001",  -- preq_o
-      11 => x"0000000000000000",  -- pwe_o
-      12 => x"0000000000000080",  -- padr_o
+      10 => x"0000000000000001", -- preq_o
+      11 => x"0000000000000000", -- pwe_o
+      12 => x"0000000000000080", -- padr_o
       13 => x"0000000000000000"  -- preq_o
     );
   end function expected_rv32;
+
   -- Ordered reference responses for RV64, independent of the sampled pins.
   function expected_rv64 return expected_array_t is
   begin
@@ -123,12 +124,13 @@ architecture test of pu_riscv_mmu_unit_testbench is
       7 => x"000000001234ABCD",  -- pd_o
       8 => x"0000000000000000",  -- page_fault_o
       9 => x"0000000000000000",  -- preq_o
-      10 => x"0000000000000001",  -- preq_o
-      11 => x"0000000000000000",  -- pwe_o
-      12 => x"0000000000000080",  -- padr_o
+      10 => x"0000000000000001", -- preq_o
+      11 => x"0000000000000000", -- pwe_o
+      12 => x"0000000000000080", -- padr_o
       13 => x"0000000000000000"  -- preq_o
     );
   end function expected_rv64;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -175,13 +177,12 @@ begin
 
   -- Own the stimulus, completed samples and expected sequence selection.
   p_verify : process
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- The monitor must supply exactly one value for every oracle entry.
     variable observed : expected_array_t(1 to 13);
-    variable count    : natural                   := 0;
+    variable count    : natural := 0;
 
     ----------------------------------------------------------------------------
     -- Procedures
@@ -199,31 +200,31 @@ begin
     -- Apply directed transactions and capture responses after settling.
     procedure exercise is
     begin
-      rst_ni <= '0';
-      clk_i <= '0';
-      clr_i <= '0';
-      vreq_i <= '0';
-      vadr_i <= (others => '0');
+      rst_ni  <= '0';
+      clk_i   <= '0';
+      clr_i   <= '0';
+      vreq_i  <= '0';
+      vadr_i  <= (others => '0');
       vsize_i <= (others => '0');
       vlock_i <= '0';
       vprot_i <= (others => '0');
-      vwe_i <= '0';
-      vd_i <= (others => '0');
-      pq_i <= (others => '0');
-      pack_i <= '0';
+      vwe_i   <= '0';
+      vd_i    <= (others => '0');
+      pq_i    <= (others => '0');
+      pack_i  <= '0';
       tick;
       tick;
-      rst_ni <= '1';
+      rst_ni  <= '1';
       wait for 1 ns;
 
       -- The current translation stage forwards the virtual address unchanged.
-      vreq_i <= '1';
-      vadr_i <= std_logic_vector(shift_left(to_unsigned(1, XLEN), XLEN - 1));
+      vreq_i  <= '1';
+      vadr_i  <= std_logic_vector(shift_left(to_unsigned(1, XLEN), XLEN - 1));
       vsize_i <= std_logic_vector(to_unsigned(2, 3));
       vlock_i <= '1';
       vprot_i <= std_logic_vector(to_unsigned(5, 3));
-      vwe_i <= '1';
-      vd_i <= std_logic_vector(to_unsigned(16#1234ABCD#, XLEN));
+      vwe_i   <= '1';
+      vd_i    <= std_logic_vector(to_unsigned(16#1234ABCD#, XLEN));
       tick;
       monitor(preq_o, observed, count);
       monitor(padr_o, observed, count);
@@ -235,11 +236,11 @@ begin
       monitor(page_fault_o, observed, count);
 
       -- A clear kills the request. A later read starts a new address phase.
-      clr_i <= '1';
+      clr_i  <= '1';
       tick;
       monitor(preq_o, observed, count);
-      clr_i <= '0';
-      vwe_i <= '0';
+      clr_i  <= '0';
+      vwe_i  <= '0';
       vadr_i <= std_logic_vector(to_unsigned(16#80#, XLEN));
       tick;
       monitor(preq_o, observed, count);
@@ -249,6 +250,10 @@ begin
       tick;
       monitor(preq_o, observed, count);
     end procedure exercise;
+
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
     exercise;
     if XLEN = 32 then
@@ -261,4 +266,5 @@ begin
     std.env.finish;
     wait;
   end process p_verify;
+
 end architecture test;

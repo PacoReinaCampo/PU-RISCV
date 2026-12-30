@@ -212,27 +212,27 @@ module `PU_RISCV_TL_TB_NAME;
   wire [31:0] mon_wb_instr;
 
 `ifndef PU_RISCV_XSIM_TAPS
-  assign mon_vm_satp       = 64'(dut.u_core.vm_context_o[XLEN+4:5]);
-  assign mon_vm_prv        = dut.u_core.st_prv_sgn;
-  assign mon_vm_ex_stall   = dut.u_core.ex_stall;
-  assign mon_vm_wb_stall   = dut.u_core.wb_stall;
-  assign mon_fetch_word    = dut.u_core.u_if_unit.active_parcel[31:0];
-  assign mon_fetch_valid   = dut.u_core.u_if_unit.parcel_sr_valid[1:0];
-  assign mon_fetch_is_word = dut.u_core.u_if_unit.is_32bit_instruction;
-  assign mon_wb_valid      = !dut.u_core.wb_bubble && !dut.u_core.wb_stall && !(|dut.u_core.wb_exception);
-  assign mon_wb_pc         = dut.u_core.wb_pc;
-  assign mon_wb_instr      = dut.u_core.wb_instr[31:0];
+  assign mon_vm_satp       = 64'(u_dut.u_core.vm_context_o[XLEN+4:5]);
+  assign mon_vm_prv        = u_dut.u_core.st_prv_sgn;
+  assign mon_vm_ex_stall   = u_dut.u_core.ex_stall;
+  assign mon_vm_wb_stall   = u_dut.u_core.wb_stall;
+  assign mon_fetch_word    = u_dut.u_core.u_if_unit.active_parcel[31:0];
+  assign mon_fetch_valid   = u_dut.u_core.u_if_unit.parcel_sr_valid[1:0];
+  assign mon_fetch_is_word = u_dut.u_core.u_if_unit.is_32bit_instruction;
+  assign mon_wb_valid      = !u_dut.u_core.wb_bubble && !u_dut.u_core.wb_stall && !(|u_dut.u_core.wb_exception);
+  assign mon_wb_pc         = u_dut.u_core.wb_pc;
+  assign mon_wb_instr      = u_dut.u_core.wb_instr[31:0];
 `endif
 `elsif PU_RISCV_MODULE
-  assign mon_vm_satp     = 64'(dut.pu.core.vm_context_o[XLEN+4:5]);
-  assign mon_vm_prv      = dut.pu.core.st_prv;
-  assign mon_vm_ex_stall = dut.pu.core.ex_stall;
-  assign mon_vm_wb_stall = dut.pu.core.wb_stall;
+  assign mon_vm_satp     = 64'(u_dut.u_pu.u_core.vm_context_o[XLEN+4:5]);
+  assign mon_vm_prv      = u_dut.u_pu.u_core.st_prv;
+  assign mon_vm_ex_stall = u_dut.u_pu.u_core.ex_stall;
+  assign mon_vm_wb_stall = u_dut.u_pu.u_core.wb_stall;
 `else
-  assign mon_vm_satp     = 64'(dut.core.vm_context_o[XLEN+4:5]);
-  assign mon_vm_prv      = dut.core.st_prv;
-  assign mon_vm_ex_stall = dut.core.ex_stall;
-  assign mon_vm_wb_stall = dut.core.wb_stall;
+  assign mon_vm_satp     = 64'(u_dut.u_core.vm_context_o[XLEN+4:5]);
+  assign mon_vm_prv      = u_dut.u_core.st_prv;
+  assign mon_vm_ex_stall = u_dut.u_core.ex_stall;
+  assign mon_vm_wb_stall = u_dut.u_core.wb_stall;
 `endif
 
   // Hookup Device Under Test
@@ -247,6 +247,7 @@ module `PU_RISCV_TL_TB_NAME;
   //////////////////////////////////////////////////////////////////////////////
   // Instances
   //////////////////////////////////////////////////////////////////////////////
+  // Bind the selected processor implementation to the testbench interface.
   `PU_RISCV_TL_TB_TARGET #(
     .AXI_ID_WIDTH(AXI_ID_WIDTH),
     .XLEN        (XLEN),
@@ -278,7 +279,7 @@ module `PU_RISCV_TL_TB_NAME;
 `else
     .MTVEC_DEFAULT(32'h80000004)
 `endif
-  ) dut (
+  ) u_dut (
 `ifdef PU_RISCV_XSIM_TAPS
     .mon_vm_satp      (mon_vm_satp),
     .mon_vm_prv       (mon_vm_prv),
@@ -291,8 +292,8 @@ module `PU_RISCV_TL_TB_NAME;
     .mon_wb_pc        (mon_wb_pc),
     .mon_wb_instr     (mon_wb_instr),
 `endif
-    .HRESETn          (hreset_n),
-    .HCLK             (hclk),
+    .hresetn          (hreset_n),
+    .hclk             (hclk),
 
     .pma_cfg_i(pma_cfg),
     .pma_adr_i(pma_adr),
@@ -370,7 +371,7 @@ module `PU_RISCV_TL_TB_NAME;
   pu_riscv_dbg_bfm #(
     .XLEN(XLEN),
     .PLEN(PLEN)
-  ) dbg_ctrl (
+  ) u_dbg_ctrl (
     .rstn(hreset_n),
     .clk (hclk),
 
@@ -384,6 +385,7 @@ module `PU_RISCV_TL_TB_NAME;
     .cpu_ack_i  (dbg_ack)
   );
 
+  // Respond to the instruction and data ports using the test memory.
   pu_riscv_memory_model_tl #(
     .XLEN        (XLEN),
     .PLEN        (PLEN),
@@ -393,7 +395,7 @@ module `PU_RISCV_TL_TB_NAME;
     .HEX_FILE    (HEX_FILE),
     .MEM_FILE    (MEM_FILE)
     // Supply instruction and data memory for the workload.
-  ) memory_model (
+  ) u_memory_model (
     .hreset_n(hreset_n),
     .hclk    (hclk),
     .*
@@ -406,25 +408,26 @@ module `PU_RISCV_TL_TB_NAME;
   generate
     // Reject the legacy CSR transport on processors with only memory-mapped host I/O.
     if (HTIF) begin : gen_unsupported_htif
+      // Fail immediately when the selected target cannot provide HTIF.
       initial begin : p_reject_htif
         $fatal(1, "The DUT exposes memory-mapped tohost only. Set HTIF=0.");
       end
     end else begin : gen_memory_mapped_io  // Otherwise observe writes to the configured MMIO addresses.
       // Acknowledge the host store before stopping the retirement checker.
       logic [3:0] host_drain;
-      wire        host_done = host_drain[3];
+      wire        host_done = host_drain[3];  // Qualify host completion after the final pipeline drain.
       always @(posedge hclk or negedge hreset_n) begin : p_drain_host_store
         if (!hreset_n) begin
           host_drain <= '0;
         end else begin
-          host_drain <= {host_drain[2:0], |mmio_if.observed_status};
+          host_drain <= {host_drain[2:0], |u_mmio_if.observed_status};
         end
       end
 
 `ifdef PU_RISCV_OBSERVER
       // Retire one instruction when writeback advances without an exception.
       // Monitor the selected implementation at its writeback boundary.
-      pu_riscv_observer observer (
+      pu_riscv_observer u_observer (
         .clk_i      (hclk),
         .rst_ni     (hreset_n),
 `ifdef PU_RISCV_MODULE
@@ -435,21 +438,21 @@ module `PU_RISCV_TL_TB_NAME;
         .pc_i       (mon_wb_pc),
         .instr_i    (mon_wb_instr),
 `elsif PU_RISCV_MODULE
-        .valid_i    (!dut.pu.core.wb_bubble && !dut.pu.core.wb_stall && !(|dut.pu.core.wb_exception)),
-        .pc_i       (64'(dut.pu.core.wb_pc)),
-        .instr_i    (dut.pu.core.wb_instr[31:0]),
+        .valid_i    (!u_dut.u_pu.u_core.wb_bubble && !u_dut.u_pu.u_core.wb_stall && !(|u_dut.u_pu.u_core.wb_exception)),
+        .pc_i       (64'(u_dut.u_pu.u_core.wb_pc)),
+        .instr_i    (u_dut.u_pu.u_core.wb_instr[31:0]),
 `else
-        .valid_i    (!dut.core.wb_bubble && !dut.core.wb_stall && !(|dut.core.wb_exception)),
-        .pc_i       (64'(dut.core.wb_pc)),
-        .instr_i    (dut.core.wb_instr[31:0]),
+        .valid_i    (!u_dut.u_core.wb_bubble && !u_dut.u_core.wb_stall && !(|u_dut.u_core.wb_exception)),
+        .pc_i       (64'(u_dut.u_core.wb_pc)),
+        .instr_i    (u_dut.u_core.wb_instr[31:0]),
 `endif
 `ifdef PU_RISCV_MODULE
         // Short programs may finish before the first debug transaction.
-        .done_i     (host_done && dbg_ctrl.control_verified),
+        .done_i     (host_done && u_dbg_ctrl.control_verified),
 `else
         .done_i     (host_done),
 `endif
-        .status_i   (mmio_if.observed_status)
+        .status_i   (u_mmio_if.observed_status)
       );
 
       // Cross-check the observer independently at each writeback edge after reset.
@@ -469,20 +472,20 @@ module `PU_RISCV_TL_TB_NAME;
           raw_pc          = mon_wb_pc;
           raw_instruction = mon_wb_instr;
 `elsif PU_RISCV_MODULE
-          raw_valid       = !dut.pu.core.wb_bubble && !dut.pu.core.wb_stall && !(|dut.pu.core.wb_exception);
-          raw_pc          = 64'(dut.pu.core.wb_pc);
-          raw_instruction = dut.pu.core.wb_instr[31:0];
+          raw_valid = !u_dut.u_pu.u_core.wb_bubble && !u_dut.u_pu.u_core.wb_stall && !(|u_dut.u_pu.u_core.wb_exception);
+          raw_pc = 64'(u_dut.u_pu.u_core.wb_pc);
+          raw_instruction = u_dut.u_pu.u_core.wb_instr[31:0];
 `else
-          raw_valid       = !dut.core.wb_bubble && !dut.core.wb_stall && !(|dut.core.wb_exception);
-          raw_pc          = 64'(dut.core.wb_pc);
-          raw_instruction = dut.core.wb_instr[31:0];
+          raw_valid       = !u_dut.u_core.wb_bubble && !u_dut.u_core.wb_stall && !(|u_dut.u_core.wb_exception);
+          raw_pc          = 64'(u_dut.u_core.wb_pc);
+          raw_instruction = u_dut.u_core.wb_instr[31:0];
 `endif
-          if (observer.valid_i !== raw_valid || (^raw_valid) === 1'bx) begin
+          if (u_observer.valid_i !== raw_valid || (^raw_valid) === 1'bx) begin
             $fatal(1, "* FAILED: missing or unexpected processor retirement");
           end
           if (raw_valid) begin
-            if ((^{raw_pc, raw_instruction}) === 1'bx || raw_pc[0] != 0 || observer.pc_i !== raw_pc ||
-                observer.instr_i !== raw_instruction) begin
+            if ((^{raw_pc, raw_instruction}) === 1'bx || raw_pc[0] != 0 || u_observer.pc_i !== raw_pc ||
+                u_observer.instr_i !== raw_instruction) begin
               $fatal(1, "* FAILED: retirement sample mismatch at PC %h", raw_pc);
             end
             image_word = read_instruction(XLEN'(raw_pc));
@@ -506,7 +509,7 @@ module `PU_RISCV_TL_TB_NAME;
         .HADDR_SIZE   (PLEN),
         .CATCH_TEST   (TOHOST),
         .CATCH_UART_TX(UART_TX)
-      ) mmio_if (
+      ) u_mmio_if (
         .hreset_n(hreset_n),
         .hclk    (hclk),
 
@@ -616,12 +619,12 @@ module `PU_RISCV_TL_TB_NAME;
 
 `ifdef WAVES
     $dumpfile("waves.vcd");
-    $dumpvars(0, dut);
+    $dumpvars(0, u_dut);
     $display("INFO: Signal dump enabled ...\n");
 `endif
 
     // memory_model.read_elf2hex;
-    memory_model.read_ihex;
+    u_memory_model.read_ihex;
     // memory_model.read_mem;
 
     hclk = 'b0;
@@ -634,34 +637,34 @@ module `PU_RISCV_TL_TB_NAME;
 
     #112;
     // stall CPU
-    dbg_ctrl.stall;
+    u_dbg_ctrl.stall;
 
     // Enable BREAKPOINT to call external debugger
     // dbg_ctrl.write('h0004,'h0008);
 
     // Enable Single Stepping
-    dbg_ctrl.write('h0000, 'h0001);
+    u_dbg_ctrl.write('h0000, 'h0001);
 `ifdef PU_RISCV_MODULE
-    dbg_ctrl.verify_single_step();
+    u_dbg_ctrl.verify_single_step();
 `endif
 
     // single step through 100 instructions
     repeat (100) begin
-      dbg_ctrl.wait_stall();
+      u_dbg_ctrl.wait_stall();
       repeat (15) begin
         @(posedge hclk);
       end
-      dbg_ctrl.write('h0001, 'h0000);  // clear single-step-hit
-      dbg_ctrl.unstall;
+      u_dbg_ctrl.write('h0001, 'h0000);  // clear single-step-hit
+      u_dbg_ctrl.unstall;
     end
 
     // last time ...
     @(posedge hclk);
-    dbg_ctrl.wait_stall();
+    u_dbg_ctrl.wait_stall();
     // disable Single Stepping
-    dbg_ctrl.write('h0000, 'h0000);
-    dbg_ctrl.write('h0001, 'h0000);
-    dbg_ctrl.unstall;
+    u_dbg_ctrl.write('h0000, 'h0000);
+    u_dbg_ctrl.write('h0001, 'h0000);
+    u_dbg_ctrl.unstall;
   end
   // Keep the address space aligned with writeback through memory stalls.
   always @(posedge hclk) begin : p_track_context
@@ -709,7 +712,7 @@ module `PU_RISCV_TL_TB_NAME;
         if ((pointer >> PLEN) != 0) begin
           $fatal(1, "* FAILED: page table outside physical width");
         end
-        pte = memory_model.mem_array[memory_model.word_index(PLEN'(pointer))];
+        pte = u_memory_model.mem_array[u_memory_model.word_index(PLEN'(pointer))];
         if ((^pte) === 1'bx || !pte[0] || pte[2:1] == 2'b10 || |pte[63:54]) begin
           $fatal(1, "* FAILED: invalid instruction PTE for %h", address);
         end
@@ -736,10 +739,10 @@ module `PU_RISCV_TL_TB_NAME;
     logic [XLEN-1:0] physical;
     logic [    31:0] code;
     physical   = map_fetch(pc);
-    code[15:0] = memory_model.mem_array[memory_model.word_index(physical)][8*(physical%(XLEN/8))+:16];
+    code[15:0] = u_memory_model.mem_array[u_memory_model.word_index(physical)][8*(physical%(XLEN/8))+:16];
     if (code[1:0] == 2'b11) begin
       physical    = map_fetch(pc + 2);
-      code[31:16] = memory_model.mem_array[memory_model.word_index(physical)][8*(physical%(XLEN/8))+:16];
+      code[31:16] = u_memory_model.mem_array[u_memory_model.word_index(physical)][8*(physical%(XLEN/8))+:16];
     end else begin
       code[31:16] = 0;
     end

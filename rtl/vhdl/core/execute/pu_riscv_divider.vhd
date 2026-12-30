@@ -39,12 +39,11 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use ieee.math_real.all;
-
-use work.pu_riscv_vhdl_pkg.all;
-use work.vhdl_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use ieee.math_real.all;
+  use work.pu_riscv_vhdl_pkg.all;
+  use work.vhdl_pkg.all;
 
 -- Iterative division and remainder selection.
 entity pu_riscv_divider is
@@ -52,31 +51,31 @@ entity pu_riscv_divider is
     -- Processor word size and interface dimensions.
     XLEN : integer := 64;
     ILEN : integer := 64
-    );
+  );
   port (
     -- Reset and clock connections.
-    rstn : in std_logic;
-    clk  : in std_logic;
+    rstn : in    std_logic;
+    clk  : in    std_logic;
 
     -- Execution stage backpressure.
-    ex_stall  : in  std_logic;
-    div_stall : out std_logic;
+    ex_stall  : in    std_logic;
+    div_stall : out   std_logic;
 
     -- Decode validity and instruction data.
-    id_bubble : in std_logic;
-    id_instr  : in std_logic_vector(ILEN-1 downto 0);
+    id_bubble : in    std_logic;
+    id_instr  : in    std_logic_vector(ILEN - 1 downto 0);
 
     -- Execution operand values.
-    opa : in std_logic_vector(XLEN-1 downto 0);
-    opb : in std_logic_vector(XLEN-1 downto 0);
+    opa : in    std_logic_vector(XLEN - 1 downto 0);
+    opb : in    std_logic_vector(XLEN - 1 downto 0);
 
     -- From State
-    st_xlen : in std_logic_vector(1 downto 0);
+    st_xlen : in    std_logic_vector(1 downto 0);
 
     -- To WB
-    div_bubble : out std_logic;
-    div_r      : out std_logic_vector(XLEN-1 downto 0)
-    );
+    div_bubble : out   std_logic;
+    div_r      : out   std_logic_vector(XLEN - 1 downto 0)
+  );
 end pu_riscv_divider;
 
 -- Track partial results and apply the requested quotient or remainder sign.
@@ -89,29 +88,29 @@ architecture rtl of pu_riscv_divider is
     -- Input operand for arithmetic conversion.
     operand : std_logic_vector(31 downto 0)
 
-    ) return std_logic_vector is
+  ) return std_logic_vector is
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- Operand sign for the arithmetic result.
     variable sign          : std_logic;
-    variable sext32_return : std_logic_vector (XLEN-1 downto 0);
+    variable sext32_return : std_logic_vector(XLEN - 1 downto 0);
   begin
     sign          := operand(31);
-    sext32_return := ((XLEN-1 downto 31 => sign) & operand(30 downto 0));
+    sext32_return := ((XLEN - 1 downto 31 => sign) & operand(30 downto 0));
     return sext32_return;
   end sext32;
 
   -- Compute the two's complement of the operand.
   function twos (
     -- Input value for the conversion.
-    a : std_logic_vector(XLEN-1 downto 0)
-    ) return std_logic_vector is
+    a : std_logic_vector(XLEN - 1 downto 0)
+  ) return std_logic_vector is
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- Accumulate the result of twos.
-    variable twos_return : std_logic_vector (XLEN-1 downto 0);
+    variable twos_return : std_logic_vector(XLEN - 1 downto 0);
   begin
     twos_return := std_logic_vector(unsigned(not a) + 1);
     return twos_return;
@@ -120,15 +119,15 @@ architecture rtl of pu_riscv_divider is
   -- Return the magnitude of the signed operand.
   function absolute (
     -- Input value for the conversion.
-    a : std_logic_vector(XLEN-1 downto 0)
-    ) return std_logic_vector is
+    a : std_logic_vector(XLEN - 1 downto 0)
+  ) return std_logic_vector is
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- Accumulate the result of abs.
-    variable abs_return : std_logic_vector (XLEN-1 downto 0);
+    variable abs_return : std_logic_vector(XLEN - 1 downto 0);
   begin
-    if (a(XLEN-1) = '1') then
+    if (a(XLEN - 1) = '1') then
       abs_return := twos(a);
     else
       abs_return := a;
@@ -153,7 +152,7 @@ architecture rtl of pu_riscv_divider is
   ------------------------------------------------------------------------------
   -- Effective operand width selection.
   signal xlen32    : std_logic;
-  signal div_instr : std_logic_vector(ILEN-1 downto 0);
+  signal div_instr : std_logic_vector(ILEN - 1 downto 0);
 
   -- Instruction fields used for operation selection.
   signal opcode     : std_logic_vector(6 downto 2);
@@ -168,19 +167,19 @@ architecture rtl of pu_riscv_divider is
   signal opb32 : std_logic_vector(31 downto 0);
 
   -- Iteration count.
-  signal cnt   : std_logic_vector(CNT_SIZE-1 downto 0);
-  signal neg_q : std_logic;             -- negate quotient
-  signal neg_s : std_logic;             -- negate remainder
+  signal cnt   : std_logic_vector(CNT_SIZE - 1 downto 0);
+  signal neg_q : std_logic; -- negate quotient
+  signal neg_s : std_logic; -- negate remainder
 
   -- divider internals
-  signal pa_p         : std_logic_vector(XLEN-1 downto 0);
-  signal pa_a         : std_logic_vector(XLEN-1 downto 0);
-  signal pa_shifted_p : std_logic_vector(XLEN-1 downto 0);
-  signal pa_shifted_a : std_logic_vector(XLEN-1 downto 0);
+  signal pa_p         : std_logic_vector(XLEN - 1 downto 0);
+  signal pa_a         : std_logic_vector(XLEN - 1 downto 0);
+  signal pa_shifted_p : std_logic_vector(XLEN - 1 downto 0);
+  signal pa_shifted_a : std_logic_vector(XLEN - 1 downto 0);
 
   -- Intermediate arithmetic for division.
   signal p_minus_b : std_logic_vector(XLEN downto 0);
-  signal b         : std_logic_vector(XLEN-1 downto 0);
+  signal b         : std_logic_vector(XLEN - 1 downto 0);
 
   -- FSM
   -- Current execution state.
@@ -216,9 +215,9 @@ begin
   opb32 <= opb(31 downto 0);
 
   -- Divide operations
-  pa_shifted_p <= pa_p(XLEN-2 downto 0) & pa_a(XLEN-1);
+  pa_shifted_p <= pa_p(XLEN - 2 downto 0) & pa_a(XLEN - 1);
   pa_shifted_a <= std_logic_vector(unsigned(pa_a) sll 1);
-  p_minus_b    <= std_logic_vector(('0' & unsigned(pa_shifted_p))-('0' & unsigned(b)));
+  p_minus_b    <= std_logic_vector(('0' & unsigned(pa_shifted_p)) - ('0' & unsigned(b)));
 
   -- Division: bit-serial. Max XLEN cycles
   -- q = z/d + s
@@ -228,7 +227,6 @@ begin
   -- s: Remainder
   -- On the rising edge of clk, update divide step.
   p_divide_step : process (clk, rstn)
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
@@ -257,154 +255,154 @@ begin
           if (ex_stall = '0' and id_bubble = '0') then
             dividor_register := xlen32 & func7 & func3 & opcode;
             if instruction_matches(dividor_register, DIV) then
-                -- signed divide by zero
-                if (reduce_nor(opb) = '1') then
-                  div_r      <= (others => '1');  -- =-1
-                  div_bubble <= '0';
-                elsif (signed(opa) = shift_left(to_signed(1, XLEN), XLEN-1) and reduce_and(opb) = '1') then  -- signed overflow (Dividend=-2^(XLEN-1), Divisor=-1)
-                  div_r      <= opa;
-                  div_bubble <= '0';
-                else
-                  cnt       <= (others => '1');
-                  state     <= ST_DIV;
-                  div_stall <= '1';
+              -- signed divide by zero
+              if (reduce_nor(opb) = '1') then
+                div_r      <= (others => '1');                                                              -- =-1
+                div_bubble <= '0';
+              elsif (signed(opa) = shift_left(to_signed(1, XLEN), XLEN - 1) and reduce_and(opb) = '1') then -- signed overflow (Dividend=-2^(XLEN-1), Divisor=-1)
+                div_r      <= opa;
+                div_bubble <= '0';
+              else
+                cnt       <= (others => '1');
+                state     <= ST_DIV;
+                div_stall <= '1';
 
-                  neg_q <= opa(XLEN-1) xor opb(XLEN-1);
-                  neg_s <= opa(XLEN-1);
+                neg_q <= opa(XLEN - 1) xor opb(XLEN - 1);
+                neg_s <= opa(XLEN - 1);
 
-                  pa_p <= (others => '0');
-                  pa_a <= absolute(opa);
-                  b    <= absolute(opb);
-                end if;
+                pa_p <= (others => '0');
+                pa_a <= absolute(opa);
+                b    <= absolute(opb);
+              end if;
             elsif instruction_matches(dividor_register, DIVW) then
-                -- signed divide by zero
-                if (reduce_nor(opb32) = '1') then
-                  div_r      <= (others => '1');  -- =-1
-                  div_bubble <= '0';
-                elsif (opa32 = X"80000000" and reduce_and(opb32) = '1') then  -- signed overflow (Dividend=-2^(XLEN-1), Divisor=-1)
-                  div_r      <= sext32((31 => '1', 30 downto 0 => '0'));
-                  div_bubble <= '0';
-                else
-                  cnt       <= std_logic_vector(to_unsigned(31, CNT_SIZE));
-                  state     <= ST_DIV;
-                  div_stall <= '1';
+              -- signed divide by zero
+              if (reduce_nor(opb32) = '1') then
+                div_r      <= (others => '1');                             -- =-1
+                div_bubble <= '0';
+              elsif (opa32 = X"80000000" and reduce_and(opb32) = '1') then -- signed overflow (Dividend=-2^(XLEN-1), Divisor=-1)
+                div_r      <= sext32((31 => '1', 30 downto 0 => '0'));
+                div_bubble <= '0';
+              else
+                cnt       <= std_logic_vector(to_unsigned(31, CNT_SIZE));
+                state     <= ST_DIV;
+                div_stall <= '1';
 
-                  neg_q <= opa32(31) xor opb32(31);
-                  neg_s <= opa32(31);
+                neg_q <= opa32(31) xor opb32(31);
+                neg_s <= opa32(31);
 
-                  pa_p <= (others => '0');
-                  pa_a <= std_logic_vector(shift_left(unsigned(absolute(sext32(opa32))), XLEN-32));
-                  b    <= absolute(sext32(opb32));
-                end if;
+                pa_p <= (others => '0');
+                pa_a <= std_logic_vector(shift_left(unsigned(absolute(sext32(opa32))), XLEN - 32));
+                b    <= absolute(sext32(opb32));
+              end if;
             elsif instruction_matches(dividor_register, DIVU) then
-                -- unsigned divide by zero
-                if (reduce_nor(opb) = '1') then
-                  div_r      <= (others => '1');  -- = 2^XLEN -1
-                  div_bubble <= '0';
-                else
-                  cnt       <= (others => '1');
-                  state     <= ST_DIV;
-                  div_stall <= '1';
+              -- unsigned divide by zero
+              if (reduce_nor(opb) = '1') then
+                div_r      <= (others => '1'); -- = 2^XLEN -1
+                div_bubble <= '0';
+              else
+                cnt       <= (others => '1');
+                state     <= ST_DIV;
+                div_stall <= '1';
 
-                  neg_q <= '0';
-                  neg_s <= '0';
+                neg_q <= '0';
+                neg_s <= '0';
 
-                  pa_p <= (others => '0');
-                  pa_a <= opa;
-                  b    <= opb;
-                end if;
+                pa_p <= (others => '0');
+                pa_a <= opa;
+                b    <= opb;
+              end if;
             elsif instruction_matches(dividor_register, DIVUW) then
-                -- unsigned divide by zero
-                if (reduce_nor(opb32) = '1') then
-                  div_r      <= (others => '1');  -- = 2^XLEN -1
-                  div_bubble <= '0';
-                else
-                  cnt       <= std_logic_vector(to_unsigned(31, CNT_SIZE));
-                  state     <= ST_DIV;
-                  div_stall <= '1';
+              -- unsigned divide by zero
+              if (reduce_nor(opb32) = '1') then
+                div_r      <= (others => '1'); -- = 2^XLEN -1
+                div_bubble <= '0';
+              else
+                cnt       <= std_logic_vector(to_unsigned(31, CNT_SIZE));
+                state     <= ST_DIV;
+                div_stall <= '1';
 
-                  neg_q <= '0';
-                  neg_s <= '0';
+                neg_q <= '0';
+                neg_s <= '0';
 
-                  pa_p <= (others                    => '0');
-                  pa_a <= std_logic_vector(shift_left(resize(unsigned(opa32), XLEN), XLEN-32));
-                  b    <= std_logic_vector(resize(unsigned(opb32), XLEN));
-                end if;
+                pa_p <= (others => '0');
+                pa_a <= std_logic_vector(shift_left(resize(unsigned(opa32), XLEN), XLEN - 32));
+                b    <= std_logic_vector(resize(unsigned(opb32), XLEN));
+              end if;
             elsif instruction_matches(dividor_register, REMX) then
-                -- signed divide by zero
-                if (reduce_nor(opb) = '1') then
-                  div_r      <= opa;
-                  div_bubble <= '0';
-                elsif (signed(opa) = shift_left(to_signed(1, XLEN), XLEN-1) and reduce_and(opb) = '1') then  -- signed overflow (Dividend=-2^(XLEN-1), Divisor=-1)
-                  div_r      <= (others => '0');
-                  div_bubble <= '0';
-                else
-                  cnt       <= (others => '1');
-                  state     <= ST_DIV;
-                  div_stall <= '1';
+              -- signed divide by zero
+              if (reduce_nor(opb) = '1') then
+                div_r      <= opa;
+                div_bubble <= '0';
+              elsif (signed(opa) = shift_left(to_signed(1, XLEN), XLEN - 1) and reduce_and(opb) = '1') then -- signed overflow (Dividend=-2^(XLEN-1), Divisor=-1)
+                div_r      <= (others => '0');
+                div_bubble <= '0';
+              else
+                cnt       <= (others => '1');
+                state     <= ST_DIV;
+                div_stall <= '1';
 
-                  neg_q <= opa(XLEN-1) xor opb(XLEN-1);
-                  neg_s <= opa(XLEN-1);
+                neg_q <= opa(XLEN - 1) xor opb(XLEN - 1);
+                neg_s <= opa(XLEN - 1);
 
-                  pa_p <= (others => '0');
-                  pa_a <= absolute(opa);
-                  b    <= absolute(opb);
-                end if;
+                pa_p <= (others => '0');
+                pa_a <= absolute(opa);
+                b    <= absolute(opb);
+              end if;
             elsif instruction_matches(dividor_register, REMW) then
-                -- signed divide by zero
-                if (reduce_nor(opb32) = '1') then
-                  div_r      <= sext32(opa32);
-                  div_bubble <= '0';
-                elsif (opa32 = X"80000000" and reduce_and(opb32) = '1') then  -- signed overflow (Dividend=-2^(XLEN-1), Divisor=-1)
-                  div_r      <= (others => '0');
-                  div_bubble <= '0';
-                else
-                  cnt       <= std_logic_vector(to_unsigned(31, CNT_SIZE));
-                  state     <= ST_DIV;
-                  div_stall <= '1';
+              -- signed divide by zero
+              if (reduce_nor(opb32) = '1') then
+                div_r      <= sext32(opa32);
+                div_bubble <= '0';
+              elsif (opa32 = X"80000000" and reduce_and(opb32) = '1') then -- signed overflow (Dividend=-2^(XLEN-1), Divisor=-1)
+                div_r      <= (others => '0');
+                div_bubble <= '0';
+              else
+                cnt       <= std_logic_vector(to_unsigned(31, CNT_SIZE));
+                state     <= ST_DIV;
+                div_stall <= '1';
 
-                  neg_q <= opa32(31) xor opb32(31);
-                  neg_s <= opa32(31);
+                neg_q <= opa32(31) xor opb32(31);
+                neg_s <= opa32(31);
 
-                  pa_p <= (others => '0');
-                  pa_a <= std_logic_vector(shift_left(unsigned(absolute(sext32(opa32))), XLEN-32));
-                  b    <= absolute(sext32(opb32));
-                end if;
+                pa_p <= (others => '0');
+                pa_a <= std_logic_vector(shift_left(unsigned(absolute(sext32(opa32))), XLEN - 32));
+                b    <= absolute(sext32(opb32));
+              end if;
             elsif instruction_matches(dividor_register, REMU) then
-                -- unsigned divide by zero
-                if (reduce_nor(opb) = '1') then
-                  div_r      <= opa;
-                  div_bubble <= '0';
-                else
-                  cnt       <= (others => '1');
-                  state     <= ST_DIV;
-                  div_stall <= '1';
+              -- unsigned divide by zero
+              if (reduce_nor(opb) = '1') then
+                div_r      <= opa;
+                div_bubble <= '0';
+              else
+                cnt       <= (others => '1');
+                state     <= ST_DIV;
+                div_stall <= '1';
 
-                  neg_q <= '0';
-                  neg_s <= '0';
+                neg_q <= '0';
+                neg_s <= '0';
 
-                  pa_p <= (others => '0');
-                  pa_a <= opa;
-                  b    <= opb;
-                end if;
+                pa_p <= (others => '0');
+                pa_a <= opa;
+                b    <= opb;
+              end if;
             elsif instruction_matches(dividor_register, REMUW) then
-                if (reduce_nor(opb32) = '1') then
-                  div_r      <= sext32(opa32);
-                  div_bubble <= '0';
-                else
-                  cnt       <= std_logic_vector(to_unsigned(31, CNT_SIZE));
-                  state     <= ST_DIV;
-                  div_stall <= '1';
+              if (reduce_nor(opb32) = '1') then
+                div_r      <= sext32(opa32);
+                div_bubble <= '0';
+              else
+                cnt       <= std_logic_vector(to_unsigned(31, CNT_SIZE));
+                state     <= ST_DIV;
+                div_stall <= '1';
 
-                  neg_q <= '0';
-                  neg_s <= '0';
+                neg_q <= '0';
+                neg_s <= '0';
 
-                  pa_p <= (others                      => '0');
-                  pa_a <= std_logic_vector(shift_left(resize(unsigned(opa32), XLEN), XLEN-32));
-                  b    <= std_logic_vector(resize(unsigned(opb32), XLEN));
-                end if;
+                pa_p <= (others => '0');
+                pa_a <= std_logic_vector(shift_left(resize(unsigned(opa32), XLEN), XLEN - 32));
+                b    <= std_logic_vector(resize(unsigned(opb32), XLEN));
+              end if;
             else
-                null;
+              null;
             end if;
           end if;
         -- actual division loop
@@ -414,13 +412,13 @@ begin
             state <= ST_RES;
           end if;
           -- restoring divider section
-          if (p_minus_b(XLEN) = '1') then  -- sub gave negative result
-            pa_p <= pa_shifted_p;       -- restore
-            pa_a <= (pa_shifted_a(XLEN-1 downto 1) & '0');  -- shift in '0' for Q
-          else                          -- sub gave positive result
+          if (p_minus_b(XLEN) = '1') then                    -- sub gave negative result
+            pa_p <= pa_shifted_p;                            -- restore
+            pa_a <= (pa_shifted_a(XLEN - 1 downto 1) & '0'); -- shift in '0' for Q
+          else                                               -- sub gave positive result
             -- store sub result
-            pa_p <= p_minus_b(XLEN-1 downto 0);
-            pa_a <= (pa_shifted_a(XLEN-1 downto 1) & '1');  -- shift in '1' for Q
+            pa_p <= p_minus_b(XLEN - 1 downto 0);
+            pa_a <= (pa_shifted_a(XLEN - 1 downto 1) & '1'); -- shift in '1' for Q
           end if;
         -- Result
         when ST_RES =>
@@ -429,43 +427,44 @@ begin
           div_stall  <= '0';
           result_st  := '0' & div_func7 & div_func3 & div_opcode;
           if instruction_matches(result_st, DIV) then
-              if (neg_q = '1') then
-                div_r <= twos(pa_a);
-              else
-                div_r <= pa_a;
-              end if;
-          elsif instruction_matches(result_st, DIVW) then
-              if (neg_q = '1') then
-                div_r <= sext32(twos(pa_a)(31 downto 0));
-              else
-                div_r <= sext32(pa_a(31 downto 0));
-              end if;
-          elsif instruction_matches(result_st, DIVU) then
+            if (neg_q = '1') then
+              div_r <= twos(pa_a);
+            else
               div_r <= pa_a;
-          elsif instruction_matches(result_st, DIVUW) then
+            end if;
+          elsif instruction_matches(result_st, DIVW) then
+            if (neg_q = '1') then
+              div_r <= sext32(twos(pa_a)(31 downto 0));
+            else
               div_r <= sext32(pa_a(31 downto 0));
+            end if;
+          elsif instruction_matches(result_st, DIVU) then
+            div_r <= pa_a;
+          elsif instruction_matches(result_st, DIVUW) then
+            div_r <= sext32(pa_a(31 downto 0));
           elsif instruction_matches(result_st, REMX) then
-              if (neg_s = '1') then
-                div_r <= twos(pa_p);
-              else
-                div_r <= pa_p;
-              end if;
-          elsif instruction_matches(result_st, REMW) then
-              if (neg_s = '1') then
-                div_r <= sext32(twos(pa_p)(31 downto 0));
-              else
-                div_r <= sext32(pa_p(31 downto 0));
-              end if;
-          elsif instruction_matches(result_st, REMU) then
+            if (neg_s = '1') then
+              div_r <= twos(pa_p);
+            else
               div_r <= pa_p;
-          elsif instruction_matches(result_st, REMUW) then
+            end if;
+          elsif instruction_matches(result_st, REMW) then
+            if (neg_s = '1') then
+              div_r <= sext32(twos(pa_p)(31 downto 0));
+            else
               div_r <= sext32(pa_p(31 downto 0));
+            end if;
+          elsif instruction_matches(result_st, REMU) then
+            div_r <= pa_p;
+          elsif instruction_matches(result_st, REMUW) then
+            div_r <= sext32(pa_p(31 downto 0));
           else
-              div_r <= (others => 'X');
+            div_r <= (others => 'X');
           end if;
         when others =>
           null;
       end case;
     end if;
   end process p_divide_step;
+
 end rtl;

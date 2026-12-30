@@ -11,7 +11,7 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Bus interface unit                                            --
---              APB4 interface                                                --
+--              AMBA4 APB Bus Interface                                       --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -53,39 +53,40 @@ entity pu_riscv_biu2apb4 is
     PLEN : integer := 64
   );
   port (
-    -- Active-low reset for the bus interface.
-    hresetn : in std_logic;
-    -- Clock for the processor and memory links.
-    hclk : in std_logic;
+    -- Rising bus clock and asynchronous active-low reset.
+    hclk    : in    std_logic;
+    hresetn : in    std_logic;
 
-    -- APB4 Bus
-    psel    : out std_logic;
-    paddr   : out std_logic_vector(PLEN - 1 downto 0);
-    prdata  : in  std_logic_vector(XLEN - 1 downto 0);
-    pwdata  : out std_logic_vector(XLEN - 1 downto 0);
-    pwrite  : out std_logic;
-    penable : out std_logic;
-    pstrb   : out std_logic_vector(XLEN / 8 - 1 downto 0);
-    pprot   : out std_logic_vector(2 downto 0);
-    pready  : in  std_logic;
-    pslverr : in  std_logic;
+    -- APB4 selection and control.
+    psel    : out   std_logic;
+    penable : out   std_logic;
+    pwrite  : out   std_logic;
+    pprot   : out   std_logic_vector(2 downto 0);
+    -- APB4 address, write data and byte strobes.
+    paddr  : out   std_logic_vector(PLEN - 1 downto 0);
+    pwdata : out   std_logic_vector(XLEN - 1 downto 0);
+    pstrb  : out   std_logic_vector(XLEN / 8 - 1 downto 0);
+    -- APB4 read data and response.
+    prdata  : in    std_logic_vector(XLEN - 1 downto 0);
+    pready  : in    std_logic;
+    pslverr : in    std_logic;
 
     -- BIU Bus (Core ports)
-    biu_stb_i : in std_logic;                           -- strobe
-    biu_stb_ack_o : out std_logic;                      -- strobe acknowledge; can send new strobe
-    biu_d_ack_o : out std_logic;                        -- data acknowledge (send new biu_d_i); for pipelined buses
-    biu_adri_i : in  std_logic_vector(PLEN - 1 downto 0);
-    biu_adro_o : out std_logic_vector(PLEN - 1 downto 0);
-    biu_size_i : in  std_logic_vector(2 downto 0);      -- transfer size
-    biu_type_i : in std_logic_vector(2 downto 0);       -- burst type
-    biu_prot_i : in std_logic_vector(2 downto 0);       -- protection
+    biu_stb_i     : in    std_logic;                    -- strobe
+    biu_stb_ack_o : out   std_logic;                    -- strobe acknowledge; can send new strobe
+    biu_d_ack_o   : out   std_logic;                    -- data acknowledge (send new biu_d_i); for pipelined buses
+    biu_adri_i    : in    std_logic_vector(PLEN - 1 downto 0);
+    biu_adro_o    : out   std_logic_vector(PLEN - 1 downto 0);
+    biu_size_i    : in    std_logic_vector(2 downto 0); -- transfer size
+    biu_type_i    : in    std_logic_vector(2 downto 0); -- burst type
+    biu_prot_i    : in    std_logic_vector(2 downto 0); -- protection
     -- Bus transfer attributes.
-    biu_lock_i : in  std_logic;
-    biu_we_i   : in  std_logic;
-    biu_d_i    : in  std_logic_vector(XLEN - 1 downto 0);
-    biu_q_o    : out std_logic_vector(XLEN - 1 downto 0);
-    biu_ack_o  : out std_logic;                         -- transfer acknowledge
-    biu_err_o : out std_logic                           -- transfer error
+    biu_lock_i : in    std_logic;
+    biu_we_i   : in    std_logic;
+    biu_d_i    : in    std_logic_vector(XLEN - 1 downto 0);
+    biu_q_o    : out   std_logic_vector(XLEN - 1 downto 0);
+    biu_ack_o  : out   std_logic; -- transfer acknowledge
+    biu_err_o  : out   std_logic  -- transfer error
   );
 end entity pu_riscv_biu2apb4;
 
@@ -96,13 +97,14 @@ architecture rtl of pu_riscv_biu2apb4 is
   ------------------------------------------------------------------------------
   -- Constants
   ------------------------------------------------------------------------------
-  -- HCLK and HRESETn drive both interfaces. RV64 uses the extended data path.
+  -- hclk and hresetn drive both interfaces. RV64 uses the extended data path.
   constant LANES : positive := XLEN / 8;
 
   ------------------------------------------------------------------------------
   -- Types
   ------------------------------------------------------------------------------
   -- Control states for this transaction.
+
   type state_t is (IDLE, SETUP, ACCESS_PHASE, REJECT_REQUEST);
 
   ------------------------------------------------------------------------------
@@ -157,13 +159,11 @@ begin
 
   -- Latch all request fields before SETUP and hold them during wait cycles.
   p_apb_transfer : process (hclk, hresetn)
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- Requested byte count.
     variable bytes_requested : positive range 1 to 128;
-
   begin
     if hresetn = '0' then
       state     <= IDLE;

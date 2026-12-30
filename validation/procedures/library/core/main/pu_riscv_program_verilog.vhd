@@ -40,8 +40,8 @@
 --   Individual attribution not specified in the original source.
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- Keep the component declaration local to the selected RTL interface.
 architecture mixed of pu_riscv_program_dut is
@@ -61,46 +61,47 @@ architecture mixed of pu_riscv_program_dut is
     );
     port (
       -- The selected DUT and the stimulus process share these reset, clock and data pins.
-      rstn                 : in  std_logic;
-      clk                  : in  std_logic;
-      if_stall_nxt_pc      : in  std_logic;
-      if_nxt_pc            : out std_logic_vector(XLEN - 1 downto 0);
-      if_stall             : out std_logic;
-      if_flush             : out std_logic;
-      if_parcel            : in  std_logic_vector(32 - 1 downto 0);
-      if_parcel_pc         : in  std_logic_vector(XLEN - 1 downto 0);
-      if_parcel_valid      : in  std_logic_vector(2 - 1 downto 0);
-      if_parcel_misaligned : in  std_logic;
-      if_parcel_error      : in std_logic;
-      if_parcel_page_fault : in  std_logic;
-      dmem_adr             : out std_logic_vector(XLEN - 1 downto 0);
-      dmem_d               : out std_logic_vector(XLEN - 1 downto 0);
-      dmem_q               : in  std_logic_vector(XLEN - 1 downto 0);
-      dmem_we              : out std_logic;
-      dmem_size            : out std_logic_vector(3 - 1 downto 0);
-      dmem_req             : out std_logic;
-      dmem_ack             : in  std_logic;
-      dmem_err             : in  std_logic;
-      dmem_misaligned      : in  std_logic;
-      dmem_page_fault      : in  std_logic;
-      st_prv               : out std_logic_vector(2 - 1 downto 0);
-      st_pmpcfg            : out std_logic_vector(16 * 8 - 1 downto 0);
-      st_pmpaddr           : out std_logic_vector(16 * XLEN - 1 downto 0);
-      bu_cacheflush        : out std_logic;
-      ext_nmi              : in  std_logic;
-      ext_tint             : in  std_logic;
-      ext_sint             : in  std_logic;
-      ext_int              : in  std_logic_vector(4 - 1 downto 0);
-      dbg_stall            : in  std_logic;
-      dbg_strb             : in  std_logic;
-      dbg_we               : in  std_logic;
-      dbg_addr             : in  std_logic_vector(XLEN - 1 downto 0);
-      dbg_dati             : in  std_logic_vector(XLEN - 1 downto 0);
-      dbg_dato             : out std_logic_vector(XLEN - 1 downto 0);
-      dbg_ack              : out std_logic;
-      dbg_bp               : out std_logic
+      rstn                 : in    std_logic;
+      clk                  : in    std_logic;
+      if_stall_nxt_pc      : in    std_logic;
+      if_nxt_pc            : out   std_logic_vector(XLEN - 1 downto 0);
+      if_stall             : out   std_logic;
+      if_flush             : out   std_logic;
+      if_parcel            : in    std_logic_vector(32 - 1 downto 0);
+      if_parcel_pc         : in    std_logic_vector(XLEN - 1 downto 0);
+      if_parcel_valid      : in    std_logic_vector(2 - 1 downto 0);
+      if_parcel_misaligned : in    std_logic;
+      if_parcel_error      : in    std_logic;
+      if_parcel_page_fault : in    std_logic;
+      dmem_adr             : out   std_logic_vector(XLEN - 1 downto 0);
+      dmem_d               : out   std_logic_vector(XLEN - 1 downto 0);
+      dmem_q               : in    std_logic_vector(XLEN - 1 downto 0);
+      dmem_we              : out   std_logic;
+      dmem_size            : out   std_logic_vector(3 - 1 downto 0);
+      dmem_req             : out   std_logic;
+      dmem_ack             : in    std_logic;
+      dmem_err             : in    std_logic;
+      dmem_misaligned      : in    std_logic;
+      dmem_page_fault      : in    std_logic;
+      st_prv               : out   std_logic_vector(2 - 1 downto 0);
+      st_pmpcfg            : out   std_logic_vector(16 * 8 - 1 downto 0);
+      st_pmpaddr           : out   std_logic_vector(16 * XLEN - 1 downto 0);
+      bu_cacheflush        : out   std_logic;
+      ext_nmi              : in    std_logic;
+      ext_tint             : in    std_logic;
+      ext_sint             : in    std_logic;
+      ext_int              : in    std_logic_vector(4 - 1 downto 0);
+      dbg_stall            : in    std_logic;
+      dbg_strb             : in    std_logic;
+      dbg_we               : in    std_logic;
+      dbg_addr             : in    std_logic_vector(XLEN - 1 downto 0);
+      dbg_dati             : in    std_logic_vector(XLEN - 1 downto 0);
+      dbg_dato             : out   std_logic_vector(XLEN - 1 downto 0);
+      dbg_ack              : out   std_logic;
+      dbg_bp               : out   std_logic
     );
   end component;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -156,4 +157,5 @@ begin
       dbg_ack              => open,
       dbg_bp               => open
     );
+
 end architecture;

@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              AHB to APB bridge                                             //
-//                                                                            //
+//              AHB4 to APB4 Bridge                                           //
 ////////////////////////////////////////////////////////////////////////////////
 
 // SPDX-License-Identifier: MIT
@@ -31,28 +31,32 @@ module riscv_ahb2apb #(
   // Shared rising clock and asynchronous active-low reset.
   input  logic              clk,
   input  logic              rst_l,
-  // AHB address phase and pipelined data phase.
+  // AHB4 address and control.
   input  logic              ahb4_hsel,
   input  logic [  PLEN-1:0] ahb4_haddr,
-  input  logic [  XLEN-1:0] ahb4_hwdata,
-  output logic [  XLEN-1:0] ahb4_hrdata,
+  input  logic [     2-1:0] ahb4_htrans,
   input  logic              ahb4_hwrite,
   input  logic [     3-1:0] ahb4_hsize,
   input  logic [     3-1:0] ahb4_hburst,
   input  logic [     4-1:0] ahb4_hprot,
-  input  logic [     2-1:0] ahb4_htrans,
   input  logic              ahb4_hmastlock,
   input  logic              ahb4_hreadyin,
+  // AHB4 write data.
+  input  logic [  XLEN-1:0] ahb4_hwdata,
+  // AHB4 read data and response.
+  output logic [  XLEN-1:0] ahb4_hrdata,
   output logic              ahb4_hreadyout,
   output logic              ahb4_hresp,
-  // APB setup, access and selected byte lanes.
+  // APB4 selection and control.
   output logic              psel,
   output logic              penable,
-  output logic [  PLEN-1:0] paddr,
-  output logic [     3-1:0] pprot,
   output logic              pwrite,
-  output logic [XLEN/8-1:0] pstrb,
+  output logic [     3-1:0] pprot,
+  // APB4 address, write data and byte strobes.
+  output logic [  PLEN-1:0] paddr,
   output logic [  XLEN-1:0] pwdata,
+  output logic [XLEN/8-1:0] pstrb,
+  // APB4 read data and response.
   input  logic [  XLEN-1:0] prdata,
   input  logic              pready,
   input  logic              pslverr

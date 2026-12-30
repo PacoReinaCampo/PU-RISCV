@@ -40,21 +40,21 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.pu_riscv_pfpu32_rnd.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_pfpu32_rnd_pkg.all;
 
 -- Share one restoring subtractor between FDIV and FSQRT at all three precisions.
 
 entity pu_riscv_pfpu64_muldiv is
   port (
     -- Sample the request on start and hold busy while generating result digits.
-    clk         : in  std_logic;
-    rstn        : in  std_logic;
-    start_i     : in  std_logic;
-    plan_i      : in  fp_plan_t;
-    busy_o      : out std_logic;
-    magnitude_o : out fp_wide_t
+    clk         : in    std_logic;
+    rstn        : in    std_logic;
+    start_i     : in    std_logic;
+    plan_i      : in    fp_plan_t;
+    busy_o      : out   std_logic;
+    magnitude_o : out   fp_wide_t
   );
 end entity pu_riscv_pfpu64_muldiv;
 
@@ -68,6 +68,7 @@ architecture rtl of pu_riscv_pfpu64_muldiv is
   signal radicand  : unsigned(121 downto 0);
   signal residual  : unsigned(62 downto 0);
   signal digits    : unsigned(60 downto 0);
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -78,7 +79,6 @@ begin
 
   -- Operands remain registered in the request until busy_o deasserts.
   p_iterate : process (clk, rstn)
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
@@ -91,18 +91,18 @@ begin
   begin
     if rstn = '0' then
       remaining <= 0;
-      digits <= (others => '0');
-      radicand <= (others => '0');
-      residual <= (others => '0');
+      digits    <= (others => '0');
+      radicand  <= (others => '0');
+      residual  <= (others => '0');
     elsif rising_edge(clk) then
       if remaining /= 0 then
         remaining <= remaining - 1;
-        active := residual;
-        partial := digits;
-        source := radicand;
+        active    := residual;
+        partial   := digits;
+        source    := radicand;
         if remaining = 61 then
           partial := (others => '0');
-          active := resize(plan_i.numerator, active'length);
+          active  := resize(plan_i.numerator, active'length);
           if plan_i.root then
             active := (others => '0');
             source := shift_left(resize(plan_i.numerator, source'length), 68);
@@ -113,7 +113,7 @@ begin
         end if;
         if plan_i.root then
           active := active(60 downto 0) & source(121 downto 120);
-          trial := partial & "01";
+          trial  := partial & "01";
         else
           trial := resize(plan_i.denominator, trial'length);
         end if;
@@ -121,7 +121,7 @@ begin
         if difference(63) = '0' then
           active := difference(62 downto 0);
         end if;
-        digits <= partial(59 downto 0) & not difference(63);
+        digits   <= partial(59 downto 0) & not difference(63);
         radicand <= shift_left(source, 2);
         if plan_i.root then
           residual <= active;
@@ -133,4 +133,5 @@ begin
       end if;
     end if;
   end process p_iterate;
+
 end architecture rtl;

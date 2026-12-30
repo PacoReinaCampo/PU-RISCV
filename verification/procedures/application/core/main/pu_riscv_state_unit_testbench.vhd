@@ -40,10 +40,10 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.pu_riscv_state_unit_procedures_pkg.all;
-use work.vhdl_pkg.std_logic_matrix;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_state_unit_procedures_pkg.all;
+  use work.vhdl_pkg.std_logic_matrix_t;
 
 -- Drive and sample the state DUT directly at RV32 or RV64.
 entity pu_riscv_state_unit_testbench is
@@ -94,45 +94,45 @@ architecture test of pu_riscv_state_unit_testbench is
   -- Only the stimulus process drives input pins.
   signal rstn         : std_logic;
   signal clk          : std_logic;
-  signal id_pc        : std_logic_vector(XLEN-1 downto 0);
+  signal id_pc        : std_logic_vector(XLEN - 1 downto 0);
   signal id_bubble    : std_logic;
-  signal id_instr     : std_logic_vector(ILEN-1 downto 0);
+  signal id_instr     : std_logic_vector(ILEN - 1 downto 0);
   signal id_stall     : std_logic;
   signal bu_flush     : std_logic;
-  signal bu_nxt_pc    : std_logic_vector(XLEN-1 downto 0);
-  signal wb_pc        : std_logic_vector(XLEN-1 downto 0);
+  signal bu_nxt_pc    : std_logic_vector(XLEN - 1 downto 0);
+  signal wb_pc        : std_logic_vector(XLEN - 1 downto 0);
   signal wb_bubble    : std_logic;
-  signal wb_instr     : std_logic_vector(ILEN-1 downto 0);
-  signal wb_exception : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-  signal wb_badaddr   : std_logic_vector(XLEN-1 downto 0);
+  signal wb_instr     : std_logic_vector(ILEN - 1 downto 0);
+  signal wb_exception : std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+  signal wb_badaddr   : std_logic_vector(XLEN - 1 downto 0);
   signal ext_int      : std_logic_vector(3 downto 0);
   signal ext_tint     : std_logic;
   signal ext_sint     : std_logic;
   signal ext_nmi      : std_logic;
   signal ex_csr_reg   : std_logic_vector(11 downto 0);
   signal ex_csr_we    : std_logic;
-  signal ex_csr_wval  : std_logic_vector(XLEN-1 downto 0);
+  signal ex_csr_wval  : std_logic_vector(XLEN - 1 downto 0);
   signal du_stall     : std_logic;
   signal du_flush     : std_logic;
   signal du_we_csr    : std_logic;
-  signal du_dato      : std_logic_vector(XLEN-1 downto 0);
+  signal du_dato      : std_logic_vector(XLEN - 1 downto 0);
   signal du_addr      : std_logic_vector(11 downto 0);
   signal du_ie        : std_logic_vector(31 downto 0);
 
   -- Sample only the component outputs.
   signal st_flush      : std_logic;
-  signal st_nxt_pc     : std_logic_vector(XLEN-1 downto 0);
+  signal st_nxt_pc     : std_logic_vector(XLEN - 1 downto 0);
   signal st_interrupt  : std_logic;
   signal st_prv        : std_logic_vector(1 downto 0);
   signal st_xlen       : std_logic_vector(1 downto 0);
   signal st_tvm        : std_logic;
   signal st_tw         : std_logic;
   signal st_tsr        : std_logic;
-  signal st_mcounteren : std_logic_vector(XLEN-1 downto 0);
-  signal st_scounteren : std_logic_vector(XLEN-1 downto 0);
-  signal st_pmpcfg     : std_logic_matrix(PMP_CNT-1 downto 0)(7 downto 0);
-  signal st_pmpaddr    : std_logic_matrix(PMP_CNT-1 downto 0)(XLEN-1 downto 0);
-  signal st_csr_rval   : std_logic_vector(XLEN-1 downto 0);
+  signal st_mcounteren : std_logic_vector(XLEN - 1 downto 0);
+  signal st_scounteren : std_logic_vector(XLEN - 1 downto 0);
+  signal st_pmpcfg     : std_logic_matrix_t(PMP_CNT - 1 downto 0)(7 downto 0);
+  signal st_pmpaddr    : std_logic_matrix_t(PMP_CNT - 1 downto 0)(XLEN - 1 downto 0);
+  signal st_csr_rval   : std_logic_vector(XLEN - 1 downto 0);
   signal du_exceptions : std_logic_vector(31 downto 0);
 
   ------------------------------------------------------------------------------
@@ -151,18 +151,19 @@ architecture test of pu_riscv_state_unit_testbench is
       7 => x"0000000000000000",  -- st_interrupt
       8 => x"0000000000000000",  -- st_mcounteren
       9 => x"0000000000000200",  -- st_nxt_pc
-      10 => x"0000000000000000",  -- st_scounteren
-      11 => x"0000000000000000",  -- st_tsr
-      12 => x"0000000000000000",  -- st_tvm
-      13 => x"0000000000000000",  -- st_tw
-      14 => x"0000000000000001",  -- st_xlen
-      15 => x"0000000076543210",  -- st_csr_rval
-      16 => x"0000000076543210",  -- st_csr_rval
-      17 => x"0000000012345678",  -- st_csr_rval
-      18 => x"0000000000000000",  -- st_csr_rval
+      10 => x"0000000000000000", -- st_scounteren
+      11 => x"0000000000000000", -- st_tsr
+      12 => x"0000000000000000", -- st_tvm
+      13 => x"0000000000000000", -- st_tw
+      14 => x"0000000000000001", -- st_xlen
+      15 => x"0000000076543210", -- st_csr_rval
+      16 => x"0000000076543210", -- st_csr_rval
+      17 => x"0000000012345678", -- st_csr_rval
+      18 => x"0000000000000000", -- st_csr_rval
       19 => x"0000000012345678"  -- st_csr_rval
     );
   end function expected_rv32;
+
   -- The wider configuration changes at least one architectural result.
   function expected_rv64 return expected_array_t is
   begin
@@ -176,18 +177,19 @@ architecture test of pu_riscv_state_unit_testbench is
       7 => x"0000000000000000",  -- st_interrupt
       8 => x"0000000000000000",  -- st_mcounteren
       9 => x"0000000000000200",  -- st_nxt_pc
-      10 => x"0000000000000000",  -- st_scounteren
-      11 => x"0000000000000000",  -- st_tsr
-      12 => x"0000000000000000",  -- st_tvm
-      13 => x"0000000000000000",  -- st_tw
-      14 => x"0000000000000002",  -- st_xlen
-      15 => x"0000000076543210",  -- st_csr_rval
-      16 => x"0000000076543210",  -- st_csr_rval
-      17 => x"0000000012345678",  -- st_csr_rval
-      18 => x"0000000000000000",  -- st_csr_rval
+      10 => x"0000000000000000", -- st_scounteren
+      11 => x"0000000000000000", -- st_tsr
+      12 => x"0000000000000000", -- st_tvm
+      13 => x"0000000000000000", -- st_tw
+      14 => x"0000000000000002", -- st_xlen
+      15 => x"0000000076543210", -- st_csr_rval
+      16 => x"0000000076543210", -- st_csr_rval
+      17 => x"0000000012345678", -- st_csr_rval
+      18 => x"0000000000000000", -- st_csr_rval
       19 => x"0000000012345678"  -- st_csr_rval
     );
   end function expected_rv64;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -280,13 +282,12 @@ begin
 
   -- Own the stimulus, completed samples and expected sequence selection.
   p_verify : process
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- The monitor must supply exactly one value for every oracle entry.
-    variable observed : expected_array_t(1 to 19);
-    variable count    : natural                   := 0;
+    variable observed         : expected_array_t(1 to 19);
+    variable count            : natural := 0;
     variable privilege_checks : natural := 0;
 
     ----------------------------------------------------------------------------
@@ -306,22 +307,22 @@ begin
     -- Reset each source as well as the pipeline so pending events cannot leak.
     procedure reset_privilege is
     begin
-      rstn <= '0';
-      wb_bubble <= '1';
+      rstn         <= '0';
+      wb_bubble    <= '1';
       wb_exception <= (others => '0');
-      id_bubble <= '1';
-      id_stall <= '0';
-      id_instr <= (others => '0');
-      bu_flush <= '0';
-      ext_int <= (others => '0');
-      ext_sint <= '0';
-      ext_tint <= '0';
-      ext_nmi <= '0';
-      ex_csr_we <= '0';
-      du_we_csr <= '0';
-      du_stall <= '0';
+      id_bubble    <= '1';
+      id_stall     <= '0';
+      id_instr     <= (others => '0');
+      bu_flush     <= '0';
+      ext_int      <= (others => '0');
+      ext_sint     <= '0';
+      ext_tint     <= '0';
+      ext_nmi      <= '0';
+      ex_csr_we    <= '0';
+      du_we_csr    <= '0';
+      du_stall     <= '0';
       tick;
-      rstn <= '1';
+      rstn         <= '1';
       tick;
       assert st_prv = "11" and st_flush = '0' and st_interrupt = '0'
         report "Machine mode did not resume after reset" severity failure;
@@ -334,11 +335,11 @@ begin
       constant VALUE   : in natural
     ) is
     begin
-      ex_csr_reg <= ADDRESS;
+      ex_csr_reg  <= ADDRESS;
       ex_csr_wval <= std_logic_vector(to_unsigned(VALUE, XLEN));
-      ex_csr_we <= '1';
+      ex_csr_we   <= '1';
       tick;
-      ex_csr_we <= '0';
+      ex_csr_we   <= '0';
     end procedure write_csr;
 
     -- Compare all bits by default. A mask selects architectural fields only
@@ -347,16 +348,16 @@ begin
       -- CSR index, expected payload, significant bits and interrupt flag.
       constant ADDRESS : in std_logic_vector(11 downto 0);
       constant VALUE   : in natural;
-      constant MASK    : in std_logic_vector(XLEN-1 downto 0) := (others => '1');
-      constant IRQ     : in boolean := false
+      constant MASK    : in std_logic_vector(XLEN - 1 downto 0) := (others => '1');
+      constant IRQ     : in boolean                             := false
     ) is
       -- Extend the expected payload to the architectural width.
-      variable expected : std_logic_vector(XLEN-1 downto 0) := std_logic_vector(to_unsigned(VALUE, XLEN));
+      variable expected : std_logic_vector(XLEN - 1 downto 0) := std_logic_vector(to_unsigned(VALUE, XLEN));
     begin
       if IRQ then
-        expected(XLEN-1) := '1';
+        expected(XLEN - 1) := '1';
       end if;
-      ex_csr_reg <= ADDRESS;
+      ex_csr_reg       <= ADDRESS;
       wait for 1 ns;
       assert not is_x(st_csr_rval) and (st_csr_rval and MASK) = expected
         report "CSR " & to_hstring(ADDRESS) & " expected " & to_hstring(expected) &
@@ -394,7 +395,7 @@ begin
       check_csr(x"320", 5);
       write_csr(x"B00", 11);
       write_csr(x"B02", 17);
-      wb_instr <= x"0000000000000013";
+      wb_instr  <= x"0000000000000013";
       wb_bubble <= '0';
       tick;
       tick;
@@ -431,21 +432,21 @@ begin
       check_csr(x"001", 3);
       check_csr(x"002", 3);
       ex_csr_reg <= x"30A";
-      du_addr <= x"003";
-      du_dato <= std_logic_vector(to_unsigned(4, XLEN));
-      du_stall <= '1';
-      du_we_csr <= '1';
+      du_addr    <= x"003";
+      du_dato    <= std_logic_vector(to_unsigned(4, XLEN));
+      du_stall   <= '1';
+      du_we_csr  <= '1';
       tick;
-      du_stall <= '0';
-      du_we_csr <= '0';
+      du_stall   <= '0';
+      du_we_csr  <= '0';
       check_csr(x"003", 4);
       check_csr(x"30A", 16#80#);
       write_csr(x"341", 16#400#);
-      id_instr <= x"0000000030200073";
-      id_bubble <= '0';
+      id_instr   <= x"0000000030200073";
+      id_bubble  <= '0';
       tick;
       check_redirect("00", 16#400#, '0');
-      id_bubble <= '1';
+      id_bubble  <= '1';
       write_csr(x"30A", 0);
       write_csr(x"10A", 0);
       check_csr(x"30A", 16#80#);
@@ -463,24 +464,24 @@ begin
       write_csr(x"304", 16#888#);
       write_csr(x"7A5", 8);
       ext_int(3) <= '1';
-      ext_sint <= '1';
-      ext_tint <= '1';
-      id_pc <= std_logic_vector(to_unsigned(16#304#, XLEN));
+      ext_sint   <= '1';
+      ext_tint   <= '1';
+      id_pc      <= std_logic_vector(to_unsigned(16#304#, XLEN));
       tick;
       tick;
       assert st_interrupt = '0' and st_flush = '0' report "Interrupt taken on a bubble" severity failure;
-      id_bubble <= '0';
-      bu_flush <= '1';
-      bu_nxt_pc <= std_logic_vector(to_unsigned(16#480#, XLEN));
+      id_bubble  <= '0';
+      bu_flush   <= '1';
+      bu_nxt_pc  <= std_logic_vector(to_unsigned(16#480#, XLEN));
       tick;
       assert st_interrupt = '0' and st_flush = '0' report "Interrupt taken on wrong path" severity failure;
-      bu_flush <= '0';
-      id_stall <= '1';
-      id_pc <= std_logic_vector(to_unsigned(16#480#, XLEN));
+      bu_flush   <= '0';
+      id_stall   <= '1';
+      id_pc      <= std_logic_vector(to_unsigned(16#480#, XLEN));
       tick;
       assert st_interrupt = '0' and st_flush = '0' report "Interrupt taken during stall" severity failure;
-      id_stall <= '0';
-      id_instr <= x"0000000030200073";
+      id_stall   <= '0';
+      id_instr   <= x"0000000030200073";
       tick;
       check_redirect("11", 16#1C0#, '1');
       check_csr(x"341", 16#480#);
@@ -496,7 +497,7 @@ begin
       reset_privilege;
       write_csr(x"7A5", 8);
       check_csr(x"7A5", 8);
-      wb_pc <= std_logic_vector(to_unsigned(16#644#, XLEN));
+      wb_pc        <= std_logic_vector(to_unsigned(16#644#, XLEN));
       wb_exception <= x"1008";
       tick;
       wb_exception <= (others => '0');
@@ -505,7 +506,7 @@ begin
       check_csr(x"7A5", 16#80#);
       -- The trap redirect inserts a bubble before its handler reaches ID.
       tick;
-      id_instr <= x"0000000030200073";
+      id_instr  <= x"0000000030200073";
       id_bubble <= '0';
       tick;
       check_redirect("11", 16#644#, '0');
@@ -520,29 +521,29 @@ begin
       write_csr(x"300", 16#20008#);
       write_csr(x"302", 16#8000#);
       wb_exception <= x"8000";
-      wb_pc <= std_logic_vector(to_unsigned(16#740#, XLEN));
-      ext_nmi <= '1';
-      id_bubble <= '0';
-      id_instr <= x"0000000030200073";
+      wb_pc        <= std_logic_vector(to_unsigned(16#740#, XLEN));
+      ext_nmi      <= '1';
+      id_bubble    <= '0';
+      id_instr     <= x"0000000030200073";
       tick;
       check_redirect("11", 16#1C0#, '0');
       check_csr(x"342", 15);
       check_csr(x"341", 16#740#);
       check_csr(x"300", 16#21880#, std_logic_vector(to_unsigned(16#21888#, XLEN)));
-      ext_nmi <= '0';
+      ext_nmi      <= '0';
       wb_exception <= (others => '0');
-      id_bubble <= '1';
+      id_bubble    <= '1';
       tick;
       assert st_interrupt = '0' and st_flush = '0' report "NMI consumed an invalid PC" severity failure;
-      id_bubble <= '0';
-      id_pc <= std_logic_vector(to_unsigned(16#1C0#, XLEN));
-      id_instr <= x"0000000010200073";
+      id_bubble    <= '0';
+      id_pc        <= std_logic_vector(to_unsigned(16#1C0#, XLEN));
+      id_instr     <= x"0000000010200073";
       tick;
       check_redirect("11", 16#1FC#, '1');
       check_csr(x"342", 0, IRQ => true);
       check_csr(x"341", 16#1C0#);
       check_csr(x"300", 16#21800#, std_logic_vector(to_unsigned(16#21888#, XLEN)));
-      id_instr <= x"0000000000000013";
+      id_instr     <= x"0000000000000013";
       tick;
       assert st_interrupt = '0' and st_flush = '0' report "Duplicate NMI entry" severity failure;
     end procedure check_nmi_collision;
@@ -550,40 +551,40 @@ begin
     -- Apply directed transactions and capture responses after settling.
     procedure exercise is
     begin
-      rstn <= '0';
-      clk <= '0';
-      id_pc <= (others => '0');
-      id_bubble <= '0';
-      id_instr <= (others => '0');
-      id_stall <= '0';
-      bu_flush <= '0';
-      bu_nxt_pc <= (others => '0');
-      wb_pc <= (others => '0');
-      wb_bubble <= '0';
-      wb_instr <= (others => '0');
+      rstn         <= '0';
+      clk          <= '0';
+      id_pc        <= (others => '0');
+      id_bubble    <= '0';
+      id_instr     <= (others => '0');
+      id_stall     <= '0';
+      bu_flush     <= '0';
+      bu_nxt_pc    <= (others => '0');
+      wb_pc        <= (others => '0');
+      wb_bubble    <= '0';
+      wb_instr     <= (others => '0');
       wb_exception <= (others => '0');
-      wb_badaddr <= (others => '0');
-      ext_int <= (others => '0');
-      ext_tint <= '0';
-      ext_sint <= '0';
-      ext_nmi <= '0';
-      ex_csr_reg <= (others => '0');
-      ex_csr_we <= '0';
-      ex_csr_wval <= (others => '0');
-      du_stall <= '0';
-      du_flush <= '0';
-      du_we_csr <= '0';
-      du_dato <= (others => '0');
-      du_addr <= (others => '0');
-      du_ie <= (others => '0');
+      wb_badaddr   <= (others => '0');
+      ext_int      <= (others => '0');
+      ext_tint     <= '0';
+      ext_sint     <= '0';
+      ext_nmi      <= '0';
+      ex_csr_reg   <= (others => '0');
+      ex_csr_we    <= '0';
+      ex_csr_wval  <= (others => '0');
+      du_stall     <= '0';
+      du_flush     <= '0';
+      du_we_csr    <= '0';
+      du_dato      <= (others => '0');
+      du_addr      <= (others => '0');
+      du_ie        <= (others => '0');
       tick;
       tick;
-      rstn <= '1';
+      rstn         <= '1';
       wait for 1 ns;
 
       -- Machine mode begins with a clear MSCRATCH register.
-      id_bubble <= '1';
-      wb_bubble <= '1';
+      id_bubble  <= '1';
+      wb_bubble  <= '1';
       ex_csr_reg <= std_logic_vector(to_unsigned(16#340#, 12));
       wait for 1 ns;
       monitor(st_prv, observed, count);
@@ -607,31 +608,35 @@ begin
       monitor(st_xlen, observed, count);
 
       -- Check a machine write and retention while the write gate is low.
-      ex_csr_we <= '1';
+      ex_csr_we   <= '1';
       ex_csr_wval <= std_logic_vector(to_unsigned(16#76543210#, XLEN));
       tick;
       monitor(st_csr_rval, observed, count);
-      ex_csr_we <= '0';
+      ex_csr_we   <= '0';
       ex_csr_wval <= (others => '0');
       tick;
       monitor(st_csr_rval, observed, count);
 
       -- The halted debug port can update MSCRATCH independently of the execution address.
-      du_stall <= '1';
-      du_addr <= std_logic_vector(to_unsigned(16#340#, 12));
-      du_dato <= std_logic_vector(to_unsigned(16#12345678#, XLEN));
-      du_we_csr <= '1';
+      du_stall   <= '1';
+      du_addr    <= std_logic_vector(to_unsigned(16#340#, 12));
+      du_dato    <= std_logic_vector(to_unsigned(16#12345678#, XLEN));
+      du_we_csr  <= '1';
       ex_csr_reg <= std_logic_vector(to_unsigned(16#F14#, 12));
       tick;
       monitor(st_csr_rval, observed, count);
-      du_stall <= '0';
-      du_we_csr <= '0';
+      du_stall   <= '0';
+      du_we_csr  <= '0';
       wait for 1 ns;
       monitor(st_csr_rval, observed, count);
       ex_csr_reg <= std_logic_vector(to_unsigned(16#340#, 12));
       wait for 1 ns;
       monitor(st_csr_rval, observed, count);
     end procedure exercise;
+
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
     exercise;
     if XLEN = 32 then
@@ -651,4 +656,5 @@ begin
     std.env.finish;
     wait;
   end process p_verify;
+
 end architecture test;

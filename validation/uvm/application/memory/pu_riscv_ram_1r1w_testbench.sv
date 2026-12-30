@@ -45,13 +45,13 @@ module pu_riscv_ram_1r1w_testbench #(
   parameter integer XLEN = 32
 );
   import uvm_pkg::*;
-  import pu_riscv_memory_uvm_pkg::*;
+  import pu_riscv_ram_1r1w_uvm_pkg::*;
 
   //////////////////////////////////////////////////////////////////////////////
   // Instances
   //////////////////////////////////////////////////////////////////////////////
   // Local interface and the registered response before zero extension.
-  pu_riscv_memory_if u_memory ();
+  pu_riscv_ram_1r1w_if u_memory ();
 
   //////////////////////////////////////////////////////////////////////////////
   // Signals
@@ -95,8 +95,8 @@ module pu_riscv_ram_1r1w_testbench #(
     u_memory.forward_data = 1;
     u_memory.target_count = 11;
     u_memory.word_mask    = {XLEN{1'b1}};
-    uvm_config_db#(virtual pu_riscv_memory_if)::set(null, "uvm_test_top.environment.agent", "memory_vif", u_memory);
-    run_test("pu_riscv_memory_test");
+    uvm_config_db#(virtual pu_riscv_ram_1r1w_if)::set(null, "uvm_test_top.environment.agent", "memory_vif", u_memory);
+    run_test("pu_riscv_ram_1r1w_test");
   end
 
   // Abort stalled sequences and missing handshakes.

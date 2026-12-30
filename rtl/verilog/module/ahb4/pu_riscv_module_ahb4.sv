@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              Processor integration module                                  //
-//              AHB4 bus interface                                            //
+//              AMBA4 AHB-Lite Bus Interface                                  //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -103,42 +103,45 @@ module pu_riscv_module_ahb4 #(
   // Instruction fetch parcel width in bits.
   parameter PARCEL_SIZE = 32
 ) (
-  // Active-low reset for the bus interface.
-  input HRESETn,
-  // Clock for the processor and memory links.
-  input HCLK,
+  // Rising bus clock and asynchronous active-low reset.
+  input hclk,
+  input hresetn,
 
   // Physical memory attributes and region boundaries.
   input wire [PMA_CNT-1:0][    13:0] pma_cfg_i,
   input wire [PMA_CNT-1:0][XLEN-1:0] pma_adr_i,
 
-  // AHB4 instruction
-  output                     ins_HSEL,
-  output [PLEN         -1:0] ins_HADDR,
-  output [XLEN         -1:0] ins_HWDATA,
-  input  [XLEN         -1:0] ins_HRDATA,
-  output                     ins_HWRITE,
-  output [              2:0] ins_HSIZE,
-  output [              2:0] ins_HBURST,
-  output [              3:0] ins_HPROT,
-  output [              1:0] ins_HTRANS,
-  output                     ins_HMASTLOCK,
-  input                      ins_HREADY,
-  input                      ins_HRESP,
+  // Instruction AHB4 address and control.
+  output                     ins_hsel,
+  output [PLEN         -1:0] ins_haddr,
+  output [              1:0] ins_htrans,
+  output                     ins_hwrite,
+  output [              2:0] ins_hsize,
+  output [              2:0] ins_hburst,
+  output [              3:0] ins_hprot,
+  output                     ins_hmastlock,
+  input                      ins_hready,
+  // Instruction AHB4 write data.
+  output [XLEN         -1:0] ins_hwdata,
+  // Instruction AHB4 read data and response.
+  input  [XLEN         -1:0] ins_hrdata,
+  input                      ins_hresp,
 
-  // AHB4 data
-  output                     dat_HSEL,
-  output [PLEN         -1:0] dat_HADDR,
-  output [XLEN         -1:0] dat_HWDATA,
-  input  [XLEN         -1:0] dat_HRDATA,
-  output                     dat_HWRITE,
-  output [              2:0] dat_HSIZE,
-  output [              2:0] dat_HBURST,
-  output [              3:0] dat_HPROT,
-  output [              1:0] dat_HTRANS,
-  output                     dat_HMASTLOCK,
-  input                      dat_HREADY,
-  input                      dat_HRESP,
+  // Data AHB4 address and control.
+  output                     dat_hsel,
+  output [PLEN         -1:0] dat_haddr,
+  output [              1:0] dat_htrans,
+  output                     dat_hwrite,
+  output [              2:0] dat_hsize,
+  output [              2:0] dat_hburst,
+  output [              3:0] dat_hprot,
+  output                     dat_hmastlock,
+  input                      dat_hready,
+  // Data AHB4 write data.
+  output [XLEN         -1:0] dat_hwdata,
+  // Data AHB4 read data and response.
+  input  [XLEN         -1:0] dat_hrdata,
+  input                      dat_hresp,
 
   // External interrupt sources.
   input       ext_nmi,
@@ -218,40 +221,40 @@ module pu_riscv_module_ahb4 #(
     .HARTID(HARTID),
 
     .PARCEL_SIZE(PARCEL_SIZE)
-  ) pu (
-    .HRESETn(HRESETn),
-    .HCLK   (HCLK),
+  ) u_pu (
+    .hresetn(hresetn),
+    .hclk   (hclk),
 
     .pma_cfg_i(pma_cfg_i),
     .pma_adr_i(pma_adr_i),
 
     // AHB4 instruction
-    .ins_HSEL     (ins_HSEL),
-    .ins_HADDR    (ins_HADDR),
-    .ins_HWDATA   (ins_HWDATA),
-    .ins_HRDATA   (ins_HRDATA),
-    .ins_HWRITE   (ins_HWRITE),
-    .ins_HSIZE    (ins_HSIZE),
-    .ins_HBURST   (ins_HBURST),
-    .ins_HPROT    (ins_HPROT),
-    .ins_HTRANS   (ins_HTRANS),
-    .ins_HMASTLOCK(ins_HMASTLOCK),
-    .ins_HREADY   (ins_HREADY),
-    .ins_HRESP    (ins_HRESP),
+    .ins_hsel     (ins_hsel),
+    .ins_haddr    (ins_haddr),
+    .ins_hwdata   (ins_hwdata),
+    .ins_hrdata   (ins_hrdata),
+    .ins_hwrite   (ins_hwrite),
+    .ins_hsize    (ins_hsize),
+    .ins_hburst   (ins_hburst),
+    .ins_hprot    (ins_hprot),
+    .ins_htrans   (ins_htrans),
+    .ins_hmastlock(ins_hmastlock),
+    .ins_hready   (ins_hready),
+    .ins_hresp    (ins_hresp),
 
     // AHB4 data
-    .dat_HSEL     (dat_HSEL),
-    .dat_HADDR    (dat_HADDR),
-    .dat_HWDATA   (dat_HWDATA),
-    .dat_HRDATA   (dat_HRDATA),
-    .dat_HWRITE   (dat_HWRITE),
-    .dat_HSIZE    (dat_HSIZE),
-    .dat_HBURST   (dat_HBURST),
-    .dat_HPROT    (dat_HPROT),
-    .dat_HTRANS   (dat_HTRANS),
-    .dat_HMASTLOCK(dat_HMASTLOCK),
-    .dat_HREADY   (dat_HREADY),
-    .dat_HRESP    (dat_HRESP),
+    .dat_hsel     (dat_hsel),
+    .dat_haddr    (dat_haddr),
+    .dat_hwdata   (dat_hwdata),
+    .dat_hrdata   (dat_hrdata),
+    .dat_hwrite   (dat_hwrite),
+    .dat_hsize    (dat_hsize),
+    .dat_hburst   (dat_hburst),
+    .dat_hprot    (dat_hprot),
+    .dat_htrans   (dat_htrans),
+    .dat_hmastlock(dat_hmastlock),
+    .dat_hready   (dat_hready),
+    .dat_hresp    (dat_hresp),
 
     // Interrupts
     .ext_nmi (ext_nmi),

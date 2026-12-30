@@ -40,26 +40,26 @@
 --   Individual attribution not specified in the original source.
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.pu_riscv_program_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_program_pkg.all;
 
 -- Execute a program through the public APB4 ports and verify the host store.
 entity pu_riscv_program_testbench is
   generic (
     -- Processor configuration and local memory response timing.
-    XLEN             : positive := 32;
-    MULT_LATENCY     : natural := 1;
-    HAS_FPU : natural range 0 to 1 := 1;
-    HAS_MMU : natural range 0 to 1 := 1;
-    ICACHE_SIZE      : natural  := 4;
-    DCACHE_SIZE      : natural  := 4;
-    WRITEBUFFER_SIZE : natural  := 0;
-    WRAPPER          : boolean  := false;
-    MEM_LATENCY      : natural  := 1;
-    HEX_FILE         : string   := "test.hex";
-    TOHOST_OFFSET    : natural  := 4096;
-    MAX_CYCLES       : positive := 1000000
+    XLEN             : positive             := 32;
+    MULT_LATENCY     : natural              := 1;
+    HAS_FPU          : natural range 0 to 1 := 1;
+    HAS_MMU          : natural range 0 to 1 := 1;
+    ICACHE_SIZE      : natural              := 4;
+    DCACHE_SIZE      : natural              := 4;
+    WRITEBUFFER_SIZE : natural              := 0;
+    WRAPPER          : boolean              := false;
+    MEM_LATENCY      : natural              := 1;
+    HEX_FILE         : string               := "test.hex";
+    TOHOST_OFFSET    : natural              := 4096;
+    MAX_CYCLES       : positive             := 1000000
   );
 end entity pu_riscv_program_testbench;
 
@@ -75,11 +75,15 @@ architecture test of pu_riscv_program_testbench is
   -- Types
   ------------------------------------------------------------------------------
   -- Transfers and observations retain the complete architectural data width.
+
   subtype word_t is std_logic_vector(XLEN - 1 downto 0);
+
   -- Use one write enable bit for each byte of a word.
+
   subtype mask_t is std_logic_vector(XLEN / 8 - 1 downto 0);
 
   -- Buffer outstanding requests across independent bus phases.
+
   type transaction_t is record
     -- Request state, payload and delay counters held until completion.
     pending     : boolean;
@@ -95,6 +99,7 @@ architecture test of pu_riscv_program_testbench is
   end record transaction_t;
 
   -- Track program progress and the value reported to the host.
+
   type observation_t is record
     -- Count accepted accesses and retain the terminal software result.
     fetches : natural;
@@ -118,7 +123,7 @@ architecture test of pu_riscv_program_testbench is
   signal ins_prdata  : std_logic_vector(XLEN - 1 downto 0)     := (others => '0');
   signal ins_pwrite  : std_logic;
   signal ins_penable : std_logic;
-  signal ins_pstrb   : std_logic_vector(XLEN/8 - 1 downto 0);
+  signal ins_pstrb   : std_logic_vector(XLEN / 8 - 1 downto 0);
   signal ins_pprot   : std_logic_vector(3 - 1 downto 0);
   signal ins_pready  : std_logic                               := '0';
   signal ins_pslverr : std_logic                               := '0';
@@ -128,7 +133,7 @@ architecture test of pu_riscv_program_testbench is
   signal dat_prdata  : std_logic_vector(XLEN - 1 downto 0)     := (others => '0');
   signal dat_pwrite  : std_logic;
   signal dat_penable : std_logic;
-  signal dat_pstrb   : std_logic_vector(XLEN/8 - 1 downto 0);
+  signal dat_pstrb   : std_logic_vector(XLEN / 8 - 1 downto 0);
   signal dat_pprot   : std_logic_vector(3 - 1 downto 0);
   signal dat_pready  : std_logic                               := '0';
   signal dat_pslverr : std_logic                               := '0';
@@ -137,9 +142,11 @@ architecture test of pu_riscv_program_testbench is
   signal dbg_we      : std_logic                               := '0';
   signal dbg_addr    : std_logic_vector(XLEN - 1 downto 0)     := (others => '0');
   signal dbg_dati    : std_logic_vector(XLEN - 1 downto 0)     := (others => '0');
+
   -- Check acknowledged read data independently of the write request.
   signal dbg_dato : word_t;
   signal dbg_ack  : std_logic;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -149,7 +156,7 @@ begin
     report "Invalid host address" severity failure;
 
   -- Hold reset for five complete clock periods.
-  hclk <= not hclk after 5 ns;
+  hclk    <= not hclk after 5 ns;
   hresetn <= '1' after 50 ns;
 
   -- Route processor requests to the local program memory and monitor.
@@ -157,8 +164,8 @@ begin
     generic map (
       XLEN             => XLEN,
       MULT_LATENCY     => MULT_LATENCY,
-      HAS_FPU => HAS_FPU,
-      HAS_MMU => HAS_MMU,
+      HAS_FPU          => HAS_FPU,
+      HAS_MMU          => HAS_MMU,
       ICACHE_SIZE      => ICACHE_SIZE,
       DCACHE_SIZE      => DCACHE_SIZE,
       WRITEBUFFER_SIZE => WRITEBUFFER_SIZE,
@@ -208,12 +215,11 @@ begin
 
   -- A wrapper run exercises the debug bus before releasing the processor.
   p_debug : process
-
     ----------------------------------------------------------------------------
     -- Procedures
     ----------------------------------------------------------------------------
     -- Wait for the acknowledged request and insert a gap between accesses.
-    procedure debug_access(
+    procedure debug_access (
       -- Address and transfer parameters supplied by the requester.
       constant ADDRESS : in natural;
       constant DATA    : in natural;
@@ -224,7 +230,7 @@ begin
       dbg_addr <= std_logic_vector(to_unsigned(ADDRESS, XLEN));
       dbg_dati <= std_logic_vector(to_unsigned(DATA, XLEN));
       dbg_strb <= '1';
-      dbg_we <= WRITING;
+      dbg_we   <= WRITING;
       for cycle in 1 to 256 loop
         wait until rising_edge(hclk);
         assert not is_x(dbg_ack) report "Unknown debug acknowledge" severity failure;
@@ -236,20 +242,24 @@ begin
           report "Debug control readback mismatch " & to_hstring(dbg_dato) severity failure;
       end if;
       dbg_strb <= '0';
-      dbg_we <= '0';
+      dbg_we   <= '0';
       wait until rising_edge(hclk);
     end procedure debug_access;
+
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
     if WRAPPER then
       wait until hresetn = '1';
       wait until rising_edge(hclk);
-      dbg_stall <= '1';
+      dbg_stall  <= '1';
       debug_access(0, 1, '1');
       debug_access(0, 1, '0');
       debug_access(0, 0, '1');
       debug_access(0, 0, '0');
       debug_access(1, 0, '1');
-      dbg_stall <= '0';
+      dbg_stall  <= '0';
       debug_done <= '1';
       report "Module debug acknowledgements 5";
     end if;
@@ -268,11 +278,11 @@ begin
 
   -- Capture accepted requests and complete only a legal host write.
   p_memory : process
-
     ----------------------------------------------------------------------------
     -- Types
     ----------------------------------------------------------------------------
     -- Keep one word per architectural register at the active XLEN.
+
     type registers_t is array (0 to 31) of unsigned(XLEN - 1 downto 0);
 
     ----------------------------------------------------------------------------
@@ -289,11 +299,11 @@ begin
     -- The writeback registers hold their values when the previous edge stalled.
     variable stalled_at_capture : std_logic := '0';
     -- An exception can leave one younger word ahead of the trap target.
-    variable redirect_window : natural range 0 to 2        := 0;
+    variable redirect_window : natural range 0 to 2 := 0;
     variable target_pc       : unsigned(XLEN - 1 downto 0);
     variable sequential_pc   : unsigned(XLEN - 1 downto 0);
     variable step_bytes      : natural range 2 to 4;
-    variable check_next      : boolean                     := false;
+    variable check_next      : boolean              := false;
     -- Only x0 has an architectural value before a predicted write.
     variable registers : registers_t                   := (others => (others => '0'));
     variable known     : std_logic_vector(31 downto 0) := (0 => '1', others => '0');
@@ -302,7 +312,7 @@ begin
     -- Procedures
     ----------------------------------------------------------------------------
     -- Require real activity and an acknowledged wrapper transaction.
-    procedure check_completion(
+    procedure check_completion (
       -- Program completion evidence and debug handshake state.
       constant OBSERVED : in observation_t;
       constant DEBUG    : in std_logic
@@ -320,7 +330,7 @@ begin
     -- outside this model never seed an expected operand for later operations.
     -- Recreate the expected pipeline word from the compressed program bytes.
     -- Control-transfer suffix 01 represents a two-byte return address increment.
-    function expected_c(
+    function expected_c (
       -- Raw instruction halfword before decompression.
       h : std_logic_vector(15 downto 0)
     ) return std_logic_vector is
@@ -340,176 +350,176 @@ begin
       variable stack_word  : std_logic_vector(11 downto 0);
       variable stack_wide  : std_logic_vector(11 downto 0);
     begin
-      want := "11111111111111111111111111111111";
-      src := "01" & h(9 downto 7);
-      dst := "01" & h(4 downto 2);
-      cr := h(11 downto 7);
-      imm_ci := (5 downto 0 => h(12)) & h(12) & h(6 downto 2);
-      jump_disp := (9 downto 0 => h(12)) & h(8) & h(10 downto 9) & h(6) & h(7) & h(2) & h(11) & h(5 downto 3) & '0';
+      want        := "11111111111111111111111111111111";
+      src         := "01" & h(9 downto 7);
+      dst         := "01" & h(4 downto 2);
+      cr          := h(11 downto 7);
+      imm_ci      := (5 downto 0 => h(12)) & h(12) & h(6 downto 2);
+      jump_disp   := (9 downto 0 => h(12)) & h(8) & h(10 downto 9) & h(6) & h(7) & h(2) & h(11) & h(5 downto 3) & '0';
       branch_disp := (4 downto 0 => h(12)) & h(6 downto 5) & h(2) & h(11 downto 10) & h(4 downto 3) & '0';
-      word_off := "00000" & h(5) & h(12 downto 10) & h(6) & "00";
-      wide_off := "0000" & h(6 downto 5) & h(12 downto 10) & "000";
-      stack_word := "0000" & h(8 downto 7) & h(12 downto 9) & "00";
-      stack_wide := "000" & h(9 downto 7) & h(12 downto 10) & "000";
-        -- Compressed FP transfers use f0 as a legal stack destination.
-        -- The single-precision forms share their encodings with RV64 LD/SD.
-        if h(1 downto 0) = "00" then
-          if h(15 downto 13) = "001" then
-            want := wide_off & src & "011" & dst & "0000111";
-          elsif h(15 downto 13) = "101" then
-            want := wide_off(11 downto 5) & dst & src & "011" & wide_off(4 downto 0) & "0100111";
-          elsif XLEN = 32 and h(15 downto 13) = "011" then
-            want := word_off & src & "010" & dst & "0000111";
-          elsif XLEN = 32 and h(15 downto 13) = "111" then
-            want := word_off(11 downto 5) & dst & src & "010" & word_off(4 downto 0) & "0100111";
-          end if;
-        elsif h(1 downto 0) = "10" then
-          if h(15 downto 13) = "001" then
-            want := "000" & h(4 downto 2) & h(12) & h(6 downto 5) & "00000010011" & cr & "0000111";
-          elsif h(15 downto 13) = "101" then
-            want := stack_wide(11 downto 5) & h(6 downto 2) & "00010" & "011" & stack_wide(4 downto 0) & "0100111";
-          elsif XLEN = 32 and h(15 downto 13) = "011" then
-            want := "0000" & h(3 downto 2) & h(12) & h(6 downto 4) & "0000010010" & cr & "0000111";
-          elsif XLEN = 32 and h(15 downto 13) = "111" then
-            want := stack_word(11 downto 5) & h(6 downto 2) & "00010" & "010" & stack_word(4 downto 0) & "0100111";
-          end if;
+      word_off    := "00000" & h(5) & h(12 downto 10) & h(6) & "00";
+      wide_off    := "0000" & h(6 downto 5) & h(12 downto 10) & "000";
+      stack_word  := "0000" & h(8 downto 7) & h(12 downto 9) & "00";
+      stack_wide  := "000" & h(9 downto 7) & h(12 downto 10) & "000";
+      -- Compressed FP transfers use f0 as a legal stack destination.
+      -- The single-precision forms share their encodings with RV64 LD/SD.
+      if h(1 downto 0) = "00" then
+        if h(15 downto 13) = "001" then
+          want := wide_off & src & "011" & dst & "0000111";
+        elsif h(15 downto 13) = "101" then
+          want := wide_off(11 downto 5) & dst & src & "011" & wide_off(4 downto 0) & "0100111";
+        elsif XLEN = 32 and h(15 downto 13) = "011" then
+          want := word_off & src & "010" & dst & "0000111";
+        elsif XLEN = 32 and h(15 downto 13) = "111" then
+          want := word_off(11 downto 5) & dst & src & "010" & word_off(4 downto 0) & "0100111";
         end if;
-        -- ADDI4SPN
-        if h(15 downto 13) = "000" and h(1 downto 0) = "00" and h(12 downto 5) /= "00000000" then
-          want := "00" & h(10 downto 7) & h(12 downto 11) & h(5) & h(6) & "0000010000" & dst & "0010011";
+      elsif h(1 downto 0) = "10" then
+        if h(15 downto 13) = "001" then
+          want := "000" & h(4 downto 2) & h(12) & h(6 downto 5) & "00000010011" & cr & "0000111";
+        elsif h(15 downto 13) = "101" then
+          want := stack_wide(11 downto 5) & h(6 downto 2) & "00010" & "011" & stack_wide(4 downto 0) & "0100111";
+        elsif XLEN = 32 and h(15 downto 13) = "011" then
+          want := "0000" & h(3 downto 2) & h(12) & h(6 downto 4) & "0000010010" & cr & "0000111";
+        elsif XLEN = 32 and h(15 downto 13) = "111" then
+          want := stack_word(11 downto 5) & h(6 downto 2) & "00010" & "010" & stack_word(4 downto 0) & "0100111";
         end if;
-        -- ADDI / NOP
-        if h(15 downto 13) = "000" and h(1 downto 0) = "01" then
-          want := imm_ci & cr & "000" & cr & "0010011";
-        end if;
-        -- SLLI
-        if h(15 downto 13) = "000" and h(1 downto 0) = "10" and XLEN = 32 and h(12) = '0' then
-          want := "000000" & imm_ci(5 downto 0) & cr & "001" & cr & "0010011";
-        end if;
-        -- SLLI
-        if h(15 downto 13) = "000" and h(1 downto 0) = "10" and XLEN = 64 then
-          want := "000000" & imm_ci(5 downto 0) & cr & "001" & cr & "0010011";
-        end if;
-        -- JAL
-        if h(15 downto 13) = "001" and h(1 downto 0) = "01" and XLEN = 32 then
-          want := jump_disp(20) & jump_disp(10 downto 1) & jump_disp(11) & jump_disp(19 downto 12) & "00001" & "1101101";
-        end if;
-        -- J
-        if h(15 downto 13) = "101" and h(1 downto 0) = "01" then
-          want := jump_disp(20) & jump_disp(10 downto 1) & jump_disp(11) & jump_disp(19 downto 12) & "00000" & "1101101";
-        end if;
-        -- ADDIW
-        if h(15 downto 13) = "001" and h(1 downto 0) = "01" and XLEN = 64 and cr /= "00000" then
-          want := imm_ci & cr & "000" & cr & "0011011";
-        end if;
-        -- LW
-        if h(15 downto 13) = "010" and h(1 downto 0) = "00" then
-          want := word_off & src & "010" & dst & "0000011";
-        end if;
-        -- LI
-        if h(15 downto 13) = "010" and h(1 downto 0) = "01" then
-          want := imm_ci & "00000000" & cr & "0010011";
-        end if;
-        -- LWSP
-        if h(15 downto 13) = "010" and h(1 downto 0) = "10" and cr /= "00000" then
-          want := "0000" & h(3 downto 2) & h(12) & h(6 downto 4) & "0000010010" & cr & "0000011";
-        end if;
-        -- LD
-        if h(15 downto 13) = "011" and h(1 downto 0) = "00" and XLEN = 64 then
-          want := wide_off & src & "011" & dst & "0000011";
-        end if;
-        -- ADDI16SP
-        if h(15 downto 13) = "011" and h(1 downto 0) = "01" and cr = "00010" and imm_ci /= "000000000000" then
-          want := (2 downto 0 => h(12)) & h(4 downto 3) & h(5) & h(2) & h(6) & "000000010000000100010011";
-        end if;
-        -- LUI
-        if h(15 downto 13) = "011" and h(1 downto 0) = "01" and cr /= "00010" and imm_ci /= "000000000000" then
-          want := (7 downto 0 => h(12)) & imm_ci & cr & "0110111";
-        end if;
-        -- LDSP
-        if h(15 downto 13) = "011" and h(1 downto 0) = "10" and XLEN = 64 and cr /= "00000" then
-          want := "000" & h(4 downto 2) & h(12) & h(6 downto 5) & "00000010011" & cr & "0000011";
-        end if;
-        -- SRLI or SRAI
-        if h(15 downto 13) = "100" and h(1 downto 0) = "01" and h(11) = '0' and XLEN = 32 and h(12) = '0' then
-          want := '0' & h(10) & "0000" & imm_ci(5 downto 0) & src & "101" & src & "0010011";
-        end if;
-        -- SRLI or SRAI
-        if h(15 downto 13) = "100" and h(1 downto 0) = "01" and h(11) = '0' and XLEN = 64 then
-          want := '0' & h(10) & "0000" & imm_ci(5 downto 0) & src & "101" & src & "0010011";
-        end if;
-        -- ANDI
-        if h(15 downto 13) = "100" and h(1 downto 0) = "01" and h(11 downto 10) = "10" then
-          want := imm_ci & src & "111" & src & "0010011";
-        end if;
-        -- SUB
-        if h(15 downto 13) = "100" and h(1 downto 0) = "01" and h(11 downto 10) = "11" and h(12) = '0' and h(6 downto 5) = "00" then
-          want := "0100000" & dst & src & "000" & src & "011" & h(12) & "011";
-        end if;
-        -- XOR
-        if h(15 downto 13) = "100" and h(1 downto 0) = "01" and h(11 downto 10) = "11" and h(12) = '0' and h(6 downto 5) = "01" then
-          want := "0000000" & dst & src & "100" & src & "011" & h(12) & "011";
-        end if;
-        -- OR
-        if h(15 downto 13) = "100" and h(1 downto 0) = "01" and h(11 downto 10) = "11" and h(12) = '0' and h(6 downto 5) = "10" then
-          want := "0000000" & dst & src & "110" & src & "011" & h(12) & "011";
-        end if;
-        -- AND
-        if h(15 downto 13) = "100" and h(1 downto 0) = "01" and h(11 downto 10) = "11" and h(12) = '0' and h(6 downto 5) = "11" then
-          want := "0000000" & dst & src & "111" & src & "011" & h(12) & "011";
-        end if;
-        -- SUBW
-        if h(15 downto 13) = "100" and h(1 downto 0) = "01" and h(11 downto 10) = "11" and h(12) = '1' and h(6 downto 5) = "00" and XLEN = 64 then
-          want := "0100000" & dst & src & "000" & src & "011" & h(12) & "011";
-        end if;
-        -- ADDW
-        if h(15 downto 13) = "100" and h(1 downto 0) = "01" and h(11 downto 10) = "11" and h(12) = '1' and h(6 downto 5) = "01" and XLEN = 64 then
-          want := "0000000" & dst & src & "000" & src & "011" & h(12) & "011";
-        end if;
-        -- JR
-        if h(15 downto 13) = "100" and h(1 downto 0) = "10" and h(12) = '0' and h(6 downto 2) = "00000" and cr /= "00000" then
-          want := "000000000000" & cr & "000000001100101";
-        end if;
-        -- JALR
-        if h(15 downto 13) = "100" and h(1 downto 0) = "10" and h(12) = '1' and h(6 downto 2) = "00000" and cr /= "00000" then
-          want := "000000000000" & cr & "000000011100101";
-        end if;
-        -- MV
-        if h(15 downto 13) = "100" and h(1 downto 0) = "10" and h(12) = '0' and h(6 downto 2) /= "00000" then
-          want := "0000000" & h(6 downto 2) & "00000000" & cr & "0110011";
-        end if;
-        -- ADD
-        if h(15 downto 13) = "100" and h(1 downto 0) = "10" and h(12) = '1' and h(6 downto 2) /= "00000" then
-          want := "0000000" & h(6 downto 2) & cr & "000" & cr & "0110011";
-        end if;
-        -- EBREAK
-        if h(15 downto 13) = "100" and h(1 downto 0) = "10" and h(12 downto 2) = "10000000000" then
-          want := "00000000000100000000000001110011";
-        end if;
-        -- SW
-        if h(15 downto 13) = "110" and h(1 downto 0) = "00" then
-          want := word_off(11 downto 5) & dst & src & "010" & word_off(4 downto 0) & "0100011";
-        end if;
-        -- SD
-        if h(15 downto 13) = "111" and h(1 downto 0) = "00" and XLEN = 64 then
-          want := wide_off(11 downto 5) & dst & src & "011" & wide_off(4 downto 0) & "0100011";
-        end if;
-        -- SWSP
-        if h(15 downto 13) = "110" and h(1 downto 0) = "10" then
-          want := stack_word(11 downto 5) & h(6 downto 2) & "00010" & "010" & stack_word(4 downto 0) & "0100011";
-        end if;
-        -- SDSP
-        if h(15 downto 13) = "111" and h(1 downto 0) = "10" and XLEN = 64 then
-          want := stack_wide(11 downto 5) & h(6 downto 2) & "00010" & "011" & stack_wide(4 downto 0) & "0100011";
-        end if;
-        -- BEQZ / BNEZ
-        if h(15 downto 13) = "110" and h(1 downto 0) = "01" then
-          want := branch_disp(12) & branch_disp(10 downto 5) & "00000" & src & "00" & h(13) & branch_disp(4 downto 1) & branch_disp(11) & "1100001";
-        end if;
-        -- BEQZ / BNEZ
-        if h(15 downto 13) = "111" and h(1 downto 0) = "01" then
-          want := branch_disp(12) & branch_disp(10 downto 5) & "00000" & src & "00" & h(13) & branch_disp(4 downto 1) & branch_disp(11) & "1100001";
-        end if;
+      end if;
+      -- ADDI4SPN
+      if h(15 downto 13) = "000" and h(1 downto 0) = "00" and h(12 downto 5) /= "00000000" then
+        want := "00" & h(10 downto 7) & h(12 downto 11) & h(5) & h(6) & "0000010000" & dst & "0010011";
+      end if;
+      -- ADDI / NOP
+      if h(15 downto 13) = "000" and h(1 downto 0) = "01" then
+        want := imm_ci & cr & "000" & cr & "0010011";
+      end if;
+      -- SLLI
+      if h(15 downto 13) = "000" and h(1 downto 0) = "10" and XLEN = 32 and h(12) = '0' then
+        want := "000000" & imm_ci(5 downto 0) & cr & "001" & cr & "0010011";
+      end if;
+      -- SLLI
+      if h(15 downto 13) = "000" and h(1 downto 0) = "10" and XLEN = 64 then
+        want := "000000" & imm_ci(5 downto 0) & cr & "001" & cr & "0010011";
+      end if;
+      -- JAL
+      if h(15 downto 13) = "001" and h(1 downto 0) = "01" and XLEN = 32 then
+        want := jump_disp(20) & jump_disp(10 downto 1) & jump_disp(11) & jump_disp(19 downto 12) & "00001" & "1101101";
+      end if;
+      -- J
+      if h(15 downto 13) = "101" and h(1 downto 0) = "01" then
+        want := jump_disp(20) & jump_disp(10 downto 1) & jump_disp(11) & jump_disp(19 downto 12) & "00000" & "1101101";
+      end if;
+      -- ADDIW
+      if h(15 downto 13) = "001" and h(1 downto 0) = "01" and XLEN = 64 and cr /= "00000" then
+        want := imm_ci & cr & "000" & cr & "0011011";
+      end if;
+      -- LW
+      if h(15 downto 13) = "010" and h(1 downto 0) = "00" then
+        want := word_off & src & "010" & dst & "0000011";
+      end if;
+      -- LI
+      if h(15 downto 13) = "010" and h(1 downto 0) = "01" then
+        want := imm_ci & "00000000" & cr & "0010011";
+      end if;
+      -- LWSP
+      if h(15 downto 13) = "010" and h(1 downto 0) = "10" and cr /= "00000" then
+        want := "0000" & h(3 downto 2) & h(12) & h(6 downto 4) & "0000010010" & cr & "0000011";
+      end if;
+      -- LD
+      if h(15 downto 13) = "011" and h(1 downto 0) = "00" and XLEN = 64 then
+        want := wide_off & src & "011" & dst & "0000011";
+      end if;
+      -- ADDI16SP
+      if h(15 downto 13) = "011" and h(1 downto 0) = "01" and cr = "00010" and imm_ci /= "000000000000" then
+        want := (2 downto 0 => h(12)) & h(4 downto 3) & h(5) & h(2) & h(6) & "000000010000000100010011";
+      end if;
+      -- LUI
+      if h(15 downto 13) = "011" and h(1 downto 0) = "01" and cr /= "00010" and imm_ci /= "000000000000" then
+        want := (7 downto 0 => h(12)) & imm_ci & cr & "0110111";
+      end if;
+      -- LDSP
+      if h(15 downto 13) = "011" and h(1 downto 0) = "10" and XLEN = 64 and cr /= "00000" then
+        want := "000" & h(4 downto 2) & h(12) & h(6 downto 5) & "00000010011" & cr & "0000011";
+      end if;
+      -- SRLI or SRAI
+      if h(15 downto 13) = "100" and h(1 downto 0) = "01" and h(11) = '0' and XLEN = 32 and h(12) = '0' then
+        want := '0' & h(10) & "0000" & imm_ci(5 downto 0) & src & "101" & src & "0010011";
+      end if;
+      -- SRLI or SRAI
+      if h(15 downto 13) = "100" and h(1 downto 0) = "01" and h(11) = '0' and XLEN = 64 then
+        want := '0' & h(10) & "0000" & imm_ci(5 downto 0) & src & "101" & src & "0010011";
+      end if;
+      -- ANDI
+      if h(15 downto 13) = "100" and h(1 downto 0) = "01" and h(11 downto 10) = "10" then
+        want := imm_ci & src & "111" & src & "0010011";
+      end if;
+      -- SUB
+      if h(15 downto 13) = "100" and h(1 downto 0) = "01" and h(11 downto 10) = "11" and h(12) = '0' and h(6 downto 5) = "00" then
+        want := "0100000" & dst & src & "000" & src & "011" & h(12) & "011";
+      end if;
+      -- XOR
+      if h(15 downto 13) = "100" and h(1 downto 0) = "01" and h(11 downto 10) = "11" and h(12) = '0' and h(6 downto 5) = "01" then
+        want := "0000000" & dst & src & "100" & src & "011" & h(12) & "011";
+      end if;
+      -- OR
+      if h(15 downto 13) = "100" and h(1 downto 0) = "01" and h(11 downto 10) = "11" and h(12) = '0' and h(6 downto 5) = "10" then
+        want := "0000000" & dst & src & "110" & src & "011" & h(12) & "011";
+      end if;
+      -- AND
+      if h(15 downto 13) = "100" and h(1 downto 0) = "01" and h(11 downto 10) = "11" and h(12) = '0' and h(6 downto 5) = "11" then
+        want := "0000000" & dst & src & "111" & src & "011" & h(12) & "011";
+      end if;
+      -- SUBW
+      if h(15 downto 13) = "100" and h(1 downto 0) = "01" and h(11 downto 10) = "11" and h(12) = '1' and h(6 downto 5) = "00" and XLEN = 64 then
+        want := "0100000" & dst & src & "000" & src & "011" & h(12) & "011";
+      end if;
+      -- ADDW
+      if h(15 downto 13) = "100" and h(1 downto 0) = "01" and h(11 downto 10) = "11" and h(12) = '1' and h(6 downto 5) = "01" and XLEN = 64 then
+        want := "0000000" & dst & src & "000" & src & "011" & h(12) & "011";
+      end if;
+      -- JR
+      if h(15 downto 13) = "100" and h(1 downto 0) = "10" and h(12) = '0' and h(6 downto 2) = "00000" and cr /= "00000" then
+        want := "000000000000" & cr & "000000001100101";
+      end if;
+      -- JALR
+      if h(15 downto 13) = "100" and h(1 downto 0) = "10" and h(12) = '1' and h(6 downto 2) = "00000" and cr /= "00000" then
+        want := "000000000000" & cr & "000000011100101";
+      end if;
+      -- MV
+      if h(15 downto 13) = "100" and h(1 downto 0) = "10" and h(12) = '0' and h(6 downto 2) /= "00000" then
+        want := "0000000" & h(6 downto 2) & "00000000" & cr & "0110011";
+      end if;
+      -- ADD
+      if h(15 downto 13) = "100" and h(1 downto 0) = "10" and h(12) = '1' and h(6 downto 2) /= "00000" then
+        want := "0000000" & h(6 downto 2) & cr & "000" & cr & "0110011";
+      end if;
+      -- EBREAK
+      if h(15 downto 13) = "100" and h(1 downto 0) = "10" and h(12 downto 2) = "10000000000" then
+        want := "00000000000100000000000001110011";
+      end if;
+      -- SW
+      if h(15 downto 13) = "110" and h(1 downto 0) = "00" then
+        want := word_off(11 downto 5) & dst & src & "010" & word_off(4 downto 0) & "0100011";
+      end if;
+      -- SD
+      if h(15 downto 13) = "111" and h(1 downto 0) = "00" and XLEN = 64 then
+        want := wide_off(11 downto 5) & dst & src & "011" & wide_off(4 downto 0) & "0100011";
+      end if;
+      -- SWSP
+      if h(15 downto 13) = "110" and h(1 downto 0) = "10" then
+        want := stack_word(11 downto 5) & h(6 downto 2) & "00010" & "010" & stack_word(4 downto 0) & "0100011";
+      end if;
+      -- SDSP
+      if h(15 downto 13) = "111" and h(1 downto 0) = "10" and XLEN = 64 then
+        want := stack_wide(11 downto 5) & h(6 downto 2) & "00010" & "011" & stack_wide(4 downto 0) & "0100011";
+      end if;
+      -- BEQZ / BNEZ
+      if h(15 downto 13) = "110" and h(1 downto 0) = "01" then
+        want := branch_disp(12) & branch_disp(10 downto 5) & "00000" & src & "00" & h(13) & branch_disp(4 downto 1) & branch_disp(11) & "1100001";
+      end if;
+      -- BEQZ / BNEZ
+      if h(15 downto 13) = "111" and h(1 downto 0) = "01" then
+        want := branch_disp(12) & branch_disp(10 downto 5) & "00000" & src & "00" & h(13) & branch_disp(4 downto 1) & branch_disp(11) & "1100001";
+      end if;
       return want;
     end function expected_c;
 
@@ -518,11 +528,11 @@ begin
     ----------------------------------------------------------------------------
     -- Resolve the committed virtual PC independently through the RAM page
     -- tables. This checker never consumes the DUT's translated address or TLB.
-    procedure map_fetch(
+    procedure map_fetch (
       -- Virtual fetch address before page-table translation.
       constant ADDRESS : in unsigned;
       -- Physical byte address for the independent memory check.
-      variable physical : out std_logic_vector(XLEN-1 downto 0)
+      variable physical : out std_logic_vector(XLEN - 1 downto 0)
     ) is
       --------------------------------------------------------------------------
       -- Variables
@@ -530,44 +540,44 @@ begin
       -- Page table base, current PTE and level-dependent VPN geometry.
       variable root      : unsigned(63 downto 0);
       variable pointer   : unsigned(63 downto 0);
-      variable pte       : std_logic_vector(XLEN-1 downto 0);
+      variable pte       : std_logic_vector(XLEN - 1 downto 0);
       variable entry     : unsigned(63 downto 0);
-      variable vpn_bits  : positive                          := 10;
-      variable top_level : natural                           := 1;
+      variable vpn_bits  : positive := 10;
+      variable top_level : natural  := 1;
       variable shift     : natural;
       variable index     : natural;
     begin
       physical := std_logic_vector(ADDRESS);
       assert not is_x(retirement.privilege & retirement.satp)
         report "Unknown privilege or SATP at retirement" severity failure;
-      if retirement.privilege = "11" or retirement.satp(XLEN-1) = '0' then
+      if retirement.privilege = "11" or retirement.satp(XLEN - 1) = '0' then
         return;
       end if;
       if XLEN = 64 then
         assert retirement.satp(63 downto 60) = "1000" report "Expected Sv39" severity failure;
-        vpn_bits := 9;
+        vpn_bits  := 9;
         top_level := 2;
-        root := shift_left(resize(unsigned(retirement.satp(43 downto 0)), 64), 12);
+        root      := shift_left(resize(unsigned(retirement.satp(43 downto 0)), 64), 12);
       else
         root := shift_left(resize(unsigned(retirement.satp(21 downto 0)), 64), 12);
       end if;
       for level in top_level downto 0 loop
-        shift := 12 + level * vpn_bits;
-        index := to_integer(ADDRESS(shift + vpn_bits - 1 downto shift));
-        pointer := root + index * (XLEN/8);
+        shift   := 12 + level * vpn_bits;
+        index   := to_integer(ADDRESS(shift + vpn_bits - 1 downto shift));
+        pointer := root + index * (XLEN / 8);
         assert resize(resize(pointer, XLEN), 64) = pointer report "Page table outside physical width" severity failure;
-        read_word(ram, std_logic_vector(pointer(XLEN-1 downto 0)), pte);
-        entry := resize(unsigned(pte), 64);
+        read_word(ram, std_logic_vector(pointer(XLEN - 1 downto 0)), pte);
+        entry   := resize(unsigned(pte), 64);
         assert not is_x(pte) and pte(0) = '1' and pte(2 downto 1) /= "10" and entry(63 downto 54) = 0
           report "Invalid instruction PTE for " & to_hstring(ADDRESS) severity failure;
-        root := shift_left(shift_right(entry, 10), 12);
+        root    := shift_left(shift_right(entry, 10), 12);
         if pte(1) = '1' or pte(3) = '1' then
           assert pte(3) = '1' and pte(6) = '1' and ((retirement.privilege = "00") = (pte(4) = '1'))
             report "Instruction retired without execute permission" severity failure;
-          assert root(shift-1 downto 0) = 0 and resize(resize(root, XLEN), 64) = root
+          assert root(shift - 1 downto 0) = 0 and resize(resize(root, XLEN), 64) = root
             report "Misaligned or unreachable instruction page" severity failure;
-          root(shift-1 downto 0) := ADDRESS(shift-1 downto 0);
-          physical := std_logic_vector(root(XLEN-1 downto 0));
+          root(shift - 1 downto 0) := ADDRESS(shift - 1 downto 0);
+          physical                 := std_logic_vector(root(XLEN - 1 downto 0));
           return;
         end if;
       end loop;
@@ -576,7 +586,7 @@ begin
 
     -- The bus RAM read procedure aligns its result to the requested width.
     -- Read two bytes at a time to support instructions straddling a word.
-    procedure read_instruction(
+    procedure read_instruction (
       -- Architectural PC of the instruction being checked.
       constant CODE_PC : in unsigned;
       -- Decoded instruction as seen by the execution pipeline.
@@ -588,7 +598,7 @@ begin
       -- Keep both halves separate across a page boundary.
       variable half     : std_logic_vector(15 downto 0);
       variable upper    : std_logic_vector(15 downto 0);
-      variable physical : std_logic_vector(XLEN-1 downto 0);
+      variable physical : std_logic_vector(XLEN - 1 downto 0);
     begin
       map_fetch(CODE_PC, physical);
       read_word(ram, physical, half);
@@ -596,17 +606,17 @@ begin
       if half(1 downto 0) = "11" then
         map_fetch(CODE_PC + 2, physical);
         read_word(ram, physical, upper);
-        code := upper & half;
+        code       := upper & half;
         step_bytes := 4;
       else
-        code := expected_c(half);
+        code       := expected_c(half);
         assert code /= x"FFFFFFFF" report "Reserved compressed instruction" severity failure;
         step_bytes := 2;
       end if;
     end procedure read_instruction;
 
     -- Compare each retired operation with the program stored in memory.
-    procedure check_writeback(
+    procedure check_writeback (
       -- One unfiltered writeback observation from the passive probe.
       constant ITEM : in retirement_t
     ) is
@@ -618,19 +628,19 @@ begin
       variable held        : std_logic;
       variable pc          : unsigned(XLEN - 1 downto 0);
       variable expected    : unsigned(XLEN - 1 downto 0);
-      variable predict     : boolean                       := false;
+      variable predict     : boolean := false;
       variable writes      : boolean;
       variable rd          : natural;
       variable rs1         : natural;
       variable rs2         : natural;
     begin
       -- The current stall belongs to the next instruction in the memory stage.
-      held := stalled_at_capture;
+      held               := stalled_at_capture;
       stalled_at_capture := ITEM.stall;
       -- Trap entry can redirect the next fetch while the pipeline drains.
       if ITEM.redirect = '1' then
         redirect_window := 2;
-        target_pc := unsigned(ITEM.target(XLEN - 1 downto 0));
+        target_pc       := unsigned(ITEM.target(XLEN - 1 downto 0));
       end if;
       if ITEM.exception = '1' then
         check_next := false;
@@ -647,7 +657,7 @@ begin
       if redirect_window > 0 then
         redirect_window := redirect_window - 1;
         if pc = target_pc then
-          check_next := false;
+          check_next      := false;
           redirect_window := 0;
         end if;
       end if;
@@ -665,51 +675,51 @@ begin
         report "Retired instruction mismatch at " & to_hstring(pc) & " expected " &
                to_hstring(instruction) & " got " & to_hstring(ITEM.instruction) severity failure;
       sequential_pc := pc + step_bytes;
-      check_next := false;
-      rd := to_integer(unsigned(instruction(11 downto 7)));
-      rs1 := to_integer(unsigned(instruction(19 downto 15)));
-      rs2 := to_integer(unsigned(instruction(24 downto 20)));
-      writes := rd /= 0;
+      check_next    := false;
+      rd            := to_integer(unsigned(instruction(11 downto 7)));
+      rs1           := to_integer(unsigned(instruction(19 downto 15)));
+      rs2           := to_integer(unsigned(instruction(24 downto 20)));
+      writes        := rd /= 0;
       case instruction(6 downto 0) is
         when "0110111" | "0010111" =>
           expected := unsigned(resize(signed(instruction(31 downto 12)), XLEN)) sll 12;
           if instruction(5) = '0' then
             expected := expected + pc;
           end if;
-          predict := true;
+          predict    := true;
           check_next := true;
         when "0010011" =>
           if instruction(14 downto 12) = "000" and known(rs1) = '1' then
             expected := registers(rs1) + unsigned(resize(signed(instruction(31 downto 20)), XLEN));
-            predict := true;
+            predict  := true;
           end if;
           check_next := true;
         when "0110011" =>
           if instruction(14 downto 12) = "000" and known(rs1) = '1' and known(rs2) = '1' then
             if instruction(31 downto 25) = "0000000" then
               expected := registers(rs1) + registers(rs2);
-              predict := true;
+              predict  := true;
             elsif instruction(31 downto 25) = "0100000" then
               expected := registers(rs1) - registers(rs2);
-              predict := true;
+              predict  := true;
             end if;
           end if;
           check_next := true;
         when "1101111" | "1100111" | "1101101" | "1100101" =>
           expected := sequential_pc;
-          predict := true;
+          predict  := true;
         -- F/D/Zfh memory and fused operations never write integer registers.
         when "0000111" | "0100111" | "1000011" | "1000111" | "1001011" | "1001111" =>
           writes := false;
         when "1010011" =>
           -- Only comparisons, conversions to integers, FMV.X and FCLASS write x[rd].
           writes := rd /= 0 and instruction(26 downto 25) /= "11" and (
-            (instruction(31 downto 27) = "10100" and instruction(14 downto 12) <= "010") or
-            (instruction(31 downto 27) = "11000" and (rs2 < 2 or (XLEN = 64 and rs2 < 4)) and
-             (instruction(14 downto 12) <= "100" or instruction(14 downto 12) = "111")) or
-            (instruction(31 downto 27) = "11100" and rs2 = 0 and
-             (instruction(14 downto 12) = "001" or
-              (instruction(14 downto 12) = "000" and (XLEN = 64 or instruction(26 downto 25) /= "01")))));
+                                                                       (instruction(31 downto 27) = "10100" and instruction(14 downto 12) <= "010") or
+                                                                       (instruction(31 downto 27) = "11000" and (rs2 < 2 or (XLEN = 64 and rs2 < 4)) and
+                                                                         (instruction(14 downto 12) <= "100" or instruction(14 downto 12) = "111")) or
+                                                                       (instruction(31 downto 27) = "11100" and rs2 = 0 and
+                                                                         (instruction(14 downto 12) = "001" or
+                                                                           (instruction(14 downto 12) = "000" and (XLEN = 64 or instruction(26 downto 25) /= "01")))));
         when "0100011" | "1100011" | "1100001" | "0001111" =>
           writes := false;
         when others =>
@@ -725,14 +735,14 @@ begin
           assert unsigned(ITEM.result(XLEN - 1 downto 0)) = expected
             report "Incorrect register value at " & to_hstring(pc) severity failure;
           registers(rd) := expected;
-          known(rd) := '1';
+          known(rd)     := '1';
         end if;
       end if;
       retired := retired + 1;
     end procedure check_writeback;
 
     -- Only a fetch at the architectural reset vector can start a program.
-    procedure load(
+    procedure load (
       -- Address and transfer parameters supplied by the requester.
       constant ADDRESS     : in word_t;
       constant INSTRUCTION : in boolean;
@@ -750,7 +760,7 @@ begin
     end procedure load;
 
     -- Apply enabled lanes and reject a partial or duplicate host write.
-    procedure store(
+    procedure store (
       -- Address and transfer parameters supplied by the requester.
       constant ADDRESS : in word_t;
       constant DATA    : in word_t;
@@ -765,13 +775,17 @@ begin
       write_word(ram, ADDRESS, DATA, MASK);
       seen.stores := seen.stores + 1;
       if unsigned(ADDRESS) = TOHOST then
-        lane := TOHOST_OFFSET mod MASK'length;
+        lane        := TOHOST_OFFSET mod MASK'length;
         assert not seen.done and MASK(lane + 3 downto lane) = "1111"
           report "Invalid tohost byte enables" severity failure;
         seen.status := DATA(8 * lane + 31 downto 8 * lane);
-        seen.done := true;
+        seen.done   := true;
       end if;
     end procedure store;
+
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
     load_image(ram, HEX_FILE);
     while not seen.done loop
@@ -781,7 +795,7 @@ begin
         -- Apply instruction and data handshakes in a deterministic order.
         if ins_psel = '1' and ins_penable = '0' then
           ins_state.pending := true;
-          ins_state.delay := MEM_LATENCY;
+          ins_state.delay   := MEM_LATENCY;
           if ins_pwrite = '0' then
             load(ins_paddr, true, sample);
             ins_prdata <= sample;
@@ -796,7 +810,7 @@ begin
               store(ins_paddr, ins_pwdata, ins_pstrb);
             end if;
             ins_state.pending := false;
-            ins_pready <= '0';
+            ins_pready        <= '0';
           elsif ins_state.delay > 0 then
             ins_state.delay := ins_state.delay - 1;
             if ins_state.delay = 0 then
@@ -807,7 +821,7 @@ begin
 
         if dat_psel = '1' and dat_penable = '0' then
           dat_state.pending := true;
-          dat_state.delay := MEM_LATENCY;
+          dat_state.delay   := MEM_LATENCY;
           if dat_pwrite = '0' then
             load(dat_paddr, false, sample);
             dat_prdata <= sample;
@@ -822,7 +836,7 @@ begin
               store(dat_paddr, dat_pwdata, dat_pstrb);
             end if;
             dat_state.pending := false;
-            dat_pready <= '0';
+            dat_pready        <= '0';
           elsif dat_state.delay > 0 then
             dat_state.delay := dat_state.delay - 1;
             if dat_state.delay = 0 then
@@ -832,7 +846,6 @@ begin
         end if;
       end if;
     end loop;
-
     assert retired > 0 report "No observed writeback" severity failure;
     report "Checked retirements " & natural'image(retired);
     check_completion(seen, debug_done);
@@ -849,4 +862,5 @@ begin
     std.env.finish;
     wait;
   end process p_memory;
+
 end architecture test;

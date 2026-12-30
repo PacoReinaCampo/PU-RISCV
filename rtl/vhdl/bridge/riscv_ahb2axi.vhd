@@ -11,7 +11,7 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              AHB-Lite to AXI4 bridge                                       --
---                                                                            --
+--              AHB4 to AXI4 Bridge                                           --
 --------------------------------------------------------------------------------
 
 -- Copyright (c) 2017-2018 by the author(s)
@@ -39,8 +39,8 @@
 --   Francisco Javier Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- AHB-Lite to AXI4 single-beat bridge. One downstream transfer at a time.
 -- Both ports use the same rising clock, active-low reset and 32/64-bit data width.
@@ -60,71 +60,75 @@ entity riscv_ahb2axi is
   );
   port (
     -- Shared rising clock and asynchronous active-low reset.
-    clk        : in std_logic;
-    rst_l      : in std_logic;
-    scan_mode  : in std_logic;
-    bus_clk_en : in std_logic;
-    -- AXI write and read addresses with independent handshakes.
-    axi4_aw_id     : out std_logic_vector(AXI_ID_WIDTH-1 downto 0);
-    axi4_aw_addr   : out std_logic_vector(AXI_ADDR_WIDTH-1 downto 0);
-    axi4_aw_len    : out std_logic_vector(8-1 downto 0);
-    axi4_aw_size   : out std_logic_vector(3-1 downto 0);
-    axi4_aw_burst  : out std_logic_vector(2-1 downto 0);
-    axi4_aw_lock   : out std_logic;
-    axi4_aw_cache  : out std_logic_vector(4-1 downto 0);
-    axi4_aw_prot   : out std_logic_vector(3-1 downto 0);
-    axi4_aw_qos    : out std_logic_vector(4-1 downto 0);
-    axi4_aw_region : out std_logic_vector(4-1 downto 0);
-    axi4_aw_user   : out std_logic_vector(AXI_USER_WIDTH-1 downto 0);
-    axi4_aw_valid  : out std_logic;
-    axi4_aw_ready  : in  std_logic;
-    axi4_ar_id     : out std_logic_vector(AXI_ID_WIDTH-1 downto 0);
-    axi4_ar_addr   : out std_logic_vector(AXI_ADDR_WIDTH-1 downto 0);
-    axi4_ar_len    : out std_logic_vector(8-1 downto 0);
-    axi4_ar_size   : out std_logic_vector(3-1 downto 0);
-    axi4_ar_burst  : out std_logic_vector(2-1 downto 0);
-    axi4_ar_lock   : out std_logic;
-    axi4_ar_cache  : out std_logic_vector(4-1 downto 0);
-    axi4_ar_prot   : out std_logic_vector(3-1 downto 0);
-    axi4_ar_qos    : out std_logic_vector(4-1 downto 0);
-    axi4_ar_region : out std_logic_vector(4-1 downto 0);
-    axi4_ar_user   : out std_logic_vector(AXI_USER_WIDTH-1 downto 0);
-    axi4_ar_valid  : out std_logic;
-    axi4_ar_ready  : in  std_logic;
-    -- AXI write data and per-byte write strobes.
-    axi4_w_data  : out std_logic_vector(AXI_DATA_WIDTH-1 downto 0);
-    axi4_w_strb  : out std_logic_vector(AXI_STRB_WIDTH-1 downto 0);
-    axi4_w_last  : out std_logic;
-    axi4_w_user  : out std_logic_vector(AXI_USER_WIDTH-1 downto 0);
-    axi4_w_valid : out std_logic;
-    axi4_w_ready : in  std_logic;
-    -- AXI read data and write completion channels.
-    axi4_r_id    : in  std_logic_vector(AXI_ID_WIDTH-1 downto 0);
-    axi4_r_data  : in  std_logic_vector(AXI_DATA_WIDTH-1 downto 0);
-    axi4_r_resp  : in  std_logic_vector(2-1 downto 0);
-    axi4_r_last  : in  std_logic;
-    axi4_r_user  : in  std_logic_vector(AXI_USER_WIDTH-1 downto 0);
-    axi4_r_valid : in  std_logic;
-    axi4_r_ready : out std_logic;
-    axi4_b_id    : in  std_logic_vector(AXI_ID_WIDTH-1 downto 0);
-    axi4_b_resp  : in  std_logic_vector(2-1 downto 0);
-    axi4_b_user  : in  std_logic_vector(AXI_USER_WIDTH-1 downto 0);
-    axi4_b_valid : in  std_logic;
-    axi4_b_ready : out std_logic;
-    -- AHB address phase and pipelined data phase.
-    ahb4_hsel      : in  std_logic;
-    ahb4_haddr     : in  std_logic_vector(AHB_ADDR_WIDTH-1 downto 0);
-    ahb4_hwdata    : in  std_logic_vector(AHB_DATA_WIDTH-1 downto 0);
-    ahb4_hrdata    : out std_logic_vector(AHB_DATA_WIDTH-1 downto 0);
-    ahb4_hwrite    : in  std_logic;
-    ahb4_hsize     : in  std_logic_vector(3-1 downto 0);
-    ahb4_hburst    : in  std_logic_vector(3-1 downto 0);
-    ahb4_hprot     : in  std_logic_vector(4-1 downto 0);
-    ahb4_htrans    : in  std_logic_vector(2-1 downto 0);
-    ahb4_hmastlock : in  std_logic;
-    ahb4_hreadyin  : in  std_logic;
-    ahb4_hreadyout : out std_logic;
-    ahb4_hresp     : out std_logic
+    clk        : in    std_logic;
+    rst_l      : in    std_logic;
+    scan_mode  : in    std_logic;
+    bus_clk_en : in    std_logic;
+    -- AXI4 write address.
+    axi4_aw_id     : out   std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    axi4_aw_addr   : out   std_logic_vector(AXI_ADDR_WIDTH - 1 downto 0);
+    axi4_aw_len    : out   std_logic_vector(8 - 1 downto 0);
+    axi4_aw_size   : out   std_logic_vector(3 - 1 downto 0);
+    axi4_aw_burst  : out   std_logic_vector(2 - 1 downto 0);
+    axi4_aw_lock   : out   std_logic;
+    axi4_aw_cache  : out   std_logic_vector(4 - 1 downto 0);
+    axi4_aw_prot   : out   std_logic_vector(3 - 1 downto 0);
+    axi4_aw_qos    : out   std_logic_vector(4 - 1 downto 0);
+    axi4_aw_region : out   std_logic_vector(4 - 1 downto 0);
+    axi4_aw_user   : out   std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+    axi4_aw_valid  : out   std_logic;
+    axi4_aw_ready  : in    std_logic;
+    -- AXI4 write data.
+    axi4_w_data  : out   std_logic_vector(AXI_DATA_WIDTH - 1 downto 0);
+    axi4_w_strb  : out   std_logic_vector(AXI_STRB_WIDTH - 1 downto 0);
+    axi4_w_last  : out   std_logic;
+    axi4_w_user  : out   std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+    axi4_w_valid : out   std_logic;
+    axi4_w_ready : in    std_logic;
+    -- AXI4 write response.
+    axi4_b_id    : in    std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    axi4_b_resp  : in    std_logic_vector(2 - 1 downto 0);
+    axi4_b_user  : in    std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+    axi4_b_valid : in    std_logic;
+    axi4_b_ready : out   std_logic;
+    -- AXI4 read address.
+    axi4_ar_id     : out   std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    axi4_ar_addr   : out   std_logic_vector(AXI_ADDR_WIDTH - 1 downto 0);
+    axi4_ar_len    : out   std_logic_vector(8 - 1 downto 0);
+    axi4_ar_size   : out   std_logic_vector(3 - 1 downto 0);
+    axi4_ar_burst  : out   std_logic_vector(2 - 1 downto 0);
+    axi4_ar_lock   : out   std_logic;
+    axi4_ar_cache  : out   std_logic_vector(4 - 1 downto 0);
+    axi4_ar_prot   : out   std_logic_vector(3 - 1 downto 0);
+    axi4_ar_qos    : out   std_logic_vector(4 - 1 downto 0);
+    axi4_ar_region : out   std_logic_vector(4 - 1 downto 0);
+    axi4_ar_user   : out   std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+    axi4_ar_valid  : out   std_logic;
+    axi4_ar_ready  : in    std_logic;
+    -- AXI4 read data.
+    axi4_r_id    : in    std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    axi4_r_data  : in    std_logic_vector(AXI_DATA_WIDTH - 1 downto 0);
+    axi4_r_resp  : in    std_logic_vector(2 - 1 downto 0);
+    axi4_r_last  : in    std_logic;
+    axi4_r_user  : in    std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+    axi4_r_valid : in    std_logic;
+    axi4_r_ready : out   std_logic;
+    -- AHB4 address and control.
+    ahb4_hsel      : in    std_logic;
+    ahb4_haddr     : in    std_logic_vector(AHB_ADDR_WIDTH - 1 downto 0);
+    ahb4_htrans    : in    std_logic_vector(2 - 1 downto 0);
+    ahb4_hwrite    : in    std_logic;
+    ahb4_hsize     : in    std_logic_vector(3 - 1 downto 0);
+    ahb4_hburst    : in    std_logic_vector(3 - 1 downto 0);
+    ahb4_hprot     : in    std_logic_vector(4 - 1 downto 0);
+    ahb4_hmastlock : in    std_logic;
+    ahb4_hreadyin  : in    std_logic;
+    -- AHB4 write data.
+    ahb4_hwdata : in    std_logic_vector(AHB_DATA_WIDTH - 1 downto 0);
+    -- AHB4 read data and response.
+    ahb4_hrdata    : out   std_logic_vector(AHB_DATA_WIDTH - 1 downto 0);
+    ahb4_hreadyout : out   std_logic;
+    ahb4_hresp     : out   std_logic
   );
 end entity riscv_ahb2axi;
 
@@ -136,17 +140,19 @@ architecture rtl of riscv_ahb2axi is
   -- The legacy interfaces use independent generic names for equal widths.
   constant PLEN : positive := AXI_ADDR_WIDTH;
   constant XLEN : positive := AXI_DATA_WIDTH;
+
   -- Lane geometry for a naturally aligned, single-beat command.
-  constant LANES     : positive                           := XLEN / 8;
-  constant LSB       : positive                           := 2 + XLEN / 64;
-  constant FULL_SIZE : std_logic_vector(2 downto 0)       := std_logic_vector(to_unsigned(LSB, 3));
-  constant ALL_LANES : std_logic_vector(LANES-1 downto 0) := (others => '1');
-  constant NO_LANES  : std_logic_vector(LANES-1 downto 0) := (others => '0');
+  constant LANES     : positive                             := XLEN / 8;
+  constant LSB       : positive                             := 2 + XLEN / 64;
+  constant FULL_SIZE : std_logic_vector(2 downto 0)         := std_logic_vector(to_unsigned(LSB, 3));
+  constant ALL_LANES : std_logic_vector(LANES - 1 downto 0) := (others => '1');
+  constant NO_LANES  : std_logic_vector(LANES - 1 downto 0) := (others => '0');
 
   ------------------------------------------------------------------------------
   -- Types
   ------------------------------------------------------------------------------
   -- Preserve the address phase until the corresponding data phase completes.
+
   type src_state_t is (STATE_IDLE, STATE_WDATA, STATE_HOLD, STATE_WAIT, STATE_OK, STATE_ERROR_FIRST, STATE_ERROR_LAST);
 
   ------------------------------------------------------------------------------
@@ -156,14 +162,14 @@ architecture rtl of riscv_ahb2axi is
   signal accept_en : std_logic;
   signal cmd_valid : std_logic;
   signal cmd_write : std_logic;
-  signal cmd_addr  : std_logic_vector(PLEN-1 downto 0);
-  signal cmd_wdata : std_logic_vector(XLEN-1 downto 0);
-  signal cmd_mask  : std_logic_vector(LANES-1 downto 0);
+  signal cmd_addr  : std_logic_vector(PLEN - 1 downto 0);
+  signal cmd_wdata : std_logic_vector(XLEN - 1 downto 0);
+  signal cmd_mask  : std_logic_vector(LANES - 1 downto 0);
   signal cmd_size  : std_logic_vector(2 downto 0);
   signal cmd_prot  : std_logic_vector(2 downto 0);
   signal cmd_done  : std_logic;
   signal cmd_error : std_logic;
-  signal cmd_rdata : std_logic_vector(XLEN-1 downto 0);
+  signal cmd_rdata : std_logic_vector(XLEN - 1 downto 0);
 
   -- Current phase of the accepted AHB transfer.
   signal src_state : src_state_t;
@@ -178,28 +184,29 @@ architecture rtl of riscv_ahb2axi is
   -- Functions
   ------------------------------------------------------------------------------
   -- Compare encoded offsets directly, including before the first reset edge.
-  function lane_mask(
+  function lane_mask (
     -- Byte address and log2 of the transfer size in bytes.
-    addr : std_logic_vector(PLEN-1 downto 0);
+    addr : std_logic_vector(PLEN - 1 downto 0);
     size : std_logic_vector(2 downto 0)
   ) return std_logic_vector is
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- Selected lanes remain empty for unsupported transfers.
-    variable mask : std_logic_vector(LANES-1 downto 0) := NO_LANES;
+    variable mask : std_logic_vector(LANES - 1 downto 0) := NO_LANES;
   begin
     for power in 0 to LSB loop
-      for offset in 0 to LANES-1 loop
-        if offset mod (2**power) = 0 and
-           addr(LSB-1 downto 0) = std_logic_vector(to_unsigned(offset, LSB)) and
+      for offset in 0 to LANES - 1 loop
+        if offset mod (2 ** power) = 0 and
+           addr(LSB - 1 downto 0) = std_logic_vector(to_unsigned(offset, LSB)) and
            size = std_logic_vector(to_unsigned(power, 3)) then
-          mask(offset + 2**power - 1 downto offset) := (others => '1');
+          mask(offset + 2 ** power - 1 downto offset) := (others => '1');
         end if;
       end loop;
     end loop;
     return mask;
   end function lane_mask;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -211,23 +218,23 @@ begin
   accept_en <= rst_l and (scan_mode or bus_clk_en);
 
   -- AHB-Lite terminates an ERROR with a low-ready cycle and a high-ready cycle.
-  ahb4_hresp <= '1' when src_state = STATE_ERROR_FIRST or src_state = STATE_ERROR_LAST else '0';
+  ahb4_hresp     <= '1' when src_state = STATE_ERROR_FIRST or src_state = STATE_ERROR_LAST else '0';
   ahb4_hreadyout <= '1' when rst_l = '0' or src_state = STATE_IDLE or
-                             src_state = STATE_OK or src_state = STATE_ERROR_LAST else '0';
+                      src_state = STATE_OK or src_state = STATE_ERROR_LAST else '0';
 
   -- The last cycle of any response may also accept the next address.
   -- Each NONSEQ or SEQ beat becomes one independent downstream command.
   p_src_ahb_transfer : process (clk, rst_l)
   begin
     if rst_l = '0' then
-      src_state <= STATE_IDLE;
-      cmd_valid <= '0';
-      cmd_write <= '0';
-      cmd_addr <= (others => '0');
-      cmd_wdata <= (others => '0');
-      cmd_mask <= NO_LANES;
-      cmd_size <= (others => '0');
-      cmd_prot <= (others => '0');
+      src_state   <= STATE_IDLE;
+      cmd_valid   <= '0';
+      cmd_write   <= '0';
+      cmd_addr    <= (others => '0');
+      cmd_wdata   <= (others => '0');
+      cmd_mask    <= NO_LANES;
+      cmd_size    <= (others => '0');
+      cmd_prot    <= (others => '0');
       ahb4_hrdata <= (others => '0');
     elsif rising_edge(clk) then
       case src_state is
@@ -235,11 +242,11 @@ begin
           if ahb4_hreadyin = '1' then
             src_state <= STATE_IDLE;
             if ahb4_hsel = '1' and ahb4_htrans(1) = '1' then
-              cmd_addr <= ahb4_haddr;
+              cmd_addr  <= ahb4_haddr;
               cmd_write <= ahb4_hwrite;
-              cmd_size <= ahb4_hsize;
-              cmd_mask <= lane_mask(ahb4_haddr, ahb4_hsize);
-              cmd_prot <= (not ahb4_hprot(0)) & '0' & ahb4_hprot(1);
+              cmd_size  <= ahb4_hsize;
+              cmd_mask  <= lane_mask(ahb4_haddr, ahb4_hsize);
+              cmd_prot  <= (not ahb4_hprot(0)) & '0' & ahb4_hprot(1);
               -- Locks cannot be guaranteed across an independent bus.
               if ahb4_hmastlock = '1' or lane_mask(ahb4_haddr, ahb4_hsize) = NO_LANES then
                 src_state <= STATE_ERROR_FIRST;
@@ -321,10 +328,10 @@ begin
   cmd_done  <= (axi4_b_ready and axi4_b_valid) or
                (axi4_r_ready and axi4_r_valid and axi4_r_last);
   cmd_error <= '1' when (cmd_write = '1' and
-                         (axi4_b_resp /= "00" or axi4_b_id /= (axi4_b_id'range => '0'))) or
-                        (cmd_write = '0' and
-                         (axi4_r_resp /= "00" or axi4_r_id /= (axi4_r_id'range => '0') or
-                          dst_extra_read = '1')) else '0';
+                          (axi4_b_resp /= "00" or axi4_b_id /= (axi4_b_id'range => '0'))) or
+                 (cmd_write = '0' and
+                 (axi4_r_resp /= "00" or axi4_r_id /= (axi4_r_id'range => '0') or
+                   dst_extra_read = '1')) else '0';
   cmd_rdata <= axi4_r_data;
 
   -- Deassert each VALID only after its own handshake. Drain excess R beats
@@ -358,4 +365,5 @@ begin
       end if;
     end if;
   end process p_dst_axi;
+
 end architecture rtl;

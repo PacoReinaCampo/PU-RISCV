@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              BackBone to AXI bridge                                        //
-//                                                                            //
+//              BackBone to AXI4 Bridge                                       //
 ////////////////////////////////////////////////////////////////////////////////
 
 // SPDX-License-Identifier: MIT
@@ -34,18 +34,19 @@ module riscv_bb2axi #(
   // Shared rising clock and asynchronous active-low reset.
   input  logic                      clk,
   input  logic                      rst_l,
-  // BackBone request and completion handshakes.
+  // BackBone request.
   input  logic                      req_valid,
-  input  logic                      rsp_ready,
-  input  logic [          PLEN-1:0] req_addr,
-  output logic                      rsp_valid,
-  input  logic                      req_write,
-  input  logic [        XLEN/8-1:0] req_strb,
-  input  logic [          XLEN-1:0] req_wdata,
-  output logic [          XLEN-1:0] rsp_rdata,
   output logic                      req_ready,
+  input  logic                      req_write,
+  input  logic [          PLEN-1:0] req_addr,
+  input  logic [          XLEN-1:0] req_wdata,
+  input  logic [        XLEN/8-1:0] req_strb,
+  // BackBone response.
+  output logic                      rsp_valid,
+  input  logic                      rsp_ready,
+  output logic [          XLEN-1:0] rsp_rdata,
   output logic                      rsp_error,
-  // AXI write and read addresses with independent handshakes.
+  // AXI4 write address.
   output logic [  AXI_ID_WIDTH-1:0] axi4_aw_id,
   output logic [          PLEN-1:0] axi4_aw_addr,
   output logic [             8-1:0] axi4_aw_len,
@@ -59,6 +60,20 @@ module riscv_bb2axi #(
   output logic [AXI_USER_WIDTH-1:0] axi4_aw_user,
   output logic                      axi4_aw_valid,
   input  logic                      axi4_aw_ready,
+  // AXI4 write data.
+  output logic [          XLEN-1:0] axi4_w_data,
+  output logic [        XLEN/8-1:0] axi4_w_strb,
+  output logic                      axi4_w_last,
+  output logic [AXI_USER_WIDTH-1:0] axi4_w_user,
+  output logic                      axi4_w_valid,
+  input  logic                      axi4_w_ready,
+  // AXI4 write response.
+  input  logic [  AXI_ID_WIDTH-1:0] axi4_b_id,
+  input  logic [             2-1:0] axi4_b_resp,
+  input  logic [AXI_USER_WIDTH-1:0] axi4_b_user,
+  input  logic                      axi4_b_valid,
+  output logic                      axi4_b_ready,
+  // AXI4 read address.
   output logic [  AXI_ID_WIDTH-1:0] axi4_ar_id,
   output logic [          PLEN-1:0] axi4_ar_addr,
   output logic [             8-1:0] axi4_ar_len,
@@ -72,26 +87,14 @@ module riscv_bb2axi #(
   output logic [AXI_USER_WIDTH-1:0] axi4_ar_user,
   output logic                      axi4_ar_valid,
   input  logic                      axi4_ar_ready,
-  // AXI write data and per-byte write strobes.
-  output logic [          XLEN-1:0] axi4_w_data,
-  output logic [        XLEN/8-1:0] axi4_w_strb,
-  output logic                      axi4_w_last,
-  output logic [AXI_USER_WIDTH-1:0] axi4_w_user,
-  output logic                      axi4_w_valid,
-  input  logic                      axi4_w_ready,
-  // AXI read data and write completion channels.
+  // AXI4 read data.
   input  logic [  AXI_ID_WIDTH-1:0] axi4_r_id,
   input  logic [          XLEN-1:0] axi4_r_data,
   input  logic [             2-1:0] axi4_r_resp,
   input  logic                      axi4_r_last,
   input  logic [AXI_USER_WIDTH-1:0] axi4_r_user,
   input  logic                      axi4_r_valid,
-  output logic                      axi4_r_ready,
-  input  logic [  AXI_ID_WIDTH-1:0] axi4_b_id,
-  input  logic [             2-1:0] axi4_b_resp,
-  input  logic [AXI_USER_WIDTH-1:0] axi4_b_user,
-  input  logic                      axi4_b_valid,
-  output logic                      axi4_b_ready
+  output logic                      axi4_r_ready
 );
 
   //////////////////////////////////////////////////////////////////////////////

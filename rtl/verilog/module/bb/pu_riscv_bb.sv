@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              Processor bus wrapper                                         //
-//              BackBone bus interface                                        //
+//              BackBone Bus Interface                                        //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -103,37 +103,38 @@ module pu_riscv_bb #(
   // Instruction fetch parcel width in bits.
   parameter PARCEL_SIZE = 32
 ) (
-  // Active-low reset for the bus interface.
-  input HRESETn,
-  // Clock for the processor and memory links.
-  input HCLK,
+  // Rising bus clock and asynchronous active-low reset.
+  input hclk,
+  input hresetn,
 
   // Physical memory attributes and region boundaries.
   input wire [PMA_CNT-1:0][    13:0] pma_cfg_i,
   input wire [PMA_CNT-1:0][XLEN-1:0] pma_adr_i,
 
-  // BB-Extended instruction
+  // Instruction BackBone request.
   output                   ins_req_valid,
+  input                    ins_req_ready,
+  output                   ins_req_write,
   output      [  PLEN-1:0] ins_req_addr,
   output      [  XLEN-1:0] ins_req_wdata,
-  input       [  XLEN-1:0] ins_rsp_rdata,
-  output                   ins_req_write,
-  output                   ins_rsp_ready,
   output      [XLEN/8-1:0] ins_req_strb,
+  // Instruction BackBone response.
   input  wire              ins_rsp_valid,
-  input                    ins_req_ready,
+  output                   ins_rsp_ready,
+  input       [  XLEN-1:0] ins_rsp_rdata,
   input                    ins_rsp_error,
 
-  // BB-Extended data
+  // Data BackBone request.
   output                   dat_req_valid,
+  input                    dat_req_ready,
+  output                   dat_req_write,
   output      [  PLEN-1:0] dat_req_addr,
   output      [  XLEN-1:0] dat_req_wdata,
-  input       [  XLEN-1:0] dat_rsp_rdata,
-  output                   dat_req_write,
-  output                   dat_rsp_ready,
   output      [XLEN/8-1:0] dat_req_strb,
+  // Data BackBone response.
   input  wire              dat_rsp_valid,
-  input                    dat_req_ready,
+  output                   dat_rsp_ready,
+  input       [  XLEN-1:0] dat_rsp_rdata,
   input                    dat_rsp_error,
 
   // External interrupt sources.
@@ -271,9 +272,9 @@ module pu_riscv_bb #(
 
     .PC_INIT    (PC_INIT),
     .PARCEL_SIZE(PARCEL_SIZE)
-  ) core (
-    .rstn(HRESETn),
-    .clk (HCLK),
+  ) u_core (
+    .rstn(hresetn),
+    .clk (hclk),
 
     .if_stall_nxt_pc     (if_stall_nxt_pc),
     .if_nxt_pc           (if_nxt_pc),
@@ -338,8 +339,8 @@ module pu_riscv_bb #(
 
     .TECHNOLOGY(TECHNOLOGY)
   ) u_imem_ctrl (
-    .rst_ni(HRESETn),
-    .clk_i (HCLK),
+    .rst_ni(hresetn),
+    .clk_i (hclk),
 
     .pma_cfg_i(pma_cfg_i),
     .pma_adr_i(pma_adr_i),
@@ -397,8 +398,8 @@ module pu_riscv_bb #(
 
     .TECHNOLOGY(TECHNOLOGY)
   ) u_dmem_ctrl (
-    .rst_ni(HRESETn),
-    .clk_i (HCLK),
+    .rst_ni(hresetn),
+    .clk_i (hclk),
 
     .pma_cfg_i(pma_cfg_i),
     .pma_adr_i(pma_adr_i),
@@ -443,9 +444,9 @@ module pu_riscv_bb #(
   pu_riscv_biu2bb #(
     .XLEN(XLEN),
     .PLEN(PLEN)
-  ) ibiu (
-    .HRESETn  (HRESETn),
-    .HCLK     (HCLK),
+  ) u_ibiu (
+    .hresetn  (hresetn),
+    .hclk     (hclk),
     .req_valid(ins_req_valid),
     .req_addr (ins_req_addr),
     .req_wdata(ins_req_wdata),
@@ -477,9 +478,9 @@ module pu_riscv_bb #(
   pu_riscv_biu2bb #(
     .XLEN(XLEN),
     .PLEN(PLEN)
-  ) dbiu (
-    .HRESETn  (HRESETn),
-    .HCLK     (HCLK),
+  ) u_dbiu (
+    .hresetn  (hresetn),
+    .hclk     (hclk),
     .req_valid(dat_req_valid),
     .req_addr (dat_req_addr),
     .req_wdata(dat_req_wdata),

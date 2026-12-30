@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              Generic BFM slave                                             //
-//              TileLink bus interface                                        //
+//              TileLink Bus Interface                                        //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -47,9 +47,10 @@ module peripheral_bfm_slave_generic_tl #(
   parameter integer MEMORY_DEPTH = 256,
   parameter integer AXI_ID_WIDTH = 10
 ) (
-  // Synchronous transfers and an asynchronous active-low reset.
+  // Rising bus clock and asynchronous active-low reset.
   input  wire                       hclk,
   input  wire                       hreset_n,
+  // TileLink request a.
   input  wire                       tl_a_valid,
   output logic                      tl_a_ready,
   input  wire  [               2:0] tl_a_opcode,
@@ -60,6 +61,7 @@ module peripheral_bfm_slave_generic_tl #(
   input  wire  [    XLEN / 8 - 1:0] tl_a_mask,
   input  wire  [        XLEN - 1:0] tl_a_data,
   input  wire                       tl_a_corrupt,
+  // TileLink response d.
   output logic                      tl_d_valid,
   input  wire                       tl_d_ready,
   output logic [               2:0] tl_d_opcode,

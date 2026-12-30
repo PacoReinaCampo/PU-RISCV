@@ -39,10 +39,9 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-
-use work.vhdl_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.vhdl_pkg.all;
 
 -- Integer register storage and source selection.
 entity pu_riscv_rf is
@@ -52,30 +51,30 @@ entity pu_riscv_rf is
     AR_BITS : integer := 5;
     RDPORTS : integer := 2;
     WRPORTS : integer := 1
-    );
+  );
   port (
     -- Reset and clock connections.
-    rstn : in std_logic;
-    clk  : in std_logic;
+    rstn : in    std_logic;
+    clk  : in    std_logic;
 
     -- Register File read
-    rf_src1  : in  std_logic_matrix(RDPORTS-1 downto 0)(AR_BITS-1 downto 0);
-    rf_src2  : in  std_logic_matrix(RDPORTS-1 downto 0)(AR_BITS-1 downto 0);
-    rf_srcv1 : out std_logic_matrix(RDPORTS-1 downto 0)(XLEN-1 downto 0);
-    rf_srcv2 : out std_logic_matrix(RDPORTS-1 downto 0)(XLEN-1 downto 0);
+    rf_src1  : in    std_logic_matrix_t(RDPORTS - 1 downto 0)(AR_BITS - 1 downto 0);
+    rf_src2  : in    std_logic_matrix_t(RDPORTS - 1 downto 0)(AR_BITS - 1 downto 0);
+    rf_srcv1 : out   std_logic_matrix_t(RDPORTS - 1 downto 0)(XLEN - 1 downto 0);
+    rf_srcv2 : out   std_logic_matrix_t(RDPORTS - 1 downto 0)(XLEN - 1 downto 0);
 
     -- Register File write
-    rf_dst  : in std_logic_matrix(WRPORTS-1 downto 0)(AR_BITS-1 downto 0);
-    rf_dstv : in std_logic_matrix(WRPORTS-1 downto 0)(XLEN-1 downto 0);
-    rf_we   : in std_logic_vector(WRPORTS-1 downto 0);
+    rf_dst  : in    std_logic_matrix_t(WRPORTS - 1 downto 0)(AR_BITS - 1 downto 0);
+    rf_dstv : in    std_logic_matrix_t(WRPORTS - 1 downto 0)(XLEN - 1 downto 0);
+    rf_we   : in    std_logic_vector(WRPORTS - 1 downto 0);
 
     -- Debug Interface
-    du_stall : in std_logic;
-    du_we_rf : in std_logic;
-    du_dato  : in std_logic_vector(XLEN-1 downto 0);     -- output from debug unit
-    du_dati_rf : out std_logic_vector(XLEN-1 downto 0);
-    du_addr    : in  std_logic_vector(11 downto 0)
-    );
+    du_stall   : in    std_logic;
+    du_we_rf   : in    std_logic;
+    du_dato    : in    std_logic_vector(XLEN - 1 downto 0);     -- output from debug unit
+    du_dati_rf : out   std_logic_vector(XLEN - 1 downto 0);
+    du_addr    : in    std_logic_vector(11 downto 0)
+  );
 end pu_riscv_rf;
 
 -- Track zero-register reads independently of writes to the register array.
@@ -86,13 +85,13 @@ architecture rtl of pu_riscv_rf is
   -- Signals
   ------------------------------------------------------------------------------
   -- Actual register file
-  signal rf : std_logic_matrix(2**AR_BITS-1 downto 0)(XLEN-1 downto 0);
+  signal rf : std_logic_matrix_t(2 ** AR_BITS - 1 downto 0)(XLEN - 1 downto 0);
 
   -- read data from register file
-  signal src1_is_x0 : std_logic_vector(RDPORTS-1 downto 0);
-  signal src2_is_x0 : std_logic_vector(RDPORTS-1 downto 0);
-  signal dout1      : std_logic_matrix(RDPORTS-1 downto 0)(XLEN-1 downto 0);
-  signal dout2      : std_logic_matrix(RDPORTS-1 downto 0)(XLEN-1 downto 0);
+  signal src1_is_x0 : std_logic_vector(RDPORTS - 1 downto 0);
+  signal src2_is_x0 : std_logic_vector(RDPORTS - 1 downto 0);
+  signal dout1      : std_logic_matrix_t(RDPORTS - 1 downto 0)(XLEN - 1 downto 0);
+  signal dout2      : std_logic_matrix_t(RDPORTS - 1 downto 0)(XLEN - 1 downto 0);
 
 begin
   -- ////////////////////////////////////////////////////////////--
@@ -149,8 +148,8 @@ begin
   end generate gen_read_ports;
 
   -- TO-DO: For the Debug Unit ... mux with port0
-  du_dati_rf <= rf(to_integer(unsigned(du_addr(AR_BITS-1 downto 0))))
-                when (reduce_or(du_addr(AR_BITS-1 downto 0)) = '1') else (others => '0');
+  du_dati_rf <= rf(to_integer(unsigned(du_addr(AR_BITS - 1 downto 0))))
+                when (reduce_or(du_addr(AR_BITS - 1 downto 0)) = '1') else (others => '0');
 
   -- Writes are synchronous
   p_write_registers : process (clk)
@@ -158,11 +157,12 @@ begin
     for i in 0 to WRPORTS - 1 loop
       if (rising_edge(clk)) then
         if (du_we_rf = '1') then
-          rf(to_integer(unsigned(du_addr(AR_BITS-1 downto 0)))) <= du_dato;
+          rf(to_integer(unsigned(du_addr(AR_BITS - 1 downto 0)))) <= du_dato;
         elsif (rf_we(i) = '1') then
           rf(to_integer(unsigned(rf_dst(i)))) <= rf_dstv(i);
         end if;
       end if;
     end loop;
   end process p_write_registers;
+
 end rtl;

@@ -39,11 +39,10 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-
-use work.pu_riscv_vhdl_pkg.all;
-use work.vhdl_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_vhdl_pkg.all;
+  use work.vhdl_pkg.all;
 
 -- Instruction decode, register bypass and legality checks.
 entity pu_riscv_id is
@@ -56,84 +55,84 @@ entity pu_riscv_id is
     HAS_RVM        : std_logic := '1';
     HAS_USER       : std_logic := '1';
     HAS_SUPER      : std_logic := '1'
-    );
+  );
   port (
     -- Reset and clock connections.
-    rstn : in std_logic;
-    clk  : in std_logic;
+    rstn : in    std_logic;
+    clk  : in    std_logic;
 
     -- Decode stage backpressure.
-    id_stall : out std_logic;
-    ex_stall : in  std_logic;
-    du_stall : in  std_logic;
+    id_stall : out   std_logic;
+    ex_stall : in    std_logic;
+    du_stall : in    std_logic;
 
     -- Branch redirection controls.
-    bu_flush : in std_logic;
-    st_flush : in std_logic;
-    du_flush : in std_logic;
+    bu_flush : in    std_logic;
+    st_flush : in    std_logic;
+    du_flush : in    std_logic;
 
     -- Next instruction address from branch resolution.
-    bu_nxt_pc : in std_logic_vector(XLEN-1 downto 0);
-    st_nxt_pc : in std_logic_vector(XLEN-1 downto 0);
+    bu_nxt_pc : in    std_logic_vector(XLEN - 1 downto 0);
+    st_nxt_pc : in    std_logic_vector(XLEN - 1 downto 0);
 
     -- Program counter
-    if_pc         : in  std_logic_vector(XLEN-1 downto 0);
-    id_pc         : out std_logic_vector(XLEN-1 downto 0);
-    if_bp_predict : in  std_logic_vector(1 downto 0);
-    id_bp_predict : out std_logic_vector(1 downto 0);
+    if_pc         : in    std_logic_vector(XLEN - 1 downto 0);
+    id_pc         : out   std_logic_vector(XLEN - 1 downto 0);
+    if_bp_predict : in    std_logic_vector(1 downto 0);
+    id_bp_predict : out   std_logic_vector(1 downto 0);
 
     -- Fetched instruction and pipeline metadata.
-    if_instr   : in  std_logic_vector(63 downto 0);
-    if_bubble  : in  std_logic;
-    id_instr   : out std_logic_vector(ILEN-1 downto 0);
-    id_bubble  : out std_logic;
-    ex_instr   : in  std_logic_vector(ILEN-1 downto 0);
-    ex_bubble  : in  std_logic;
-    mem_instr  : in  std_logic_vector(ILEN-1 downto 0);
-    mem_bubble : in  std_logic;
-    wb_instr   : in  std_logic_vector(ILEN-1 downto 0);
-    wb_bubble  : in  std_logic;
+    if_instr   : in    std_logic_vector(63 downto 0);
+    if_bubble  : in    std_logic;
+    id_instr   : out   std_logic_vector(ILEN - 1 downto 0);
+    id_bubble  : out   std_logic;
+    ex_instr   : in    std_logic_vector(ILEN - 1 downto 0);
+    ex_bubble  : in    std_logic;
+    mem_instr  : in    std_logic_vector(ILEN - 1 downto 0);
+    mem_bubble : in    std_logic;
+    wb_instr   : in    std_logic_vector(ILEN - 1 downto 0);
+    wb_bubble  : in    std_logic;
 
     -- Exceptions
     -- Fetch exception vector.
-    if_exception  : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-    ex_exception  : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-    mem_exception : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-    wb_exception  : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-    id_exception  : out std_logic_vector(EXCEPTION_SIZE-1 downto 0);
+    if_exception  : in    std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+    ex_exception  : in    std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+    mem_exception : in    std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+    wb_exception  : in    std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+    id_exception  : out   std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
 
     -- From State
-    st_prv        : in std_logic_vector(1 downto 0);
-    st_xlen       : in std_logic_vector(1 downto 0);
-    st_tvm        : in std_logic;
-    st_tw         : in std_logic;
-    st_tsr        : in std_logic;
-    st_mcounteren : in std_logic_vector(XLEN-1 downto 0);
-    st_scounteren : in std_logic_vector(XLEN-1 downto 0);
+    st_prv        : in    std_logic_vector(1 downto 0);
+    st_xlen       : in    std_logic_vector(1 downto 0);
+    st_tvm        : in    std_logic;
+    st_tw         : in    std_logic;
+    st_tsr        : in    std_logic;
+    st_mcounteren : in    std_logic_vector(XLEN - 1 downto 0);
+    st_scounteren : in    std_logic_vector(XLEN - 1 downto 0);
 
     -- To RF
-    id_src1 : out std_logic_vector(4 downto 0);
-    id_src2 : out std_logic_vector(4 downto 0);
+    id_src1 : out   std_logic_vector(4 downto 0);
+    id_src2 : out   std_logic_vector(4 downto 0);
 
     -- To execution units
-    id_opa : out std_logic_vector(XLEN-1 downto 0);
-    id_opb : out std_logic_vector(XLEN-1 downto 0);
+    id_opa : out   std_logic_vector(XLEN - 1 downto 0);
+    id_opb : out   std_logic_vector(XLEN - 1 downto 0);
 
     -- Register operand selection.
-    id_userf_opa  : out std_logic;
-    id_userf_opb  : out std_logic;
-    id_bypex_opa  : out std_logic;
-    id_bypex_opb  : out std_logic;
-    id_bypmem_opa : out std_logic;
-    id_bypmem_opb : out std_logic;
-    id_bypwb_opa  : out std_logic;
-    id_bypwb_opb  : out std_logic;
+    id_userf_opa  : out   std_logic;
+    id_userf_opb  : out   std_logic;
+    id_bypex_opa  : out   std_logic;
+    id_bypex_opb  : out   std_logic;
+    id_bypmem_opa : out   std_logic;
+    id_bypmem_opb : out   std_logic;
+    id_bypwb_opa  : out   std_logic;
+    id_bypwb_opb  : out   std_logic;
 
     -- from MEM/WB
-    mem_r      : in std_logic_vector(XLEN-1 downto 0);
-    wb_r       : in std_logic_vector(XLEN-1 downto 0);
-    fp_control : in std_logic_vector(4 downto 0)      := (others => '0')
-    );
+    mem_r      : in    std_logic_vector(XLEN - 1 downto 0);
+    wb_r       : in    std_logic_vector(XLEN - 1 downto 0);
+    fp_control : in    std_logic_vector(4 downto 0) := (others => '0')
+  );
 end pu_riscv_id;
 
 -- Decode instruction fields and select forwarded values before execution.
@@ -149,8 +148,8 @@ architecture rtl of pu_riscv_id is
 
   -- Immediates
   -- Immediate fields extracted from the instruction.
-  signal immi : std_logic_vector(XLEN-1 downto 0);
-  signal immu : std_logic_vector(XLEN-1 downto 0);
+  signal immi : std_logic_vector(XLEN - 1 downto 0);
+  signal immu : std_logic_vector(XLEN - 1 downto 0);
 
   -- Opcodes
   -- Instruction opcode and function fields.
@@ -164,9 +163,9 @@ architecture rtl of pu_riscv_id is
   signal if_func3 : std_logic_vector(2 downto 0);
   signal if_func7 : std_logic_vector(6 downto 0);
 
-  signal xlen_s : std_logic;            -- Current CPU state XLEN
-  signal xlen64 : std_logic;            -- Is the CPU state set to RV64?
-  signal xlen32 : std_logic;            -- Is the CPU state set to RV32?
+  signal xlen_s     : std_logic; -- Current CPU state XLEN
+  signal xlen64     : std_logic; -- Is the CPU state set to RV64?
+  signal xlen32     : std_logic; -- Is the CPU state set to RV32?
   signal has_fpu_s  : std_logic;
   signal has_muldiv : std_logic;
   signal has_amo    : std_logic;
@@ -198,7 +197,7 @@ architecture rtl of pu_riscv_id is
 
   -- Decode stall control.
   signal id_stall_sgn  : std_logic;
-  signal id_instr_sgn  : std_logic_vector(ILEN-1 downto 0);
+  signal id_instr_sgn  : std_logic_vector(ILEN - 1 downto 0);
   signal id_bubble_sgn : std_logic;
 
   -- Separate the dynamic rounding check from move and conversion width checks.
@@ -211,7 +210,7 @@ architecture rtl of pu_riscv_id is
   -- Functions
   ------------------------------------------------------------------------------
   -- Serialize state dependencies and multibeat memory accesses.
-  function fp_serial(
+  function fp_serial (
     -- Check the complete instruction word.
     insn : std_logic_vector(31 downto 0)
   ) return boolean is
@@ -223,9 +222,10 @@ architecture rtl of pu_riscv_id is
       when others => return false;
     end case;
   end function fp_serial;
+
   -- Only the five defined static rounding modes select arithmetic.
   -- Decode the three instruction bits or the rounding field read from FRM.
-  function valid_rounding(
+  function valid_rounding (
     -- Encodings five through seven cannot select a static rounding operation.
     mode_bits : std_logic_vector(2 downto 0)
   ) return boolean is
@@ -235,13 +235,14 @@ architecture rtl of pu_riscv_id is
       when others => return false;
     end case;
   end function valid_rounding;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
   ------------------------------------------------------------------------------
   -- Check rounding modes, reserved formats and the integer operand width.
-  fp_rm_ok <= valid_rounding(if_func3) or (if_func3 = "111" and valid_rounding(fp_control(2 downto 0)));
-  fp_fmt_ok <= if_instr(26 downto 25) /= "11";
+  fp_rm_ok   <= valid_rounding(if_func3) or (if_func3 = "111" and valid_rounding(fp_control(2 downto 0)));
+  fp_fmt_ok  <= if_instr(26 downto 25) /= "11";
   fp_move_ok <= if_instr(26 downto 25) /= "01" or xlen64 = '1';
   -- Distinguish operations using rm from those that encode a suboperation.
   p_fp_encoding : process (all)
@@ -251,10 +252,10 @@ begin
       when "00100" | "10100" => fp_legal <= if_func3 = "000" or if_func3 = "001" or if_func3 = "010";
       when "00101" => fp_legal <= if_func3 = "000" or if_func3 = "001";
       when "01000" => fp_legal <= fp_rm_ok and (if_src2 = "00000" or if_src2 = "00001" or if_src2 = "00010")
-                                   and if_src2(1 downto 0) /= if_instr(26 downto 25);
+                                  and if_src2(1 downto 0) /= if_instr(26 downto 25);
       when "01011" => fp_legal <= fp_rm_ok and if_src2 = "00000";
       when "11000" | "11010" => fp_legal <= fp_rm_ok and (if_src2 = "00000" or if_src2 = "00001"
-                                              or (xlen64 = '1' and (if_src2 = "00010" or if_src2 = "00011")));
+                                                          or (xlen64 = '1' and (if_src2 = "00010" or if_src2 = "00011")));
       when "11100" => fp_legal <= if_src2 = "00000" and (if_func3 = "001" or (if_func3 = "000" and fp_move_ok));
       when "11110" => fp_legal <= if_src2 = "00000" and if_func3 = "000" and fp_move_ok;
       when others => fp_legal <= false;
@@ -265,7 +266,7 @@ begin
   p_pipeline_pc : process (clk, rstn)
   begin
     if (rstn = '0') then
-      id_pc <= PC_INIT(XLEN-1 downto 0);
+      id_pc <= PC_INIT(XLEN - 1 downto 0);
     elsif (rising_edge(clk)) then
       if (st_flush = '1') then
         id_pc <= st_nxt_pc;
@@ -328,12 +329,12 @@ begin
   mem_dst    <= mem_instr(11 downto 7);
   wb_dst     <= wb_instr(11 downto 7);
 
-  has_fpu_s <= fp_control(3);
+  has_fpu_s  <= fp_control(3);
   has_muldiv <= to_stdlogic(HAS_RVM /= '0');
   has_amo    <= to_stdlogic(HAS_RVA /= '0');
   has_u      <= to_stdlogic(HAS_USER /= '0');
   has_s      <= to_stdlogic(HAS_SUPER /= '0') and has_u;
-  has_h      <= '0';  -- No hypervisor unit in this pipeline.
+  has_h      <= '0'; -- No hypervisor unit in this pipeline.
 
   xlen64 <= to_stdlogic(st_xlen = RV64I);
   xlen32 <= to_stdlogic(st_xlen = RV32I);
@@ -393,7 +394,7 @@ begin
   -- Decode Immediates
 
   immi <= std_logic_vector(resize(signed(if_instr(31 downto 20)), XLEN));
-  immu <= std_logic_vector(resize(signed(if_instr(31 downto 12)), XLEN-12)) & x"000";
+  immu <= std_logic_vector(resize(signed(if_instr(31 downto 12)), XLEN - 12)) & x"000";
 
   -- Create ALU operands
 
@@ -532,7 +533,7 @@ begin
           when OPC_SYSTEM =>
             -- for CSRxx
             id_opa <= wb_r;
-            id_opb <= ((XLEN-1 downto 5 => '0') & if_src1);  -- for CSRxxI
+            id_opb <= ((XLEN - 1 downto 5 => '0') & if_src1);  -- for CSRxxI
           when others =>
             id_opa <= (others => 'X');
             id_opb <= (others => 'X');
@@ -544,7 +545,6 @@ begin
   -- Bypasses
   -- On the rising edge of clk, update multicycle control.
   p_multicycle_control : process (clk, rstn, if_func3, if_func7, if_opcode, xlen32)
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
@@ -558,34 +558,34 @@ begin
       if (stall = '0') then
         if instruction_matches(state, MUL) then
           if (MULT_LATENCY > 0) then
-              multi_cycle_instruction <= has_muldiv;
-            else
-              multi_cycle_instruction <= '0';
-            end if;
+            multi_cycle_instruction <= has_muldiv;
+          else
+            multi_cycle_instruction <= '0';
+          end if;
         elsif instruction_matches(state, MULH) then
           if (MULT_LATENCY > 0) then
-              multi_cycle_instruction <= has_muldiv;
-            else
-              multi_cycle_instruction <= '0';
-            end if;
+            multi_cycle_instruction <= has_muldiv;
+          else
+            multi_cycle_instruction <= '0';
+          end if;
         elsif instruction_matches(state, MULW) then
           if (MULT_LATENCY > 0) then
-              multi_cycle_instruction <= has_muldiv;
-            else
-              multi_cycle_instruction <= '0';
-            end if;
+            multi_cycle_instruction <= has_muldiv;
+          else
+            multi_cycle_instruction <= '0';
+          end if;
         elsif instruction_matches(state, MULHSU) then
           if (MULT_LATENCY > 0) then
-              multi_cycle_instruction <= has_muldiv;
-            else
-              multi_cycle_instruction <= '0';
-            end if;
+            multi_cycle_instruction <= has_muldiv;
+          else
+            multi_cycle_instruction <= '0';
+          end if;
         elsif instruction_matches(state, MULHU) then
           if (MULT_LATENCY > 0) then
-              multi_cycle_instruction <= has_muldiv;
-            else
-              multi_cycle_instruction <= '0';
-            end if;
+            multi_cycle_instruction <= has_muldiv;
+          else
+            multi_cycle_instruction <= '0';
+          end if;
         elsif instruction_matches(state, DIV) then
           multi_cycle_instruction <= has_muldiv;
         elsif instruction_matches(state, DIVW) then
@@ -797,9 +797,9 @@ begin
   -- Generate STALL
   p_stall_decode : process (all)
   begin
-    if (bu_flush = '1' or st_flush = '1' or du_flush = '1') then  -- flush overrules stall
+    if (bu_flush = '1' or st_flush = '1' or du_flush = '1') then -- flush overrules stall
       id_stall_sgn <= '0';
-    elsif (stall = '1') then  -- ignore NOPs e.g. after flush or IF-stall
+    elsif (stall = '1') then                                     -- ignore NOPs e.g. after flush or IF-stall
       id_stall_sgn <= not if_bubble;
     elsif if_bubble = '0' and (if_instr(31 downto 0) = MRET(31 downto 0) or if_instr(31 downto 0) = SRET(31 downto 0)) and
           (id_bubble_sgn = '0' or ex_bubble = '0' or mem_bubble = '0' or wb_bubble = '0') then
@@ -915,8 +915,8 @@ begin
           when "00000" | "00001" | "00010" | "00011" | "00100" | "01000" |
                "01100" | "10000" | "10100" | "11000" | "11100" =>
             illegal_instr <= not has_amo or
-              to_stdlogic(not (if_func3 = "010" or (xlen64 = '1' and if_func3 = "011"))) or
-              to_stdlogic(if_instr(31 downto 27) = "00010" and if_src2 /= "00000");
+                             to_stdlogic(not (if_func3 = "010" or (xlen64 = '1' and if_func3 = "011"))) or
+                             to_stdlogic(if_instr(31 downto 27) = "00010" and if_src2 /= "00000");
           when others =>
             illegal_instr <= '1';
         end case;
@@ -934,7 +934,6 @@ begin
   -- ALU
   -- Check alu.
   p_check_alu : process (if_instr, has_s, has_u, if_func3, if_func7, if_opcode, if_src1, illegal_csr_rd, illegal_csr_wr, st_prv, st_tsr, st_tvm, st_tw, xlen32)
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
@@ -943,134 +942,133 @@ begin
   begin
     state := xlen32 & if_func7 & if_func3 & if_opcode;
     if instruction_matches(if_instr(31 downto 0), "0001001XXXXXXXXXX000000001110011") then
-        -- SFENCE.VMA observes the TVM restriction in supervisor mode.
-        illegal_alu_instr <= not has_s or to_stdlogic(st_prv < PRV_S) or (to_stdlogic(st_prv = PRV_S) and st_tvm);
+      -- SFENCE.VMA observes the TVM restriction in supervisor mode.
+      illegal_alu_instr <= not has_s or to_stdlogic(st_prv < PRV_S) or (to_stdlogic(st_prv = PRV_S) and st_tvm);
     elsif if_instr(31 downto 0) = WFI(31 downto 0) then
-        illegal_alu_instr <= (to_stdlogic(st_prv /= PRV_M) and st_tw) or (has_s and to_stdlogic(st_prv = PRV_U));
+      illegal_alu_instr <= (to_stdlogic(st_prv /= PRV_M) and st_tw) or (has_s and to_stdlogic(st_prv = PRV_U));
     elsif instruction_matches(if_instr(31 downto 0), FENCE(31 downto 0)) then
-        illegal_alu_instr <= '0';
+      illegal_alu_instr <= '0';
     elsif instruction_matches(if_instr(31 downto 0), FENCE_I(31 downto 0)) then
-        illegal_alu_instr <= '0';
+      illegal_alu_instr <= '0';
     elsif instruction_matches(if_instr(31 downto 0), ECALL(31 downto 0)) then
-        illegal_alu_instr <= '0';
+      illegal_alu_instr <= '0';
     elsif instruction_matches(if_instr(31 downto 0), EBREAK(31 downto 0)) then
-        illegal_alu_instr <= '0';
+      illegal_alu_instr <= '0';
     elsif instruction_matches(if_instr(31 downto 0), URET(31 downto 0)) then
-        illegal_alu_instr <= '1';
+      illegal_alu_instr <= '1';
     elsif instruction_matches(if_instr(31 downto 0), SRET(31 downto 0)) then
-        illegal_alu_instr <= not has_s or to_stdlogic(st_prv < PRV_S) or (to_stdlogic(st_prv = PRV_S) and st_tsr);
+      illegal_alu_instr <= not has_s or to_stdlogic(st_prv < PRV_S) or (to_stdlogic(st_prv = PRV_S) and st_tsr);
     elsif instruction_matches(if_instr(31 downto 0), MRET(31 downto 0)) then
-        illegal_alu_instr <= to_stdlogic(st_prv /= PRV_M);
+      illegal_alu_instr <= to_stdlogic(st_prv /= PRV_M);
     else
-        if instruction_matches(state, LUI) then
-          illegal_alu_instr <= '0';
-        elsif instruction_matches(state, AUIPC) then
-          illegal_alu_instr <= '0';
-        elsif instruction_matches(state, JAL) then
-          illegal_alu_instr <= '0';
-        elsif instruction_matches(state, JALR) then
-          illegal_alu_instr <= '0';
-        elsif instruction_matches(state, BEQ) then
-          illegal_alu_instr <= '0';
-        elsif instruction_matches(state, BNE) then
-          illegal_alu_instr <= '0';
-        elsif instruction_matches(state, BLT) then
-          illegal_alu_instr <= '0';
-        elsif instruction_matches(state, BGE) then
-          illegal_alu_instr <= '0';
-        elsif instruction_matches(state, BLTU) then
-          illegal_alu_instr <= '0';
-        elsif instruction_matches(state, BGEU) then
-          illegal_alu_instr <= '0';
-        elsif instruction_matches(state, ADDI) then
-          illegal_alu_instr <= '0';
-        elsif instruction_matches(state, ADDX) then
-          illegal_alu_instr <= '0';
-        elsif instruction_matches(state, ADDIW) then
-          -- RV64
-            illegal_alu_instr <= '0';
-        elsif instruction_matches(state, ADDW) then
-          -- RV64
-            illegal_alu_instr <= '0';
-        elsif instruction_matches(state, SUBX) then
-          illegal_alu_instr <= '0';
-        elsif instruction_matches(state, SUBW) then
-          -- RV64
-            illegal_alu_instr <= '0';
-        elsif instruction_matches(state, XORI) then
-          illegal_alu_instr <= '0';
-        elsif instruction_matches(state, XORX) then
-          illegal_alu_instr <= '0';
-        elsif instruction_matches(state, ORI) then
-          illegal_alu_instr <= '0';
-        elsif instruction_matches(state, ORX) then
-          illegal_alu_instr <= '0';
-        elsif instruction_matches(state, ANDI) then
-          illegal_alu_instr <= '0';
-        elsif instruction_matches(state, ANDX) then
-          illegal_alu_instr <= '0';
-        elsif instruction_matches(state, SLLI) then
-          -- shamt[5] illegal for RV32
-            illegal_alu_instr <= xlen32 and if_func7(0);
-        elsif instruction_matches(state, SLLX) then
-          illegal_alu_instr <= '0';
-        elsif instruction_matches(state, SLLIW) then
-          -- RV64
-            illegal_alu_instr <= '0';
-        elsif instruction_matches(state, SLLW) then
-          -- RV64
-            illegal_alu_instr <= '0';
-        elsif instruction_matches(state, SLTI) then
-          illegal_alu_instr <= '0';
-        elsif instruction_matches(state, SLT) then
-          illegal_alu_instr <= '0';
-        elsif instruction_matches(state, SLTIU) then
-          illegal_alu_instr <= '0';
-        elsif instruction_matches(state, SLTU) then
-          illegal_alu_instr <= '0';
-        elsif instruction_matches(state, SRLI) then
-          -- shamt[5] illegal for RV32
-            illegal_alu_instr <= xlen32 and if_func7(0);
-        elsif instruction_matches(state, SRLX) then
-          illegal_alu_instr <= '0';
-        elsif instruction_matches(state, SRLIW) then
-          -- RV64
-            illegal_alu_instr <= '0';
-        elsif instruction_matches(state, SRLW) then
-          -- RV64
-            illegal_alu_instr <= '0';
-        elsif instruction_matches(state, SRAI) then
-          -- shamt[5] illegal for RV32
-            illegal_alu_instr <= xlen32 and if_func7(0);
-        elsif instruction_matches(state, SRAX) then
-          illegal_alu_instr <= '0';
-        elsif instruction_matches(state, SRAIW) then
-          illegal_alu_instr <= '0';
-        elsif instruction_matches(state, SRAW) then
-          illegal_alu_instr <= '0';
-          -- system
-        elsif instruction_matches(state(14 downto 0), CSRRW(14 downto 0)) then
-          illegal_alu_instr <= illegal_csr_rd or illegal_csr_wr;
-        elsif instruction_matches(state(14 downto 0), CSRRS(14 downto 0)) then
-          illegal_alu_instr <= illegal_csr_rd or (reduce_or(if_src1) and illegal_csr_wr);
-        elsif instruction_matches(state(14 downto 0), CSRRC(14 downto 0)) then
-          illegal_alu_instr <= illegal_csr_rd or (reduce_or(if_src1) and illegal_csr_wr);
-        elsif instruction_matches(state(14 downto 0), CSRRWI(14 downto 0)) then
-          illegal_alu_instr <= illegal_csr_rd or illegal_csr_wr;
-        elsif instruction_matches(state(14 downto 0), CSRRSI(14 downto 0)) then
-          illegal_alu_instr <= illegal_csr_rd or (reduce_or(if_src1) and illegal_csr_wr);
-        elsif instruction_matches(state(14 downto 0), CSRRCI(14 downto 0)) then
-          illegal_alu_instr <= illegal_csr_rd or (reduce_or(if_src1) and illegal_csr_wr);
-        else
-          illegal_alu_instr <= to_stdlogic(decode_bit_operation(if_instr(31 downto 0), xlen32) = BM_NONE);
-        end if;
+      if instruction_matches(state, LUI) then
+        illegal_alu_instr <= '0';
+      elsif instruction_matches(state, AUIPC) then
+        illegal_alu_instr <= '0';
+      elsif instruction_matches(state, JAL) then
+        illegal_alu_instr <= '0';
+      elsif instruction_matches(state, JALR) then
+        illegal_alu_instr <= '0';
+      elsif instruction_matches(state, BEQ) then
+        illegal_alu_instr <= '0';
+      elsif instruction_matches(state, BNE) then
+        illegal_alu_instr <= '0';
+      elsif instruction_matches(state, BLT) then
+        illegal_alu_instr <= '0';
+      elsif instruction_matches(state, BGE) then
+        illegal_alu_instr <= '0';
+      elsif instruction_matches(state, BLTU) then
+        illegal_alu_instr <= '0';
+      elsif instruction_matches(state, BGEU) then
+        illegal_alu_instr <= '0';
+      elsif instruction_matches(state, ADDI) then
+        illegal_alu_instr <= '0';
+      elsif instruction_matches(state, ADDX) then
+        illegal_alu_instr <= '0';
+      elsif instruction_matches(state, ADDIW) then
+        -- RV64
+        illegal_alu_instr <= '0';
+      elsif instruction_matches(state, ADDW) then
+        -- RV64
+        illegal_alu_instr <= '0';
+      elsif instruction_matches(state, SUBX) then
+        illegal_alu_instr <= '0';
+      elsif instruction_matches(state, SUBW) then
+        -- RV64
+        illegal_alu_instr <= '0';
+      elsif instruction_matches(state, XORI) then
+        illegal_alu_instr <= '0';
+      elsif instruction_matches(state, XORX) then
+        illegal_alu_instr <= '0';
+      elsif instruction_matches(state, ORI) then
+        illegal_alu_instr <= '0';
+      elsif instruction_matches(state, ORX) then
+        illegal_alu_instr <= '0';
+      elsif instruction_matches(state, ANDI) then
+        illegal_alu_instr <= '0';
+      elsif instruction_matches(state, ANDX) then
+        illegal_alu_instr <= '0';
+      elsif instruction_matches(state, SLLI) then
+        -- shamt[5] illegal for RV32
+        illegal_alu_instr <= xlen32 and if_func7(0);
+      elsif instruction_matches(state, SLLX) then
+        illegal_alu_instr <= '0';
+      elsif instruction_matches(state, SLLIW) then
+        -- RV64
+        illegal_alu_instr <= '0';
+      elsif instruction_matches(state, SLLW) then
+        -- RV64
+        illegal_alu_instr <= '0';
+      elsif instruction_matches(state, SLTI) then
+        illegal_alu_instr <= '0';
+      elsif instruction_matches(state, SLT) then
+        illegal_alu_instr <= '0';
+      elsif instruction_matches(state, SLTIU) then
+        illegal_alu_instr <= '0';
+      elsif instruction_matches(state, SLTU) then
+        illegal_alu_instr <= '0';
+      elsif instruction_matches(state, SRLI) then
+        -- shamt[5] illegal for RV32
+        illegal_alu_instr <= xlen32 and if_func7(0);
+      elsif instruction_matches(state, SRLX) then
+        illegal_alu_instr <= '0';
+      elsif instruction_matches(state, SRLIW) then
+        -- RV64
+        illegal_alu_instr <= '0';
+      elsif instruction_matches(state, SRLW) then
+        -- RV64
+        illegal_alu_instr <= '0';
+      elsif instruction_matches(state, SRAI) then
+        -- shamt[5] illegal for RV32
+        illegal_alu_instr <= xlen32 and if_func7(0);
+      elsif instruction_matches(state, SRAX) then
+        illegal_alu_instr <= '0';
+      elsif instruction_matches(state, SRAIW) then
+        illegal_alu_instr <= '0';
+      elsif instruction_matches(state, SRAW) then
+        illegal_alu_instr <= '0';
+      -- system
+      elsif instruction_matches(state(14 downto 0), CSRRW(14 downto 0)) then
+        illegal_alu_instr <= illegal_csr_rd or illegal_csr_wr;
+      elsif instruction_matches(state(14 downto 0), CSRRS(14 downto 0)) then
+        illegal_alu_instr <= illegal_csr_rd or (reduce_or(if_src1) and illegal_csr_wr);
+      elsif instruction_matches(state(14 downto 0), CSRRC(14 downto 0)) then
+        illegal_alu_instr <= illegal_csr_rd or (reduce_or(if_src1) and illegal_csr_wr);
+      elsif instruction_matches(state(14 downto 0), CSRRWI(14 downto 0)) then
+        illegal_alu_instr <= illegal_csr_rd or illegal_csr_wr;
+      elsif instruction_matches(state(14 downto 0), CSRRSI(14 downto 0)) then
+        illegal_alu_instr <= illegal_csr_rd or (reduce_or(if_src1) and illegal_csr_wr);
+      elsif instruction_matches(state(14 downto 0), CSRRCI(14 downto 0)) then
+        illegal_alu_instr <= illegal_csr_rd or (reduce_or(if_src1) and illegal_csr_wr);
+      else
+        illegal_alu_instr <= to_stdlogic(decode_bit_operation(if_instr(31 downto 0), xlen32) = BM_NONE);
+      end if;
     end if;
   end process p_check_alu;
 
   -- LSU
   -- Check memory.
   p_check_memory : process (has_amo, if_func3, if_func7, if_opcode, xlen32)
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
@@ -1086,14 +1084,14 @@ begin
       illegal_lsu_instr <= '0';
     elsif instruction_matches(state, LD) then
       -- RV64
-        illegal_lsu_instr <= xlen32;
+      illegal_lsu_instr <= xlen32;
     elsif instruction_matches(state, LBU) then
       illegal_lsu_instr <= '0';
     elsif instruction_matches(state, LHU) then
       illegal_lsu_instr <= '0';
     elsif instruction_matches(state, LWU) then
       -- RV64
-        illegal_lsu_instr <= xlen32;
+      illegal_lsu_instr <= xlen32;
     elsif instruction_matches(state, SB) then
       illegal_lsu_instr <= '0';
     elsif instruction_matches(state, SH) then
@@ -1102,8 +1100,8 @@ begin
       illegal_lsu_instr <= '0';
     elsif instruction_matches(state, SD) then
       -- RV64
-        illegal_lsu_instr <= xlen32;
-      -- AMO
+      illegal_lsu_instr <= xlen32;
+    -- AMO
     else
       illegal_lsu_instr <= '1';
     end if;
@@ -1112,7 +1110,6 @@ begin
   -- MULDIV
   -- Check multiply divide.
   p_check_multiply_divide : process (if_func3, if_func7, if_opcode, xlen32)
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
@@ -1126,7 +1123,7 @@ begin
       illegal_muldiv_instr <= '0';
     elsif instruction_matches(state, MULW) then
       -- RV64
-        illegal_muldiv_instr <= '0';
+      illegal_muldiv_instr <= '0';
     elsif instruction_matches(state, MULHSU) then
       illegal_muldiv_instr <= '0';
     elsif instruction_matches(state, MULHU) then
@@ -1135,17 +1132,17 @@ begin
       illegal_muldiv_instr <= '0';
     elsif instruction_matches(state, DIVW) then
       -- RV64
-        illegal_muldiv_instr <= '0';
+      illegal_muldiv_instr <= '0';
     elsif instruction_matches(state, DIVU) then
       illegal_muldiv_instr <= '0';
     elsif instruction_matches(state, DIVUW) then
       -- RV64
-        illegal_muldiv_instr <= '0';
+      illegal_muldiv_instr <= '0';
     elsif instruction_matches(state, REMX) then
       illegal_muldiv_instr <= '0';
     elsif instruction_matches(state, REMW) then
       -- RV64
-        illegal_muldiv_instr <= '0';
+      illegal_muldiv_instr <= '0';
     elsif instruction_matches(state, REMU) then
       illegal_muldiv_instr <= '0';
     elsif instruction_matches(state, REMUW) then
@@ -1225,18 +1222,18 @@ begin
         illegal_csr_rd <= not has_s or to_stdlogic(st_prv < PRV_S);
       when SATP =>
         illegal_csr_rd <= not has_s or to_stdlogic(st_prv < PRV_S) or (to_stdlogic(st_prv = PRV_S) and st_tvm);
-        -- Hypervisor
-        --
-        --  HSTATUS   : illegal_csr_rd = (HAS_HYPER == 0) | (st_prv < PRV_H);
-        --  HEDELEG   : illegal_csr_rd = (HAS_HYPER == 0) | (st_prv < PRV_H);
-        --  HIDELEG   : illegal_csr_rd = (HAS_HYPER == 0) | (st_prv < PRV_H);
-        --  HIE       : illegal_csr_rd = (HAS_HYPER == 0) | (st_prv < PRV_H);
-        --  HTVEC     : illegal_csr_rd = (HAS_HYPER == 0) | (st_prv < PRV_H);
-        --  HSCRATCH  : illegal_csr_rd = (HAS_HYPER == 0) | (st_prv < PRV_H);
-        --  HEPC      : illegal_csr_rd = (HAS_HYPER == 0) | (st_prv < PRV_H);
-        --  HCAUSE    : illegal_csr_rd = (HAS_HYPER == 0) | (st_prv < PRV_H);
-        --  HTVAL     : illegal_csr_rd = (HAS_HYPER == 0) | (st_prv < PRV_H);
-        --  HIP       : illegal_csr_rd = (HAS_HYPER == 0) | (st_prv < PRV_H);
+      -- Hypervisor
+      --
+      --  HSTATUS   : illegal_csr_rd = (HAS_HYPER == 0) | (st_prv < PRV_H);
+      --  HEDELEG   : illegal_csr_rd = (HAS_HYPER == 0) | (st_prv < PRV_H);
+      --  HIDELEG   : illegal_csr_rd = (HAS_HYPER == 0) | (st_prv < PRV_H);
+      --  HIE       : illegal_csr_rd = (HAS_HYPER == 0) | (st_prv < PRV_H);
+      --  HTVEC     : illegal_csr_rd = (HAS_HYPER == 0) | (st_prv < PRV_H);
+      --  HSCRATCH  : illegal_csr_rd = (HAS_HYPER == 0) | (st_prv < PRV_H);
+      --  HEPC      : illegal_csr_rd = (HAS_HYPER == 0) | (st_prv < PRV_H);
+      --  HCAUSE    : illegal_csr_rd = (HAS_HYPER == 0) | (st_prv < PRV_H);
+      --  HTVAL     : illegal_csr_rd = (HAS_HYPER == 0) | (st_prv < PRV_H);
+      --  HIP       : illegal_csr_rd = (HAS_HYPER == 0) | (st_prv < PRV_H);
 
       -- Machine
       when MVENDORID =>
@@ -1392,18 +1389,18 @@ begin
         illegal_csr_wr <= not has_s or to_stdlogic(st_prv < PRV_S);
       when SATP =>
         illegal_csr_wr <= not has_s or to_stdlogic(st_prv < PRV_S) or (to_stdlogic(st_prv = PRV_S) and st_tvm);
-        -- Hypervisor
-        --
-        --  HSTATUS   : illegal_csr_wr = (HAS_HYPER == 0) | (st_prv < PRV_H);
-        --  HEDELEG   : illegal_csr_wr = (HAS_HYPER == 0) | (st_prv < PRV_H);
-        --  HIDELEG   : illegal_csr_wr = (HAS_HYPER == 0) | (st_prv < PRV_H);
-        --  HIE       : illegal_csr_wr = (HAS_HYPER == 0) | (st_prv < PRV_H);
-        --  HTVEC     : illegal_csr_wr = (HAS_HYPER == 0) | (st_prv < PRV_H);
-        --  HSCRATCH  : illegal_csr_wr = (HAS_HYPER == 0) | (st_prv < PRV_H);
-        --  HEPC      : illegal_csr_wr = (HAS_HYPER == 0) | (st_prv < PRV_H);
-        --  HCAUSE    : illegal_csr_wr = (HAS_HYPER == 0) | (st_prv < PRV_H);
-        --  HBADADDR  : illegal_csr_wr = (HAS_HYPER == 0) | (st_prv < PRV_H);
-        --  HIP       : illegal_csr_wr = (HAS_HYPER == 0) | (st_prv < PRV_H);
+      -- Hypervisor
+      --
+      --  HSTATUS   : illegal_csr_wr = (HAS_HYPER == 0) | (st_prv < PRV_H);
+      --  HEDELEG   : illegal_csr_wr = (HAS_HYPER == 0) | (st_prv < PRV_H);
+      --  HIDELEG   : illegal_csr_wr = (HAS_HYPER == 0) | (st_prv < PRV_H);
+      --  HIE       : illegal_csr_wr = (HAS_HYPER == 0) | (st_prv < PRV_H);
+      --  HTVEC     : illegal_csr_wr = (HAS_HYPER == 0) | (st_prv < PRV_H);
+      --  HSCRATCH  : illegal_csr_wr = (HAS_HYPER == 0) | (st_prv < PRV_H);
+      --  HEPC      : illegal_csr_wr = (HAS_HYPER == 0) | (st_prv < PRV_H);
+      --  HCAUSE    : illegal_csr_wr = (HAS_HYPER == 0) | (st_prv < PRV_H);
+      --  HBADADDR  : illegal_csr_wr = (HAS_HYPER == 0) | (st_prv < PRV_H);
+      --  HIP       : illegal_csr_wr = (HAS_HYPER == 0) | (st_prv < PRV_H);
 
       -- Machine
       when MVENDORID =>
@@ -1495,4 +1492,5 @@ begin
         illegal_csr_wr <= '1';
     end case;
   end process p_check_csr_write;
+
 end rtl;

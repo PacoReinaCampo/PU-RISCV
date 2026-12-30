@@ -40,9 +40,9 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.pu_riscv_id_unit_types_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_id_unit_types_pkg.all;
 
 -- Drive and sample the id DUT directly at RV32 or RV64.
 entity pu_riscv_id_unit_testbench is
@@ -73,43 +73,43 @@ architecture test of pu_riscv_id_unit_testbench is
   signal bu_flush      : std_logic;
   signal st_flush      : std_logic;
   signal du_flush      : std_logic;
-  signal bu_nxt_pc     : std_logic_vector(XLEN-1 downto 0);
-  signal st_nxt_pc     : std_logic_vector(XLEN-1 downto 0);
-  signal if_pc         : std_logic_vector(XLEN-1 downto 0);
+  signal bu_nxt_pc     : std_logic_vector(XLEN - 1 downto 0);
+  signal st_nxt_pc     : std_logic_vector(XLEN - 1 downto 0);
+  signal if_pc         : std_logic_vector(XLEN - 1 downto 0);
   signal if_bp_predict : std_logic_vector(1 downto 0);
-  signal if_instr      : std_logic_vector(ILEN-1 downto 0);
+  signal if_instr      : std_logic_vector(ILEN - 1 downto 0);
   signal if_bubble     : std_logic;
-  signal ex_instr      : std_logic_vector(ILEN-1 downto 0);
+  signal ex_instr      : std_logic_vector(ILEN - 1 downto 0);
   signal ex_bubble     : std_logic;
-  signal mem_instr     : std_logic_vector(ILEN-1 downto 0);
+  signal mem_instr     : std_logic_vector(ILEN - 1 downto 0);
   signal mem_bubble    : std_logic;
-  signal wb_instr      : std_logic_vector(ILEN-1 downto 0);
+  signal wb_instr      : std_logic_vector(ILEN - 1 downto 0);
   signal wb_bubble     : std_logic;
-  signal if_exception  : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-  signal ex_exception  : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-  signal mem_exception : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-  signal wb_exception  : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
+  signal if_exception  : std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+  signal ex_exception  : std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+  signal mem_exception : std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+  signal wb_exception  : std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
   signal st_prv        : std_logic_vector(1 downto 0);
   signal st_xlen       : std_logic_vector(1 downto 0);
   signal st_tvm        : std_logic;
   signal st_tw         : std_logic;
   signal st_tsr        : std_logic;
-  signal st_mcounteren : std_logic_vector(XLEN-1 downto 0);
-  signal st_scounteren : std_logic_vector(XLEN-1 downto 0);
-  signal mem_r         : std_logic_vector(XLEN-1 downto 0);
-  signal wb_r          : std_logic_vector(XLEN-1 downto 0);
+  signal st_mcounteren : std_logic_vector(XLEN - 1 downto 0);
+  signal st_scounteren : std_logic_vector(XLEN - 1 downto 0);
+  signal mem_r         : std_logic_vector(XLEN - 1 downto 0);
+  signal wb_r          : std_logic_vector(XLEN - 1 downto 0);
 
   -- Sample only the component outputs.
   signal id_stall       : std_logic;
-  signal id_pc          : std_logic_vector(XLEN-1 downto 0);
+  signal id_pc          : std_logic_vector(XLEN - 1 downto 0);
   signal id_bp_predict  : std_logic_vector(1 downto 0);
-  signal id_instr       : std_logic_vector(ILEN-1 downto 0);
+  signal id_instr       : std_logic_vector(ILEN - 1 downto 0);
   signal id_bubble      : std_logic;
-  signal id_exception   : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
+  signal id_exception   : std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
   signal id_src1        : std_logic_vector(4 downto 0);
   signal id_src2        : std_logic_vector(4 downto 0);
-  signal id_op_a        : std_logic_vector(XLEN-1 downto 0);
-  signal id_op_b        : std_logic_vector(XLEN-1 downto 0);
+  signal id_op_a        : std_logic_vector(XLEN - 1 downto 0);
+  signal id_op_b        : std_logic_vector(XLEN - 1 downto 0);
   signal id_userf_op_a  : std_logic;
   signal id_userf_op_b  : std_logic;
   signal id_bypex_op_a  : std_logic;
@@ -135,22 +135,23 @@ architecture test of pu_riscv_id_unit_testbench is
       7 => x"0000000000000000",  -- id_userf_op_b
       8 => x"0000000000000000",  -- id_bubble
       9 => x"0000000000000000",  -- id_bypex_op_a
-      10 => x"0000000000000000",  -- id_bypex_op_b
-      11 => x"0000000000000000",  -- id_bypmem_op_a
-      12 => x"0000000000000000",  -- id_bypmem_op_b
-      13 => x"0000000000000000",  -- id_bypwb_op_a
-      14 => x"0000000000000000",  -- id_bypwb_op_b
-      15 => x"0000000000000000",  -- id_exception
-      16 => x"0000000000000000",  -- id_op_a
-      17 => x"0000000000000005",  -- id_src1
-      18 => x"0000000000000002",  -- id_src2
-      19 => x"0000000000000001",  -- id_stall
-      20 => x"0000000000000000",  -- id_stall
-      21 => x"0000000000000000",  -- id_stall
-      22 => x"0000000000000001",  -- id_bubble
+      10 => x"0000000000000000", -- id_bypex_op_b
+      11 => x"0000000000000000", -- id_bypmem_op_a
+      12 => x"0000000000000000", -- id_bypmem_op_b
+      13 => x"0000000000000000", -- id_bypwb_op_a
+      14 => x"0000000000000000", -- id_bypwb_op_b
+      15 => x"0000000000000000", -- id_exception
+      16 => x"0000000000000000", -- id_op_a
+      17 => x"0000000000000005", -- id_src1
+      18 => x"0000000000000002", -- id_src2
+      19 => x"0000000000000001", -- id_stall
+      20 => x"0000000000000000", -- id_stall
+      21 => x"0000000000000000", -- id_stall
+      22 => x"0000000000000001", -- id_bubble
       23 => x"0000000000003050"  -- id_pc
     );
   end function expected_rv32;
+
   -- Ordered reference responses for RV64, independent of the sampled pins.
   function expected_rv64 return expected_array_t is
   begin
@@ -164,22 +165,23 @@ architecture test of pu_riscv_id_unit_testbench is
       7 => x"0000000000000000",  -- id_userf_op_b
       8 => x"0000000000000000",  -- id_bubble
       9 => x"0000000000000000",  -- id_bypex_op_a
-      10 => x"0000000000000000",  -- id_bypex_op_b
-      11 => x"0000000000000000",  -- id_bypmem_op_a
-      12 => x"0000000000000000",  -- id_bypmem_op_b
-      13 => x"0000000000000000",  -- id_bypwb_op_a
-      14 => x"0000000000000000",  -- id_bypwb_op_b
-      15 => x"0000000000000000",  -- id_exception
-      16 => x"0000000000000000",  -- id_op_a
-      17 => x"0000000000000005",  -- id_src1
-      18 => x"0000000000000002",  -- id_src2
-      19 => x"0000000000000001",  -- id_stall
-      20 => x"0000000000000000",  -- id_stall
-      21 => x"0000000000000000",  -- id_stall
-      22 => x"0000000000000001",  -- id_bubble
+      10 => x"0000000000000000", -- id_bypex_op_b
+      11 => x"0000000000000000", -- id_bypmem_op_a
+      12 => x"0000000000000000", -- id_bypmem_op_b
+      13 => x"0000000000000000", -- id_bypwb_op_a
+      14 => x"0000000000000000", -- id_bypwb_op_b
+      15 => x"0000000000000000", -- id_exception
+      16 => x"0000000000000000", -- id_op_a
+      17 => x"0000000000000005", -- id_src1
+      18 => x"0000000000000002", -- id_src2
+      19 => x"0000000000000001", -- id_stall
+      20 => x"0000000000000000", -- id_stall
+      21 => x"0000000000000000", -- id_stall
+      22 => x"0000000000000001", -- id_bubble
       23 => x"0000000000003050"  -- id_pc
     );
   end function expected_rv64;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -257,13 +259,12 @@ begin
 
   -- Own the stimulus, completed samples and expected sequence selection.
   p_verify : process
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- The monitor must supply exactly one value for every oracle entry.
     variable observed : expected_array_t(1 to 23);
-    variable count    : natural                   := 0;
+    variable count    : natural := 0;
 
     ----------------------------------------------------------------------------
     -- Procedures
@@ -281,51 +282,51 @@ begin
     -- Apply directed transactions and capture responses after settling.
     procedure exercise is
     begin
-      rstn <= '0';
-      clk <= '0';
-      ex_stall <= '0';
-      du_stall <= '0';
-      bu_flush <= '0';
-      st_flush <= '0';
-      du_flush <= '0';
-      bu_nxt_pc <= (others => '0');
-      st_nxt_pc <= (others => '0');
-      if_pc <= (others => '0');
+      rstn          <= '0';
+      clk           <= '0';
+      ex_stall      <= '0';
+      du_stall      <= '0';
+      bu_flush      <= '0';
+      st_flush      <= '0';
+      du_flush      <= '0';
+      bu_nxt_pc     <= (others => '0');
+      st_nxt_pc     <= (others => '0');
+      if_pc         <= (others => '0');
       if_bp_predict <= (others => '0');
-      if_instr <= (others => '0');
-      if_bubble <= '0';
-      ex_instr <= (others => '0');
-      ex_bubble <= '0';
-      mem_instr <= (others => '0');
-      mem_bubble <= '0';
-      wb_instr <= (others => '0');
-      wb_bubble <= '0';
-      if_exception <= (others => '0');
-      ex_exception <= (others => '0');
+      if_instr      <= (others => '0');
+      if_bubble     <= '0';
+      ex_instr      <= (others => '0');
+      ex_bubble     <= '0';
+      mem_instr     <= (others => '0');
+      mem_bubble    <= '0';
+      wb_instr      <= (others => '0');
+      wb_bubble     <= '0';
+      if_exception  <= (others => '0');
+      ex_exception  <= (others => '0');
       mem_exception <= (others => '0');
-      wb_exception <= (others => '0');
-      st_prv <= (others => '0');
-      st_xlen <= (others => '0');
-      st_tvm <= '0';
-      st_tw <= '0';
-      st_tsr <= '0';
+      wb_exception  <= (others => '0');
+      st_prv        <= (others => '0');
+      st_xlen       <= (others => '0');
+      st_tvm        <= '0';
+      st_tw         <= '0';
+      st_tsr        <= '0';
       st_mcounteren <= (others => '0');
       st_scounteren <= (others => '0');
-      mem_r <= (others => '0');
-      wb_r <= (others => '0');
+      mem_r         <= (others => '0');
+      wb_r          <= (others => '0');
       tick;
       tick;
-      rstn <= '1';
+      rstn          <= '1';
       wait for 1 ns;
 
       -- Decode ADDI x3,x1,-4 and sign-extend its immediate into operand B.
-      st_xlen <= std_logic_vector(to_unsigned(XLEN / 32, 2));
-      st_prv <= std_logic_vector(to_unsigned(3, 2));
-      ex_bubble <= '1';
-      mem_bubble <= '1';
-      wb_bubble <= '1';
-      if_instr <= std_logic_vector(resize(unsigned'(x"00000000FFC08193"), ILEN));
-      if_pc <= std_logic_vector(to_unsigned(16#2000#, XLEN));
+      st_xlen       <= std_logic_vector(to_unsigned(XLEN / 32, 2));
+      st_prv        <= std_logic_vector(to_unsigned(3, 2));
+      ex_bubble     <= '1';
+      mem_bubble    <= '1';
+      wb_bubble     <= '1';
+      if_instr      <= std_logic_vector(resize(unsigned'(x"00000000FFC08193"), ILEN));
+      if_pc         <= std_logic_vector(to_unsigned(16#2000#, XLEN));
       if_bp_predict <= std_logic_vector(to_unsigned(2, 2));
       tick;
       monitor(id_src1, observed, count);
@@ -346,7 +347,7 @@ begin
       monitor(id_op_a, observed, count);
 
       -- LW x5,0(x1) followed by ADD x3,x5,x2 must interlock.
-      if_pc <= std_logic_vector(to_unsigned(16#2004#, XLEN));
+      if_pc    <= std_logic_vector(to_unsigned(16#2004#, XLEN));
       if_instr <= std_logic_vector(to_unsigned(16#A283#, ILEN));
       tick;
       if_instr <= std_logic_vector(to_unsigned(16#2281B3#, ILEN));
@@ -361,14 +362,18 @@ begin
       monitor(id_stall, observed, count);
 
       -- Flushing a pending dependency overrides the stall and discards decode.
-      if_instr <= std_logic_vector(to_unsigned(16#2281B3#, ILEN));
-      bu_flush <= '1';
+      if_instr  <= std_logic_vector(to_unsigned(16#2281B3#, ILEN));
+      bu_flush  <= '1';
       bu_nxt_pc <= std_logic_vector(to_unsigned(16#3050#, XLEN));
       tick;
       monitor(id_stall, observed, count);
       monitor(id_bubble, observed, count);
       monitor(id_pc, observed, count);
     end procedure exercise;
+
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
     exercise;
     if XLEN = 32 then
@@ -381,4 +386,5 @@ begin
     std.env.finish;
     wait;
   end process p_verify;
+
 end architecture test;

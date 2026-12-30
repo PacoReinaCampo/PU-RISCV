@@ -21,8 +21,9 @@
 --   PU-RISCV contributors
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.riscv_wb2bb_procedures_pkg.all;
 
 -- Exercise both data widths against an independent single-beat responder.
 entity riscv_wb2bb_testbench is
@@ -38,73 +39,73 @@ architecture test of riscv_wb2bb_testbench is
   -- Constants
   ------------------------------------------------------------------------------
   -- Keep the reference payload, address and upper byte lane independent of the responder.
-  constant LANES : positive := XLEN / 8;
-  constant TEST_ADDR : std_logic_vector(XLEN - 1 downto 0) := std_logic_vector(resize(unsigned'(x"81A51030"), XLEN));
-  constant WRITE_DATA : std_logic_vector(XLEN - 1 downto 0) := std_logic_vector(resize(unsigned'(x"893D27FC140B56A9"), XLEN));
-  constant READ_DATA : std_logic_vector(XLEN - 1 downto 0) := std_logic_vector(resize(unsigned'(x"E0C5A23D1B96874F"), XLEN));
-  constant ALL_LANES : std_logic_vector(LANES - 1 downto 0) := (others => '1');
-  constant LAST_LANE : std_logic_vector(LANES - 1 downto 0) := std_logic_vector(shift_left(to_unsigned(1, LANES), LANES - 1));
+  constant LANES      : positive                             := XLEN / 8;
+  constant TEST_ADDR  : std_logic_vector(XLEN - 1 downto 0)  := std_logic_vector(resize(unsigned'(x"81A51030"), XLEN));
+  constant WRITE_DATA : std_logic_vector(XLEN - 1 downto 0)  := std_logic_vector(resize(unsigned'(x"893D27FC140B56A9"), XLEN));
+  constant READ_DATA  : std_logic_vector(XLEN - 1 downto 0)  := std_logic_vector(resize(unsigned'(x"E0C5A23D1B96874F"), XLEN));
+  constant ALL_LANES  : std_logic_vector(LANES - 1 downto 0) := (others => '1');
+  constant LAST_LANE  : std_logic_vector(LANES - 1 downto 0) := std_logic_vector(shift_left(to_unsigned(1, LANES), LANES - 1));
 
   ------------------------------------------------------------------------------
   -- Signals
   ------------------------------------------------------------------------------
   -- Start in reset and drive only the request and response inputs of the bridge.
-  signal clk : std_logic := '0';
-  signal rst_l : std_logic := '0';
-  signal wb_adr_i : std_logic_vector(XLEN - 1 downto 0) := (others => '0');
-  signal wb_dat_i : std_logic_vector(XLEN - 1 downto 0) := (others => '0');
-  signal wb_sel_i : std_logic_vector(LANES - 1 downto 0) := (others => '0');
-  signal wb_we_i : std_logic := '0';
-  signal wb_cyc_i : std_logic := '0';
-  signal wb_stb_i : std_logic := '0';
-  signal wb_cti_i : std_logic_vector(2 downto 0) := (others => '0');
-  signal wb_bte_i : std_logic_vector(1 downto 0) := (others => '0');
-  signal wb_dat_o : std_logic_vector(XLEN - 1 downto 0);
-  signal wb_ack_o : std_logic;
-  signal wb_err_o : std_logic;
-  signal wb_rty_o : std_logic_vector(2 downto 0);
+  signal clk       : std_logic                            := '0';
+  signal rst_l     : std_logic                            := '0';
+  signal wb_cyc_i  : std_logic                            := '0';
+  signal wb_stb_i  : std_logic                            := '0';
+  signal wb_we_i   : std_logic                            := '0';
+  signal wb_adr_i  : std_logic_vector(XLEN - 1 downto 0)  := (others => '0');
+  signal wb_sel_i  : std_logic_vector(LANES - 1 downto 0) := (others => '0');
+  signal wb_cti_i  : std_logic_vector(2 downto 0)         := (others => '0');
+  signal wb_bte_i  : std_logic_vector(1 downto 0)         := (others => '0');
+  signal wb_dat_i  : std_logic_vector(XLEN - 1 downto 0)  := (others => '0');
+  signal wb_dat_o  : std_logic_vector(XLEN - 1 downto 0);
+  signal wb_ack_o  : std_logic;
+  signal wb_err_o  : std_logic;
+  signal wb_rty_o  : std_logic_vector(2 downto 0);
   signal req_valid : std_logic;
-  signal rsp_ready : std_logic;
-  signal req_addr : std_logic_vector(XLEN - 1 downto 0);
-  signal rsp_valid : std_logic := '0';
+  signal req_ready : std_logic                            := '0';
   signal req_write : std_logic;
-  signal req_strb : std_logic_vector(LANES - 1 downto 0);
+  signal req_addr  : std_logic_vector(XLEN - 1 downto 0);
   signal req_wdata : std_logic_vector(XLEN - 1 downto 0);
-  signal rsp_rdata : std_logic_vector(XLEN - 1 downto 0) := (others => '0');
-  signal req_ready : std_logic := '0';
-  signal rsp_error : std_logic := '0';
+  signal req_strb  : std_logic_vector(LANES - 1 downto 0);
+  signal rsp_valid : std_logic                            := '0';
+  signal rsp_ready : std_logic;
+  signal rsp_rdata : std_logic_vector(XLEN - 1 downto 0)  := (others => '0');
+  signal rsp_error : std_logic                            := '0';
 
 begin
   ------------------------------------------------------------------------------
   -- Instances
   ------------------------------------------------------------------------------
   -- Connect the selected widths to the two sides of the bridge.
-  u_dut : entity work.riscv_wb2bb
+  u_dut : component riscv_wb2bb
     generic map (
       PLEN => XLEN,
       XLEN => XLEN
     )
     port map (
-      clk => clk,
-      rst_l => rst_l,
-      wb_adr_i => wb_adr_i,
-      wb_dat_i => wb_dat_i,
-      wb_sel_i => wb_sel_i,
-      wb_we_i => wb_we_i,
-      wb_cyc_i => wb_cyc_i,
-      wb_stb_i => wb_stb_i,
-      wb_cti_i => wb_cti_i,
-      wb_bte_i => wb_bte_i,
-      wb_dat_o => wb_dat_o,
-      wb_ack_o => wb_ack_o,
-      wb_err_o => wb_err_o,
-      wb_rty_o => wb_rty_o,
+      clk       => clk,
+      rst_l     => rst_l,
+      wb_adr_i  => wb_adr_i,
+      wb_dat_i  => wb_dat_i,
+      wb_sel_i  => wb_sel_i,
+      wb_we_i   => wb_we_i,
+      wb_cyc_i  => wb_cyc_i,
+      wb_stb_i  => wb_stb_i,
+      wb_cti_i  => wb_cti_i,
+      wb_bte_i  => wb_bte_i,
+      wb_dat_o  => wb_dat_o,
+      wb_ack_o  => wb_ack_o,
+      wb_err_o  => wb_err_o,
+      wb_rty_o  => wb_rty_o,
       req_valid => req_valid,
       rsp_ready => rsp_ready,
-      req_addr => req_addr,
+      req_addr  => req_addr,
       rsp_valid => rsp_valid,
       req_write => req_write,
-      req_strb => req_strb,
+      req_strb  => req_strb,
       req_wdata => req_wdata,
       rsp_rdata => rsp_rdata,
       req_ready => req_ready,
@@ -117,38 +118,24 @@ begin
   -- Hold reset for two ticks before exercising the stalled and error cases.
   p_stimulus : process
     ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
+    -- Each bit records one distinct request after its response has been checked.
+    variable scenarios_seen : std_logic_vector(4 downto 0) := (others => '0');
+    variable checked_count  : natural                      := 0;
+
+    ----------------------------------------------------------------------------
     -- Procedures
     ----------------------------------------------------------------------------
-    -- Select the expected bus response without reading the DUT output.
-    function choose(
-      -- The condition chooses between two equally sized transfer fields.
-      flag     : std_logic;
-      on_true  : std_logic_vector;
-      on_false : std_logic_vector
-    ) return std_logic_vector is
-    begin
-      if flag = '1' then
-        return on_true;
-      end if;
-      return on_false;
-    end function choose;
-
-    -- Drive requests while the clock is low and sample after all registered updates.
-    procedure tick is
-    begin
-      wait for 5 ns;
-      clk <= '1';
-      wait for 5 ns;
-      clk <= '0';
-    end procedure tick;
-
     -- One outstanding request, a stalled destination and exactly one response.
-    procedure transfer(
+    procedure transfer (
       -- Select the transfer direction, injected error and single-lane mode.
       write_en : std_logic;
-      failed : std_logic;
-      partial : std_logic
+      failed   : std_logic;
+      partial  : std_logic
     ) is
+      -- Encode the request from the original stimulus, independently of DUT pins.
+      variable scenario : std_logic_vector(2 downto 0);
       -- Derive enabled bytes independently of the outgoing bus mask.
       variable mask : std_logic_vector(LANES - 1 downto 0);
     begin
@@ -160,10 +147,10 @@ begin
       wb_adr_i <= TEST_ADDR;
       wb_cyc_i <= '1';
       wb_stb_i <= '1';
-      wb_we_i <= write_en;
+      wb_we_i  <= write_en;
       wb_sel_i <= mask;
       wb_dat_i <= WRITE_DATA;
-      tick;
+      tick(clk);
       -- Check payload and control on consecutive cycles under backpressure.
       for cycle in 1 to 2 loop
         assert wb_ack_o = '0' report "riscv_wb2bb mismatch on wb_ack_o" severity failure;
@@ -175,17 +162,17 @@ begin
         if write_en = '1' then
           assert req_wdata = WRITE_DATA report "riscv_wb2bb mismatch on req_wdata" severity failure;
         end if;
-        tick;
+        tick(clk);
       end loop;
       req_ready <= '1';
-      tick;
+      tick(clk);
       req_ready <= '0';
       assert req_valid = '0' report "riscv_wb2bb mismatch on req_valid" severity failure;
       assert rsp_ready = '1' report "riscv_wb2bb mismatch on rsp_ready" severity failure;
       rsp_valid <= '1';
       rsp_error <= failed;
       rsp_rdata <= READ_DATA;
-      tick;
+      tick(clk);
       rsp_valid <= '0';
       -- Check response identity, data and error propagation before consuming it.
       assert wb_ack_o = not failed report "riscv_wb2bb mismatch on wb_ack_o" severity failure;
@@ -194,27 +181,46 @@ begin
       if write_en = '0' and failed = '0' then
         assert wb_dat_o = READ_DATA report "riscv_wb2bb mismatch on wb_dat_o" severity failure;
       end if;
-      tick;
+      tick(clk);
       wb_cyc_i <= '0';
       wb_stb_i <= '0';
       assert wb_ack_o = '0' report "riscv_wb2bb mismatch on wb_ack_o" severity failure;
       assert wb_err_o = '0' report "riscv_wb2bb mismatch on wb_err_o" severity failure;
       assert req_valid = '0' report "riscv_wb2bb mismatch on req_valid" severity failure;
+      -- Count only completed transfers. A repeated scenario cannot replace a missing one.
+      scenario := write_en & failed & partial;
+      case scenario is
+        when "000" => scenarios_seen(0) := '1'; -- Full read
+        when "100" => scenarios_seen(1) := '1'; -- Full write
+        when "101" => scenarios_seen(2) := '1'; -- Highest byte write
+        when "010" => scenarios_seen(3) := '1'; -- Read error
+        when "110" => scenarios_seen(4) := '1'; -- Write error
+        when others => assert false report "Unexpected bridge scenario" severity failure;
+      end case;
+      checked_count := checked_count + 1;
     end procedure transfer;
 
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
-    tick;
-    tick;
+    tick(clk);
+    tick(clk);
     rst_l <= '1';
-    tick;
+    tick(clk);
     -- Full read and write, top byte write, failed read and failed write.
     transfer('0', '0', '0');
     transfer('1', '0', '0');
     transfer('1', '0', '1');
     transfer('0', '1', '0');
     transfer('1', '1', '0');
-    tick;
-    report "PASS riscv_wb2bb_testbench XLEN=" & integer'image(XLEN) & " transactions=5" severity note;
+    tick(clk);
+    assert checked_count = 5 report "Unexpected checked bridge transaction count" severity failure;
+    assert scenarios_seen = "11111" report "Missing bridge scenario" severity failure;
+    report "PASS riscv_wb2bb_testbench XLEN=" & integer'image(XLEN) & " transactions=" & integer'image(checked_count) severity note;
     std.env.finish;
+    -- Keep this one-shot process suspended if the simulator resumes after finish.
+    wait;
   end process p_stimulus;
+
 end architecture test;

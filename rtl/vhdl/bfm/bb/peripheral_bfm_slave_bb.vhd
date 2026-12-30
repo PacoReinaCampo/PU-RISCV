@@ -11,7 +11,7 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Bus functional model for the slave                            --
---              BackBone interface                                            --
+--              BackBone Bus Interface                                        --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -40,8 +40,8 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- Public BackBone target with a private byte-enabled memory.
 entity peripheral_bfm_slave_bb is
@@ -52,19 +52,21 @@ entity peripheral_bfm_slave_bb is
     MEMORY_DEPTH : positive := 256
   );
   port (
-    -- Clock, reset and bus signals.
-    hclk      : in  std_logic;
-    hreset_n  : in  std_logic;
-    req_valid : in  std_logic;
-    rsp_ready : in  std_logic;
-    req_addr  : in  std_logic_vector(PLEN - 1 downto 0);
-    rsp_valid : out std_logic;
-    req_write : in  std_logic;
-    req_strb  : in  std_logic_vector(XLEN / 8 - 1 downto 0);
-    req_wdata : in  std_logic_vector(XLEN - 1 downto 0);
-    rsp_rdata : out std_logic_vector(XLEN - 1 downto 0);
-    req_ready : out std_logic;
-    rsp_error : out std_logic
+    -- Rising bus clock and asynchronous active-low reset.
+    hclk     : in    std_logic;
+    hreset_n : in    std_logic;
+    -- BackBone request.
+    req_valid : in    std_logic;
+    req_ready : out   std_logic;
+    req_write : in    std_logic;
+    req_addr  : in    std_logic_vector(PLEN - 1 downto 0);
+    req_wdata : in    std_logic_vector(XLEN - 1 downto 0);
+    req_strb  : in    std_logic_vector(XLEN / 8 - 1 downto 0);
+    -- BackBone response.
+    rsp_valid : out   std_logic;
+    rsp_ready : in    std_logic;
+    rsp_rdata : out   std_logic_vector(XLEN - 1 downto 0);
+    rsp_error : out   std_logic
   );
 end entity peripheral_bfm_slave_bb;
 
@@ -95,4 +97,5 @@ begin
       req_ready => req_ready,
       rsp_error => rsp_error
     );
+
 end architecture rtl;

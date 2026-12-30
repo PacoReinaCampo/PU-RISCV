@@ -50,65 +50,116 @@ package vhdl_pkg is
   -- Types
   ------------------------------------------------------------------------------
   -- Nested vectors with independent bounds at each level.
-  type std_logic_matrix is array (natural range <>) of std_logic_vector;
+
+  type std_logic_matrix_t is array (natural range <>) of std_logic_vector;
+
   -- Single index for elements of type std_logic_matrix.
-  type std_logic_3array is array (natural range <>) of std_logic_matrix;
+
+  type std_logic_3array_t is array (natural range <>) of std_logic_matrix_t;
+
   -- Single index for elements of type std_logic_3array.
-  type std_logic_4array is array (natural range <>) of std_logic_3array;
+
+  type std_logic_4array_t is array (natural range <>) of std_logic_3array_t;
+
   -- Single index for elements of type std_logic_4array.
-  type std_logic_5array is array (natural range <>) of std_logic_4array;
+
+  type std_logic_5array_t is array (natural range <>) of std_logic_4array_t;
+
   -- Single index for elements of type std_logic_5array.
-  type std_logic_6array is array (natural range <>) of std_logic_5array;
+
+  type std_logic_6array_t is array (natural range <>) of std_logic_5array_t;
+
   -- Single index for elements of type std_logic_6array.
-  type std_logic_7array is array (natural range <>) of std_logic_6array;
+
+  type std_logic_7array_t is array (natural range <>) of std_logic_6array_t;
+
   -- Single index for elements of type std_logic_7array.
-  type std_logic_8array is array (natural range <>) of std_logic_7array;
+
+  type std_logic_8array_t is array (natural range <>) of std_logic_7array_t;
+
   -- Single index for elements of type std_logic_8array.
-  type std_logic_9array is array (natural range <>) of std_logic_8array;
+
+  type std_logic_9array_t is array (natural range <>) of std_logic_8array_t;
 
   -- Two-dimensional indices select a scalar, vector or nested array.
 
-  type xy_std_logic is array (natural range <>, natural range <>) of std_logic;
+  type xy_std_logic_t is array (natural range <>, natural range <>) of std_logic;
+
   -- Two independent indices for elements of type std_logic_vector.
-  type xy_std_logic_vector is array (natural range <>, natural range <>) of std_logic_vector;
+
+  type xy_std_logic_vector_t is array (natural range <>, natural range <>) of std_logic_vector;
+
   -- Two independent indices for elements of type std_logic_matrix.
-  type xy_std_logic_matrix is array (natural range <>, natural range <>) of std_logic_matrix;
+
+  type xy_std_logic_matrix_t is array (natural range <>, natural range <>) of std_logic_matrix_t;
+
   -- Two independent indices for elements of type std_logic_3array.
-  type xy_std_logic_3array is array (natural range <>, natural range <>) of std_logic_3array;
+
+  type xy_std_logic_3array_t is array (natural range <>, natural range <>) of std_logic_3array_t;
+
   -- Two independent indices for elements of type std_logic_4array.
-  type xy_std_logic_4array is array (natural range <>, natural range <>) of std_logic_4array;
+
+  type xy_std_logic_4array_t is array (natural range <>, natural range <>) of std_logic_4array_t;
+
   -- Two independent indices for elements of type std_logic_5array.
-  type xy_std_logic_5array is array (natural range <>, natural range <>) of std_logic_5array;
+
+  type xy_std_logic_5array_t is array (natural range <>, natural range <>) of std_logic_5array_t;
+
   -- Two independent indices for elements of type std_logic_6array.
-  type xy_std_logic_6array is array (natural range <>, natural range <>) of std_logic_6array;
+
+  type xy_std_logic_6array_t is array (natural range <>, natural range <>) of std_logic_6array_t;
+
   -- Two independent indices for elements of type std_logic_7array.
-  type xy_std_logic_7array is array (natural range <>, natural range <>) of std_logic_7array;
+
+  type xy_std_logic_7array_t is array (natural range <>, natural range <>) of std_logic_7array_t;
+
   -- Two independent indices for elements of type std_logic_8array.
-  type xy_std_logic_8array is array (natural range <>, natural range <>) of std_logic_8array;
+
+  type xy_std_logic_8array_t is array (natural range <>, natural range <>) of std_logic_8array_t;
+
   -- Two independent indices for elements of type std_logic_9array.
-  type xy_std_logic_9array is array (natural range <>, natural range <>) of std_logic_9array;
+
+  type xy_std_logic_9array_t is array (natural range <>, natural range <>) of std_logic_9array_t;
 
   -- Three-dimensional indices select a scalar, vector or nested array.
 
-  type xyz_std_logic is array (natural range <>, natural range <>, natural range <>) of std_logic;
+  type xyz_std_logic_t is array (natural range <>, natural range <>, natural range <>) of std_logic;
+
   -- Three independent indices for elements of type std_logic_vector.
-  type xyz_std_logic_vector is array (natural range <>, natural range <>, natural range <>) of std_logic_vector;
+
+  type xyz_std_logic_vector_t is array (natural range <>, natural range <>, natural range <>) of std_logic_vector;
+
   -- Three independent indices for elements of type std_logic_matrix.
-  type xyz_std_logic_matrix is array (natural range <>, natural range <>, natural range <>) of std_logic_matrix;
+
+  type xyz_std_logic_matrix_t is array (natural range <>, natural range <>, natural range <>) of std_logic_matrix_t;
+
   -- Three independent indices for elements of type std_logic_3array.
-  type xyz_std_logic_3array is array (natural range <>, natural range <>, natural range <>) of std_logic_3array;
+
+  type xyz_std_logic_3array_t is array (natural range <>, natural range <>, natural range <>) of std_logic_3array_t;
+
   -- Three independent indices for elements of type std_logic_4array.
-  type xyz_std_logic_4array is array (natural range <>, natural range <>, natural range <>) of std_logic_4array;
+
+  type xyz_std_logic_4array_t is array (natural range <>, natural range <>, natural range <>) of std_logic_4array_t;
+
   -- Three independent indices for elements of type std_logic_5array.
-  type xyz_std_logic_5array is array (natural range <>, natural range <>, natural range <>) of std_logic_5array;
+
+  type xyz_std_logic_5array_t is array (natural range <>, natural range <>, natural range <>) of std_logic_5array_t;
+
   -- Three independent indices for elements of type std_logic_6array.
-  type xyz_std_logic_6array is array (natural range <>, natural range <>, natural range <>) of std_logic_6array;
+
+  type xyz_std_logic_6array_t is array (natural range <>, natural range <>, natural range <>) of std_logic_6array_t;
+
   -- Three independent indices for elements of type std_logic_7array.
-  type xyz_std_logic_7array is array (natural range <>, natural range <>, natural range <>) of std_logic_7array;
+
+  type xyz_std_logic_7array_t is array (natural range <>, natural range <>, natural range <>) of std_logic_7array_t;
+
   -- Three independent indices for elements of type std_logic_8array.
-  type xyz_std_logic_8array is array (natural range <>, natural range <>, natural range <>) of std_logic_8array;
+
+  type xyz_std_logic_8array_t is array (natural range <>, natural range <>, natural range <>) of std_logic_8array_t;
+
   -- Three independent indices for elements of type std_logic_9array.
-  type xyz_std_logic_9array is array (natural range <>, natural range <>, natural range <>) of std_logic_9array;
+
+  type xyz_std_logic_9array_t is array (natural range <>, natural range <>, natural range <>) of std_logic_9array_t;
 
   -- Convert Boolean predicates and reduce vectors to one logic bit.
 
@@ -211,13 +262,11 @@ package body vhdl_pkg is
     -- Vector elements to reduce.
     reduce_and_in : std_logic_vector
   ) return std_logic is
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- Accumulate the AND reduction.
     variable reduce_and_out : std_logic := '1';
-
   begin
     ----------------------------------------------------------------------------
     -- Body
@@ -225,9 +274,7 @@ package body vhdl_pkg is
     for i in reduce_and_in'range loop
       reduce_and_out := reduce_and_out and reduce_and_in(i);
     end loop;
-
     return reduce_and_out;
-
   end reduce_and;
 
   -- Reduce the vector with a bitwise NAND.
@@ -235,13 +282,11 @@ package body vhdl_pkg is
     -- Vector elements to reduce.
     reduce_nand_in : std_logic_vector
   ) return std_logic is
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- Accumulate the NAND reduction.
     variable reduce_nand_out : std_logic := '1';
-
   begin
     ----------------------------------------------------------------------------
     -- Body
@@ -249,9 +294,7 @@ package body vhdl_pkg is
     for i in reduce_nand_in'range loop
       reduce_nand_out := reduce_nand_out and reduce_nand_in(i);
     end loop;
-
     return not reduce_nand_out;
-
   end reduce_nand;
 
   -- Invert once after folding OR so an all-zero vector always produces one.
@@ -260,13 +303,11 @@ package body vhdl_pkg is
     -- Vector elements to reduce.
     reduce_nor_in : std_logic_vector
   ) return std_logic is
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- Accumulate the NOR reduction.
     variable reduce_nor_out : std_logic := '0';
-
   begin
     ----------------------------------------------------------------------------
     -- Body
@@ -274,9 +315,7 @@ package body vhdl_pkg is
     for i in reduce_nor_in'range loop
       reduce_nor_out := reduce_nor_out or reduce_nor_in(i);
     end loop;
-
     return not reduce_nor_out;
-
   end reduce_nor;
 
   -- Detect an asserted bit anywhere in the input range.
@@ -285,13 +324,11 @@ package body vhdl_pkg is
     -- Vector elements to reduce.
     reduce_or_in : std_logic_vector
   ) return std_logic is
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- Accumulate the OR reduction.
     variable reduce_or_out : std_logic := '0';
-
   begin
     ----------------------------------------------------------------------------
     -- Body
@@ -299,9 +336,7 @@ package body vhdl_pkg is
     for i in reduce_or_in'range loop
       reduce_or_out := reduce_or_out or reduce_or_in(i);
     end loop;
-
     return reduce_or_out;
-
   end reduce_or;
 
   -- Fold XOR over the input range to compute parity.
@@ -310,13 +345,11 @@ package body vhdl_pkg is
     -- Vector elements to reduce.
     reduce_xor_in : std_logic_vector
   ) return std_logic is
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- Accumulate the XOR reduction.
     variable reduce_xor_out : std_logic := '0';
-
   begin
     ----------------------------------------------------------------------------
     -- Body
@@ -324,9 +357,7 @@ package body vhdl_pkg is
     for i in reduce_xor_in'range loop
       reduce_xor_out := reduce_xor_out xor reduce_xor_in(i);
     end loop;
-
     return reduce_xor_out;
-
   end reduce_xor;
 
 end vhdl_pkg;

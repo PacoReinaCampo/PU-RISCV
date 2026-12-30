@@ -40,9 +40,9 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.pu_riscv_memmisaligned_unit_procedures_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_memmisaligned_unit_procedures_pkg.all;
 
 -- Drive and sample the memmisaligned DUT directly at RV32 or RV64.
 entity pu_riscv_memmisaligned_unit_testbench is
@@ -68,7 +68,7 @@ architecture test of pu_riscv_memmisaligned_unit_testbench is
   signal clk_i         : std_logic;
   signal instruction_i : std_logic;
   signal req_i         : std_logic;
-  signal adr_i         : std_logic_vector(XLEN-1 downto 0);
+  signal adr_i         : std_logic_vector(XLEN - 1 downto 0);
   signal size_i        : std_logic_vector(2 downto 0);
 
   -- Sample only the component outputs.
@@ -81,15 +81,16 @@ architecture test of pu_riscv_memmisaligned_unit_testbench is
   function expected_rv32 return expected_array_t is
   begin
     return (
-      1 => x"0000000000000000",  -- misaligned_o
-      2 => x"0000000000000001",  -- misaligned_o
-      3 => x"0000000000000000",  -- misaligned_o
-      4 => x"0000000000000001",  -- misaligned_o
-      5 => x"0000000000000000",  -- misaligned_o
-      6 => x"0000000000000001",  -- misaligned_o
+      1 => x"0000000000000000", -- misaligned_o
+      2 => x"0000000000000001", -- misaligned_o
+      3 => x"0000000000000000", -- misaligned_o
+      4 => x"0000000000000001", -- misaligned_o
+      5 => x"0000000000000000", -- misaligned_o
+      6 => x"0000000000000001", -- misaligned_o
       7 => x"0000000000000000"  -- misaligned_o
     );
   end function expected_rv32;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -122,13 +123,12 @@ begin
 
   -- Own the stimulus, completed samples and expected sequence selection.
   p_verify : process
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- The monitor must supply exactly one value for every oracle entry.
     variable observed : expected_array_t(1 to 7);
-    variable count    : natural                  := 0;
+    variable count    : natural := 0;
 
     ----------------------------------------------------------------------------
     -- Procedures
@@ -146,41 +146,45 @@ begin
     -- Apply directed transactions and capture responses after settling.
     procedure exercise is
     begin
-      clk_i <= '0';
+      clk_i         <= '0';
       instruction_i <= '0';
-      req_i <= '0';
-      adr_i <= (others => '0');
-      size_i <= (others => '0');
+      req_i         <= '0';
+      adr_i         <= (others => '0');
+      size_i        <= (others => '0');
       tick;
       tick;
 
       -- A byte access has no alignment restriction. A halfword requires bit zero clear.
-      req_i <= '1';
-      adr_i <= std_logic_vector(to_unsigned(16#101#, XLEN));
+      req_i  <= '1';
+      adr_i  <= std_logic_vector(to_unsigned(16#101#, XLEN));
       size_i <= (others => '0');
       tick;
       monitor(misaligned_o, observed, count);
       size_i <= std_logic_vector(to_unsigned(1, 3));
       tick;
       monitor(misaligned_o, observed, count);
-      adr_i <= std_logic_vector(to_unsigned(16#102#, XLEN));
+      adr_i  <= std_logic_vector(to_unsigned(16#102#, XLEN));
       tick;
       monitor(misaligned_o, observed, count);
 
       -- The same halfword boundary permits compressed fetches but rejects data words.
-      size_i <= std_logic_vector(to_unsigned(2, 3));
+      size_i        <= std_logic_vector(to_unsigned(2, 3));
       tick;
       monitor(misaligned_o, observed, count);
       instruction_i <= '1';
       tick;
       monitor(misaligned_o, observed, count);
-      adr_i <= std_logic_vector(to_unsigned(16#103#, XLEN));
+      adr_i         <= std_logic_vector(to_unsigned(16#103#, XLEN));
       tick;
       monitor(misaligned_o, observed, count);
-      req_i <= '0';
+      req_i         <= '0';
       tick;
       monitor(misaligned_o, observed, count);
     end procedure exercise;
+
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
     exercise;
     if XLEN = 32 then
@@ -193,4 +197,5 @@ begin
     std.env.finish;
     wait;
   end process p_verify;
+
 end architecture test;

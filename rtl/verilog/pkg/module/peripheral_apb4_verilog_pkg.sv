@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              APB4 SystemVerilog package                                    //
-//                                                                            //
+//              AMBA4 APB Bus Interface                                       //
 ////////////////////////////////////////////////////////////////////////////////
 
 // Copyright (c) 2017-2018 by the author(s)

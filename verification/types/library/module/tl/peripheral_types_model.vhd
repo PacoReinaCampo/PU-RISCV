@@ -39,6 +39,7 @@
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+library std;
   use std.textio.all;
   use work.peripheral_types_model_pkg.all;
 
@@ -61,7 +62,6 @@ begin
   ------------------------------------------------------------------------------
   -- Own the scoreboard locally so concurrent tests cannot share state.
   p_check_trace : process
-
     ----------------------------------------------------------------------------
     -- Files
     ----------------------------------------------------------------------------
@@ -74,13 +74,11 @@ begin
     -- Current record and cumulative event counts.
     variable item : retire_t;
     variable sb   : scoreboard_t := EMPTY_SCOREBOARD;
-
   begin
     while not endfile(stream) loop
       read_retire(stream, item);
       observe(sb, item);
     end loop;
-
     file_close(stream);
     check_complete(sb);
     report "* PASSED 1";

@@ -86,16 +86,16 @@ module pu_riscv_execution #(
   output reg [EXCEPTION_SIZE-1:0] ex_exception,
 
   // from ID
-  input                      id_userf_opA,
-  input                      id_userf_opB,
-  input                      id_bypex_opA,
-  input                      id_bypex_opB,
-  input                      id_bypmem_opA,
-  input                      id_bypmem_opB,
-  input                      id_bypwb_opA,
-  input                      id_bypwb_opB,
-  input [XLEN          -1:0] id_opA,
-  input [XLEN          -1:0] id_opB,
+  input                      id_userf_opa,
+  input                      id_userf_opb,
+  input                      id_bypex_opa,
+  input                      id_bypex_opb,
+  input                      id_bypmem_opa,
+  input                      id_bypmem_opb,
+  input                      id_bypwb_opa,
+  input                      id_bypwb_opb,
+  input [XLEN          -1:0] id_opa,
+  input [XLEN          -1:0] id_opb,
 
   // from RF
   input [XLEN-1:0] rf_srcv1,
@@ -224,7 +224,7 @@ module pu_riscv_execution #(
   // When the pipeline is longer than the time for the debugger to access the system, this fails
   always @(*) begin : p_op_a
     casex ({
-      id_userf_opA, id_bypwb_opA, id_bypmem_opA, id_bypex_opA
+      id_userf_opa, id_bypwb_opa, id_bypmem_opa, id_bypex_opa
     })
       4'b???1: begin
         op_a = du_stall_dly ? rf_srcv1 : ex_r;
@@ -239,7 +239,7 @@ module pu_riscv_execution #(
         op_a = rf_srcv1;
       end
       default: begin
-        op_a = id_opA;
+        op_a = id_opa;
       end
     endcase
   end
@@ -247,7 +247,7 @@ module pu_riscv_execution #(
   // Select the second operand from forwarded or decoded data.
   always @(*) begin : p_op_b
     casex ({
-      id_userf_opB, id_bypwb_opB, id_bypmem_opB, id_bypex_opB
+      id_userf_opb, id_bypwb_opb, id_bypmem_opb, id_bypex_opb
     })
       4'b???1: begin
         op_b = du_stall_dly ? rf_srcv2 : ex_r;
@@ -262,7 +262,7 @@ module pu_riscv_execution #(
         op_b = rf_srcv2;
       end
       default: begin
-        op_b = id_opB;
+        op_b = id_opb;
       end
     endcase
   end
@@ -340,8 +340,8 @@ module pu_riscv_execution #(
     .id_pc      (id_pc),
     .id_bubble  (id_bubble),
     .id_instr   (id_instr),
-    .opA        (op_a),
-    .opB        (op_b),
+    .opa        (op_a),
+    .opb        (op_b),
     .alu_bubble (alu_bubble),
     .alu_r      (alu_r),
     .ex_csr_reg (ex_csr_reg),
@@ -370,8 +370,8 @@ module pu_riscv_execution #(
     .mem_exception  (mem_exception),
     .wb_exception   (wb_exception),
     .lsu_exception  (lsu_exception),
-    .opA            (op_a),
-    .opB            (op_b),
+    .opa            (op_a),
+    .opb            (op_b),
     .st_xlen        (st_xlen),
     .dmem_adr       (dmem_adr),
     .dmem_d         (dmem_d),
@@ -416,8 +416,8 @@ module pu_riscv_execution #(
     .mem_exception(mem_exception),
     .wb_exception (wb_exception),
     .bu_exception (branch_exception),
-    .opA          (op_a),
-    .opB          (op_b),
+    .opa          (op_a),
+    .opb          (op_b),
     .du_stall     (du_stall),
     .du_flush     (du_flush),
     .du_we_pc     (du_we_pc),
@@ -443,8 +443,8 @@ module pu_riscv_execution #(
         .mul_stall (mul_stall),
         .id_bubble (id_bubble),
         .id_instr  (id_instr),
-        .opA       (op_a),
-        .opB       (op_b),
+        .opa       (op_a),
+        .opb       (op_b),
         .st_xlen   (st_xlen),
         .mul_bubble(mul_bubble),
         .mul_r     (mul_r)
@@ -461,8 +461,8 @@ module pu_riscv_execution #(
         .div_stall (div_stall),
         .id_bubble (id_bubble),
         .id_instr  (id_instr),
-        .opA       (op_a),
-        .opB       (op_b),
+        .opa       (op_a),
+        .opb       (op_b),
         .st_xlen   (st_xlen),
         .div_bubble(div_bubble),
         .div_r     (div_r)

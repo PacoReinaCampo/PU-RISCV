@@ -44,7 +44,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 // Directed uvm transactions for the biu interface.
 task automatic run_component_scenario;
-  bit store_seen;
+  bit store_seen;  // Record whether the model has observed a store.
   bit data_pending;
   store_seen   = 0;
   data_pending = 0;

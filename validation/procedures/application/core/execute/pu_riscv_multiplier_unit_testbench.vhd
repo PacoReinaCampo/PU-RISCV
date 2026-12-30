@@ -40,9 +40,9 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.pu_riscv_multiplier_unit_procedures_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_multiplier_unit_procedures_pkg.all;
 
 -- Drive and sample the multiplier DUT directly at RV32 or RV64.
 entity pu_riscv_multiplier_unit_testbench is
@@ -69,15 +69,15 @@ architecture test of pu_riscv_multiplier_unit_testbench is
   signal clk       : std_logic;
   signal ex_stall  : std_logic;
   signal id_bubble : std_logic;
-  signal id_instr  : std_logic_vector(ILEN-1 downto 0);
-  signal op_a      : std_logic_vector(XLEN-1 downto 0);
-  signal op_b      : std_logic_vector(XLEN-1 downto 0);
+  signal id_instr  : std_logic_vector(ILEN - 1 downto 0);
+  signal op_a      : std_logic_vector(XLEN - 1 downto 0);
+  signal op_b      : std_logic_vector(XLEN - 1 downto 0);
   signal st_xlen   : std_logic_vector(1 downto 0);
 
   -- Sample only the component outputs.
   signal mul_stall  : std_logic;
   signal mul_bubble : std_logic;
-  signal mul_r      : std_logic_vector(XLEN-1 downto 0);
+  signal mul_r      : std_logic_vector(XLEN - 1 downto 0);
 
   ------------------------------------------------------------------------------
   -- Functions
@@ -86,34 +86,36 @@ architecture test of pu_riscv_multiplier_unit_testbench is
   function expected_rv32 return expected_array_t is
   begin
     return (
-      1 => x"0000000000000001",  -- mul_stall
-      2 => x"0000000000000001",  -- mul_bubble
-      3 => x"0000000000000000",  -- mul_stall
-      4 => x"0000000000000000",  -- mul_bubble
-      5 => x"00000000000000DD",  -- mul_r
-      6 => x"0000000000000001",  -- mul_r
-      7 => x"0000000000000000",  -- mul_bubble
-      8 => x"00000000FFFFFFFF",  -- mul_r
-      9 => x"0000000000000001",  -- mul_bubble
-      10 => x"0000000000000000"  -- mul_stall
+      1 => x"0000000000000001", -- mul_stall
+      2 => x"0000000000000001", -- mul_bubble
+      3 => x"0000000000000000", -- mul_stall
+      4 => x"0000000000000000", -- mul_bubble
+      5 => x"00000000000000DD", -- mul_r
+      6 => x"0000000000000001", -- mul_r
+      7 => x"0000000000000000", -- mul_bubble
+      8 => x"00000000FFFFFFFF", -- mul_r
+      9 => x"0000000000000001", -- mul_bubble
+      10 => x"0000000000000000" -- mul_stall
     );
   end function expected_rv32;
+
   -- Ordered reference responses for RV64, independent of the sampled pins.
   function expected_rv64 return expected_array_t is
   begin
     return (
-      1 => x"0000000000000001",  -- mul_stall
-      2 => x"0000000000000001",  -- mul_bubble
-      3 => x"0000000000000000",  -- mul_stall
-      4 => x"0000000000000000",  -- mul_bubble
-      5 => x"00000000000000DD",  -- mul_r
-      6 => x"0000000000000001",  -- mul_r
-      7 => x"0000000000000000",  -- mul_bubble
-      8 => x"FFFFFFFFFFFFFFFF",  -- mul_r
-      9 => x"0000000000000001",  -- mul_bubble
-      10 => x"0000000000000000"  -- mul_stall
+      1 => x"0000000000000001", -- mul_stall
+      2 => x"0000000000000001", -- mul_bubble
+      3 => x"0000000000000000", -- mul_stall
+      4 => x"0000000000000000", -- mul_bubble
+      5 => x"00000000000000DD", -- mul_r
+      6 => x"0000000000000001", -- mul_r
+      7 => x"0000000000000000", -- mul_bubble
+      8 => x"FFFFFFFFFFFFFFFF", -- mul_r
+      9 => x"0000000000000001", -- mul_bubble
+      10 => x"0000000000000000" -- mul_stall
     );
   end function expected_rv64;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -151,13 +153,12 @@ begin
 
   -- Own the stimulus, completed samples and expected sequence selection.
   p_verify : process
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- The monitor must supply exactly one value for every oracle entry.
     variable observed : expected_array_t(1 to 10);
-    variable count    : natural                   := 0;
+    variable count    : natural := 0;
 
     ----------------------------------------------------------------------------
     -- Procedures
@@ -175,24 +176,24 @@ begin
     -- Apply directed transactions and capture responses after settling.
     procedure exercise is
     begin
-      rstn <= '0';
-      clk <= '0';
-      ex_stall <= '0';
+      rstn      <= '0';
+      clk       <= '0';
+      ex_stall  <= '0';
       id_bubble <= '0';
-      id_instr <= (others => '0');
-      op_a <= (others => '0');
-      op_b <= (others => '0');
-      st_xlen <= (others => '0');
+      id_instr  <= (others => '0');
+      op_a      <= (others => '0');
+      op_b      <= (others => '0');
+      st_xlen   <= (others => '0');
       tick;
       tick;
-      rstn <= '1';
+      rstn      <= '1';
       wait for 1 ns;
 
       -- MUL x3,x1,x2 occupies the configured single pipeline stage.
-      st_xlen <= std_logic_vector(to_unsigned(XLEN / 32, 2));
+      st_xlen  <= std_logic_vector(to_unsigned(XLEN / 32, 2));
       id_instr <= std_logic_vector(to_unsigned(16#22081B3#, ILEN));
-      op_a <= std_logic_vector(to_unsigned(13, XLEN));
-      op_b <= std_logic_vector(to_unsigned(17, XLEN));
+      op_a     <= std_logic_vector(to_unsigned(13, XLEN));
+      op_b     <= std_logic_vector(to_unsigned(17, XLEN));
       tick;
       monitor(mul_stall, observed, count);
       monitor(mul_bubble, observed, count);
@@ -205,8 +206,8 @@ begin
       -- MULHU returns the high word of (2**XLEN - 1) times two.
       ex_stall <= '0';
       id_instr <= std_logic_vector(to_unsigned(16#220B1B3#, ILEN));
-      op_a <= (others => '1');
-      op_b <= std_logic_vector(to_unsigned(2, XLEN));
+      op_a     <= (others => '1');
+      op_b     <= std_logic_vector(to_unsigned(2, XLEN));
       tick;
       ex_stall <= '1';
       tick;
@@ -214,18 +215,22 @@ begin
       monitor(mul_bubble, observed, count);
 
       -- The same operands represent a negative product for signed MULH.
-      ex_stall <= '0';
-      id_instr <= std_logic_vector(to_unsigned(16#22091B3#, ILEN));
+      ex_stall  <= '0';
+      id_instr  <= std_logic_vector(to_unsigned(16#22091B3#, ILEN));
       tick;
-      ex_stall <= '1';
+      ex_stall  <= '1';
       tick;
       monitor(mul_r, observed, count);
-      ex_stall <= '0';
+      ex_stall  <= '0';
       id_bubble <= '1';
       tick;
       monitor(mul_bubble, observed, count);
       monitor(mul_stall, observed, count);
     end procedure exercise;
+
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
     exercise;
     if XLEN = 32 then
@@ -238,4 +243,5 @@ begin
     std.env.finish;
     wait;
   end process p_verify;
+
 end architecture test;

@@ -121,7 +121,7 @@ module pu_riscv_core_testbench #(
   integer        stores;
   logic   [31:0] status;
   logic   [ 1:0] host_drain;
-  wire           host_done = host_drain[1];
+  wire           host_done = host_drain[1];  // Qualify host completion after the final pipeline drain.
 
   //////////////////////////////////////////////////////////////////////////////
   // Functions
@@ -163,24 +163,31 @@ module pu_riscv_core_testbench #(
   //////////////////////////////////////////////////////////////////////////////
   // Intel HEX data is little endian within each RISC-V word.
   task automatic read_ihex;
+    // Stream handle for the Intel HEX program image.
     integer            fd;
+    // Index the data bytes in the current record.
     integer            idx;
+    // Check for the colon that starts each Intel HEX record.
     integer            marker;
+    // Number of data bytes in the record.
     logic   [     7:0] count;
+    // Record offset relative to the selected address base.
     logic   [    15:0] offset;
+    // Select the data, address extension or end-of-file operation.
     logic   [     7:0] kind;
+    // Hold one byte decoded from two hexadecimal digits.
     logic   [     7:0] octet;
+    // Accumulate the record sum modulo 256.
     logic   [     7:0] checksum;
-    logic   [     7:0] payload  [0:254];
+    logic   [     7:0] payload  [0:254];  // Buffer the current Intel HEX record before checking its checksum.
     logic   [XLEN-1:0] upper;
     logic   [XLEN-1:0] addr;
-`ifdef PU_RISCV_VM_IMAGE
-    // Intel HEX omits .bss. Clear RAM before applying the program records
-    // so unallocated virtual page tables start with invalid, zero PTEs.
+    // Sparse Intel HEX images omit .bss and bytes between records. Initialize
+    // all lanes before loading so a speculative fetch beyond the last record
+    // or a page-table read sees the same zero-filled RAM as the VHDL model.
     for (idx = 0; idx < MEM_BYTES / WORD_BYTES; idx = idx + 1) begin
       mem_array[idx] = '0;
     end
-`endif
     upper = BASE;
     fd    = $fopen(HEX_FILE, "r");
     if (fd == 0) begin
@@ -259,25 +266,25 @@ module pu_riscv_core_testbench #(
   wire [31:0] mon_wb_instr;
 
 `ifndef PU_RISCV_XSIM_TAPS
-  assign mon_vm_satp       = 64'(dut.vm_context_o[XLEN+4:5]);
-  assign mon_vm_prv        = dut.st_prv_sgn;
-  assign mon_vm_ex_stall   = dut.ex_stall;
-  assign mon_vm_wb_stall   = dut.wb_stall;
-  assign mon_fetch_word    = dut.u_if_unit.active_parcel[31:0];
-  assign mon_fetch_valid   = dut.u_if_unit.parcel_sr_valid[1:0];
-  assign mon_fetch_is_word = dut.u_if_unit.is_32bit_instruction;
-  assign mon_wb_valid      = !dut.wb_bubble && !dut.wb_stall && !(|dut.wb_exception);
-  assign mon_wb_pc         = dut.wb_pc;
-  assign mon_wb_instr      = dut.wb_instr[31:0];
+  assign mon_vm_satp       = 64'(u_dut.vm_context_o[XLEN+4:5]);
+  assign mon_vm_prv        = u_dut.st_prv_sgn;
+  assign mon_vm_ex_stall   = u_dut.ex_stall;
+  assign mon_vm_wb_stall   = u_dut.wb_stall;
+  assign mon_fetch_word    = u_dut.u_if_unit.active_parcel[31:0];
+  assign mon_fetch_valid   = u_dut.u_if_unit.parcel_sr_valid[1:0];
+  assign mon_fetch_is_word = u_dut.u_if_unit.is_32bit_instruction;
+  assign mon_wb_valid      = !u_dut.wb_bubble && !u_dut.wb_stall && !(|u_dut.wb_exception);
+  assign mon_wb_pc         = u_dut.wb_pc;
+  assign mon_wb_instr      = u_dut.wb_instr[31:0];
 `endif
 `else
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
-  assign mon_vm_satp     = 64'(dut.vm_context_o[XLEN+4:5]);
-  assign mon_vm_prv      = dut.st_prv;
-  assign mon_vm_ex_stall = dut.ex_stall;
-  assign mon_vm_wb_stall = dut.wb_stall;
+  assign mon_vm_satp     = 64'(u_dut.vm_context_o[XLEN+4:5]);
+  assign mon_vm_prv      = u_dut.st_prv;
+  assign mon_vm_ex_stall = u_dut.ex_stall;
+  assign mon_vm_wb_stall = u_dut.wb_stall;
 `endif
 
   //////////////////////////////////////////////////////////////////////////////
@@ -297,7 +304,7 @@ module pu_riscv_core_testbench #(
     .IS_RV32E     (LOGIC_ZERO + 0),
     .PARCEL_SIZE  (FETCH_BITS),
     .MULT_LATENCY (MULT_LATENCY)
-  ) dut (
+  ) u_dut (
 `ifdef PU_RISCV_XSIM_TAPS
     .mon_vm_satp         (mon_vm_satp),
     .mon_vm_prv          (mon_vm_prv),
@@ -456,12 +463,12 @@ module pu_riscv_core_testbench #(
   wire retiring = mon_wb_valid;
 `else
   // Reject stalled, speculative bubbles and exceptions at writeback.
-  wire retiring = !dut.wb_bubble && !dut.wb_stall && !(|dut.wb_exception);
+  wire retiring = !u_dut.wb_bubble && !u_dut.wb_stall && !(|u_dut.wb_exception);
 `endif
 
 `ifdef PU_RISCV_OBSERVER
   // Pass retirement and terminal software status to the local observer.
-  pu_riscv_observer observer (
+  pu_riscv_observer u_observer (
     .clk_i   (clk),
     .rst_ni  (rst_n),
     // The completion sample terminates the trace before any further retirement.
@@ -470,8 +477,8 @@ module pu_riscv_core_testbench #(
     .pc_i    (mon_wb_pc),
     .instr_i (mon_wb_instr),
 `else
-    .pc_i    (64'(dut.wb_pc)),
-    .instr_i (dut.wb_instr[31:0]),
+    .pc_i    (64'(u_dut.wb_pc)),
+    .instr_i (u_dut.wb_instr[31:0]),
 `endif
     .done_i  (host_done),
     .status_i(status)
@@ -487,7 +494,7 @@ module pu_riscv_core_testbench #(
     logic [63:0] raw_pc;
     logic [31:0] raw_instruction;
     if (rst_n && !(host_done)) begin
-      if (observer.valid_i !== retiring || (^retiring) === 1'bx) begin
+      if (u_observer.valid_i !== retiring || (^retiring) === 1'bx) begin
         $fatal(1, "* FAILED: missing or unexpected retirement at cycle %0d", cycles);
       end
       if (retiring) begin
@@ -495,11 +502,11 @@ module pu_riscv_core_testbench #(
         raw_pc          = mon_wb_pc;
         raw_instruction = mon_wb_instr;
 `else
-        raw_pc          = 64'(dut.wb_pc);
-        raw_instruction = dut.wb_instr[31:0];
+        raw_pc          = 64'(u_dut.wb_pc);
+        raw_instruction = u_dut.wb_instr[31:0];
 `endif
-        if ((^{raw_pc, raw_instruction}) === 1'bx || raw_pc[0] != 0 || observer.pc_i !== raw_pc ||
-            observer.instr_i !== raw_instruction) begin
+        if ((^{raw_pc, raw_instruction}) === 1'bx || raw_pc[0] != 0 || u_observer.pc_i !== raw_pc ||
+            u_observer.instr_i !== raw_instruction) begin
           $fatal(1, "* FAILED: retirement sample mismatch at PC %h", raw_pc);
         end
         image_word = read_instruction(XLEN'(raw_pc));

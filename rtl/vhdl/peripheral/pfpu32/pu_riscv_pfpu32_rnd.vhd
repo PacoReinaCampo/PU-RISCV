@@ -40,26 +40,37 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- Binary32 and binary16 encoding, shared guard and sticky rounding controls.
-package pu_riscv_pfpu32_rnd is
+package pu_riscv_pfpu32_rnd_pkg is
   ------------------------------------------------------------------------------
   -- Types
   ------------------------------------------------------------------------------
   -- IEEE binary16/32/64 share a normalized 53-bit significand. The 128-bit
   -- accumulator retains the entire 106-bit product until the FMA rounds.
+
   subtype fp_bits_t is std_logic_vector(63 downto 0);
+
   -- The result carries five flags above the register payload.
+
   subtype fp_result_t is std_logic_vector(68 downto 0);
+
   -- The rounding field can select any supported static or dynamic mode.
+
   subtype fp_mode_t is std_logic_vector(2 downto 0);
+
   -- A wide accumulator preserves all significant product bits.
+
   subtype fp_wide_t is unsigned(127 downto 0);
+
   -- Two instruction bits select single, double or half precision.
+
   subtype fp_format_t is std_logic_vector(1 downto 0);
+
   -- Retain the original encoding, classification and normalized magnitude.
+
   type fp_parts_t is record
     -- The mantissa includes the implicit leading bit for normalized operands.
     raw       : fp_bits_t;
@@ -75,6 +86,7 @@ package pu_riscv_pfpu32_rnd is
 
   -- Keep the exact significand until the shared output rounder. Direct
   -- results bypass normalization for moves, comparisons and exceptions.
+
   type fp_plan_t is record
     -- The round and iterate controls select the valid fields of the pending result.
     direct      : fp_result_t;
@@ -99,19 +111,19 @@ package pu_riscv_pfpu32_rnd is
   -- Functions
   ------------------------------------------------------------------------------
   -- Return the stored fraction width for the selected precision.
-  function fp_fraction_bits(
+  function fp_fraction_bits (
     -- Identify the number of stored significand bits.
     fmt : fp_format_t
   ) return natural;
 
   -- Return the offset used to encode a normal exponent.
-  function fp_bias(
+  function fp_bias (
     -- Select the exponent bias by precision.
     fmt : fp_format_t
   ) return positive;
 
   -- Assemble a boxed binary16 or binary32 result.
-  function fp_encode_narrow(
+  function fp_encode_narrow (
     -- The exponent is already biased and the fraction excludes the implicit bit.
     fmt      : fp_format_t;
     polarity : std_logic;
@@ -120,27 +132,27 @@ package pu_riscv_pfpu32_rnd is
   ) return fp_bits_t;
 
   -- Return a quiet NaN in the requested register format.
-  function fp_canonical_nan(
+  function fp_canonical_nan (
     -- Use the format field of the result instruction.
     fmt : fp_format_t
   ) return fp_bits_t;
 
   -- Normalize 53-bit inputs and 128-bit intermediate results.
-  function fp_normalize(
+  function fp_normalize (
     -- Left shift the significand by the normalization count.
     value    : unsigned;
     distance : natural
   ) return unsigned;
 
   -- Fold every nonzero discarded bit into the sticky bit.
-  function fp_jam(
+  function fp_jam (
     -- The shift distance is the exponent difference.
     value    : fp_wide_t;
     distance : natural
   ) return fp_wide_t;
 
   -- Apply one rounding decision at the retained precision.
-  function fp_round(
+  function fp_round (
     -- The retained magnitude includes guard and sticky information.
     value    : fp_wide_t;
     polarity : std_logic;
@@ -148,27 +160,27 @@ package pu_riscv_pfpu32_rnd is
   ) return fp_wide_t;
 
   -- Construct a bypass result containing the flags and register payload.
-  function fp_direct(
+  function fp_direct (
     -- Bypass normalization for an already assembled payload.
     value : fp_result_t
   ) return fp_plan_t;
 
   -- Construct an unrounded finite result.
-  function fp_pending(
+  function fp_pending (
     -- Represent the exact value with a magnitude, scale and sign.
     magnitude : fp_wide_t;
     exponent  : integer;
     polarity  : std_logic
   ) return fp_plan_t;
-end package pu_riscv_pfpu32_rnd;
+end package pu_riscv_pfpu32_rnd_pkg;
 
 -- Implement the datapath operations declared above.
-package body pu_riscv_pfpu32_rnd is
+package body pu_riscv_pfpu32_rnd_pkg is
   ------------------------------------------------------------------------------
   -- Functions
   ------------------------------------------------------------------------------
   -- Ignore the implicit leading bit when counting stored bits.
-  function fp_fraction_bits(
+  function fp_fraction_bits (
     -- Identify the number of stored significand bits.
     fmt : fp_format_t
   ) return natural is
@@ -184,7 +196,7 @@ package body pu_riscv_pfpu32_rnd is
   end function fp_fraction_bits;
 
   -- Select the bias used by the target exponent field.
-  function fp_bias(
+  function fp_bias (
     -- Select the exponent bias by precision.
     fmt : fp_format_t
   ) return positive is
@@ -200,7 +212,7 @@ package body pu_riscv_pfpu32_rnd is
   end function fp_bias;
 
   -- Keep all bits above the narrow encoding set for NaN boxing.
-  function fp_encode_narrow(
+  function fp_encode_narrow (
     -- The exponent is already biased and the fraction excludes the implicit bit.
     fmt      : fp_format_t;
     polarity : std_logic;
@@ -226,7 +238,7 @@ package body pu_riscv_pfpu32_rnd is
   end function fp_encode_narrow;
 
   -- Return the boxed canonical quiet NaN for the target precision.
-  function fp_canonical_nan(
+  function fp_canonical_nan (
     -- Use the format field of the result instruction.
     fmt : fp_format_t
   ) return fp_bits_t is
@@ -242,7 +254,7 @@ package body pu_riscv_pfpu32_rnd is
   end function fp_canonical_nan;
 
   -- Normalize 53-bit inputs and 128-bit intermediate results.
-  function fp_normalize(
+  function fp_normalize (
     -- The shift count selects binary stages from 64 bits down to one bit.
     value    : unsigned;
     distance : natural
@@ -267,7 +279,7 @@ package body pu_riscv_pfpu32_rnd is
   end function fp_normalize;
 
   -- Accumulate discarded bits at each stage without a reverse shifter.
-  function fp_jam(
+  function fp_jam (
     -- The shift distance is the exponent difference.
     value    : fp_wide_t;
     distance : natural
@@ -276,21 +288,21 @@ package body pu_riscv_pfpu32_rnd is
     -- Variables
     ----------------------------------------------------------------------------
     -- Preserve bits shifted out at every stage in a single sticky flag.
-    variable shifted  : fp_wide_t            := value;
+    variable shifted  : fp_wide_t := value;
     variable controls : unsigned(6 downto 0);
-    variable sticky   : std_logic            := '0';
+    variable sticky   : std_logic := '0';
   begin
     ----------------------------------------------------------------------------
     -- Body
     ----------------------------------------------------------------------------
     if distance >= value'length then
       shifted := (others => '0');
-      sticky := or value;
+      sticky  := or value;
     else
       controls := to_unsigned(distance, controls'length);
       for stage in controls'range loop
         if controls(stage) = '1' then
-          sticky := sticky or (or shifted((2 ** stage) - 1 downto 0));
+          sticky  := sticky or (or shifted((2 ** stage) - 1 downto 0));
           shifted := shift_right(shifted, 2 ** stage);
         end if;
       end loop;
@@ -300,7 +312,7 @@ package body pu_riscv_pfpu32_rnd is
   end function fp_jam;
 
   -- The low two bits are the guard bit and the accumulated sticky bit.
-  function fp_round(
+  function fp_round (
     -- The retained magnitude includes guard and sticky information.
     value    : fp_wide_t;
     polarity : std_logic;
@@ -311,7 +323,7 @@ package body pu_riscv_pfpu32_rnd is
     ----------------------------------------------------------------------------
     -- Decide the rounding increment from the sign, mode and discarded bits.
     variable rounded   : fp_wide_t;
-    variable increment : boolean   := false;
+    variable increment : boolean := false;
   begin
     ----------------------------------------------------------------------------
     -- Body
@@ -331,7 +343,7 @@ package body pu_riscv_pfpu32_rnd is
   end function fp_round;
 
   -- Select a direct register value without modifying its payload.
-  function fp_direct(
+  function fp_direct (
     -- Bypass normalization for an already assembled payload.
     value : fp_result_t
   ) return fp_plan_t is
@@ -349,7 +361,7 @@ package body pu_riscv_pfpu32_rnd is
   end function fp_direct;
 
   -- Carry one exact value to the single physical rounding stage.
-  function fp_pending(
+  function fp_pending (
     -- Use the retained magnitude and exponent without intermediate rounding.
     magnitude : fp_wide_t;
     exponent  : integer;
@@ -364,10 +376,11 @@ package body pu_riscv_pfpu32_rnd is
     ----------------------------------------------------------------------------
     -- Body
     ----------------------------------------------------------------------------
-    plan.round_en := true;
+    plan.round_en  := true;
     plan.magnitude := magnitude;
-    plan.exponent := exponent;
-    plan.polarity := polarity;
+    plan.exponent  := exponent;
+    plan.polarity  := polarity;
     return plan;
   end function fp_pending;
-end package body pu_riscv_pfpu32_rnd;
+
+end package body pu_riscv_pfpu32_rnd_pkg;

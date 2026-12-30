@@ -76,7 +76,7 @@ module pu_riscv_mmio_if_ahb4 #(
   // The first complete status is terminal, even while debug checks drain.
   wire         host_pending = observed_status == 0;
 `else
-  wire host_pending = 1'b1;
+  wire host_pending = 1'b1;  // Keep this path enabled while the host model is active.
 `endif
 
 

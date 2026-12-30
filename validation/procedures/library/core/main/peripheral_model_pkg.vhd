@@ -40,10 +40,10 @@
 --   Individual attribution not specified in the original source.
 
 library ieee;
-use ieee.std_logic_1164.all;
-use std.textio.all;
-use work.peripheral_types_model_pkg.all;
-use work.peripheral_procedures_pkg.all;
+  use ieee.std_logic_1164.all;
+  use std.textio.all;
+  use work.peripheral_types_model_pkg.all;
+  use work.peripheral_procedures_pkg.all;
 
 -- Native procedures for the CORE test.
 package pu_riscv_core_procedures_pkg is
@@ -52,6 +52,9 @@ package pu_riscv_core_procedures_pkg is
   ------------------------------------------------------------------------------
   -- Read and validate all required observations.
   procedure check_core (
+    ----------------------------------------------------------------------------
+    -- Constants
+    ----------------------------------------------------------------------------
     -- Path to the ordered transaction capture.
     constant TRACE_PATH : in string
   );
@@ -107,4 +110,5 @@ package body pu_riscv_core_procedures_pkg is
     replay_trace(stream, "CORE");
     file_close(stream);
   end procedure check_core;
+
 end package body pu_riscv_core_procedures_pkg;

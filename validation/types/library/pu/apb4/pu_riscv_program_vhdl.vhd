@@ -40,9 +40,9 @@
 --   Individual attribution not specified in the original source.
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.vhdl_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.vhdl_pkg.all;
 
 -- Keep the component declaration local to the selected RTL interface.
 architecture native of pu_riscv_program_dut is
@@ -50,8 +50,9 @@ architecture native of pu_riscv_program_dut is
   -- Signals
   ------------------------------------------------------------------------------
   -- Each row is a PMA entry in the VHDL processor interface.
-  signal cfg : std_logic_matrix(3 downto 0)(13 downto 0);
-  signal adr : std_logic_matrix(3 downto 0)(XLEN - 1 downto 0);
+  signal cfg : std_logic_matrix_t(3 downto 0)(13 downto 0);
+  signal adr : std_logic_matrix_t(3 downto 0)(XLEN - 1 downto 0);
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -70,8 +71,8 @@ begin
       PLEN             => XLEN,
       PARCEL_SIZE      => 64,
       MULT_LATENCY     => MULT_LATENCY,
-      HAS_FPU => std_logic'val(2 + HAS_FPU),
-      HAS_MMU => std_logic'val(2 + HAS_MMU),
+      HAS_FPU          => std_logic'val(2 + HAS_FPU),
+      HAS_MMU          => std_logic'val(2 + HAS_MMU),
       IS_RV32E         => '0',
       ICACHE_SIZE      => ICACHE_SIZE,
       DCACHE_SIZE      => DCACHE_SIZE,
@@ -80,30 +81,30 @@ begin
       MTVEC_DEFAULT    => x"0000000080000004"
     )
     port map (
-      HRESETn     => hresetn,
-      HCLK        => hclk,
+      hresetn     => hresetn,
+      hclk        => hclk,
       pma_cfg_i   => cfg,
       pma_adr_i   => adr,
-      ins_PSEL    => ins_psel,
-      ins_PADDR   => ins_paddr,
-      ins_PWDATA  => ins_pwdata,
-      ins_PRDATA  => ins_prdata,
-      ins_PWRITE  => ins_pwrite,
-      ins_PENABLE => ins_penable,
-      ins_PSTRB   => ins_pstrb,
-      ins_PPROT   => ins_pprot,
-      ins_PREADY  => ins_pready,
-      ins_PSLVERR => ins_pslverr,
-      dat_PSEL    => dat_psel,
-      dat_PADDR   => dat_paddr,
-      dat_PWDATA  => dat_pwdata,
-      dat_PRDATA  => dat_prdata,
-      dat_PWRITE  => dat_pwrite,
-      dat_PENABLE => dat_penable,
-      dat_PSTRB   => dat_pstrb,
-      dat_PPROT   => dat_pprot,
-      dat_PREADY  => dat_pready,
-      dat_PSLVERR => dat_pslverr,
+      ins_psel    => ins_psel,
+      ins_paddr   => ins_paddr,
+      ins_pwdata  => ins_pwdata,
+      ins_prdata  => ins_prdata,
+      ins_pwrite  => ins_pwrite,
+      ins_penable => ins_penable,
+      ins_pstrb   => ins_pstrb,
+      ins_pprot   => ins_pprot,
+      ins_pready  => ins_pready,
+      ins_pslverr => ins_pslverr,
+      dat_psel    => dat_psel,
+      dat_paddr   => dat_paddr,
+      dat_pwdata  => dat_pwdata,
+      dat_prdata  => dat_prdata,
+      dat_pwrite  => dat_pwrite,
+      dat_penable => dat_penable,
+      dat_pstrb   => dat_pstrb,
+      dat_pprot   => dat_pprot,
+      dat_pready  => dat_pready,
+      dat_pslverr => dat_pslverr,
       ext_nmi     => '0',
       ext_tint    => '0',
       ext_sint    => '0',
@@ -117,4 +118,5 @@ begin
       dbg_ack     => dbg_ack,
       dbg_bp      => open
     );
+
 end architecture;

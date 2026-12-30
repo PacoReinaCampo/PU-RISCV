@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              TileLink to BackBone bridge                                   //
-//                                                                            //
+//              TileLink to BackBone Bridge                                   //
 ////////////////////////////////////////////////////////////////////////////////
 
 // SPDX-License-Identifier: MIT
@@ -32,7 +32,7 @@ module riscv_tl2bb #(
   // Shared rising clock and asynchronous active-low reset.
   input  logic                       clk,
   input  logic                       rst_l,
-  // TileLink A requests and matching D responses.
+  // TileLink request a.
   input  logic                       tl_a_valid,
   output logic                       tl_a_ready,
   input  logic [              3-1:0] tl_a_opcode,
@@ -43,6 +43,7 @@ module riscv_tl2bb #(
   input  logic [         XLEN/8-1:0] tl_a_mask,
   input  logic [           XLEN-1:0] tl_a_data,
   input  logic                       tl_a_corrupt,
+  // TileLink response d.
   output logic                       tl_d_valid,
   input  logic                       tl_d_ready,
   output logic [              3-1:0] tl_d_opcode,
@@ -53,16 +54,17 @@ module riscv_tl2bb #(
   output logic                       tl_d_denied,
   output logic [           XLEN-1:0] tl_d_data,
   output logic                       tl_d_corrupt,
-  // BackBone request and completion handshakes.
+  // BackBone request.
   output logic                       req_valid,
-  output logic                       rsp_ready,
-  output logic [           PLEN-1:0] req_addr,
-  input  logic                       rsp_valid,
-  output logic                       req_write,
-  output logic [         XLEN/8-1:0] req_strb,
-  output logic [           XLEN-1:0] req_wdata,
-  input  logic [           XLEN-1:0] rsp_rdata,
   input  logic                       req_ready,
+  output logic                       req_write,
+  output logic [           PLEN-1:0] req_addr,
+  output logic [           XLEN-1:0] req_wdata,
+  output logic [         XLEN/8-1:0] req_strb,
+  // BackBone response.
+  input  logic                       rsp_valid,
+  output logic                       rsp_ready,
+  input  logic [           XLEN-1:0] rsp_rdata,
   input  logic                       rsp_error
 );
 

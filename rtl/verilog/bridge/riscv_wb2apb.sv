@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              Wishbone to APB bridge                                        //
-//                                                                            //
+//              WishBone to APB4 Bridge                                       //
 ////////////////////////////////////////////////////////////////////////////////
 
 // SPDX-License-Identifier: MIT
@@ -31,27 +31,31 @@ module riscv_wb2apb #(
   // Shared rising clock and asynchronous active-low reset.
   input  logic              clk,
   input  logic              rst_l,
-  // Classic Wishbone byte address, lane selects and termination.
-  input  logic [  PLEN-1:0] wb_adr_i,
-  input  logic [  XLEN-1:0] wb_dat_i,
-  input  logic [XLEN/8-1:0] wb_sel_i,
-  input  logic              wb_we_i,
+  // WishBone control and address.
   input  logic              wb_cyc_i,
   input  logic              wb_stb_i,
+  input  logic              wb_we_i,
+  input  logic [  PLEN-1:0] wb_adr_i,
+  input  logic [XLEN/8-1:0] wb_sel_i,
   input  logic [     3-1:0] wb_cti_i,
   input  logic [     2-1:0] wb_bte_i,
+  // WishBone data.
+  input  logic [  XLEN-1:0] wb_dat_i,
   output logic [  XLEN-1:0] wb_dat_o,
+  // WishBone termination and flow control.
   output logic              wb_ack_o,
   output logic              wb_err_o,
   output logic [     3-1:0] wb_rty_o,
-  // APB setup, access and selected byte lanes.
+  // APB4 selection and control.
   output logic              psel,
   output logic              penable,
-  output logic [  PLEN-1:0] paddr,
-  output logic [     3-1:0] pprot,
   output logic              pwrite,
-  output logic [XLEN/8-1:0] pstrb,
+  output logic [     3-1:0] pprot,
+  // APB4 address, write data and byte strobes.
+  output logic [  PLEN-1:0] paddr,
   output logic [  XLEN-1:0] pwdata,
+  output logic [XLEN/8-1:0] pstrb,
+  // APB4 read data and response.
   input  logic [  XLEN-1:0] prdata,
   input  logic              pready,
   input  logic              pslverr

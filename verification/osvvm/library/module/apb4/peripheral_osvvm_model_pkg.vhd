@@ -57,6 +57,9 @@ package peripheral_osvvm_model_pkg is
   ------------------------------------------------------------------------------
   -- Check event ordering, coverage and terminal status with OSVVM.
   procedure verify_retirement (
+    ----------------------------------------------------------------------------
+    -- Constants
+    ----------------------------------------------------------------------------
     -- Path to the captured processor trace.
     constant TRACE_FILE : in string
   );
@@ -73,7 +76,6 @@ package body peripheral_osvvm_model_pkg is
     -- Path to the captured processor trace.
     constant TRACE_FILE : in string
   ) is
-
     ----------------------------------------------------------------------------
     -- Files
     ----------------------------------------------------------------------------
@@ -84,13 +86,12 @@ package body peripheral_osvvm_model_pkg is
     ----------------------------------------------------------------------------
     -- The bus monitor emits a single accepted status after the last instruction.
     variable item           : retire_t;
-    variable previous_cycle : natural  := 0;
-    variable retired        : natural  := 0;
-    variable completed      : boolean  := false;
+    variable previous_cycle : natural := 0;
+    variable retired        : natural := 0;
+    variable completed      : boolean := false;
     -- These independent goals require both retirement and successful completion.
     variable events          : CoverageIDType;
     variable expected_status : ScoreboardIDType;
-
   begin
     ----------------------------------------------------------------------------
     -- Body
@@ -100,7 +101,6 @@ package body peripheral_osvvm_model_pkg is
     AddBins(events, "successful completion", GenBin(1));
     expected_status := NewID("Expected tohost");
     Push(expected_status, 1);
-
     while not endfile(stream) loop
       read_retire(stream, item);
       AffirmIf(not completed, "Unexpected record after tohost");
@@ -124,7 +124,6 @@ package body peripheral_osvvm_model_pkg is
         completed := true;
       end if;
     end loop;
-
     AffirmIf(Empty(expected_status) and GetCheckCount(expected_status) = 1, "Missing tohost");
     AffirmIf(IsCovered(events), "Missing CPU event coverage");
     ReportAlerts;

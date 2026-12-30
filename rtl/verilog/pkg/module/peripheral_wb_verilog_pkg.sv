@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              Wishbone SystemVerilog package                                //
-//                                                                            //
+//              WishBone B4 Bus Interface                                     //
 ////////////////////////////////////////////////////////////////////////////////
 
 // Copyright (c) 2017-2018 by the author(s)
@@ -44,23 +44,23 @@ package peripheral_wb_verilog_pkg;
   // Constants
   //////////////////////////////////////////////////////////////////////////////
   // WB Package
-  localparam CLASSIC_CYCLE = 1'b0;
-  localparam BURST_CYCLE = 1'b1;
+  localparam WB_CLASSIC_CYCLE = 1'b0;
+  localparam WB_BURST_CYCLE = 1'b1;
 
   // Read and write operation selectors.
-  localparam READ = 1'b0;
-  localparam WRITE = 1'b1;
+  localparam WB_READ = 1'b0;
+  localparam WB_WRITE = 1'b1;
 
   // Wishbone cycle type encodings.
-  localparam CTI_CLASSIC = 3'b000;
-  localparam CTI_CONST_BURST = 3'b001;
-  localparam CTI_INC_BURST = 3'b010;
-  localparam CTI_END_OF_BURST = 3'b111;
+  localparam WB_CTI_CLASSIC = 3'b000;
+  localparam WB_CTI_CONST_BURST = 3'b001;
+  localparam WB_CTI_INC_BURST = 3'b010;
+  localparam WB_CTI_END_OF_BURST = 3'b111;
 
   // Wishbone burst extension encodings.
-  localparam BTE_LINEAR = 2'd0;
-  localparam BTE_WRAP_4 = 2'd1;
-  localparam BTE_WRAP_8 = 2'd2;
-  localparam BTE_WRAP_16 = 2'd3;
+  localparam WB_BTE_LINEAR = 2'd0;
+  localparam WB_BTE_WRAP_4 = 2'd1;
+  localparam WB_BTE_WRAP_8 = 2'd2;
+  localparam WB_BTE_WRAP_16 = 2'd3;
 
 endpackage

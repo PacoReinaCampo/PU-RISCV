@@ -39,12 +39,11 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use ieee.math_real.all;
-
-use work.pu_riscv_vhdl_pkg.all;
-use work.vhdl_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use ieee.math_real.all;
+  use work.pu_riscv_vhdl_pkg.all;
+  use work.vhdl_pkg.all;
 
 -- Branch resolution, redirect requests and exception handling.
 entity pu_riscv_bu is
@@ -58,49 +57,49 @@ entity pu_riscv_bu is
     -- Instruction set feature switches.
     HAS_RVC : std_logic                     := '1';
     PC_INIT : std_logic_vector(63 downto 0) := X"0000000080000000"
-    );
+  );
   port (
     -- Reset and clock connections.
-    rstn : in std_logic;
-    clk  : in std_logic;
+    rstn : in    std_logic;
+    clk  : in    std_logic;
 
     -- Execution stage backpressure.
-    ex_stall : in std_logic;
-    st_flush : in std_logic;
+    ex_stall : in    std_logic;
+    st_flush : in    std_logic;
 
     -- Program counter
-    id_pc         : in  std_logic_vector(XLEN-1 downto 0);
-    bu_nxt_pc     : out std_logic_vector(XLEN-1 downto 0);
-    bu_flush      : out std_logic;
-    bu_cacheflush : out std_logic;
-    id_bp_predict : in  std_logic_vector(1 downto 0);
-    bu_bp_predict : out std_logic_vector(1 downto 0);
-    bu_bp_history : out std_logic_vector(BP_GLOBAL_BITS-1 downto 0);
-    bu_bp_btaken  : out std_logic;
-    bu_bp_update  : out std_logic;
+    id_pc         : in    std_logic_vector(XLEN - 1 downto 0);
+    bu_nxt_pc     : out   std_logic_vector(XLEN - 1 downto 0);
+    bu_flush      : out   std_logic;
+    bu_cacheflush : out   std_logic;
+    id_bp_predict : in    std_logic_vector(1 downto 0);
+    bu_bp_predict : out   std_logic_vector(1 downto 0);
+    bu_bp_history : out   std_logic_vector(BP_GLOBAL_BITS - 1 downto 0);
+    bu_bp_btaken  : out   std_logic;
+    bu_bp_update  : out   std_logic;
 
     -- Decode validity and instruction data.
-    id_bubble : in std_logic;
-    id_instr  : in std_logic_vector(63 downto 0);
+    id_bubble : in    std_logic;
+    id_instr  : in    std_logic_vector(63 downto 0);
 
     -- Decode stage exceptions.
-    id_exception  : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-    ex_exception  : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-    mem_exception : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-    wb_exception  : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-    bu_exception  : out std_logic_vector(EXCEPTION_SIZE-1 downto 0);
+    id_exception  : in    std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+    ex_exception  : in    std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+    mem_exception : in    std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+    wb_exception  : in    std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+    bu_exception  : out   std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
 
     -- from ID
-    opa : in std_logic_vector(XLEN-1 downto 0);
-    opb : in std_logic_vector(XLEN-1 downto 0);
+    opa : in    std_logic_vector(XLEN - 1 downto 0);
+    opb : in    std_logic_vector(XLEN - 1 downto 0);
 
     -- Debug Unit
-    du_stall : in std_logic;
-    du_flush : in std_logic;
-    du_we_pc : in std_logic;
-    du_dato  : in std_logic_vector(XLEN-1 downto 0);
-    du_ie    : in std_logic_vector(31 downto 0)
-    );
+    du_stall : in    std_logic;
+    du_flush : in    std_logic;
+    du_we_pc : in    std_logic;
+    du_dato  : in    std_logic_vector(XLEN - 1 downto 0);
+    du_ie    : in    std_logic_vector(31 downto 0)
+  );
 end pu_riscv_bu;
 
 -- Compare the resolved branch direction with the prediction and redirect fetch.
@@ -122,8 +121,8 @@ architecture rtl of pu_riscv_bu is
   signal has_rvc_s : std_logic;
 
   -- Operand generation
-  signal immj : std_logic_vector(XLEN-1 downto 0);
-  signal immb : std_logic_vector(XLEN-1 downto 0);
+  signal immj : std_logic_vector(XLEN - 1 downto 0);
+  signal immb : std_logic_vector(XLEN - 1 downto 0);
 
   -- Branch controls
   signal pipeflush    : std_logic;
@@ -131,9 +130,9 @@ architecture rtl of pu_riscv_bu is
   signal btaken       : std_logic;
   signal bp_update    : std_logic;
   signal bp_history   : std_logic_vector(BP_GLOBAL_BITS downto 0);
-  signal fallthrough  : std_logic_vector(XLEN-1 downto 0);
-  signal nxt_pc       : std_logic_vector(XLEN-1 downto 0);
-  signal du_nxt_pc    : std_logic_vector(XLEN-1 downto 0);
+  signal fallthrough  : std_logic_vector(XLEN - 1 downto 0);
+  signal nxt_pc       : std_logic_vector(XLEN - 1 downto 0);
+  signal du_nxt_pc    : std_logic_vector(XLEN - 1 downto 0);
   signal du_we_pc_dly : std_logic;
   signal du_wrote_pc  : std_logic;
 
@@ -154,7 +153,6 @@ begin
   -- Exceptions
   -- On the rising edge of clk, update branch exceptions.
   p_branch_exceptions : process (clk, rstn)
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
@@ -177,7 +175,7 @@ begin
           case (exceptions) is
             when OPC0_JALR | OPC0_JAL | OPC0_BRANCH =>
               bu_exception(CAUSE_MISALIGNED_INSTRUCTION) <= id_exception(CAUSE_MISALIGNED_INSTRUCTION) or
-                nxt_pc(0) or (not has_rvc_s and nxt_pc(1));
+                                                            nxt_pc(0) or (not has_rvc_s and nxt_pc(1));
             when others =>
               bu_exception(CAUSE_MISALIGNED_INSTRUCTION) <= id_exception(CAUSE_MISALIGNED_INSTRUCTION);
           end case;
@@ -187,8 +185,8 @@ begin
   end process p_branch_exceptions;
 
   -- Decode Immediates
-  immj <= ((XLEN-1 downto 20 => id_instr(31)) & id_instr(19 downto 12) & id_instr(20) & id_instr(30 downto 25) & id_instr(24 downto 21) & '0');
-  immb <= ((XLEN-1 downto 12 => id_instr(31)) & id_instr(7) & id_instr(30 downto 25) & id_instr(11 downto 8) & '0');
+  immj <= ((XLEN - 1 downto 20 => id_instr(31)) & id_instr(19 downto 12) & id_instr(20) & id_instr(30 downto 25) & id_instr(24 downto 21) & '0');
+  immb <= ((XLEN - 1 downto 12 => id_instr(31)) & id_instr(7) & id_instr(30 downto 25) & id_instr(11 downto 8) & '0');
 
   --  * Program Counter modifications
   --  * - Branches/JALR (JAL/JALR results handled by ALU)
@@ -228,7 +226,6 @@ begin
 
   -- Resolve branch.
   p_resolve_branch : process (fallthrough, id_exception, btaken, func3, func7, id_bp_predict, id_bubble, id_instr, id_pc, immb, immj, opa, opb, opcode)
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
@@ -237,98 +234,98 @@ begin
   begin
     debug := id_bubble & func7 & func3 & opcode;
     if id_bubble = '0' and instruction_matches(debug, JAL) then
-        -- This is really only for the debug unit, such that NPC points to the correct address
-        btaken     <= '1';
-        bp_update  <= '0';
-        pipeflush  <= '0';              -- Handled in IF, do NOT flush here!!
-        cacheflush <= '0';
-        nxt_pc     <= std_logic_vector(unsigned(id_pc)+unsigned(immj));
+      -- This is really only for the debug unit, such that NPC points to the correct address
+      btaken     <= '1';
+      bp_update  <= '0';
+      pipeflush  <= '0';              -- Handled in IF, do NOT flush here!!
+      cacheflush <= '0';
+      nxt_pc     <= std_logic_vector(unsigned(id_pc) + unsigned(immj));
     elsif id_bubble = '0' and instruction_matches(debug, JALR) then
-        btaken     <= '1';
-        bp_update  <= '0';
-        pipeflush  <= '1';
-        cacheflush <= '0';
-        nxt_pc     <= std_logic_vector(unsigned(opa)+unsigned(opb)) and not std_logic_vector(to_unsigned(1, XLEN));
+      btaken     <= '1';
+      bp_update  <= '0';
+      pipeflush  <= '1';
+      cacheflush <= '0';
+      nxt_pc     <= std_logic_vector(unsigned(opa) + unsigned(opb)) and not std_logic_vector(to_unsigned(1, XLEN));
     elsif id_bubble = '0' and instruction_matches(debug, BEQ) then
-        btaken     <= to_stdlogic(opa = opb);
-        bp_update  <= '1';
-        pipeflush  <= btaken xor id_bp_predict(1);
-        cacheflush <= '0';
-        if (btaken = '1') then
-          nxt_pc <= std_logic_vector(unsigned(id_pc)+unsigned(immb));
-        else
-          nxt_pc <= fallthrough;
-        end if;
+      btaken     <= to_stdlogic(opa = opb);
+      bp_update  <= '1';
+      pipeflush  <= btaken xor id_bp_predict(1);
+      cacheflush <= '0';
+      if (btaken = '1') then
+        nxt_pc <= std_logic_vector(unsigned(id_pc) + unsigned(immb));
+      else
+        nxt_pc <= fallthrough;
+      end if;
     elsif id_bubble = '0' and instruction_matches(debug, BNE) then
-        btaken     <= to_stdlogic(opa /= opb);
-        bp_update  <= '1';
-        pipeflush  <= btaken xor id_bp_predict(1);
-        cacheflush <= '0';
-        if (btaken = '1') then
-          nxt_pc <= std_logic_vector(unsigned(id_pc)+unsigned(immb));
-        else
-          nxt_pc <= fallthrough;
-        end if;
+      btaken     <= to_stdlogic(opa /= opb);
+      bp_update  <= '1';
+      pipeflush  <= btaken xor id_bp_predict(1);
+      cacheflush <= '0';
+      if (btaken = '1') then
+        nxt_pc <= std_logic_vector(unsigned(id_pc) + unsigned(immb));
+      else
+        nxt_pc <= fallthrough;
+      end if;
     elsif id_bubble = '0' and instruction_matches(debug, BLTU) then
-        btaken     <= to_stdlogic(opa < opb);
-        bp_update  <= '1';
-        pipeflush  <= btaken xor id_bp_predict(1);
-        cacheflush <= '0';
-        if (btaken = '1') then
-          nxt_pc <= std_logic_vector(unsigned(id_pc)+unsigned(immb));
-        else
-          nxt_pc <= fallthrough;
-        end if;
+      btaken     <= to_stdlogic(opa < opb);
+      bp_update  <= '1';
+      pipeflush  <= btaken xor id_bp_predict(1);
+      cacheflush <= '0';
+      if (btaken = '1') then
+        nxt_pc <= std_logic_vector(unsigned(id_pc) + unsigned(immb));
+      else
+        nxt_pc <= fallthrough;
+      end if;
     elsif id_bubble = '0' and instruction_matches(debug, BGEU) then
-        btaken     <= to_stdlogic(opa >= opb);
-        bp_update  <= '1';
-        pipeflush  <= btaken xor id_bp_predict(1);
-        cacheflush <= '0';
-        if (btaken = '1') then
-          nxt_pc <= std_logic_vector(unsigned(id_pc)+unsigned(immb));
-        else
-          nxt_pc <= fallthrough;
-        end if;
+      btaken     <= to_stdlogic(opa >= opb);
+      bp_update  <= '1';
+      pipeflush  <= btaken xor id_bp_predict(1);
+      cacheflush <= '0';
+      if (btaken = '1') then
+        nxt_pc <= std_logic_vector(unsigned(id_pc) + unsigned(immb));
+      else
+        nxt_pc <= fallthrough;
+      end if;
     elsif id_bubble = '0' and instruction_matches(debug, BLT) then
-        btaken     <= to_stdlogic(signed(opa) < signed(opb));
-        bp_update  <= '1';
-        pipeflush  <= btaken xor id_bp_predict(1);
-        cacheflush <= '0';
-        if (btaken = '1') then
-          nxt_pc <= std_logic_vector(unsigned(id_pc)+unsigned(immb));
-        else
-          nxt_pc <= fallthrough;
-        end if;
+      btaken     <= to_stdlogic(signed(opa) < signed(opb));
+      bp_update  <= '1';
+      pipeflush  <= btaken xor id_bp_predict(1);
+      cacheflush <= '0';
+      if (btaken = '1') then
+        nxt_pc <= std_logic_vector(unsigned(id_pc) + unsigned(immb));
+      else
+        nxt_pc <= fallthrough;
+      end if;
     elsif id_bubble = '0' and instruction_matches(debug, BGE) then
-        btaken     <= to_stdlogic(signed(opa) >= signed(opb));
-        bp_update  <= '1';
-        pipeflush  <= btaken xor id_bp_predict(1);
-        cacheflush <= '0';
-        if (btaken = '1') then
-          nxt_pc <= std_logic_vector(unsigned(id_pc)+unsigned(immb));
-        else
-          nxt_pc <= fallthrough;
-        end if;
+      btaken     <= to_stdlogic(signed(opa) >= signed(opb));
+      bp_update  <= '1';
+      pipeflush  <= btaken xor id_bp_predict(1);
+      cacheflush <= '0';
+      if (btaken = '1') then
+        nxt_pc <= std_logic_vector(unsigned(id_pc) + unsigned(immb));
+      else
+        nxt_pc <= fallthrough;
+      end if;
     elsif id_bubble = '0' and instruction_matches(debug, MISCMEM) then
-        -- FENCE.I serializes the fetch stream regardless of reserved fields.
-        btaken     <= '0';
-        bp_update  <= '0';
-        pipeflush  <= to_stdlogic(func3 = "001");
-        cacheflush <= to_stdlogic(func3 = "001");
-        nxt_pc     <= fallthrough;
+      -- FENCE.I serializes the fetch stream regardless of reserved fields.
+      btaken     <= '0';
+      bp_update  <= '0';
+      pipeflush  <= to_stdlogic(func3 = "001");
+      cacheflush <= to_stdlogic(func3 = "001");
+      nxt_pc     <= fallthrough;
     elsif id_bubble = '0' and func7 = "0001001" and id_instr(14 downto 0) = "000000001110011" then
-        -- Refetch instructions after SFENCE.VMA.
-        btaken     <= '0';
-        bp_update  <= '0';
-        pipeflush  <= not reduce_or(id_exception);
-        cacheflush <= not reduce_or(id_exception);
-        nxt_pc     <= fallthrough;
+      -- Refetch instructions after SFENCE.VMA.
+      btaken     <= '0';
+      bp_update  <= '0';
+      pipeflush  <= not reduce_or(id_exception);
+      cacheflush <= not reduce_or(id_exception);
+      nxt_pc     <= fallthrough;
     else
-        btaken     <= '0';
-        bp_update  <= '0';
-        pipeflush  <= '0';
-        cacheflush <= '0';
-        nxt_pc     <= fallthrough;
+      btaken     <= '0';
+      bp_update  <= '0';
+      pipeflush  <= '0';
+      cacheflush <= '0';
+      nxt_pc     <= fallthrough;
     end if;
   end process p_resolve_branch;
 
@@ -338,7 +335,7 @@ begin
     if (rstn = '0') then
       bu_flush_o    <= '1';
       bu_cacheflush <= '0';
-      bu_nxt_pc     <= PC_INIT(XLEN-1 downto 0);
+      bu_nxt_pc     <= PC_INIT(XLEN - 1 downto 0);
 
       bu_bp_predict <= "00";
       bu_bp_btaken  <= '0';
@@ -360,7 +357,7 @@ begin
         bu_bp_btaken  <= btaken;
         bu_bp_update  <= bp_update;
         if (bp_update = '1') then
-          bp_history <= (bp_history(BP_GLOBAL_BITS-1 downto 0) & btaken);
+          bp_history <= (bp_history(BP_GLOBAL_BITS - 1 downto 0) & btaken);
         end if;
       end if;
     end if;

@@ -40,33 +40,33 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.pu_riscv_pfpu32_rnd.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_pfpu32_rnd_pkg.all;
 
 -- Round and saturate W, WU, L and LU conversions, preserving RISC-V invalid precedence.
-package pu_riscv_pfpu64_f2i is
+package pu_riscv_pfpu64_f2i_pkg is
 
   ------------------------------------------------------------------------------
   -- Functions
   ------------------------------------------------------------------------------
   -- Return the rounded integer and the applicable exception flags.
-  function fp_to_integer(
+  function fp_to_integer (
     -- The conversion kind specifies integer width and signedness.
     operand : fp_parts_t;
     kind    : std_logic_vector(1 downto 0);
     mode    : fp_mode_t
   ) return fp_result_t;
-end package pu_riscv_pfpu64_f2i;
+end package pu_riscv_pfpu64_f2i_pkg;
 
 -- Implement the datapath operations declared above.
-package body pu_riscv_pfpu64_f2i is
+package body pu_riscv_pfpu64_f2i_pkg is
   ------------------------------------------------------------------------------
   -- Functions
   ------------------------------------------------------------------------------
   -- Round before testing integer range. Invalid conversions saturate
   -- without also raising NX. Both W and WU results sign-extend to XLEN.
-  function fp_to_integer(
+  function fp_to_integer (
     -- The conversion kind specifies integer width and signedness.
     operand : fp_parts_t;
     kind    : std_logic_vector(1 downto 0);
@@ -98,18 +98,18 @@ package body pu_riscv_pfpu64_f2i is
       end if;
     elsif not negative then
       limit(sign_index + 1) := '1';
-      limit := limit - 1;
+      limit                 := limit - 1;
     end if;
     invalid := operand.nan or operand.infinity or operand.exponent >= 64;
-    scaled := shift_left(resize(operand.mantissa, 128), 72);
+    scaled  := shift_left(resize(operand.mantissa, 128), 72);
     if not invalid then
-      scaled := fp_jam(scaled, 122 - operand.exponent);
+      scaled  := fp_jam(scaled, 122 - operand.exponent);
       rounded := fp_round(scaled, operand.polarity, mode);
       invalid := rounded > limit;
     end if;
     if invalid then
       result_bits(68) := '1';
-      rounded := limit;
+      rounded         := limit;
     elsif scaled(1 downto 0) /= 0 then
       result_bits(64) := '1';
     end if;
@@ -122,4 +122,5 @@ package body pu_riscv_pfpu64_f2i is
     end if;
     return result_bits;
   end function fp_to_integer;
-end package body pu_riscv_pfpu64_f2i;
+
+end package body pu_riscv_pfpu64_f2i_pkg;

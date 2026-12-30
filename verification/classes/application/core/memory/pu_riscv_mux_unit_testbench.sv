@@ -179,7 +179,7 @@ module pu_riscv_mux_unit_testbench #(
 
   // Start one bounded scenario for the selected component.
   initial begin : p_run_scenario
-    environment = new(XLEN, 24, 24);
+    environment = new(XLEN, 30, 30);
     if (environment == null) begin
       $fatal(1, "* FAILED: mux environment unavailable");
     end

@@ -61,6 +61,9 @@ package pu_riscv_biu_unit_classes_pkg;
     // Reject malformed checkpoints before passing them to the scoreboard.
     function void capture(input int unsigned position,  // Index in the ordered stream of transactions.
                           input logic [63:0] data);  // Word attached to this transaction.
+      //////////////////////////////////////////////////////////////////////////
+      // Body
+      //////////////////////////////////////////////////////////////////////////
       if (position == 0 || (^data === 1'bx)) begin
         $fatal(1, "* FAILED: invalid checkpoint %0d, value %h", position, data);
       end

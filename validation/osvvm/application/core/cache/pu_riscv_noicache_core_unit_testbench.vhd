@@ -40,9 +40,9 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.pu_riscv_noicache_core_unit_osvvm_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_noicache_core_unit_osvvm_pkg.all;
 
 -- Drive and sample the noicache_core DUT directly at RV32 or RV64.
 entity pu_riscv_noicache_core_unit_testbench is
@@ -70,29 +70,29 @@ architecture test of pu_riscv_noicache_core_unit_testbench is
   signal clk           : std_logic;
   signal if_stall      : std_logic;
   signal if_flush      : std_logic;
-  signal if_nxt_pc     : std_logic_vector(XLEN-1 downto 0);
+  signal if_nxt_pc     : std_logic_vector(XLEN - 1 downto 0);
   signal bu_cacheflush : std_logic;
   signal dcflush_rdy   : std_logic;
   signal st_prv        : std_logic_vector(1 downto 0);
   signal biu_stb_ack   : std_logic;
-  signal biu_adro      : std_logic_vector(PLEN-1 downto 0);
-  signal biu_do        : std_logic_vector(XLEN-1 downto 0);
+  signal biu_adro      : std_logic_vector(PLEN - 1 downto 0);
+  signal biu_do        : std_logic_vector(XLEN - 1 downto 0);
   signal biu_ack       : std_logic;
   signal biu_err       : std_logic;
 
   -- Sample only the component outputs.
   signal if_stall_nxt_pc      : std_logic;
-  signal if_parcel_pc         : std_logic_vector(XLEN-1 downto 0);
-  signal if_parcel            : std_logic_vector(PARCEL_SIZE-1 downto 0);
+  signal if_parcel_pc         : std_logic_vector(XLEN - 1 downto 0);
+  signal if_parcel            : std_logic_vector(PARCEL_SIZE - 1 downto 0);
   signal if_parcel_valid      : std_logic;
   signal if_parcel_misaligned : std_logic;
   signal biu_stb              : std_logic;
-  signal biu_adri             : std_logic_vector(PLEN-1 downto 0);
+  signal biu_adri             : std_logic_vector(PLEN - 1 downto 0);
   signal biu_size             : std_logic_vector(2 downto 0);
   signal biu_type             : std_logic_vector(2 downto 0);
   signal biu_lock             : std_logic;
   signal biu_we               : std_logic;
-  signal biu_di               : std_logic_vector(XLEN-1 downto 0);
+  signal biu_di               : std_logic_vector(XLEN - 1 downto 0);
   signal biu_is_cacheable     : std_logic;
   signal biu_is_instruction   : std_logic;
   signal biu_prv              : std_logic_vector(1 downto 0);
@@ -113,17 +113,18 @@ architecture test of pu_riscv_noicache_core_unit_testbench is
       7 => x"0000000000000003",  -- biu_prv
       8 => x"0000000000000001",  -- biu_is_cacheable
       9 => x"0000000000000000",  -- biu_di
-      10 => x"0000000000000001",  -- biu_is_instruction
-      11 => x"0000000000000000",  -- biu_lock
-      12 => x"0000000000000000",  -- biu_type
-      13 => x"0000000000000001",  -- if_parcel_valid
-      14 => x"0000000000000100",  -- if_parcel_pc
-      15 => x"0000000000F00093",  -- if_parcel(31 downto 0)
-      16 => x"0000000000000000",  -- if_parcel_misaligned
-      17 => x"0000000000000000",  -- if_parcel_valid
+      10 => x"0000000000000001", -- biu_is_instruction
+      11 => x"0000000000000000", -- biu_lock
+      12 => x"0000000000000000", -- biu_type
+      13 => x"0000000000000001", -- if_parcel_valid
+      14 => x"0000000000000100", -- if_parcel_pc
+      15 => x"0000000000F00093", -- if_parcel(31 downto 0)
+      16 => x"0000000000000000", -- if_parcel_misaligned
+      17 => x"0000000000000000", -- if_parcel_valid
       18 => x"0000000000000000"  -- biu_stb
     );
   end function expected_rv32;
+
   -- Ordered reference responses for RV64, independent of the sampled pins.
   function expected_rv64 return expected_array_t is
   begin
@@ -137,17 +138,18 @@ architecture test of pu_riscv_noicache_core_unit_testbench is
       7 => x"0000000000000003",  -- biu_prv
       8 => x"0000000000000001",  -- biu_is_cacheable
       9 => x"0000000000000000",  -- biu_di
-      10 => x"0000000000000001",  -- biu_is_instruction
-      11 => x"0000000000000000",  -- biu_lock
-      12 => x"0000000000000000",  -- biu_type
-      13 => x"0000000000000001",  -- if_parcel_valid
-      14 => x"0000000000000100",  -- if_parcel_pc
-      15 => x"0000000000F00093",  -- if_parcel(31 downto 0)
-      16 => x"0000000000000000",  -- if_parcel_misaligned
-      17 => x"0000000000000000",  -- if_parcel_valid
+      10 => x"0000000000000001", -- biu_is_instruction
+      11 => x"0000000000000000", -- biu_lock
+      12 => x"0000000000000000", -- biu_type
+      13 => x"0000000000000001", -- if_parcel_valid
+      14 => x"0000000000000100", -- if_parcel_pc
+      15 => x"0000000000F00093", -- if_parcel(31 downto 0)
+      16 => x"0000000000000000", -- if_parcel_misaligned
+      17 => x"0000000000000000", -- if_parcel_valid
       18 => x"0000000000000000"  -- biu_stb
     );
   end function expected_rv64;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -203,13 +205,12 @@ begin
 
   -- Own the stimulus, completed samples and expected sequence selection.
   p_verify : process
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- The monitor must supply exactly one value for every oracle entry.
     variable observed : expected_array_t(1 to 18);
-    variable count    : natural                   := 0;
+    variable count    : natural := 0;
 
     ----------------------------------------------------------------------------
     -- Procedures
@@ -227,27 +228,27 @@ begin
     -- Apply directed transactions and capture responses after settling.
     procedure exercise is
     begin
-      rstn <= '0';
-      clk <= '0';
-      if_stall <= '0';
-      if_flush <= '0';
-      if_nxt_pc <= (others => '0');
+      rstn          <= '0';
+      clk           <= '0';
+      if_stall      <= '0';
+      if_flush      <= '0';
+      if_nxt_pc     <= (others => '0');
       bu_cacheflush <= '0';
-      dcflush_rdy <= '0';
-      st_prv <= (others => '0');
-      biu_stb_ack <= '0';
-      biu_adro <= (others => '0');
-      biu_do <= (others => '0');
-      biu_ack <= '0';
-      biu_err <= '0';
+      dcflush_rdy   <= '0';
+      st_prv        <= (others => '0');
+      biu_stb_ack   <= '0';
+      biu_adro      <= (others => '0');
+      biu_do        <= (others => '0');
+      biu_ack       <= '0';
+      biu_err       <= '0';
       tick;
       tick;
-      rstn <= '1';
+      rstn          <= '1';
       wait for 1 ns;
 
       -- Instruction requests stay blocked until the data-side flush completes.
-      if_nxt_pc <= std_logic_vector(to_unsigned(16#100#, XLEN));
-      st_prv <= std_logic_vector(to_unsigned(3, 2));
+      if_nxt_pc   <= std_logic_vector(to_unsigned(16#100#, XLEN));
+      st_prv      <= std_logic_vector(to_unsigned(3, 2));
       wait for 1 ns;
       monitor(biu_stb, observed, count);
       monitor(if_stall_nxt_pc, observed, count);
@@ -267,25 +268,29 @@ begin
       tick;
 
       -- Prime both outstanding address slots, then accept the oldest response.
-      if_nxt_pc <= std_logic_vector(to_unsigned(16#104#, XLEN));
+      if_nxt_pc   <= std_logic_vector(to_unsigned(16#104#, XLEN));
       tick;
       biu_stb_ack <= '0';
-      biu_ack <= '1';
-      biu_do <= std_logic_vector(to_unsigned(16#F00093#, XLEN));
-      biu_adro <= std_logic_vector(to_unsigned(16#100#, PLEN));
+      biu_ack     <= '1';
+      biu_do      <= std_logic_vector(to_unsigned(16#F00093#, XLEN));
+      biu_adro    <= std_logic_vector(to_unsigned(16#100#, PLEN));
       tick;
-      biu_ack <= '0';
+      biu_ack     <= '0';
       wait for 1 ns;
       monitor(if_parcel_valid, observed, count);
       monitor(if_parcel_pc, observed, count);
       monitor(if_parcel(31 downto 0), observed, count);
       monitor(if_parcel_misaligned, observed, count);
-      if_flush <= '1';
+      if_flush    <= '1';
       wait for 1 ns;
       monitor(if_parcel_valid, observed, count);
       monitor(biu_stb, observed, count);
       tick;
     end procedure exercise;
+
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
     exercise;
     if XLEN = 32 then
@@ -298,4 +303,5 @@ begin
     std.env.finish;
     wait;
   end process p_verify;
+
 end architecture test;

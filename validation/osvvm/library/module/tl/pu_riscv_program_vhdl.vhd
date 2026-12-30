@@ -40,9 +40,9 @@
 --   Individual attribution not specified in the original source.
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.vhdl_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.vhdl_pkg.all;
 
 -- Keep the component declaration local to the selected RTL interface.
 architecture native of pu_riscv_program_dut is
@@ -50,8 +50,9 @@ architecture native of pu_riscv_program_dut is
   -- Signals
   ------------------------------------------------------------------------------
   -- Each row is a PMA entry in the VHDL processor interface.
-  signal cfg : std_logic_matrix(3 downto 0)(13 downto 0);
-  signal adr : std_logic_matrix(3 downto 0)(XLEN - 1 downto 0);
+  signal cfg : std_logic_matrix_t(3 downto 0)(13 downto 0);
+  signal adr : std_logic_matrix_t(3 downto 0)(XLEN - 1 downto 0);
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -70,8 +71,8 @@ begin
       PLEN             => XLEN,
       PARCEL_SIZE      => 64,
       MULT_LATENCY     => MULT_LATENCY,
-      HAS_FPU => std_logic'val(2 + HAS_FPU),
-      HAS_MMU => std_logic'val(2 + HAS_MMU),
+      HAS_FPU          => std_logic'val(2 + HAS_FPU),
+      HAS_MMU          => std_logic'val(2 + HAS_MMU),
       IS_RV32E         => '0',
       ICACHE_SIZE      => ICACHE_SIZE,
       DCACHE_SIZE      => DCACHE_SIZE,
@@ -80,8 +81,8 @@ begin
       MTVEC_DEFAULT    => x"0000000080000004"
     )
     port map (
-      HRESETn          => hresetn,
-      HCLK             => hclk,
+      hresetn          => hresetn,
+      hclk             => hclk,
       pma_cfg_i        => cfg,
       pma_adr_i        => adr,
       tl_ins_a_valid   => tl_ins_a_valid,
@@ -137,4 +138,5 @@ begin
       dbg_ack          => dbg_ack,
       dbg_bp           => open
     );
+
 end architecture;

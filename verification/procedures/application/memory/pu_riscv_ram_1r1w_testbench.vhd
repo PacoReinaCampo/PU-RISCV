@@ -40,8 +40,8 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use work.pu_riscv_memory_procedures_pkg.all;
+  use ieee.std_logic_1164.all;
+  use work.pu_riscv_ram_1r1w_procedures_pkg.all;
 
 -- Exercise the 1r1w memory without a processor or bus interface.
 entity pu_riscv_ram_1r1w_testbench is
@@ -68,15 +68,15 @@ architecture test of pu_riscv_ram_1r1w_testbench is
     );
     port (
       -- Clock, reset and component signals used by the directed scenario.
-      rst_ni  : in  std_logic;
-      clk_i   : in  std_logic;
-      waddr_i : in  std_logic_vector(ABITS-1 downto 0);
-      din_i   : in  std_logic_vector(DBITS-1 downto 0);
-      we_i    : in  std_logic;
-      be_i    : in  std_logic_vector((DBITS+7)/8-1 downto 0);
-      raddr_i : in  std_logic_vector(ABITS-1 downto 0);
-      re_i    : in  std_logic;
-      dout_o  : out std_logic_vector(DBITS-1 downto 0)
+      rst_ni  : in    std_logic;
+      clk_i   : in    std_logic;
+      waddr_i : in    std_logic_vector(ABITS - 1 downto 0);
+      din_i   : in    std_logic_vector(DBITS - 1 downto 0);
+      we_i    : in    std_logic;
+      be_i    : in    std_logic_vector((DBITS + 7) / 8 - 1 downto 0);
+      raddr_i : in    std_logic_vector(ABITS - 1 downto 0);
+      re_i    : in    std_logic;
+      dout_o  : out   std_logic_vector(DBITS - 1 downto 0)
     );
   end component pu_riscv_ram_1r1w;
 
@@ -85,17 +85,22 @@ architecture test of pu_riscv_ram_1r1w_testbench is
   ------------------------------------------------------------------------------
   -- Ten-nanosecond clock with requests launched at falling edges.
   signal clk : std_logic := '0';
+
   -- Active-low reset asserted through the initial rising edge.
   signal rst_n : std_logic := '0';
+
   -- The RAM contains eight words with separate address pins on dual-port devices.
   signal addr      : std_logic_vector(2 downto 0) := (others => '0');
   signal read_addr : std_logic_vector(2 downto 0) := (others => '0');
+
   -- Inactive write controls at reset.
-  signal we : std_logic                           := '0';
-  signal be : std_logic_vector(XLEN/8-1 downto 0) := (others => '0');
+  signal we : std_logic                               := '0';
+  signal be : std_logic_vector(XLEN / 8 - 1 downto 0) := (others => '0');
+
   -- Write data and registered response.
-  signal din  : std_logic_vector(XLEN-1 downto 0) := (others => '0');
-  signal dout : std_logic_vector(XLEN-1 downto 0);
+  signal din  : std_logic_vector(XLEN - 1 downto 0) := (others => '0');
+  signal dout : std_logic_vector(XLEN - 1 downto 0);
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -140,4 +145,5 @@ begin
     a_timeout : assert false report "Memory scenario timed out" severity failure;
     wait;
   end process p_timeout;
+
 end architecture test;

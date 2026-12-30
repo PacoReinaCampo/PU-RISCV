@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              Generic BFM slave                                             //
-//              APB4 bus interface                                            //
+//              AMBA4 APB Bus Interface                                       //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -46,17 +46,19 @@ module peripheral_bfm_slave_generic_apb4 #(
   parameter integer PLEN         = 64,
   parameter integer MEMORY_DEPTH = 256
 ) (
-  // Rising-edge clock and active-low asynchronous reset.
+  // Rising bus clock and asynchronous active-low reset.
   input  logic                  hclk,
   input  logic                  hreset_n,
-  // APB4 transfer and response pins.
+  // APB4 selection and control.
   input  logic                  psel,
   input  logic                  penable,
-  input  logic [    PLEN - 1:0] paddr,
-  input  logic [       3 - 1:0] pprot,
   input  logic                  pwrite,
-  input  logic [XLEN / 8 - 1:0] pstrb,
+  input  logic [       3 - 1:0] pprot,
+  // APB4 address, write data and byte strobes.
+  input  logic [    PLEN - 1:0] paddr,
   input  logic [    XLEN - 1:0] pwdata,
+  input  logic [XLEN / 8 - 1:0] pstrb,
+  // APB4 read data and response.
   output logic [    XLEN - 1:0] prdata,
   output logic                  pready,
   output logic                  pslverr
@@ -130,14 +132,17 @@ module peripheral_design_apb4 #(
   // Sample APB setup and access phases on the rising edge.
   input  logic                  pclk,
   input  logic                  presetn,
-  input  logic [PADDR_SIZE-1:0] paddr,
-  input  logic [           1:0] pstrb,
-  input  logic                  pwrite,
-  output logic                  pready,
+  // APB4 selection and control.
   input  logic                  psel,
-  input  logic [PDATA_SIZE-1:0] pwdata,
-  output logic [PDATA_SIZE-1:0] prdata,
   input  logic                  penable,
+  input  logic                  pwrite,
+  // APB4 address, write data and byte strobes.
+  input  logic [PADDR_SIZE-1:0] paddr,
+  input  logic [PDATA_SIZE-1:0] pwdata,
+  input  logic [           1:0] pstrb,
+  // APB4 read data and response.
+  output logic [PDATA_SIZE-1:0] prdata,
+  output logic                  pready,
   output logic                  pslverr
 );
   // Extend the address before converting from legacy word units to bytes.

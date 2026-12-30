@@ -11,7 +11,7 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Interface package                                             --
---              AHB4 interface                                                --
+--              AMBA4 AHB-Lite Bus Interface                                  --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -40,9 +40,9 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use ieee.math_real.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use ieee.math_real.all;
 
 -- Shared definitions for AHB4.
 package peripheral_ahb4_vhdl_pkg is
@@ -63,12 +63,12 @@ package peripheral_ahb4_vhdl_pkg is
 
   -- HSIZE
   -- AHB transfer sizes.
-  constant HSIZE_B8   : std_logic_vector(2 downto 0) := "000";
-  constant HSIZE_B16  : std_logic_vector(2 downto 0) := "001";
-  constant HSIZE_B32  : std_logic_vector(2 downto 0) := "010";
-  constant HSIZE_B64  : std_logic_vector(2 downto 0) := "011";
-  constant HSIZE_B128 : std_logic_vector(2 downto 0) := "100";   -- 4-word line
-  constant HSIZE_B256 : std_logic_vector(2 downto 0) := "101";   -- 8-word line
+  constant HSIZE_B8    : std_logic_vector(2 downto 0) := "000";
+  constant HSIZE_B16   : std_logic_vector(2 downto 0) := "001";
+  constant HSIZE_B32   : std_logic_vector(2 downto 0) := "010";
+  constant HSIZE_B64   : std_logic_vector(2 downto 0) := "011";
+  constant HSIZE_B128  : std_logic_vector(2 downto 0) := "100"; -- 4-word line
+  constant HSIZE_B256  : std_logic_vector(2 downto 0) := "101"; -- 8-word line
   constant HSIZE_B512  : std_logic_vector(2 downto 0) := "110";
   constant HSIZE_B1024 : std_logic_vector(2 downto 0) := "111";
   constant HSIZE_BYTE  : std_logic_vector(2 downto 0) := HSIZE_B8;

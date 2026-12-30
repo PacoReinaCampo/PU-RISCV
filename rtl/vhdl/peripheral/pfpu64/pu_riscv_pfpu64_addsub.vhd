@@ -40,19 +40,19 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.pu_riscv_pfpu32_rnd.all;
-use work.pu_riscv_pfpu32_addsub.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_pfpu32_rnd_pkg.all;
+  use work.pu_riscv_pfpu32_addsub_pkg.all;
 
 -- Retain the complete 106-bit product until cancellation against the third operand.
-package pu_riscv_pfpu64_addsub is
+package pu_riscv_pfpu64_addsub_pkg is
 
   ------------------------------------------------------------------------------
   -- Functions
   ------------------------------------------------------------------------------
   -- Prepare a sum, product or fused operation for the shared accumulator.
-  function fp_addend(
+  function fp_addend (
     -- Product and fused select the terms to combine before rounding.
     lhs      : fp_parts_t;
     rhs      : fp_parts_t;
@@ -62,16 +62,16 @@ package pu_riscv_pfpu64_addsub is
     polarity : std_logic;
     mode     : fp_mode_t
   ) return fp_plan_t;
-end package pu_riscv_pfpu64_addsub;
+end package pu_riscv_pfpu64_addsub_pkg;
 
 -- Implement the datapath operations declared above.
-package body pu_riscv_pfpu64_addsub is
+package body pu_riscv_pfpu64_addsub_pkg is
 
   ------------------------------------------------------------------------------
   -- Functions
   ------------------------------------------------------------------------------
   -- Weight the full product and the aligned addend for one rounding decision.
-  function fp_addend(
+  function fp_addend (
     -- A fused operation uses all three decoded operands.
     lhs      : fp_parts_t;
     rhs      : fp_parts_t;
@@ -96,16 +96,17 @@ package body pu_riscv_pfpu64_addsub is
       -- Retain the product carry when synthesis lowers this unsigned
       -- multiplication to a signed resize with a dedicated sign bit.
       magnitude := shift_left(resize(('0' & lhs.mantissa) * rhs.mantissa, 128), 20);
-      exponent := lhs.exponent + rhs.exponent;
+      exponent  := lhs.exponent + rhs.exponent;
       if not fused then
         return fp_pending(magnitude, exponent, polarity);
       end if;
     else
       magnitude := shift_left(resize(lhs.mantissa, 128), 72);
-      exponent := lhs.exponent;
+      exponent  := lhs.exponent;
     end if;
     other_magnitude := shift_left(resize(addend.mantissa, 128), 72);
 
     return fp_accumulate(magnitude, other_magnitude, exponent, addend.exponent, polarity, addend.polarity, mode);
   end function fp_addend;
-end package body pu_riscv_pfpu64_addsub;
+
+end package body pu_riscv_pfpu64_addsub_pkg;

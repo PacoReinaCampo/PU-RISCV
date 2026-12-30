@@ -40,8 +40,8 @@
 --   Individual attribution not specified in the original source.
 
 library ieee;
-use ieee.std_logic_1164.all;
-use work.pu_riscv_bfm_pkg.all;
+  use ieee.std_logic_1164.all;
+  use work.pu_riscv_bfm_pkg.all;
 
 -- The single scenario process owns the transaction records and scoreboard state.
 package pu_riscv_types_bfm_pkg is
@@ -49,7 +49,10 @@ package pu_riscv_types_bfm_pkg is
   -- Procedures
   ------------------------------------------------------------------------------
   -- Check each stored response and require both variation bins.
-  procedure check_bfm(
+  procedure check_bfm (
+    ----------------------------------------------------------------------------
+    -- Constants
+    ----------------------------------------------------------------------------
     -- Completed read responses in the order observed on the bus.
     constant OBSERVED : in responses_t
   );
@@ -61,7 +64,7 @@ package body pu_riscv_types_bfm_pkg is
   -- Procedures
   ------------------------------------------------------------------------------
   -- Coverage is sampled only after the actual and predicted values agree.
-  procedure check_bfm(
+  procedure check_bfm (
     -- Completed read responses in the order observed on the bus.
     constant OBSERVED : in responses_t
   ) is
@@ -83,4 +86,5 @@ package body pu_riscv_types_bfm_pkg is
     end loop;
     report "Matched BFM reads " & natural'image(sb.samples);
   end procedure check_bfm;
+
 end package body pu_riscv_types_bfm_pkg;

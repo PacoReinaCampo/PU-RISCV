@@ -205,7 +205,6 @@ begin
 
   -- Drive inputs during the low phase, then compare and advance the adapter.
   p_replay : process
-
     ----------------------------------------------------------------------------
     -- Files
     ----------------------------------------------------------------------------
@@ -320,6 +319,9 @@ begin
       end loop;
     end procedure compare;
 
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
     while not endfile(stream) loop
       readline(stream, row);
@@ -338,7 +340,6 @@ begin
           row(idx) := 'Z';
         end if;
       end loop;
-
       read(row, ref_hresetn);
       read(row, ref_axi4_aw_id);
       read(row, ref_axi4_aw_addr);
@@ -477,7 +478,6 @@ begin
       hclk <= '0';
       wait for 1 ns;
     end loop;
-
     assert complete and endfile(stream) report "Truncated trace or data after END" severity failure;
     assert reset_seen and transfers > 0 report "No completed transfers after reset" severity failure;
     report "BUS REPLAY PASSED " & TRACE_FILE & " cycles " & natural'image(cycle) &

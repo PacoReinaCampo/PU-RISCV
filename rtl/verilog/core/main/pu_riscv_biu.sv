@@ -100,8 +100,8 @@ module pu_riscv_biu #(
   parameter PARCEL_SIZE = 32
 ) (
   // External AHB clock and reset.
-  input HRESETn,
-  input HCLK,
+  input hresetn,
+  input hclk,
 
   // Physical memory region configuration.
   input wire [PMA_CNT-1:0][    13:0] pma_cfg_i,
@@ -239,9 +239,9 @@ module pu_riscv_biu #(
 
     .PC_INIT    (PC_INIT),
     .PARCEL_SIZE(PARCEL_SIZE)
-  ) core (
-    .rstn(HRESETn),
-    .clk (HCLK),
+  ) u_core (
+    .rstn(hresetn),
+    .clk (hclk),
 
     .if_stall_nxt_pc     (if_stall_nxt_pc),
     .if_nxt_pc           (if_nxt_pc),
@@ -306,8 +306,8 @@ module pu_riscv_biu #(
 
     .TECHNOLOGY(TECHNOLOGY)
   ) u_imem_ctrl (
-    .rst_ni(HRESETn),
-    .clk_i (HCLK),
+    .rst_ni(hresetn),
+    .clk_i (hclk),
 
     .pma_cfg_i(pma_cfg_i),
     .pma_adr_i(pma_adr_i),
@@ -365,8 +365,8 @@ module pu_riscv_biu #(
 
     .TECHNOLOGY(TECHNOLOGY)
   ) u_dmem_ctrl (
-    .rst_ni(HRESETn),
-    .clk_i (HCLK),
+    .rst_ni(hresetn),
+    .clk_i (hclk),
 
     .pma_cfg_i(pma_cfg_i),
     .pma_adr_i(pma_adr_i),

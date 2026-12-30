@@ -1,14 +1,57 @@
 ROOT_DIR := $(abspath ../../../../../../../../..)
 LEVEL_MULTI := 1
+# Isolate directed tests from the existing component regression.
+ifeq ($(filter check-bridges,$(MAKECMDGOALS)),)
 include Makefile.regression
+else
+SHELL := /bin/bash
+.SHELLFLAGS := -eu -o pipefail -c
+.ONESHELL:
+XLEN ?= 32
+SIM ?= iverilog
+RTL := $(ROOT_DIR)/rtl/verilog
+LOCAL_METHOD := $(ROOT_DIR)/verification/tasks
+APPLICATION := $(LOCAL_METHOD)/application/bridge
+SUPPORT := $(LOCAL_METHOD)/library/bridge
+BRIDGES := riscv_tl2ahb riscv_tl2apb riscv_tl2axi riscv_tl2bb riscv_tl2wb
+BRIDGE ?= $(BRIDGES)
+ifneq ($(filter-out $(BRIDGES),$(BRIDGE)),)
+$(error Expected a bridge from $(BRIDGES))
+endif
+ifeq ($(strip $(BRIDGE)),)
+$(error No bridge selected)
+endif
 
-# Run independent directed tests with the native simulator and isolated products.
 .PHONY: check-bridges
 check-bridges:
-	@set -eu; case "$(XLEN)" in 32|64) ;; *) echo "Invalid XLEN"; exit 2 ;; esac; \
-	dir=$$(mktemp -d); trap 'rm -rf -- "$$dir"' EXIT; cd "$$dir"; \
-	for unit in riscv_tl2ahb riscv_tl2apb riscv_tl2axi riscv_tl2bb riscv_tl2wb; do \
-	  top=$${unit}_testbench; mkdir "$$unit"; cd "$$unit"; \
-	  iverilog -g2012 -s "$$top" -P"$$top.XLEN=$(XLEN)" -o dut "$(ROOT_DIR)/rtl/verilog/bridge/$$unit.sv" "$(ROOT_DIR)/verification/tasks/application/bridge/$$top.sv"; timeout 30 vvp -N dut >result.log 2>&1 || { cat result.log; exit 1; }; \
-	  grep -F "PASS $$top XLEN=$(XLEN) transactions=5" result.log; cd ..; \
+	@case "$(XLEN)" in 32|64) ;; *) echo "Invalid XLEN"; exit 2 ;; esac
+	case "$(SIM)" in msim|vivado|iverilog) ;; *) echo "Use msim or vivado or iverilog for tasks with verilog RTL"; exit 2 ;; esac
+	dir=$$(mktemp -d)
+	trap 'rm -rf -- "$$dir"' EXIT
+	cd "$$dir"
+	case "$(SIM)" in
+	  msim) source "$(ROOT_DIR)/settings64_msim.sh"; vlib work ;;
+	  vivado) source "$(ROOT_DIR)/settings64_vivado.sh" ;;
+	esac
+	for unit in $(BRIDGE); do
+	  top=$${unit}_testbench
+	  rtl=("$(RTL)/bridge/$$unit.sv")
+	  marker="PASS $$top XLEN=$(XLEN) transactions=5"
+	  tb="$(APPLICATION)/$$top.sv"
+	  echo "verification/tasks DUT=$$unit RTL=verilog XLEN=$(XLEN) SIM=$(SIM)"
+	  case "$(SIM)" in
+	    iverilog)
+	      iverilog -g2012 -I"$(SUPPORT)" -s "$$top" -P"$$top.XLEN=$(XLEN)" -o dut "$${rtl[@]}" "$$tb"
+	      timeout 60 vvp -N dut >result.log 2>&1 || { cat result.log; exit 1; } ;;
+	    msim)
+	      vlog -quiet -sv "+incdir+$(SUPPORT)" "$${rtl[@]}" "$$tb"
+	      timeout 120 vsim -c -onfinish exit +notimingchecks -gXLEN=$(XLEN) "$$top" -do 'run -all; quit -f' >result.log 2>&1 || { cat result.log; exit 1; } ;;
+	    vivado)
+	      xvlog -sv -i "$(SUPPORT)" "$${rtl[@]}" "$$tb"
+	      xelab -timescale 1ns/1ps -generic_top XLEN=$(XLEN) "$$top" -s "$$top"
+	      timeout 120 xsim "$$top" -runall >result.log 2>&1 || { cat result.log; exit 1; } ;;
+	  esac
+	  if grep -Ei '([*][*] (Error|Fatal|Failure):|^ERROR:|[*] FAILED)' result.log; then exit 1; fi
+	  grep -F "$$marker" result.log || { cat result.log; exit 1; }
 	done
+endif

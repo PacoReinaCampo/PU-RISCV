@@ -44,7 +44,14 @@
 
 // Check processor writebacks and accepted host completions.
 module pu_riscv_observer (
-  `include "peripheral_interface.sv"
+  // Sample retirement and host completion on the rising edge.
+  input wire        clk_i,
+  input wire        rst_ni,
+  input wire        valid_i,
+  input wire [63:0] pc_i,
+  input wire [31:0] instr_i,
+  input wire        done_i,
+  input wire [31:0] status_i
 );
   `include "peripheral_test.sv"
 endmodule

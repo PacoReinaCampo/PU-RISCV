@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              Processor bus wrapper                                         //
-//              AXI4 bus interface                                            //
+//              AMBA4 AXI4 Bus Interface                                      //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -115,16 +115,15 @@ module pu_riscv_axi4 #(
   // Instruction fetch parcel width in bits.
   parameter PARCEL_SIZE = 32
 ) (
-  // Active-low reset for the bus interface.
-  input HRESETn,
-  // Clock for the processor and memory links.
-  input HCLK,
+  // Rising bus clock and asynchronous active-low reset.
+  input hclk,
+  input hresetn,
 
   // Physical memory attributes and region boundaries.
   input wire [PMA_CNT-1:0][    13:0] pma_cfg_i,
   input wire [PMA_CNT-1:0][XLEN-1:0] pma_adr_i,
 
-  // AXI4 instruction
+  // Instruction AXI4 write address.
   output reg  [AXI_ID_WIDTH    -1:0] axi4_ins_aw_id,
   output reg  [AXI_ADDR_WIDTH  -1:0] axi4_ins_aw_addr,
   output reg  [                 7:0] axi4_ins_aw_len,
@@ -138,8 +137,20 @@ module pu_riscv_axi4 #(
   output reg  [AXI_USER_WIDTH  -1:0] axi4_ins_aw_user,
   output reg                         axi4_ins_aw_valid,
   input  wire                        axi4_ins_aw_ready,
-
-  // AXI read address channel.
+  // Instruction AXI4 write data.
+  output reg  [AXI_DATA_WIDTH  -1:0] axi4_ins_w_data,
+  output reg  [AXI_STRB_WIDTH  -1:0] axi4_ins_w_strb,
+  output reg                         axi4_ins_w_last,
+  output reg  [AXI_USER_WIDTH  -1:0] axi4_ins_w_user,
+  output reg                         axi4_ins_w_valid,
+  input  wire                        axi4_ins_w_ready,
+  // Instruction AXI4 write response.
+  input  wire [AXI_ID_WIDTH    -1:0] axi4_ins_b_id,
+  input  wire [                 1:0] axi4_ins_b_resp,
+  input  wire [AXI_USER_WIDTH  -1:0] axi4_ins_b_user,
+  input  wire                        axi4_ins_b_valid,
+  output reg                         axi4_ins_b_ready,
+  // Instruction AXI4 read address.
   output reg  [AXI_ID_WIDTH    -1:0] axi4_ins_ar_id,
   output reg  [AXI_ADDR_WIDTH  -1:0] axi4_ins_ar_addr,
   output reg  [                 7:0] axi4_ins_ar_len,
@@ -153,16 +164,7 @@ module pu_riscv_axi4 #(
   output reg  [AXI_USER_WIDTH  -1:0] axi4_ins_ar_user,
   output reg                         axi4_ins_ar_valid,
   input  wire                        axi4_ins_ar_ready,
-
-  // AXI write data channel.
-  output reg  [AXI_DATA_WIDTH  -1:0] axi4_ins_w_data,
-  output reg  [AXI_STRB_WIDTH  -1:0] axi4_ins_w_strb,
-  output reg                         axi4_ins_w_last,
-  output reg  [AXI_USER_WIDTH  -1:0] axi4_ins_w_user,
-  output reg                         axi4_ins_w_valid,
-  input  wire                        axi4_ins_w_ready,
-
-  // AXI read response channel.
+  // Instruction AXI4 read data.
   input  wire [AXI_ID_WIDTH    -1:0] axi4_ins_r_id,
   input  wire [AXI_DATA_WIDTH  -1:0] axi4_ins_r_data,
   input  wire [                 1:0] axi4_ins_r_resp,
@@ -171,14 +173,7 @@ module pu_riscv_axi4 #(
   input  wire                        axi4_ins_r_valid,
   output reg                         axi4_ins_r_ready,
 
-  // AXI write response channel.
-  input  wire [AXI_ID_WIDTH    -1:0] axi4_ins_b_id,
-  input  wire [                 1:0] axi4_ins_b_resp,
-  input  wire [AXI_USER_WIDTH  -1:0] axi4_ins_b_user,
-  input  wire                        axi4_ins_b_valid,
-  output reg                         axi4_ins_b_ready,
-
-  // AXI4 data
+  // Data AXI4 write address.
   output reg  [AXI_ID_WIDTH    -1:0] axi4_dat_aw_id,
   output reg  [AXI_ADDR_WIDTH  -1:0] axi4_dat_aw_addr,
   output reg  [                 7:0] axi4_dat_aw_len,
@@ -192,8 +187,20 @@ module pu_riscv_axi4 #(
   output reg  [AXI_USER_WIDTH  -1:0] axi4_dat_aw_user,
   output reg                         axi4_dat_aw_valid,
   input  wire                        axi4_dat_aw_ready,
-
-  // AXI read address channel.
+  // Data AXI4 write data.
+  output reg  [AXI_DATA_WIDTH  -1:0] axi4_dat_w_data,
+  output reg  [AXI_STRB_WIDTH  -1:0] axi4_dat_w_strb,
+  output reg                         axi4_dat_w_last,
+  output reg  [AXI_USER_WIDTH  -1:0] axi4_dat_w_user,
+  output reg                         axi4_dat_w_valid,
+  input  wire                        axi4_dat_w_ready,
+  // Data AXI4 write response.
+  input  wire [AXI_ID_WIDTH    -1:0] axi4_dat_b_id,
+  input  wire [                 1:0] axi4_dat_b_resp,
+  input  wire [AXI_USER_WIDTH  -1:0] axi4_dat_b_user,
+  input  wire                        axi4_dat_b_valid,
+  output reg                         axi4_dat_b_ready,
+  // Data AXI4 read address.
   output reg  [AXI_ID_WIDTH    -1:0] axi4_dat_ar_id,
   output reg  [AXI_ADDR_WIDTH  -1:0] axi4_dat_ar_addr,
   output reg  [                 7:0] axi4_dat_ar_len,
@@ -207,16 +214,7 @@ module pu_riscv_axi4 #(
   output reg  [AXI_USER_WIDTH  -1:0] axi4_dat_ar_user,
   output reg                         axi4_dat_ar_valid,
   input  wire                        axi4_dat_ar_ready,
-
-  // AXI write data channel.
-  output reg  [AXI_DATA_WIDTH  -1:0] axi4_dat_w_data,
-  output reg  [AXI_STRB_WIDTH  -1:0] axi4_dat_w_strb,
-  output reg                         axi4_dat_w_last,
-  output reg  [AXI_USER_WIDTH  -1:0] axi4_dat_w_user,
-  output reg                         axi4_dat_w_valid,
-  input  wire                        axi4_dat_w_ready,
-
-  // AXI read response channel.
+  // Data AXI4 read data.
   input  wire [AXI_ID_WIDTH    -1:0] axi4_dat_r_id,
   input  wire [AXI_DATA_WIDTH  -1:0] axi4_dat_r_data,
   input  wire [                 1:0] axi4_dat_r_resp,
@@ -224,13 +222,6 @@ module pu_riscv_axi4 #(
   input  wire [AXI_USER_WIDTH  -1:0] axi4_dat_r_user,
   input  wire                        axi4_dat_r_valid,
   output reg                         axi4_dat_r_ready,
-
-  // AXI write response channel.
-  input  wire [AXI_ID_WIDTH    -1:0] axi4_dat_b_id,
-  input  wire [                 1:0] axi4_dat_b_resp,
-  input  wire [AXI_USER_WIDTH  -1:0] axi4_dat_b_user,
-  input  wire                        axi4_dat_b_valid,
-  output reg                         axi4_dat_b_ready,
 
   // External interrupt sources.
   input       ext_nmi,
@@ -368,9 +359,9 @@ module pu_riscv_axi4 #(
 
     .PC_INIT    (PC_INIT),
     .PARCEL_SIZE(PARCEL_SIZE)
-  ) core (
-    .rstn(HRESETn),
-    .clk (HCLK),
+  ) u_core (
+    .rstn(hresetn),
+    .clk (hclk),
 
     .if_stall_nxt_pc     (if_stall_nxt_pc),
     .if_nxt_pc           (if_nxt_pc),
@@ -435,8 +426,8 @@ module pu_riscv_axi4 #(
 
     .TECHNOLOGY(TECHNOLOGY)
   ) u_imem_ctrl (
-    .rst_ni(HRESETn),
-    .clk_i (HCLK),
+    .rst_ni(hresetn),
+    .clk_i (hclk),
 
     .pma_cfg_i(pma_cfg_i),
     .pma_adr_i(pma_adr_i),
@@ -494,8 +485,8 @@ module pu_riscv_axi4 #(
 
     .TECHNOLOGY(TECHNOLOGY)
   ) u_dmem_ctrl (
-    .rst_ni(HRESETn),
-    .clk_i (HCLK),
+    .rst_ni(hresetn),
+    .clk_i (hclk),
 
     .pma_cfg_i(pma_cfg_i),
     .pma_adr_i(pma_adr_i),
@@ -549,9 +540,9 @@ module pu_riscv_axi4 #(
 
     .AHB_ADDR_WIDTH(AHB_ADDR_WIDTH),
     .AHB_DATA_WIDTH(AHB_DATA_WIDTH)
-  ) ibiu (
-    .HRESETn(HRESETn),
-    .HCLK   (HCLK),
+  ) u_ibiu (
+    .hresetn(hresetn),
+    .hclk   (hclk),
 
     // AXI4 instruction
     .axi4_aw_id    (axi4_ins_aw_id),
@@ -632,9 +623,9 @@ module pu_riscv_axi4 #(
 
     .AHB_ADDR_WIDTH(AHB_ADDR_WIDTH),
     .AHB_DATA_WIDTH(AHB_DATA_WIDTH)
-  ) dbiu (
-    .HRESETn(HRESETn),
-    .HCLK   (HCLK),
+  ) u_dbiu (
+    .hresetn(hresetn),
+    .hclk   (hclk),
 
     // AXI4 data
     .axi4_aw_id    (axi4_dat_aw_id),

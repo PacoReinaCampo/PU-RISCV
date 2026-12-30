@@ -40,68 +40,70 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.vhdl_pkg.std_logic_matrix;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.vhdl_pkg.std_logic_matrix_t;
 
 -- Bind the VHDL implementation and verify the build selection.
 architecture vhdl_target of pu_riscv_rf_unit_dut is
-    ----------------------------------------------------------------------------
-    -- Components
-    ----------------------------------------------------------------------------
-    component pu_riscv_rf is
-      generic (
-        -- Match the word width and implementation parameters to the selected DUT.
-        XLEN    : integer;
-        AR_BITS : integer;
-        RDPORTS : integer;
-        WRPORTS : integer
-      );
-      port (
-        -- The selected DUT and the stimulus process share these reset, clock and data pins.
-        rstn       : in  std_logic;
-        clk        : in  std_logic;
-        rf_src1    : in  std_logic_matrix(RDPORTS-1 downto 0)(AR_BITS-1 downto 0);
-        rf_src2    : in  std_logic_matrix(RDPORTS-1 downto 0)(AR_BITS-1 downto 0);
-        rf_srcv1   : out std_logic_matrix(RDPORTS-1 downto 0)(XLEN-1 downto 0);
-        rf_srcv2   : out std_logic_matrix(RDPORTS-1 downto 0)(XLEN-1 downto 0);
-        rf_dst     : in  std_logic_matrix(WRPORTS-1 downto 0)(AR_BITS-1 downto 0);
-        rf_dstv    : in  std_logic_matrix(WRPORTS-1 downto 0)(XLEN-1 downto 0);
-        rf_we      : in  std_logic_vector(WRPORTS-1 downto 0);
-        du_stall   : in  std_logic;
-        du_we_rf   : in  std_logic;
-        du_dato    : in  std_logic_vector(XLEN-1 downto 0);
-        du_dati_rf : out std_logic_vector(XLEN-1 downto 0);
-        du_addr    : in  std_logic_vector(11 downto 0)
-      );
-    end component pu_riscv_rf;
+  ------------------------------------------------------------------------------
+  -- Components
+  ------------------------------------------------------------------------------
+  component pu_riscv_rf is
+    generic (
+      -- Match the word width and implementation parameters to the selected DUT.
+      XLEN    : integer;
+      AR_BITS : integer;
+      RDPORTS : integer;
+      WRPORTS : integer
+    );
+    port (
+      -- The selected DUT and the stimulus process share these reset, clock and data pins.
+      rstn       : in    std_logic;
+      clk        : in    std_logic;
+      rf_src1    : in    std_logic_matrix_t(RDPORTS - 1 downto 0)(AR_BITS - 1 downto 0);
+      rf_src2    : in    std_logic_matrix_t(RDPORTS - 1 downto 0)(AR_BITS - 1 downto 0);
+      rf_srcv1   : out   std_logic_matrix_t(RDPORTS - 1 downto 0)(XLEN - 1 downto 0);
+      rf_srcv2   : out   std_logic_matrix_t(RDPORTS - 1 downto 0)(XLEN - 1 downto 0);
+      rf_dst     : in    std_logic_matrix_t(WRPORTS - 1 downto 0)(AR_BITS - 1 downto 0);
+      rf_dstv    : in    std_logic_matrix_t(WRPORTS - 1 downto 0)(XLEN - 1 downto 0);
+      rf_we      : in    std_logic_vector(WRPORTS - 1 downto 0);
+      du_stall   : in    std_logic;
+      du_we_rf   : in    std_logic;
+      du_dato    : in    std_logic_vector(XLEN - 1 downto 0);
+      du_dati_rf : out   std_logic_vector(XLEN - 1 downto 0);
+      du_addr    : in    std_logic_vector(11 downto 0)
+    );
+  end component pu_riscv_rf;
+
 begin
-    ----------------------------------------------------------------------------
-    -- Body
-    ----------------------------------------------------------------------------
-    assert RTL_VHDL report "Wrong RTL selected" severity failure;
-    -- Connect the selected RTL implementation to the test interface.
-    u_dut : pu_riscv_rf
-      generic map (
-        XLEN    => XLEN,
-        AR_BITS => AR_BITS,
-        RDPORTS => RDPORTS,
-        WRPORTS => WRPORTS
-      )
-      port map (
-        rstn       => rstn,
-        clk        => clk,
-        rf_src1    => rf_src1,
-        rf_src2    => rf_src2,
-        rf_srcv1   => rf_srcv1,
-        rf_srcv2   => rf_srcv2,
-        rf_dst     => rf_dst,
-        rf_dstv    => rf_dstv,
-        rf_we      => rf_we,
-        du_stall   => du_stall,
-        du_we_rf   => du_we_rf,
-        du_dato    => du_dato,
-        du_dati_rf => du_dati_rf,
-        du_addr    => du_addr
-      );
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
+  assert RTL_VHDL report "Wrong RTL selected" severity failure;
+  -- Connect the selected RTL implementation to the test interface.
+  u_dut : pu_riscv_rf
+    generic map (
+      XLEN    => XLEN,
+      AR_BITS => AR_BITS,
+      RDPORTS => RDPORTS,
+      WRPORTS => WRPORTS
+    )
+    port map (
+      rstn       => rstn,
+      clk        => clk,
+      rf_src1    => rf_src1,
+      rf_src2    => rf_src2,
+      rf_srcv1   => rf_srcv1,
+      rf_srcv2   => rf_srcv2,
+      rf_dst     => rf_dst,
+      rf_dstv    => rf_dstv,
+      rf_we      => rf_we,
+      du_stall   => du_stall,
+      du_we_rf   => du_we_rf,
+      du_dato    => du_dato,
+      du_dati_rf => du_dati_rf,
+      du_addr    => du_addr
+    );
+
 end architecture vhdl_target;

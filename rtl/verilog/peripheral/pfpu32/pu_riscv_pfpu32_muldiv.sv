@@ -48,6 +48,9 @@ package pu_riscv_pfpu32_muldiv_pkg;
   function automatic [47:0] fp_product24(input logic [23:0] a,  // Left significand with its implicit bit.
                                          input logic [23:0] b  // Right significand with its implicit bit.
                                            );
+    ////////////////////////////////////////////////////////////////////////////
+    // Variables
+    ////////////////////////////////////////////////////////////////////////////
     // Split each 24-bit operand into a low 16-bit limb and a high 8-bit limb.
     logic [31:0] albl;
     logic [23:0] albh;

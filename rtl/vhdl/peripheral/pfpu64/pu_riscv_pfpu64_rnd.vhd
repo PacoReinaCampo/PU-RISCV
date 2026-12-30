@@ -40,18 +40,18 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.pu_riscv_pfpu32_rnd.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_pfpu32_rnd_pkg.all;
 
 -- Round a normalized product or quotient once, including underflow at the normal boundary.
-package pu_riscv_pfpu64_rnd is
+package pu_riscv_pfpu64_rnd_pkg is
 
   ------------------------------------------------------------------------------
   -- Functions
   ------------------------------------------------------------------------------
   -- Pack binary64 fields or select the narrow result encoder.
-  function fp_encode(
+  function fp_encode (
     -- The exponent is already biased and the fraction excludes the implicit bit.
     fmt      : fp_format_t;
     polarity : std_logic;
@@ -60,7 +60,7 @@ package pu_riscv_pfpu64_rnd is
   ) return fp_bits_t;
 
   -- Normalize and round the retained magnitude to the requested format.
-  function fp_pack(
+  function fp_pack (
     -- Retain the signed scale and effective rounding mode until the final encoding.
     value    : fp_wide_t;
     exponent : integer;
@@ -68,15 +68,15 @@ package pu_riscv_pfpu64_rnd is
     mode     : fp_mode_t;
     fmt      : fp_format_t
   ) return fp_result_t;
-end package pu_riscv_pfpu64_rnd;
+end package pu_riscv_pfpu64_rnd_pkg;
 
 -- Implement the datapath operations declared above.
-package body pu_riscv_pfpu64_rnd is
+package body pu_riscv_pfpu64_rnd_pkg is
   ------------------------------------------------------------------------------
   -- Functions
   ------------------------------------------------------------------------------
   -- Assemble the sign, exponent and stored fraction into a register payload.
-  function fp_encode(
+  function fp_encode (
     -- The exponent is already biased and the fraction excludes the implicit bit.
     fmt      : fp_format_t;
     polarity : std_logic;
@@ -102,7 +102,7 @@ package body pu_riscv_pfpu64_rnd is
 
   -- The exponent describes bit 124. Normalize once after cancellation or
   -- product carry, then round the exact value directly to the target format.
-  function fp_pack(
+  function fp_pack (
     -- Retain the signed scale and effective rounding mode until the final encoding.
     value    : fp_wide_t;
     exponent : integer;
@@ -114,10 +114,10 @@ package body pu_riscv_pfpu64_rnd is
     -- Variables
     ----------------------------------------------------------------------------
     -- Track normalization, rounding carry and tininess after rounding.
-    variable result_bits   : fp_result_t                 := (others => '0');
-    variable leading       : natural range 0 to 127      := 0;
+    variable result_bits   : fp_result_t             := (others => '0');
+    variable leading       : natural range 0 to 127  := 0;
     variable unbiased      : integer range -8192 to 8191;
-    variable biased        : integer range 0 to 2047     := 0;
+    variable biased        : integer range 0 to 2047 := 0;
     variable fraction_bits : natural range 10 to 52;
     variable bias          : natural range 15 to 1023;
     variable aligned       : fp_wide_t;
@@ -127,7 +127,7 @@ package body pu_riscv_pfpu64_rnd is
     ----------------------------------------------------------------------------
     -- Body
     ----------------------------------------------------------------------------
-    bias := fp_bias(fmt);
+    bias          := fp_bias(fmt);
     fraction_bits := fp_fraction_bits(fmt);
     if value = 0 then
       result_bits(63 downto 0) := fp_encode(fmt, polarity, 0, (others => '0'));
@@ -139,20 +139,20 @@ package body pu_riscv_pfpu64_rnd is
       end if;
     end loop;
     unbiased := exponent + leading - 124;
-    aligned := fp_normalize(value, 127 - leading);
-    aligned := fp_jam(aligned, 125 - fraction_bits);
-    tiny := unbiased < -bias;
+    aligned  := fp_normalize(value, 127 - leading);
+    aligned  := fp_jam(aligned, 125 - fraction_bits);
+    tiny     := unbiased < -bias;
     if unbiased < 1 - bias then
       if unbiased = -bias then
         rounded := fp_round(aligned, polarity, mode);
-        tiny := rounded(fraction_bits + 1) = '0';
+        tiny    := rounded(fraction_bits + 1) = '0';
       end if;
-      aligned := fp_jam(aligned, 1 - bias - unbiased);
+      aligned  := fp_jam(aligned, 1 - bias - unbiased);
       unbiased := 1 - bias;
     end if;
     rounded := fp_round(aligned, polarity, mode);
     if rounded(fraction_bits + 1) = '1' then
-      rounded := shift_right(rounded, 1);
+      rounded  := shift_right(rounded, 1);
       unbiased := unbiased + 1;
     end if;
     if unbiased > bias then
@@ -177,4 +177,5 @@ package body pu_riscv_pfpu64_rnd is
     end if;
     return result_bits;
   end function fp_pack;
-end package body pu_riscv_pfpu64_rnd;
+
+end package body pu_riscv_pfpu64_rnd_pkg;

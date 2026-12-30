@@ -40,57 +40,59 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- Bind the VERILOG implementation and verify the build selection.
 architecture verilog_target of pu_riscv_divider_unit_dut is
-    ----------------------------------------------------------------------------
-    -- Components
-    ----------------------------------------------------------------------------
-    component pu_riscv_divider is
-      generic (
-        -- Match the word width and implementation parameters to the selected DUT.
-        XLEN : integer;
-        ILEN : integer
-      );
-      port (
-        -- The selected DUT and the stimulus process share these reset, clock and data pins.
-        rstn       : in  std_logic;
-        clk        : in  std_logic;
-        ex_stall   : in  std_logic;
-        div_stall  : out std_logic;
-        id_bubble  : in  std_logic;
-        id_instr   : in  std_logic_vector(ILEN-1 downto 0);
-        opa        : in  std_logic_vector(XLEN-1 downto 0);
-        opb        : in  std_logic_vector(XLEN-1 downto 0);
-        st_xlen    : in  std_logic_vector(1 downto 0);
-        div_bubble : out std_logic;
-        div_r      : out std_logic_vector(XLEN-1 downto 0)
-      );
-    end component pu_riscv_divider;
+  ------------------------------------------------------------------------------
+  -- Components
+  ------------------------------------------------------------------------------
+  component pu_riscv_divider is
+    generic (
+      -- Match the word width and implementation parameters to the selected DUT.
+      XLEN : integer;
+      ILEN : integer
+    );
+    port (
+      -- The selected DUT and the stimulus process share these reset, clock and data pins.
+      rstn       : in    std_logic;
+      clk        : in    std_logic;
+      ex_stall   : in    std_logic;
+      div_stall  : out   std_logic;
+      id_bubble  : in    std_logic;
+      id_instr   : in    std_logic_vector(ILEN - 1 downto 0);
+      opa        : in    std_logic_vector(XLEN - 1 downto 0);
+      opb        : in    std_logic_vector(XLEN - 1 downto 0);
+      st_xlen    : in    std_logic_vector(1 downto 0);
+      div_bubble : out   std_logic;
+      div_r      : out   std_logic_vector(XLEN - 1 downto 0)
+    );
+  end component pu_riscv_divider;
+
 begin
-    ----------------------------------------------------------------------------
-    -- Body
-    ----------------------------------------------------------------------------
-    assert not RTL_VHDL report "Wrong RTL selected" severity failure;
-    -- Connect the selected RTL implementation to the test interface.
-    u_dut : pu_riscv_divider
-      generic map (
-        XLEN => XLEN,
-        ILEN => ILEN
-      )
-      port map (
-        rstn       => rstn,
-        clk        => clk,
-        ex_stall   => ex_stall,
-        div_stall  => div_stall,
-        id_bubble  => id_bubble,
-        id_instr   => id_instr,
-        opa        => op_a,
-        opb        => op_b,
-        st_xlen    => st_xlen,
-        div_bubble => div_bubble,
-        div_r      => div_r
-      );
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
+  assert not RTL_VHDL report "Wrong RTL selected" severity failure;
+  -- Connect the selected RTL implementation to the test interface.
+  u_dut : pu_riscv_divider
+    generic map (
+      XLEN => XLEN,
+      ILEN => ILEN
+    )
+    port map (
+      rstn       => rstn,
+      clk        => clk,
+      ex_stall   => ex_stall,
+      div_stall  => div_stall,
+      id_bubble  => id_bubble,
+      id_instr   => id_instr,
+      opa        => op_a,
+      opb        => op_b,
+      st_xlen    => st_xlen,
+      div_bubble => div_bubble,
+      div_r      => div_r
+    );
+
 end architecture verilog_target;

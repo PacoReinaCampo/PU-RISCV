@@ -66,7 +66,7 @@ module pu_riscv_memory_model_tl #(
   // Active-low reset for the bus interface.
   input hreset_n,
 
-  input  wire [1:0]                   tl_a_valid,
+  input  wire [1:0]                   tl_a_valid,    // TileLink request channel.
   output wire [1:0]                   tl_a_ready,
   input  wire [1:0][             2:0] tl_a_opcode,
   input  wire [1:0][             2:0] tl_a_param,
@@ -76,7 +76,7 @@ module pu_riscv_memory_model_tl #(
   input  wire [1:0][      XLEN/8-1:0] tl_a_mask,
   input  wire [1:0][        XLEN-1:0] tl_a_data,
   input  wire [1:0]                   tl_a_corrupt,
-  output wire [1:0]                   tl_d_valid,
+  output wire [1:0]                   tl_d_valid,    // TileLink response channel.
   input  wire [1:0]                   tl_d_ready,
   output wire [1:0][             2:0] tl_d_opcode,
   output wire [1:0][             1:0] tl_d_param,
@@ -259,19 +259,22 @@ module pu_riscv_memory_model_tl #(
   // Each CPU link has a private response slot and shares the same RAM.
   // Concurrent reads see the word before any writes on the same edge.
   for (genvar p = 0; p < 2; p = p + 1) begin : gen_link
-    logic                      pending;
-    integer                    delay_count;
-    logic   [             2:0] size;
-    logic   [AXI_ID_WIDTH-1:0] source;
-    logic   [        XLEN-1:0] data;
-    logic                      denied;
-    logic                      reading;
-    wire    [        PLEN-1:0] addr = tl_a_address[p];
-    wire    [        PLEN-1:0] bytes = PLEN'(1) << tl_a_size[p];
-    wire    [  WORD_BYTES-1:0] lanes = ~({WORD_BYTES{1'b1}} << bytes) << (addr % WORD_BYTES);
-    wire                       is_read = tl_a_opcode[p] == 3'd4;
-    wire                       is_partial = tl_a_opcode[p] == 3'd1;
-    wire                       legal;
+    logic pending;
+    integer delay_count;  // Count outstanding wait cycles in the memory model.
+    logic [2:0] size;
+    logic [AXI_ID_WIDTH-1:0] source;
+    logic [XLEN-1:0] data;
+    logic denied;
+    logic reading;
+    // Address presented on this TileLink request channel.
+    wire [PLEN-1:0] addr = tl_a_address[p];
+    // Convert the logarithmic request size to a byte count.
+    wire [PLEN-1:0] bytes = PLEN'(1) << tl_a_size[p];
+    // Byte enables associated with this transfer.
+    wire [WORD_BYTES-1:0] lanes = ~({WORD_BYTES{1'b1}} << bytes) << (addr % WORD_BYTES);
+    wire is_read = tl_a_opcode[p] == 3'd4;  // Select the read response for this transfer.
+    wire is_partial = tl_a_opcode[p] == 3'd1;  // Distinguish a masked write from a full-word write.
+    wire legal;
     assign
       legal = (is_read || is_partial || tl_a_opcode[p] == 3'd0) && !tl_a_corrupt[p] && tl_a_param[p] == 0 && bytes <=
       WORD_BYTES && (addr & (bytes - 1'b1)) == 0 && (is_partial ? (tl_a_mask[p] & ~lanes) == 0 : tl_a_mask[p] == lanes);
@@ -287,6 +290,7 @@ module pu_riscv_memory_model_tl #(
     assign tl_d_corrupt[p] = denied && reading;
     assign tl_d_data[p]    = data;
 
+    // Track the TileLink response until the initiator accepts it.
     always @(posedge hclk or negedge hreset_n) begin : p_respond
       if (!hreset_n) begin
         pending     <= 1'b0;

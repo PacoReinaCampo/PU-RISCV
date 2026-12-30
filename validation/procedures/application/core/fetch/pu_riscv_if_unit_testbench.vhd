@@ -40,9 +40,9 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.pu_riscv_if_unit_procedures_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_if_unit_procedures_pkg.all;
 
 -- Drive and sample the if DUT directly at RV32 or RV64.
 entity pu_riscv_if_unit_testbench is
@@ -72,28 +72,28 @@ architecture test of pu_riscv_if_unit_testbench is
   signal clk                  : std_logic;
   signal id_stall             : std_logic;
   signal if_stall_nxt_pc      : std_logic;
-  signal if_parcel            : std_logic_vector(PARCEL_SIZE-1 downto 0);
-  signal if_parcel_pc         : std_logic_vector(XLEN-1 downto 0);
-  signal if_parcel_valid      : std_logic_vector(PARCEL_SIZE/16-1 downto 0);
+  signal if_parcel            : std_logic_vector(PARCEL_SIZE - 1 downto 0);
+  signal if_parcel_pc         : std_logic_vector(XLEN - 1 downto 0);
+  signal if_parcel_valid      : std_logic_vector(PARCEL_SIZE / 16 - 1 downto 0);
   signal if_parcel_misaligned : std_logic;
-  signal if_parcel_error : std_logic;
+  signal if_parcel_error      : std_logic;
   signal if_parcel_page_fault : std_logic;
   signal bp_bp_predict        : std_logic_vector(1 downto 0);
   signal bu_flush             : std_logic;
   signal st_flush             : std_logic;
   signal du_flush             : std_logic;
-  signal bu_nxt_pc            : std_logic_vector(XLEN-1 downto 0);
-  signal st_nxt_pc            : std_logic_vector(XLEN-1 downto 0);
+  signal bu_nxt_pc            : std_logic_vector(XLEN - 1 downto 0);
+  signal st_nxt_pc            : std_logic_vector(XLEN - 1 downto 0);
 
   -- Sample only the component outputs.
-  signal if_instr      : std_logic_vector(ILEN-1 downto 0);
+  signal if_instr      : std_logic_vector(ILEN - 1 downto 0);
   signal if_bubble     : std_logic;
-  signal if_exception  : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
+  signal if_exception  : std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
   signal if_bp_predict : std_logic_vector(1 downto 0);
-  signal if_nxt_pc     : std_logic_vector(XLEN-1 downto 0);
+  signal if_nxt_pc     : std_logic_vector(XLEN - 1 downto 0);
   signal if_stall      : std_logic;
   signal if_flush      : std_logic;
-  signal if_pc         : std_logic_vector(XLEN-1 downto 0);
+  signal if_pc         : std_logic_vector(XLEN - 1 downto 0);
 
   ------------------------------------------------------------------------------
   -- Functions
@@ -111,31 +111,32 @@ architecture test of pu_riscv_if_unit_testbench is
       7 => x"0000000000000000",  -- if_flush
       8 => x"0000000000003004",  -- if_nxt_pc
       9 => x"0000000000000001",  -- if_bubble
-      10 => x"0000000000500093",  -- if_instr
-      11 => x"0000000000000000",  -- if_bubble
-      12 => x"0000000000003000",  -- if_pc
-      13 => x"0000000000000000",  -- if_bp_predict
-      14 => x"0000000000000000",  -- if_exception
-      15 => x"0000000000000001",  -- if_stall
-      16 => x"0000000000500093",  -- if_instr
-      17 => x"0000000000000001",  -- if_bubble
-      18 => x"0000000000000002",  -- if_exception
-      19 => x"0000000000003004",  -- if_pc
-      20 => x"0000000000000000",  -- if_bubble
-      21 => x"0000000000000013",  -- if_instr
-      22 => x"0000000000000000",  -- if_flush
-      23 => x"0000000000000002",  -- if_exception
-      24 => x"0000000000003004",  -- if_pc
-      25 => x"0000000000000000",  -- if_exception
-      26 => x"0000000000000001",  -- if_bubble
-      27 => x"0000000000000001",  -- if_bubble
-      28 => x"0000000000000002",  -- if_exception
-      29 => x"0000000000003FFE",  -- if_pc
-      30 => x"0000000000000000",  -- if_bubble
-      31 => x"0000000000200013",  -- if_instr
+      10 => x"0000000000500093", -- if_instr
+      11 => x"0000000000000000", -- if_bubble
+      12 => x"0000000000003000", -- if_pc
+      13 => x"0000000000000000", -- if_bp_predict
+      14 => x"0000000000000000", -- if_exception
+      15 => x"0000000000000001", -- if_stall
+      16 => x"0000000000500093", -- if_instr
+      17 => x"0000000000000001", -- if_bubble
+      18 => x"0000000000000002", -- if_exception
+      19 => x"0000000000003004", -- if_pc
+      20 => x"0000000000000000", -- if_bubble
+      21 => x"0000000000000013", -- if_instr
+      22 => x"0000000000000000", -- if_flush
+      23 => x"0000000000000002", -- if_exception
+      24 => x"0000000000003004", -- if_pc
+      25 => x"0000000000000000", -- if_exception
+      26 => x"0000000000000001", -- if_bubble
+      27 => x"0000000000000001", -- if_bubble
+      28 => x"0000000000000002", -- if_exception
+      29 => x"0000000000003FFE", -- if_pc
+      30 => x"0000000000000000", -- if_bubble
+      31 => x"0000000000200013", -- if_instr
       32 => x"0000000000000000"  -- if_exception
     );
   end function expected_rv32;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -161,7 +162,7 @@ begin
       if_parcel_pc         => if_parcel_pc,
       if_parcel_valid      => if_parcel_valid,
       if_parcel_misaligned => if_parcel_misaligned,
-      if_parcel_error => if_parcel_error,
+      if_parcel_error      => if_parcel_error,
       if_parcel_page_fault => if_parcel_page_fault,
       bp_bp_predict        => bp_bp_predict,
       bu_flush             => bu_flush,
@@ -189,13 +190,12 @@ begin
 
   -- Own the stimulus, completed samples and expected sequence selection.
   p_verify : process
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- The monitor must supply exactly one value for every oracle entry.
     variable observed : expected_array_t(1 to 32);
-    variable count    : natural                   := 0;
+    variable count    : natural := 0;
 
     ----------------------------------------------------------------------------
     -- Procedures
@@ -213,32 +213,32 @@ begin
     -- Apply directed transactions and capture responses after settling.
     procedure exercise is
     begin
-      rstn <= '0';
-      clk <= '0';
-      id_stall <= '0';
-      if_stall_nxt_pc <= '0';
-      if_parcel <= (others => '0');
-      if_parcel_pc <= (others => '0');
-      if_parcel_valid <= (others => '0');
+      rstn                 <= '0';
+      clk                  <= '0';
+      id_stall             <= '0';
+      if_stall_nxt_pc      <= '0';
+      if_parcel            <= (others => '0');
+      if_parcel_pc         <= (others => '0');
+      if_parcel_valid      <= (others => '0');
       if_parcel_misaligned <= '0';
       if_parcel_page_fault <= '0';
-      if_parcel_error <= '0';
-      bp_bp_predict <= (others => '0');
-      bu_flush <= '0';
-      st_flush <= '0';
-      du_flush <= '0';
-      bu_nxt_pc <= (others => '0');
-      st_nxt_pc <= (others => '0');
+      if_parcel_error      <= '0';
+      bp_bp_predict        <= (others => '0');
+      bu_flush             <= '0';
+      st_flush             <= '0';
+      du_flush             <= '0';
+      bu_nxt_pc            <= (others => '0');
+      st_nxt_pc            <= (others => '0');
       tick;
       tick;
-      rstn <= '1';
+      rstn                 <= '1';
       wait for 1 ns;
 
       -- A state redirect outranks a simultaneous branch and stalls.
-      st_flush <= '1';
-      bu_flush <= '1';
-      st_nxt_pc <= std_logic_vector(to_unsigned(16#2000#, XLEN));
-      bu_nxt_pc <= std_logic_vector(to_unsigned(16#3000#, XLEN));
+      st_flush        <= '1';
+      bu_flush        <= '1';
+      st_nxt_pc       <= std_logic_vector(to_unsigned(16#2000#, XLEN));
+      bu_nxt_pc       <= std_logic_vector(to_unsigned(16#3000#, XLEN));
       if_stall_nxt_pc <= '1';
       tick;
       monitor(if_nxt_pc, observed, count);
@@ -257,9 +257,9 @@ begin
 
       -- Feed both halves of ADDI x1,x0,5 and wait for predecode.
       if_stall_nxt_pc <= '0';
-      if_parcel_pc <= std_logic_vector(to_unsigned(16#3000#, XLEN));
-      if_parcel <= std_logic_vector(to_unsigned(16#500093#, PARCEL_SIZE));
-      if_parcel_valid <= std_logic_vector(to_unsigned(3, PARCEL_SIZE/16));
+      if_parcel_pc    <= std_logic_vector(to_unsigned(16#3000#, XLEN));
+      if_parcel       <= std_logic_vector(to_unsigned(16#500093#, PARCEL_SIZE));
+      if_parcel_valid <= std_logic_vector(to_unsigned(3, PARCEL_SIZE / 16));
       tick;
       monitor(if_nxt_pc, observed, count);
       monitor(if_bubble, observed, count);
@@ -281,9 +281,9 @@ begin
       monitor(if_bubble, observed, count);
 
       -- A fault on the first halfword suppresses the instruction and redirect.
-      if_parcel_pc <= std_logic_vector(to_unsigned(16#3004#, XLEN));
-      if_parcel <= std_logic_vector(to_unsigned(16#6F#, PARCEL_SIZE));
-      if_parcel_valid <= std_logic_vector(to_unsigned(16#3#, PARCEL_SIZE/16));
+      if_parcel_pc    <= std_logic_vector(to_unsigned(16#3004#, XLEN));
+      if_parcel       <= std_logic_vector(to_unsigned(16#6F#, PARCEL_SIZE));
+      if_parcel_valid <= std_logic_vector(to_unsigned(16#3#, PARCEL_SIZE / 16));
       if_parcel_error <= '1';
       tick;
       if_parcel_valid <= (others => '0');
@@ -296,25 +296,25 @@ begin
       monitor(if_flush, observed, count);
 
       -- Hold the trap under backpressure. A redirect discards the queued error.
-      id_stall <= '1';
+      id_stall  <= '1';
       tick;
       monitor(if_exception, observed, count);
       monitor(if_pc, observed, count);
-      id_stall <= '0';
-      st_flush <= '1';
+      id_stall  <= '0';
+      st_flush  <= '1';
       st_nxt_pc <= std_logic_vector(to_unsigned(16#3FFE#, XLEN));
       tick;
       monitor(if_exception, observed, count);
       monitor(if_bubble, observed, count);
 
       -- Only the upper halfword of a page-crossing instruction faults.
-      st_flush <= '0';
-      if_parcel_pc <= std_logic_vector(to_unsigned(16#3FFC#, XLEN));
-      if_parcel <= std_logic_vector(to_unsigned(16#930001#, PARCEL_SIZE));
-      if_parcel_valid <= std_logic_vector(to_unsigned(16#3#, PARCEL_SIZE/16));
+      st_flush        <= '0';
+      if_parcel_pc    <= std_logic_vector(to_unsigned(16#3FFC#, XLEN));
+      if_parcel       <= std_logic_vector(to_unsigned(16#930001#, PARCEL_SIZE));
+      if_parcel_valid <= std_logic_vector(to_unsigned(16#3#, PARCEL_SIZE / 16));
       tick;
-      if_parcel_pc <= std_logic_vector(to_unsigned(16#4000#, XLEN));
-      if_parcel <= std_logic_vector(to_unsigned(16#50#, PARCEL_SIZE));
+      if_parcel_pc    <= std_logic_vector(to_unsigned(16#4000#, XLEN));
+      if_parcel       <= std_logic_vector(to_unsigned(16#50#, PARCEL_SIZE));
       if_parcel_error <= '1';
       tick;
       monitor(if_bubble, observed, count);
@@ -327,11 +327,15 @@ begin
       monitor(if_instr, observed, count);
 
       -- The offset marker identifies the second halfword without changing EPC.
-      st_flush <= '1';
+      st_flush  <= '1';
       st_nxt_pc <= std_logic_vector(to_unsigned(16#4100#, XLEN));
       tick;
       monitor(if_exception, observed, count);
     end procedure exercise;
+
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
     exercise;
     if XLEN = 32 then
@@ -344,4 +348,5 @@ begin
     std.env.finish;
     wait;
   end process p_verify;
+
 end architecture test;

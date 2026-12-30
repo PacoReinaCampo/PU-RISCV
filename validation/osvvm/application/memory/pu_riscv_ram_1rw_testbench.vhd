@@ -40,16 +40,15 @@
 --   Individual attribution not specified in the original source.
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 library osvvm;
-use osvvm.AlertLogPkg.all;
-use osvvm.CoveragePkg.all;
-use osvvm.ScoreboardPkg_int.all;
-use osvvm.RandomPkg.all;
-
-use work.pu_riscv_memory_osvvm_pkg.all;
+  use osvvm.AlertLogPkg.all;
+  use osvvm.CoveragePkg.all;
+  use osvvm.ScoreboardPkg_int.all;
+  use osvvm.RandomPkg.all;
+  use work.pu_riscv_ram_1rw_osvvm_pkg.all;
 
 -- Exercise the selected memory with reproducible word and mask patterns.
 entity pu_riscv_ram_1rw_testbench is
@@ -76,13 +75,13 @@ architecture test of pu_riscv_ram_1rw_testbench is
     );
     port (
       -- Clock, reset and component signals used by the directed scenario.
-      rst_ni : in  std_logic;
-      clk_i  : in  std_logic;
-      addr_i : in  std_logic_vector(ABITS-1 downto 0);
-      we_i   : in  std_logic;
-      be_i   : in  std_logic_vector((DBITS+7)/8-1 downto 0);
-      din_i  : in  std_logic_vector(DBITS-1 downto 0);
-      dout_o : out std_logic_vector(DBITS-1 downto 0)
+      rst_ni : in    std_logic;
+      clk_i  : in    std_logic;
+      addr_i : in    std_logic_vector(ABITS - 1 downto 0);
+      we_i   : in    std_logic;
+      be_i   : in    std_logic_vector((DBITS + 7) / 8 - 1 downto 0);
+      din_i  : in    std_logic_vector(DBITS - 1 downto 0);
+      dout_o : out   std_logic_vector(DBITS - 1 downto 0)
     );
   end component pu_riscv_ram_1rw;
 
@@ -91,27 +90,35 @@ architecture test of pu_riscv_ram_1rw_testbench is
   ------------------------------------------------------------------------------
   -- Observe settled values one nanosecond after each rising edge.
   signal clk : std_logic := '0';
+
   -- Active-low device reset.
   signal rst_n : std_logic := '0';
+
   -- Request data, driven on the falling edge.
-  signal din : std_logic_vector(XLEN-1 downto 0) := (others => '0');
+  signal din : std_logic_vector(XLEN - 1 downto 0) := (others => '0');
+
   -- Registered data response.
-  signal dout : std_logic_vector(XLEN-1 downto 0);
+  signal dout : std_logic_vector(XLEN - 1 downto 0);
+
   -- Word address for the shared or write port.
   signal addr : std_logic_vector(2 downto 0) := (others => '0');
+
   -- Inactive write controls at startup.
   signal we : std_logic := '1';
+
   -- One write mask bit per byte lane.
-  signal be : std_logic_vector(XLEN/8-1 downto 0) := (others => '1');
+  signal be : std_logic_vector(XLEN / 8 - 1 downto 0) := (others => '1');
+
   -- Convert the active-low stimulus at the DUT boundary only.
   signal dut_we : std_logic;
   signal dut_be : std_logic_vector(XLEN / 8 - 1 downto 0);
+
 begin
   ------------------------------------------------------------------------------
   -- Body
   ------------------------------------------------------------------------------
-  dut_we <= not we when RTL_VERILOG = 1 else we;
-  dut_be <= not be when RTL_VERILOG = 1 else be;
+  dut_we            <= not we when RTL_VERILOG = 1 else we;
+  dut_be            <= not be when RTL_VERILOG = 1 else be;
   drive_clock : clk <= not clk after 5 ns;
   -- Instantiate only the selected memory with the active data width.
   u_dut : pu_riscv_ram_1rw
@@ -139,12 +146,12 @@ begin
     -- The seed fixes replay for both supported widths.
     variable random_data : RandomPType;
     -- Mirror the two addressed words.
-    variable low_word  : std_logic_vector(XLEN-1 downto 0);
-    variable high_word : std_logic_vector(XLEN-1 downto 0);
+    variable low_word  : std_logic_vector(XLEN - 1 downto 0);
+    variable high_word : std_logic_vector(XLEN - 1 downto 0);
     -- Replacement data for a masked write.
-    variable update_word : std_logic_vector(XLEN-1 downto 0);
+    variable update_word : std_logic_vector(XLEN - 1 downto 0);
     -- Active-high lane selection before port polarity conversion.
-    variable lanes : std_logic_vector(XLEN/8-1 downto 0);
+    variable lanes : std_logic_vector(XLEN / 8 - 1 downto 0);
 
     ----------------------------------------------------------------------------
     -- Procedures
@@ -156,28 +163,32 @@ begin
       -- Physical write strobe applied with the mask.
       constant WRITE_WORD : in std_logic;
       -- Byte enables in the polarity required by the device.
-      constant MASK : in std_logic_vector(XLEN/8-1 downto 0);
+      constant MASK : in std_logic_vector(XLEN / 8 - 1 downto 0);
       -- Data offered at the write port.
-      constant PAYLOAD : in std_logic_vector(XLEN-1 downto 0)
+      constant PAYLOAD : in std_logic_vector(XLEN - 1 downto 0)
     ) is
     begin
       wait until falling_edge(clk);
       addr <= std_logic_vector(to_unsigned(ADDRESS, 3));
-      we <= not WRITE_WORD;
-      be <= not MASK;
-      din <= PAYLOAD;
+      we   <= not WRITE_WORD;
+      be   <= not MASK;
+      din  <= PAYLOAD;
       wait until rising_edge(clk);
       wait for 1 ns;
     end procedure request;
+
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
     -- Only the two architectural widths have expected values.
     a_width : assert XLEN = 32 or XLEN = 64 report "Unsupported memory width" severity failure;
     initialize(model, READ_LOW, PERSISTENCE);
     random_data.InitSeed(24119);
-    low_word := random_data.RandSlv(XLEN);
+    low_word  := random_data.RandSlv(XLEN);
     high_word := not low_word;
     wait until rising_edge(clk);
-    rst_n <= '1';
+    rst_n     <= '1';
     request(0, '1', (others => '1'), low_word);
     request(7, '1', (others => '1'), high_word);
     predict(model, low_word);
@@ -186,16 +197,15 @@ begin
     predict(model, high_word);
     request(7, '0', (others => '1'), low_word);
     observe(model, READ_HIGH, dout);
-
     for lane in lanes'range loop
-      lanes := (others => '0');
+      lanes       := (others => '0');
       lanes(lane) := '1';
       update_word := not low_word;
       predict(model, low_word);
       request(0, '1', lanes, update_word);
       observe(model, COLLISION, dout);
       -- Read-first ports expose the original data on the collision edge.
-      low_word(8*lane+7 downto 8*lane) := update_word(8*lane+7 downto 8*lane);
+      low_word(8 * lane + 7 downto 8 * lane) := update_word(8 * lane + 7 downto 8 * lane);
       predict(model, low_word);
       request(0, '0', (others => '1'), update_word);
       observe(model, MASKED_WRITE, dout);
@@ -203,7 +213,7 @@ begin
     predict(model, high_word);
     request(7, '0', (others => '1'), not high_word);
     observe(model, PERSISTENCE, dout);
-    complete(model, 3+2*lanes'length, XLEN);
+    complete(model, 3 + 2 * lanes'length, XLEN);
     wait;
   end process p_scenario;
 
@@ -215,4 +225,5 @@ begin
     a_timeout : assert false report "OSVVM memory timeout" severity failure;
     wait;
   end process p_timeout;
+
 end architecture test;

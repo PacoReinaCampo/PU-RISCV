@@ -39,8 +39,8 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- Shared read and write port memory wrapper.
 entity pu_riscv_ram_1rw is
@@ -49,19 +49,19 @@ entity pu_riscv_ram_1rw is
     ABITS      : integer := 10;
     DBITS      : integer := 32;
     TECHNOLOGY : string  := "GENERIC"
-    );
+  );
   port (
     -- Reset and clock connections.
-    rst_ni : in std_logic;
-    clk_i  : in std_logic;
+    rst_ni : in    std_logic;
+    clk_i  : in    std_logic;
 
     -- Request address and attributes.
-    addr_i : in  std_logic_vector(ABITS-1 downto 0);
-    we_i   : in  std_logic;
-    be_i   : in  std_logic_vector((DBITS+7)/8-1 downto 0);
-    din_i  : in  std_logic_vector(DBITS-1 downto 0);
-    dout_o : out std_logic_vector(DBITS-1 downto 0)
-    );
+    addr_i : in    std_logic_vector(ABITS - 1 downto 0);
+    we_i   : in    std_logic;
+    be_i   : in    std_logic_vector((DBITS + 7) / 8 - 1 downto 0);
+    din_i  : in    std_logic_vector(DBITS - 1 downto 0);
+    dout_o : out   std_logic_vector(DBITS - 1 downto 0)
+  );
 end pu_riscv_ram_1rw;
 
 -- Select the implementation for the shared address port.
@@ -74,19 +74,19 @@ architecture rtl of pu_riscv_ram_1rw is
       -- Address and data widths.
       ABITS : integer := 10;
       DBITS : integer := 32
-      );
+    );
     port (
       -- Reset and clock connections.
-      rst_ni : in std_logic;
-      clk_i  : in std_logic;
+      rst_ni : in    std_logic;
+      clk_i  : in    std_logic;
 
       -- Request address and attributes.
-      addr_i : in  std_logic_vector(ABITS-1 downto 0);
-      we_i   : in  std_logic;
-      be_i   : in  std_logic_vector((DBITS+7)/8-1 downto 0);
-      din_i  : in  std_logic_vector(DBITS-1 downto 0);
-      dout_o : out std_logic_vector(DBITS-1 downto 0)
-      );
+      addr_i : in    std_logic_vector(ABITS - 1 downto 0);
+      we_i   : in    std_logic;
+      be_i   : in    std_logic_vector((DBITS + 7) / 8 - 1 downto 0);
+      din_i  : in    std_logic_vector(DBITS - 1 downto 0);
+      dout_o : out   std_logic_vector(DBITS - 1 downto 0)
+    );
   end component;
 
 begin
@@ -100,7 +100,7 @@ begin
       generic map (
         ABITS => ABITS,
         DBITS => DBITS
-        )
+      )
       port map (
         rst_ni => rst_ni,
         clk_i  => clk_i,
@@ -110,6 +110,8 @@ begin
         be_i   => be_i,
         din_i  => din_i,
         dout_o => dout_o
-        );
+      );
+
   end generate gen_generic_memory;
+
 end rtl;

@@ -60,8 +60,8 @@ module pu_riscv_multiplier #(
   input [ILEN-1:0] id_instr,
 
   // Arithmetic source operands.
-  input [XLEN-1:0] opA,
-  input [XLEN-1:0] opB,
+  input [XLEN-1:0] opa,
+  input [XLEN-1:0] opb,
 
   // from State
   input [1:0] st_xlen,
@@ -182,8 +182,8 @@ module pu_riscv_multiplier #(
   assign xlen32 = st_xlen == RV32I;
 
   // 32bit operands
-  assign op_a32 = opA[31:0];
-  assign op_b32 = opB[31:0];
+  assign op_a32 = opa[31:0];
+  assign op_b32 = opb[31:0];
 
   //  Multiply operations
   //
@@ -200,10 +200,10 @@ module pu_riscv_multiplier #(
         mult_op_a = abs(sext32(op_a32));
       end  // RV64
       MULHU: begin
-        mult_op_a = opA;
+        mult_op_a = opa;
       end
       default: begin
-        mult_op_a = abs(opA);
+        mult_op_a = abs(opa);
       end
     endcase
   end
@@ -217,13 +217,13 @@ module pu_riscv_multiplier #(
         mult_op_b = abs(sext32(op_b32));
       end  // RV64
       MULHSU: begin
-        mult_op_b = opB;
+        mult_op_b = opb;
       end
       MULHU: begin
-        mult_op_b = opB;
+        mult_op_b = opb;
       end
       default: begin
-        mult_op_b = abs(opB);
+        mult_op_b = abs(opb);
       end
     endcase
   end
@@ -234,13 +234,13 @@ module pu_riscv_multiplier #(
       func7, func3, opcode
     })
       MUL: begin
-        mult_neg = opA[XLEN-1] ^ opB[XLEN-1];
+        mult_neg = opa[XLEN-1] ^ opb[XLEN-1];
       end
       MULH: begin
-        mult_neg = opA[XLEN-1] ^ opB[XLEN-1];
+        mult_neg = opa[XLEN-1] ^ opb[XLEN-1];
       end
       MULHSU: begin
-        mult_neg = opA[XLEN-1];
+        mult_neg = opa[XLEN-1];
       end
       MULHU: begin
         mult_neg = 1'b0;

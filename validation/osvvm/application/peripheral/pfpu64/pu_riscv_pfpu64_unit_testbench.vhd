@@ -1,0 +1,440 @@
+--------------------------------------------------------------------------------
+--                                            __ _      _     _               --
+--                                           / _(_)    | |   | |              --
+--                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              --
+--               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              --
+--              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              --
+--               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              --
+--                  | |                                                       --
+--                  |_|                                                       --
+--                                                                            --
+--                                                                            --
+--              PU-RISCV CPU                                                  --
+--              Floating-point result and exception checks                    --
+--              OSVVM verification                                            --
+--                                                                            --
+--------------------------------------------------------------------------------
+
+-- SPDX-License-Identifier: MIT
+--------------------------------------------------------------------------------
+-- Author(s):
+--   PU-RISCV contributors
+
+library osvvm;
+  use osvvm.AlertLogPkg.all;
+  use osvvm.CoveragePkg.all;
+  use osvvm.ScoreboardPkg_int.all;
+
+library ieee;
+  use ieee.std_logic_1164.all;
+  use work.pu_riscv_pfpu64_unit_testbench_support_pkg.all;
+  use ieee.numeric_std.all;
+
+-- Directed operands and expected bit patterns do not use DUT arithmetic.
+entity pu_riscv_pfpu64_unit_testbench is
+  generic (
+    -- Select the processor word width in bits.
+    XLEN : positive := 32
+  );
+end entity pu_riscv_pfpu64_unit_testbench;
+
+-- Drive transactions and sample functional coverage only on verified completions.
+architecture test of pu_riscv_pfpu64_unit_testbench is
+  ------------------------------------------------------------------------------
+  -- Types
+  ------------------------------------------------------------------------------
+  -- Keep the test data independent of the selected implementation.
+
+  subtype fp_bits_t is std_logic_vector(63 downto 0);
+
+  -- Encode the RISC-V rounding mode in three bits.
+
+  subtype fp_mode_t is std_logic_vector(2 downto 0);
+
+  -- Compare exception flags together with the 64-bit payload.
+
+  subtype fp_result_t is std_logic_vector(68 downto 0);
+
+  ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
+  -- The driver changes inputs between rising edges and releases active-low reset after initialization.
+  signal clk             : std_logic                     := '0';
+  signal rstn            : std_logic                     := '0';
+  signal issue           : std_logic                     := '0';
+  signal instruction     : std_logic_vector(31 downto 0) := (others => '0');
+  signal a               : fp_bits_t                     := (others => '0');
+  signal b               : fp_bits_t                     := (others => '0');
+  signal c               : fp_bits_t                     := (others => '0');
+  signal integer_operand : fp_bits_t                     := (others => '0');
+  signal frm             : fp_mode_t                     := (others => '0');
+  signal busy            : std_logic;
+  signal result          : fp_result_t;
+
+begin
+  ------------------------------------------------------------------------------
+  -- Instances
+  ------------------------------------------------------------------------------
+  -- Connect the operand plan or result interface to the directed stimulus.
+  u_dut : entity work.pu_riscv_pfpu64_unit_dut
+    port map (
+      clk       => clk,
+      rstn      => rstn,
+      issue_i   => issue,
+      insn_i    => instruction,
+      rfa_i     => a,
+      rfb_i     => b,
+      rfc_i     => c,
+      integer_i => integer_operand,
+      frm_i     => frm,
+      busy_o    => busy,
+      result_o  => result
+    );
+
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
+  -- Check the response of each independent vector before issuing the next.
+  p_test : process
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
+    -- Count completed checks, excluding reset and idle periods.
+    variable samples : natural := 0;
+    -- The scoreboard stores ordered reference fields and tracks the exact observation count.
+    variable responses : ScoreboardIDType;
+    variable coverage  : CoverageIDType;
+
+    ----------------------------------------------------------------------------
+    -- Procedures
+    ----------------------------------------------------------------------------
+    -- Compare the five exception flags and all bits of the boxed result.
+    procedure execute_vector (
+      -- The caller supplies reference values independently of the DUT.
+      constant OP        : in std_logic_vector(31 downto 0);
+      constant LHS       : in fp_bits_t;
+      constant RHS       : in fp_bits_t;
+      constant ADDEND    : in fp_bits_t;
+      constant INT_VALUE : in fp_bits_t;
+      constant ROUNDING  : in fp_mode_t;
+      constant EXPECTED  : in fp_bits_t;
+      constant FLAGS     : in std_logic_vector(4 downto 0)
+    ) is
+      -- Count sampled clock edges while the operation is pending.
+      variable cycles : natural := 0;
+    begin
+      -- Queue hexadecimal software predictions before driving the DUT.
+      Push(responses, to_integer(unsigned(FLAGS)));
+      for lane in 0 to 3 loop
+        Push(responses, to_integer(unsigned(EXPECTED(16 * lane + 15 downto 16 * lane))));
+      end loop;
+      instruction     <= OP;
+      a               <= LHS;
+      b               <= RHS;
+      c               <= ADDEND;
+      integer_operand <= INT_VALUE;
+      frm             <= ROUNDING;
+      issue           <= '1';
+      tick(clk);
+      issue           <= '0';
+      while busy = '1' and cycles < 65 loop
+        assert result = fp_result_t'(others => '0') report "Early FP result" severity failure;
+        tick(clk);
+        cycles := cycles + 1;
+      end loop;
+      assert busy = '0' report "PFPU64 did not complete" severity failure;
+      if OP(6 downto 0) = "1010011" and (OP(31 downto 27) = "00011" or OP(31 downto 27) = "01011") then
+        assert cycles > 0 report "Iterative operation did not assert busy" severity failure;
+      end if;
+      AffirmIf(not is_x(result), "Unknown floating-point response");
+      if not is_x(result) then
+        Check(responses, to_integer(unsigned(result(68 downto 64))));
+        for lane in 0 to 3 loop
+          Check(responses, to_integer(unsigned(result(16 * lane + 15 downto 16 * lane))));
+        end loop;
+        if result = FLAGS & EXPECTED and GetAlertCount = 0 then
+          ICover(coverage, integer_vector'(to_integer(unsigned(OP(26 downto 25))), to_integer(unsigned(result(68 downto 64)))));
+        end if;
+      end if;
+      assert result = FLAGS & EXPECTED
+        report "Vector " & integer'image(samples) & " op=" & to_hstring(OP) & " got " & to_hstring(result) &
+               " expected " & to_hstring(FLAGS & EXPECTED) severity failure;
+      samples := samples + 1;
+    end procedure execute_vector;
+
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
+  begin
+    responses := NewID("Ordered exception flags and result lanes");
+    coverage  := NewID("Format by IEEE exception flags");
+    AddCross(coverage, GenBin(0), GenBin(0));
+    AddCross(coverage, GenBin(0), GenBin(1));
+    AddCross(coverage, GenBin(0), GenBin(3));
+    AddCross(coverage, GenBin(0), GenBin(5));
+    AddCross(coverage, GenBin(0), GenBin(8));
+    AddCross(coverage, GenBin(0), GenBin(16));
+    AddCross(coverage, GenBin(1), GenBin(0));
+    AddCross(coverage, GenBin(1), GenBin(1));
+    AddCross(coverage, GenBin(1), GenBin(3));
+    AddCross(coverage, GenBin(1), GenBin(5));
+    AddCross(coverage, GenBin(1), GenBin(8));
+    AddCross(coverage, GenBin(1), GenBin(16));
+    AddCross(coverage, GenBin(2), GenBin(0));
+    AddCross(coverage, GenBin(2), GenBin(1));
+    AddCross(coverage, GenBin(2), GenBin(3));
+    AddCross(coverage, GenBin(2), GenBin(5));
+    AddCross(coverage, GenBin(2), GenBin(8));
+    AddCross(coverage, GenBin(2), GenBin(16));
+    assert XLEN = 32 or XLEN = 64 report "Invalid XLEN" severity failure;
+    tick(clk);
+    assert busy = '0' and result = fp_result_t'(others => '0') report "PFPU64 reset" severity failure;
+    rstn      <= '1';
+
+    -- Binary16 operations with exact IEEE bit-pattern expectations.
+    -- Exact addition.
+    execute_vector(X"04000053", X"FFFFFFFFFFFF3C00", X"FFFFFFFFFFFF4000", X"FFFFFFFFFFFF0000",
+                   X"0000000000000000", "000", X"FFFFFFFFFFFF4200", "00000");
+    -- Subnormal addition.
+    execute_vector(X"04000053", X"FFFFFFFFFFFF0001", X"FFFFFFFFFFFF0001", X"FFFFFFFFFFFF0000",
+                   X"0000000000000000", "000", X"FFFFFFFFFFFF0002", "00000");
+    -- Exact multiplication.
+    execute_vector(X"14000053", X"FFFFFFFFFFFF3E00", X"FFFFFFFFFFFF4000", X"FFFFFFFFFFFF0000",
+                   X"0000000000000000", "000", X"FFFFFFFFFFFF4200", "00000");
+    -- Fused cancellation leaves the exact residual -2^(-2f).
+    execute_vector(X"04000043", X"FFFFFFFFFFFF3C01", X"FFFFFFFFFFFF3BFE", X"FFFFFFFFFFFFBC00",
+                   X"0000000000000000", "000", X"FFFFFFFFFFFF8010", "00000");
+    -- Invalid infinity times zero.
+    execute_vector(X"14000053", X"FFFFFFFFFFFF7C00", X"FFFFFFFFFFFF0000", X"FFFFFFFFFFFF0000",
+                   X"0000000000000000", "000", X"FFFFFFFFFFFF7E00", "10000");
+    -- Signaling NaN raises NV.
+    execute_vector(X"04000053", X"FFFFFFFFFFFF7C01", X"FFFFFFFFFFFF3C00", X"FFFFFFFFFFFF0000",
+                   X"0000000000000000", "000", X"FFFFFFFFFFFF7E00", "10000");
+    -- Positive overflow raises OF and NX.
+    execute_vector(X"14000053", X"FFFFFFFFFFFF7BFF", X"FFFFFFFFFFFF4000", X"FFFFFFFFFFFF0000",
+                   X"0000000000000000", "000", X"FFFFFFFFFFFF7C00", "00101");
+    -- Half of the smallest subnormal raises UF and NX.
+    execute_vector(X"14000053", X"FFFFFFFFFFFF0001", X"FFFFFFFFFFFF3800", X"FFFFFFFFFFFF0000",
+                   X"0000000000000000", "000", X"FFFFFFFFFFFF0000", "00011");
+    -- Malformed NaN box becomes a quiet NaN.
+    execute_vector(X"04000053", X"0000000000003C00", X"FFFFFFFFFFFF4000", X"FFFFFFFFFFFF0000",
+                   X"0000000000000000", "000", X"FFFFFFFFFFFF7E00", "00000");
+    -- Ordered less-than.
+    execute_vector(X"A4001053", X"FFFFFFFFFFFFBC00", X"FFFFFFFFFFFF4000", X"FFFFFFFFFFFF0000",
+                   X"0000000000000000", "000", X"0000000000000001", "00000");
+    -- Convert 1.5 to integer with RNE.
+    execute_vector(X"C4000053", X"FFFFFFFFFFFF3E00", X"FFFFFFFFFFFF0000", X"FFFFFFFFFFFF0000",
+                   X"0000000000000000", "000", X"0000000000000002", "00001");
+    -- Convert signed word to floating point.
+    execute_vector(X"D4000053", X"FFFFFFFFFFFF0000", X"FFFFFFFFFFFF0000", X"FFFFFFFFFFFF0000",
+                   X"00000000FFFFFFFE", "000", X"FFFFFFFFFFFFC000", "00000");
+    -- RNE positive tie.
+    execute_vector(X"04007053", X"FFFFFFFFFFFF3C00", X"FFFFFFFFFFFF1000", X"FFFFFFFFFFFF0000",
+                   X"0000000000000000", "000", X"FFFFFFFFFFFF3C00", "00001");
+    -- RNE negative tie.
+    execute_vector(X"04000053", X"FFFFFFFFFFFFBC00", X"FFFFFFFFFFFF9000", X"FFFFFFFFFFFF0000",
+                   X"0000000000000000", "001", X"FFFFFFFFFFFFBC00", "00001");
+    -- RTZ positive tie.
+    execute_vector(X"04007053", X"FFFFFFFFFFFF3C00", X"FFFFFFFFFFFF1000", X"FFFFFFFFFFFF0000",
+                   X"0000000000000000", "001", X"FFFFFFFFFFFF3C00", "00001");
+    -- RTZ negative tie.
+    execute_vector(X"04001053", X"FFFFFFFFFFFFBC00", X"FFFFFFFFFFFF9000", X"FFFFFFFFFFFF0000",
+                   X"0000000000000000", "010", X"FFFFFFFFFFFFBC00", "00001");
+    -- RDN positive tie.
+    execute_vector(X"04007053", X"FFFFFFFFFFFF3C00", X"FFFFFFFFFFFF1000", X"FFFFFFFFFFFF0000",
+                   X"0000000000000000", "010", X"FFFFFFFFFFFF3C00", "00001");
+    -- RDN negative tie.
+    execute_vector(X"04002053", X"FFFFFFFFFFFFBC00", X"FFFFFFFFFFFF9000", X"FFFFFFFFFFFF0000",
+                   X"0000000000000000", "011", X"FFFFFFFFFFFFBC01", "00001");
+    -- RUP positive tie.
+    execute_vector(X"04007053", X"FFFFFFFFFFFF3C00", X"FFFFFFFFFFFF1000", X"FFFFFFFFFFFF0000",
+                   X"0000000000000000", "011", X"FFFFFFFFFFFF3C01", "00001");
+    -- RUP negative tie.
+    execute_vector(X"04003053", X"FFFFFFFFFFFFBC00", X"FFFFFFFFFFFF9000", X"FFFFFFFFFFFF0000",
+                   X"0000000000000000", "100", X"FFFFFFFFFFFFBC00", "00001");
+    -- RMM positive tie.
+    execute_vector(X"04007053", X"FFFFFFFFFFFF3C00", X"FFFFFFFFFFFF1000", X"FFFFFFFFFFFF0000",
+                   X"0000000000000000", "100", X"FFFFFFFFFFFF3C01", "00001");
+    -- RMM negative tie.
+    execute_vector(X"04004053", X"FFFFFFFFFFFFBC00", X"FFFFFFFFFFFF9000", X"FFFFFFFFFFFF0000",
+                   X"0000000000000000", "000", X"FFFFFFFFFFFFBC01", "00001");
+    -- Finite divide by zero raises DZ.
+    execute_vector(X"1C000053", X"FFFFFFFFFFFF3C00", X"FFFFFFFFFFFF0000", X"FFFFFFFFFFFF0000",
+                   X"0000000000000000", "000", X"FFFFFFFFFFFF7C00", "01000");
+    -- Iterative division.
+    execute_vector(X"1C000053", X"FFFFFFFFFFFF4200", X"FFFFFFFFFFFF4000", X"FFFFFFFFFFFF0000",
+                   X"0000000000000000", "000", X"FFFFFFFFFFFF3E00", "00000");
+    -- Iterative square root.
+    execute_vector(X"5C000053", X"FFFFFFFFFFFF4400", X"FFFFFFFFFFFF0000", X"FFFFFFFFFFFF0000",
+                   X"0000000000000000", "000", X"FFFFFFFFFFFF4000", "00000");
+
+    -- Binary32 operations with exact IEEE bit-pattern expectations.
+    -- Exact addition.
+    execute_vector(X"00000053", X"FFFFFFFF3F800000", X"FFFFFFFF40000000", X"FFFFFFFF00000000",
+                   X"0000000000000000", "000", X"FFFFFFFF40400000", "00000");
+    -- Subnormal addition.
+    execute_vector(X"00000053", X"FFFFFFFF00000001", X"FFFFFFFF00000001", X"FFFFFFFF00000000",
+                   X"0000000000000000", "000", X"FFFFFFFF00000002", "00000");
+    -- Exact multiplication.
+    execute_vector(X"10000053", X"FFFFFFFF3FC00000", X"FFFFFFFF40000000", X"FFFFFFFF00000000",
+                   X"0000000000000000", "000", X"FFFFFFFF40400000", "00000");
+    -- Fused cancellation leaves the exact residual -2^(-2f).
+    execute_vector(X"00000043", X"FFFFFFFF3F800001", X"FFFFFFFF3F7FFFFE", X"FFFFFFFFBF800000",
+                   X"0000000000000000", "000", X"FFFFFFFFA8800000", "00000");
+    -- Invalid infinity times zero.
+    execute_vector(X"10000053", X"FFFFFFFF7F800000", X"FFFFFFFF00000000", X"FFFFFFFF00000000",
+                   X"0000000000000000", "000", X"FFFFFFFF7FC00000", "10000");
+    -- Signaling NaN raises NV.
+    execute_vector(X"00000053", X"FFFFFFFF7F800001", X"FFFFFFFF3F800000", X"FFFFFFFF00000000",
+                   X"0000000000000000", "000", X"FFFFFFFF7FC00000", "10000");
+    -- Positive overflow raises OF and NX.
+    execute_vector(X"10000053", X"FFFFFFFF7F7FFFFF", X"FFFFFFFF40000000", X"FFFFFFFF00000000",
+                   X"0000000000000000", "000", X"FFFFFFFF7F800000", "00101");
+    -- Half of the smallest subnormal raises UF and NX.
+    execute_vector(X"10000053", X"FFFFFFFF00000001", X"FFFFFFFF3F000000", X"FFFFFFFF00000000",
+                   X"0000000000000000", "000", X"FFFFFFFF00000000", "00011");
+    -- Malformed NaN box becomes a quiet NaN.
+    execute_vector(X"00000053", X"000000003F800000", X"FFFFFFFF40000000", X"FFFFFFFF00000000",
+                   X"0000000000000000", "000", X"FFFFFFFF7FC00000", "00000");
+    -- Ordered less-than.
+    execute_vector(X"A0001053", X"FFFFFFFFBF800000", X"FFFFFFFF40000000", X"FFFFFFFF00000000",
+                   X"0000000000000000", "000", X"0000000000000001", "00000");
+    -- Convert 1.5 to integer with RNE.
+    execute_vector(X"C0000053", X"FFFFFFFF3FC00000", X"FFFFFFFF00000000", X"FFFFFFFF00000000",
+                   X"0000000000000000", "000", X"0000000000000002", "00001");
+    -- Convert signed word to floating point.
+    execute_vector(X"D0000053", X"FFFFFFFF00000000", X"FFFFFFFF00000000", X"FFFFFFFF00000000",
+                   X"00000000FFFFFFFE", "000", X"FFFFFFFFC0000000", "00000");
+    -- RNE positive tie.
+    execute_vector(X"00007053", X"FFFFFFFF3F800000", X"FFFFFFFF33800000", X"FFFFFFFF00000000",
+                   X"0000000000000000", "000", X"FFFFFFFF3F800000", "00001");
+    -- RNE negative tie.
+    execute_vector(X"00000053", X"FFFFFFFFBF800000", X"FFFFFFFFB3800000", X"FFFFFFFF00000000",
+                   X"0000000000000000", "001", X"FFFFFFFFBF800000", "00001");
+    -- RTZ positive tie.
+    execute_vector(X"00007053", X"FFFFFFFF3F800000", X"FFFFFFFF33800000", X"FFFFFFFF00000000",
+                   X"0000000000000000", "001", X"FFFFFFFF3F800000", "00001");
+    -- RTZ negative tie.
+    execute_vector(X"00001053", X"FFFFFFFFBF800000", X"FFFFFFFFB3800000", X"FFFFFFFF00000000",
+                   X"0000000000000000", "010", X"FFFFFFFFBF800000", "00001");
+    -- RDN positive tie.
+    execute_vector(X"00007053", X"FFFFFFFF3F800000", X"FFFFFFFF33800000", X"FFFFFFFF00000000",
+                   X"0000000000000000", "010", X"FFFFFFFF3F800000", "00001");
+    -- RDN negative tie.
+    execute_vector(X"00002053", X"FFFFFFFFBF800000", X"FFFFFFFFB3800000", X"FFFFFFFF00000000",
+                   X"0000000000000000", "011", X"FFFFFFFFBF800001", "00001");
+    -- RUP positive tie.
+    execute_vector(X"00007053", X"FFFFFFFF3F800000", X"FFFFFFFF33800000", X"FFFFFFFF00000000",
+                   X"0000000000000000", "011", X"FFFFFFFF3F800001", "00001");
+    -- RUP negative tie.
+    execute_vector(X"00003053", X"FFFFFFFFBF800000", X"FFFFFFFFB3800000", X"FFFFFFFF00000000",
+                   X"0000000000000000", "100", X"FFFFFFFFBF800000", "00001");
+    -- RMM positive tie.
+    execute_vector(X"00007053", X"FFFFFFFF3F800000", X"FFFFFFFF33800000", X"FFFFFFFF00000000",
+                   X"0000000000000000", "100", X"FFFFFFFF3F800001", "00001");
+    -- RMM negative tie.
+    execute_vector(X"00004053", X"FFFFFFFFBF800000", X"FFFFFFFFB3800000", X"FFFFFFFF00000000",
+                   X"0000000000000000", "000", X"FFFFFFFFBF800001", "00001");
+    -- Finite divide by zero raises DZ.
+    execute_vector(X"18000053", X"FFFFFFFF3F800000", X"FFFFFFFF00000000", X"FFFFFFFF00000000",
+                   X"0000000000000000", "000", X"FFFFFFFF7F800000", "01000");
+    -- Iterative division.
+    execute_vector(X"18000053", X"FFFFFFFF40400000", X"FFFFFFFF40000000", X"FFFFFFFF00000000",
+                   X"0000000000000000", "000", X"FFFFFFFF3FC00000", "00000");
+    -- Iterative square root.
+    execute_vector(X"58000053", X"FFFFFFFF40800000", X"FFFFFFFF00000000", X"FFFFFFFF00000000",
+                   X"0000000000000000", "000", X"FFFFFFFF40000000", "00000");
+
+    -- Binary64 operations with exact IEEE bit-pattern expectations.
+    -- Exact addition.
+    execute_vector(X"02000053", X"3FF0000000000000", X"4000000000000000", X"0000000000000000",
+                   X"0000000000000000", "000", X"4008000000000000", "00000");
+    -- Subnormal addition.
+    execute_vector(X"02000053", X"0000000000000001", X"0000000000000001", X"0000000000000000",
+                   X"0000000000000000", "000", X"0000000000000002", "00000");
+    -- Exact multiplication.
+    execute_vector(X"12000053", X"3FF8000000000000", X"4000000000000000", X"0000000000000000",
+                   X"0000000000000000", "000", X"4008000000000000", "00000");
+    -- Fused cancellation leaves the exact residual -2^(-2f).
+    execute_vector(X"02000043", X"3FF0000000000001", X"3FEFFFFFFFFFFFFE", X"BFF0000000000000",
+                   X"0000000000000000", "000", X"B970000000000000", "00000");
+    -- Invalid infinity times zero.
+    execute_vector(X"12000053", X"7FF0000000000000", X"0000000000000000", X"0000000000000000",
+                   X"0000000000000000", "000", X"7FF8000000000000", "10000");
+    -- Signaling NaN raises NV.
+    execute_vector(X"02000053", X"7FF0000000000001", X"3FF0000000000000", X"0000000000000000",
+                   X"0000000000000000", "000", X"7FF8000000000000", "10000");
+    -- Positive overflow raises OF and NX.
+    execute_vector(X"12000053", X"7FEFFFFFFFFFFFFF", X"4000000000000000", X"0000000000000000",
+                   X"0000000000000000", "000", X"7FF0000000000000", "00101");
+    -- Half of the smallest subnormal raises UF and NX.
+    execute_vector(X"12000053", X"0000000000000001", X"3FE0000000000000", X"0000000000000000",
+                   X"0000000000000000", "000", X"0000000000000000", "00011");
+    -- Ordered less-than.
+    execute_vector(X"A2001053", X"BFF0000000000000", X"4000000000000000", X"0000000000000000",
+                   X"0000000000000000", "000", X"0000000000000001", "00000");
+    -- Convert 1.5 to integer with RNE.
+    execute_vector(X"C2000053", X"3FF8000000000000", X"0000000000000000", X"0000000000000000",
+                   X"0000000000000000", "000", X"0000000000000002", "00001");
+    -- Convert signed word to floating point.
+    execute_vector(X"D2000053", X"0000000000000000", X"0000000000000000", X"0000000000000000",
+                   X"00000000FFFFFFFE", "000", X"C000000000000000", "00000");
+    -- RNE positive tie.
+    execute_vector(X"02007053", X"3FF0000000000000", X"3CA0000000000000", X"0000000000000000",
+                   X"0000000000000000", "000", X"3FF0000000000000", "00001");
+    -- RNE negative tie.
+    execute_vector(X"02000053", X"BFF0000000000000", X"BCA0000000000000", X"0000000000000000",
+                   X"0000000000000000", "001", X"BFF0000000000000", "00001");
+    -- RTZ positive tie.
+    execute_vector(X"02007053", X"3FF0000000000000", X"3CA0000000000000", X"0000000000000000",
+                   X"0000000000000000", "001", X"3FF0000000000000", "00001");
+    -- RTZ negative tie.
+    execute_vector(X"02001053", X"BFF0000000000000", X"BCA0000000000000", X"0000000000000000",
+                   X"0000000000000000", "010", X"BFF0000000000000", "00001");
+    -- RDN positive tie.
+    execute_vector(X"02007053", X"3FF0000000000000", X"3CA0000000000000", X"0000000000000000",
+                   X"0000000000000000", "010", X"3FF0000000000000", "00001");
+    -- RDN negative tie.
+    execute_vector(X"02002053", X"BFF0000000000000", X"BCA0000000000000", X"0000000000000000",
+                   X"0000000000000000", "011", X"BFF0000000000001", "00001");
+    -- RUP positive tie.
+    execute_vector(X"02007053", X"3FF0000000000000", X"3CA0000000000000", X"0000000000000000",
+                   X"0000000000000000", "011", X"3FF0000000000001", "00001");
+    -- RUP negative tie.
+    execute_vector(X"02003053", X"BFF0000000000000", X"BCA0000000000000", X"0000000000000000",
+                   X"0000000000000000", "100", X"BFF0000000000000", "00001");
+    -- RMM positive tie.
+    execute_vector(X"02007053", X"3FF0000000000000", X"3CA0000000000000", X"0000000000000000",
+                   X"0000000000000000", "100", X"3FF0000000000001", "00001");
+    -- RMM negative tie.
+    execute_vector(X"02004053", X"BFF0000000000000", X"BCA0000000000000", X"0000000000000000",
+                   X"0000000000000000", "000", X"BFF0000000000001", "00001");
+    -- Finite divide by zero raises DZ.
+    execute_vector(X"1A000053", X"3FF0000000000000", X"0000000000000000", X"0000000000000000",
+                   X"0000000000000000", "000", X"7FF0000000000000", "01000");
+    -- Iterative division.
+    execute_vector(X"1A000053", X"4008000000000000", X"4000000000000000", X"0000000000000000",
+                   X"0000000000000000", "000", X"3FF8000000000000", "00000");
+    -- Iterative square root.
+    execute_vector(X"5A000053", X"4010000000000000", X"0000000000000000", X"0000000000000000",
+                   X"0000000000000000", "000", X"4000000000000000", "00000");
+    assert samples = 74 report "Incomplete pfpu64 sequence" severity failure;
+    AffirmIf(samples > 0 and Empty(responses), "Missing or stale completion");
+    AffirmIf(GetCheckCount(responses) = 5 * samples, "Unexpected field count");
+    AffirmIf(IsCovered(coverage), "Required response cross is incomplete");
+    ReportAlerts;
+    assert GetAlertCount = 0 and GetAffirmCount > 0 report "OSVVM scoreboard failure" severity failure;
+    report "OSVVM pfpu64 XLEN=" & positive'image(XLEN) & " checks=" & natural'image(samples);
+    report "* PASSED 1";
+    std.env.finish;
+    wait;
+  end process p_test;
+
+  -- Abort if a handshake or a result never arrives.
+  p_timeout : process
+  begin
+    wait for 100 us;
+    assert false report "pfpu64 timeout" severity failure;
+  end process p_timeout;
+
+end architecture test;

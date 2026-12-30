@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              BFM master                                                    //
-//              AHB4 bus interface                                            //
+//              AMBA4 AHB-Lite Bus Interface                                  //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -45,7 +45,7 @@ module peripheral_bfm_master_ahb4 #(
   parameter integer XLEN = 64,
   parameter integer PLEN = 64
 ) (
-  // Rising-edge clock and active-low asynchronous reset.
+  // Rising bus clock and asynchronous active-low reset.
   input  logic                  hclk,
   input  logic                  hreset_n,
   // Hold the request or response until both valid and ready are asserted.
@@ -59,16 +59,18 @@ module peripheral_bfm_master_ahb4 #(
   input  logic                  result_ready,
   output logic [    XLEN - 1:0] result_rdata,
   output logic                  result_error,
-  // AHB4 transfer and response pins.
-  output logic [       2 - 1:0] htrans,
-  input  logic                  hready,
-  input  logic                  hresp,
+  // AHB4 address and control.
   output logic [    PLEN - 1:0] haddr,
+  output logic [       2 - 1:0] htrans,
   output logic                  hwrite,
   output logic [       3 - 1:0] hsize,
   output logic [       3 - 1:0] hburst,
+  input  logic                  hready,
+  // AHB4 write data.
   output logic [    XLEN - 1:0] hwdata,
-  input  logic [    XLEN - 1:0] hrdata
+  // AHB4 read data and response.
+  input  logic [    XLEN - 1:0] hrdata,
+  input  logic                  hresp
 );
 
   //////////////////////////////////////////////////////////////////////////////

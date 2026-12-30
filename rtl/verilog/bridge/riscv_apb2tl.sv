@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              APB to TileLink bridge                                        //
-//                                                                            //
+//              APB4 to TileLink Bridge                                       //
 ////////////////////////////////////////////////////////////////////////////////
 
 // SPDX-License-Identifier: MIT
@@ -32,18 +32,20 @@ module riscv_apb2tl #(
   // Shared rising clock and asynchronous active-low reset.
   input  logic                       clk,
   input  logic                       rst_l,
-  // APB setup, access and selected byte lanes.
+  // APB4 selection and control.
   input  logic                       psel,
   input  logic                       penable,
-  input  logic [           PLEN-1:0] paddr,
-  input  logic [              3-1:0] pprot,
   input  logic                       pwrite,
-  input  logic [         XLEN/8-1:0] pstrb,
+  input  logic [              3-1:0] pprot,
+  // APB4 address, write data and byte strobes.
+  input  logic [           PLEN-1:0] paddr,
   input  logic [           XLEN-1:0] pwdata,
+  input  logic [         XLEN/8-1:0] pstrb,
+  // APB4 read data and response.
   output logic [           XLEN-1:0] prdata,
   output logic                       pready,
   output logic                       pslverr,
-  // TileLink A requests and matching D responses.
+  // TileLink request a.
   output logic                       tl_a_valid,
   input  logic                       tl_a_ready,
   output logic [              3-1:0] tl_a_opcode,
@@ -54,6 +56,7 @@ module riscv_apb2tl #(
   output logic [         XLEN/8-1:0] tl_a_mask,
   output logic [           XLEN-1:0] tl_a_data,
   output logic                       tl_a_corrupt,
+  // TileLink response d.
   input  logic                       tl_d_valid,
   output logic                       tl_d_ready,
   input  logic [              3-1:0] tl_d_opcode,

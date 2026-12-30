@@ -40,9 +40,9 @@
 --   Individual attribution not specified in the original source.
 
 library ieee;
-use ieee.std_logic_1164.all;
-use std.textio.all;
-use work.peripheral_types_model_pkg.all;
+  use ieee.std_logic_1164.all;
+  use std.textio.all;
+  use work.peripheral_types_model_pkg.all;
 
 -- Wrapper coverage combines processor retirements with accepted debug writes.
 package pu_riscv_module_pkg is
@@ -50,6 +50,7 @@ package pu_riscv_module_pkg is
   -- Types
   ------------------------------------------------------------------------------
   -- Count commands observed at the wrapper boundary, not requests issued.
+
   type module_scoreboard_t is record
     -- Check processor events and accepted debug writes independently.
     cpu          : scoreboard_t;
@@ -66,14 +67,14 @@ package pu_riscv_module_pkg is
   -- Procedures
   ------------------------------------------------------------------------------
   -- Consume exactly one positive decimal command count.
-  procedure check_debug(
+  procedure check_debug (
     file stream : text;
     -- Accumulate observations and coverage for this replay.
     variable sb : inout module_scoreboard_t
   );
 
   -- The wrapper must preserve the processor boot address.
-  procedure check_module(
+  procedure check_module (
     -- Accumulate observations and coverage for this replay.
     variable sb : inout module_scoreboard_t;
     -- Current event from the captured stream.
@@ -86,7 +87,7 @@ package body pu_riscv_module_pkg is
   -- Procedures
   ------------------------------------------------------------------------------
   -- Reject empty, truncated, nondecimal and multi-line debug traces.
-  procedure check_debug(
+  procedure check_debug (
     file stream : text;
     -- Accumulate observations and coverage for this replay.
     variable sb : inout module_scoreboard_t
@@ -117,7 +118,7 @@ package body pu_riscv_module_pkg is
   end procedure check_debug;
 
   -- Verify processor traffic independently of debug traffic.
-  procedure check_module(
+  procedure check_module (
     -- Accumulate observations and coverage for this replay.
     variable sb : inout module_scoreboard_t;
     -- Current event from the captured stream.
@@ -133,4 +134,5 @@ package body pu_riscv_module_pkg is
     end if;
     observe(sb.cpu, ITEM);
   end procedure check_module;
+
 end package body pu_riscv_module_pkg;

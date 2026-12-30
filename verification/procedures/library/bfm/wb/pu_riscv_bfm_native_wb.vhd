@@ -40,8 +40,8 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- Exercise the native WB target without a processor or a program image.
 entity pu_riscv_bfm_native_wb is
@@ -64,8 +64,11 @@ architecture test of pu_riscv_bfm_native_wb is
   -- Types
   ------------------------------------------------------------------------------
   -- Match the active data width for reads, full writes and lane updates.
+
   subtype word_t is std_logic_vector(XLEN - 1 downto 0);
+
   -- Select a read, a full-width write or a single byte update.
+
   type operation_t is (READ_WORD, WRITE_WORD, WRITE_LANE);
 
   ------------------------------------------------------------------------------
@@ -86,14 +89,14 @@ architecture test of pu_riscv_bfm_native_wb is
   -- Keep every input defined from time zero.
   signal hclk     : std_logic                               := '0';
   signal hreset_n : std_logic                               := '0';
-  signal wb_adr_i : std_logic_vector(XLEN - 1 downto 0)     := (others => '0');
-  signal wb_dat_i : std_logic_vector(XLEN - 1 downto 0)     := (others => '0');
-  signal wb_sel_i : std_logic_vector(XLEN / 8 - 1 downto 0) := (others => '0');
-  signal wb_we_i  : std_logic                               := '0';
   signal wb_cyc_i : std_logic                               := '0';
   signal wb_stb_i : std_logic                               := '0';
+  signal wb_we_i  : std_logic                               := '0';
+  signal wb_adr_i : std_logic_vector(XLEN - 1 downto 0)     := (others => '0');
+  signal wb_sel_i : std_logic_vector(XLEN / 8 - 1 downto 0) := (others => '0');
   signal wb_cti_i : std_logic_vector(2 downto 0)            := (others => '0');
   signal wb_bte_i : std_logic_vector(1 downto 0)            := (others => '0');
+  signal wb_dat_i : std_logic_vector(XLEN - 1 downto 0)     := (others => '0');
   signal wb_dat_o : std_logic_vector(XLEN - 1 downto 0);
   signal wb_ack_o : std_logic;
   signal wb_err_o : std_logic;
@@ -111,23 +114,27 @@ architecture test of pu_riscv_bfm_native_wb is
       MEMORY_DEPTH : positive := 256
     );
     port (
-      -- Clock, reset and bus signals.
-      hclk     : in  std_logic;
-      hreset_n : in  std_logic;
-      wb_adr_i : in  std_logic_vector(PLEN - 1 downto 0);
-      wb_dat_i : in  std_logic_vector(XLEN - 1 downto 0);
-      wb_sel_i : in  std_logic_vector(XLEN / 8 - 1 downto 0);
-      wb_we_i  : in  std_logic;
-      wb_cyc_i : in  std_logic;
-      wb_stb_i : in  std_logic;
-      wb_cti_i : in  std_logic_vector(2 downto 0);
-      wb_bte_i : in  std_logic_vector(1 downto 0);
-      wb_dat_o : out std_logic_vector(XLEN - 1 downto 0);
-      wb_ack_o : out std_logic;
-      wb_err_o : out std_logic;
-      wb_rty_o : out std_logic_vector(2 downto 0)
+      -- Rising bus clock and asynchronous active-low reset.
+      hclk     : in    std_logic;
+      hreset_n : in    std_logic;
+      -- WishBone control and address.
+      wb_cyc_i : in    std_logic;
+      wb_stb_i : in    std_logic;
+      wb_we_i  : in    std_logic;
+      wb_adr_i : in    std_logic_vector(PLEN - 1 downto 0);
+      wb_sel_i : in    std_logic_vector(XLEN / 8 - 1 downto 0);
+      wb_cti_i : in    std_logic_vector(2 downto 0);
+      wb_bte_i : in    std_logic_vector(1 downto 0);
+      -- WishBone data.
+      wb_dat_i : in    std_logic_vector(XLEN - 1 downto 0);
+      wb_dat_o : out   std_logic_vector(XLEN - 1 downto 0);
+      -- WishBone termination and flow control.
+      wb_ack_o : out   std_logic;
+      wb_err_o : out   std_logic;
+      wb_rty_o : out   std_logic_vector(2 downto 0)
     );
   end component;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -169,7 +176,6 @@ begin
 
   -- Change inputs on falling edges and inspect handshakes on rising edges.
   p_scenarios : process
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
@@ -187,7 +193,7 @@ begin
       constant ACTION     : in operation_t;
       constant INDEX_WORD : in natural;
       constant PAYLOAD    : in word_t;
-      constant REJECTED   : in std_logic   := '0'
+      constant REJECTED   : in std_logic := '0'
     ) is
       --------------------------------------------------------------------------
       -- Variables
@@ -204,7 +210,7 @@ begin
         writing := '1';
       end if;
       if action = WRITE_LANE then
-        lanes_enabled := (others => '0');
+        lanes_enabled    := (others => '0');
         lanes_enabled(1) := '1';
       end if;
       wait until falling_edge(hclk);
@@ -214,14 +220,14 @@ begin
       wb_adr_i <= address;
       wb_dat_i <= payload;
       wb_sel_i <= lanes_enabled;
-      wb_we_i <= writing;
+      wb_we_i  <= writing;
       wait until rising_edge(hclk);
       assert wb_ack_o = '0' and wb_err_o = '0' and wb_rty_o = "000"
         report "Early Wishbone termination" severity failure;
       wait until rising_edge(hclk);
       assert wb_ack_o = not rejected and wb_err_o = rejected and wb_rty_o = "000"
         report "Incorrect Wishbone termination" severity failure;
-      sample := wb_dat_o;
+      sample   := wb_dat_o;
       wait until falling_edge(hclk);
       wb_cyc_i <= '0';
       wb_stb_i <= '0';
@@ -239,6 +245,10 @@ begin
       wait until rising_edge(hclk);
       assert wb_ack_o = '0' and wb_err_o = '0' and wb_rty_o = "000" report "WB did not return to idle" severity failure;
     end procedure transfer;
+
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
     wait until falling_edge(hclk);
     wait until falling_edge(hclk);
@@ -263,7 +273,7 @@ begin
     wait until falling_edge(hclk);
     wb_cyc_i <= '1';
     wb_stb_i <= '1';
-    wb_we_i <= '1';
+    wb_we_i  <= '1';
     wb_adr_i <= (others => '0');
     wb_dat_i <= SECOND_WORD;
     wb_sel_i <= (others => '1');
@@ -292,4 +302,5 @@ begin
     std.env.finish;
     wait;
   end process p_scenarios;
+
 end architecture test;

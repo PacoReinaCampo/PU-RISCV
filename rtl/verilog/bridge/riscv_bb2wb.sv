@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              BackBone to Wishbone bridge                                   //
-//                                                                            //
+//              BackBone to WishBone Bridge                                   //
 ////////////////////////////////////////////////////////////////////////////////
 
 // SPDX-License-Identifier: MIT
@@ -31,27 +31,30 @@ module riscv_bb2wb #(
   // Shared rising clock and asynchronous active-low reset.
   input  logic              clk,
   input  logic              rst_l,
-  // BackBone request and completion handshakes.
+  // BackBone request.
   input  logic              req_valid,
-  input  logic              rsp_ready,
-  input  logic [  PLEN-1:0] req_addr,
-  output logic              rsp_valid,
-  input  logic              req_write,
-  input  logic [XLEN/8-1:0] req_strb,
-  input  logic [  XLEN-1:0] req_wdata,
-  output logic [  XLEN-1:0] rsp_rdata,
   output logic              req_ready,
+  input  logic              req_write,
+  input  logic [  PLEN-1:0] req_addr,
+  input  logic [  XLEN-1:0] req_wdata,
+  input  logic [XLEN/8-1:0] req_strb,
+  // BackBone response.
+  output logic              rsp_valid,
+  input  logic              rsp_ready,
+  output logic [  XLEN-1:0] rsp_rdata,
   output logic              rsp_error,
-  // Classic Wishbone byte address, lane selects and termination.
-  output logic [  PLEN-1:0] wb_adr_o,
-  output logic [  XLEN-1:0] wb_dat_o,
-  output logic [XLEN/8-1:0] wb_sel_o,
-  output logic              wb_we_o,
+  // WishBone control and address.
   output logic              wb_cyc_o,
   output logic              wb_stb_o,
+  output logic              wb_we_o,
+  output logic [  PLEN-1:0] wb_adr_o,
+  output logic [XLEN/8-1:0] wb_sel_o,
   output logic [     3-1:0] wb_cti_o,
   output logic [     2-1:0] wb_bte_o,
+  // WishBone data.
   input  logic [  XLEN-1:0] wb_dat_i,
+  output logic [  XLEN-1:0] wb_dat_o,
+  // WishBone termination and flow control.
   input  logic              wb_ack_i,
   input  logic              wb_err_i,
   input  logic [     3-1:0] wb_rty_i

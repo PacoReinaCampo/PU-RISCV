@@ -55,6 +55,9 @@ package peripheral_procedures_pkg is
   procedure replay_trace (
     -- Captured trace stream.
     file stream : text;
+    ----------------------------------------------------------------------------
+    -- Constants
+    ----------------------------------------------------------------------------
     -- Bus identifier for the final summary.
     constant BUS_NAME : in string
   );
@@ -150,7 +153,6 @@ package body peripheral_procedures_pkg is
     -- Bus identifier for the final summary.
     constant BUS_NAME : in string
   ) is
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
@@ -159,7 +161,6 @@ package body peripheral_procedures_pkg is
     variable prior   : retire_t;
     variable item    : retire_t;
     variable checked : natural      := 0;
-
   begin
     ----------------------------------------------------------------------------
     -- Body
@@ -174,7 +175,6 @@ package body peripheral_procedures_pkg is
       monitor_sample(sb, item);
       prior := item;
     end loop;
-
     check_complete(sb);
     report BUS_NAME & " fall-through checks " & natural'image(checked);
   end procedure replay_trace;

@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              BFM master                                                    //
-//              APB4 bus interface                                            //
+//              AMBA4 APB Bus Interface                                       //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -45,7 +45,7 @@ module peripheral_bfm_master_apb4 #(
   parameter integer XLEN = 64,
   parameter integer PLEN = 64
 ) (
-  // Rising-edge clock and active-low asynchronous reset.
+  // Rising bus clock and asynchronous active-low reset.
   input  logic                  hclk,
   input  logic                  hreset_n,
   // Hold the request or response until both valid and ready are asserted.
@@ -59,14 +59,16 @@ module peripheral_bfm_master_apb4 #(
   input  logic                  result_ready,
   output logic [    XLEN - 1:0] result_rdata,
   output logic                  result_error,
-  // APB4 transfer and response pins.
+  // APB4 selection and control.
   output logic                  psel,
   output logic                  penable,
-  output logic [    PLEN - 1:0] paddr,
-  output logic [       3 - 1:0] pprot,
   output logic                  pwrite,
-  output logic [XLEN / 8 - 1:0] pstrb,
+  output logic [       3 - 1:0] pprot,
+  // APB4 address, write data and byte strobes.
+  output logic [    PLEN - 1:0] paddr,
   output logic [    XLEN - 1:0] pwdata,
+  output logic [XLEN / 8 - 1:0] pstrb,
+  // APB4 read data and response.
   input  logic [    XLEN - 1:0] prdata,
   input  logic                  pready,
   input  logic                  pslverr

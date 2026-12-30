@@ -40,10 +40,10 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.pu_riscv_bfm_pkg.all;
-use work.pu_riscv_osvvm_bfm_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_bfm_pkg.all;
+  use work.pu_riscv_osvvm_bfm_pkg.all;
 
 -- Read back four distinct locations through the real BIU adapter.
 entity pu_riscv_bfm_axi4 is
@@ -76,67 +76,72 @@ architecture test of pu_riscv_bfm_axi4 is
       AHB_DATA_WIDTH : integer := 64
     );
     port (
-      -- Clock, reset and bus transactions for the selected processor interface.
-      hresetn        : in  std_logic;
-      hclk           : in  std_logic;
-      axi4_aw_id     : out std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-      axi4_aw_addr   : out std_logic_vector(AXI_ADDR_WIDTH - 1 downto 0);
-      axi4_aw_len    : out std_logic_vector(7 downto 0);
-      axi4_aw_size   : out std_logic_vector(2 downto 0);
-      axi4_aw_burst  : out std_logic_vector(1 downto 0);
-      axi4_aw_lock   : out std_logic;
-      axi4_aw_cache  : out std_logic_vector(3 downto 0);
-      axi4_aw_prot   : out std_logic_vector(2 downto 0);
-      axi4_aw_qos    : out std_logic_vector(3 downto 0);
-      axi4_aw_region : out std_logic_vector(3 downto 0);
-      axi4_aw_user   : out std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
-      axi4_aw_valid  : out std_logic;
-      axi4_aw_ready  : in  std_logic;
-      axi4_ar_id     : out std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-      axi4_ar_addr   : out std_logic_vector(AXI_ADDR_WIDTH - 1 downto 0);
-      axi4_ar_len    : out std_logic_vector(7 downto 0);
-      axi4_ar_size   : out std_logic_vector(2 downto 0);
-      axi4_ar_burst  : out std_logic_vector(1 downto 0);
-      axi4_ar_lock   : out std_logic;
-      axi4_ar_cache  : out std_logic_vector(3 downto 0);
-      axi4_ar_prot   : out std_logic_vector(2 downto 0);
-      axi4_ar_qos    : out std_logic_vector(3 downto 0);
-      axi4_ar_region : out std_logic_vector(3 downto 0);
-      axi4_ar_user   : out std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
-      axi4_ar_valid  : out std_logic;
-      axi4_ar_ready  : in  std_logic;
-      axi4_w_data    : out std_logic_vector(AXI_DATA_WIDTH - 1 downto 0);
-      axi4_w_strb    : out std_logic_vector(AXI_STRB_WIDTH - 1 downto 0);
-      axi4_w_last    : out std_logic;
-      axi4_w_user    : out std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
-      axi4_w_valid   : out std_logic;
-      axi4_w_ready   : in  std_logic;
-      axi4_r_id      : in  std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-      axi4_r_data    : in  std_logic_vector(AXI_DATA_WIDTH - 1 downto 0);
-      axi4_r_resp    : in  std_logic_vector(1 downto 0);
-      axi4_r_last    : in  std_logic;
-      axi4_r_user    : in  std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
-      axi4_r_valid   : in  std_logic;
-      axi4_r_ready   : out std_logic;
-      axi4_b_id      : in  std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-      axi4_b_resp    : in  std_logic_vector(1 downto 0);
-      axi4_b_user    : in  std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
-      axi4_b_valid   : in  std_logic;
-      axi4_b_ready   : out std_logic;
-      biu_stb_i      : in  std_logic;
-      biu_stb_ack_o  : out std_logic;
-      biu_d_ack_o    : out std_logic;
-      biu_adri_i     : in  std_logic_vector(PLEN - 1 downto 0);
-      biu_adro_o     : out std_logic_vector(PLEN - 1 downto 0);
-      biu_size_i     : in  std_logic_vector(2 downto 0);
-      biu_type_i     : in  std_logic_vector(2 downto 0);
-      biu_prot_i     : in  std_logic_vector(2 downto 0);
-      biu_lock_i     : in  std_logic;
-      biu_we_i       : in  std_logic;
-      biu_d_i        : in  std_logic_vector(XLEN - 1 downto 0);
-      biu_q_o        : out std_logic_vector(XLEN - 1 downto 0);
-      biu_ack_o      : out std_logic;
-      biu_err_o      : out std_logic
+      -- Rising bus clock and asynchronous active-low reset.
+      hclk    : in    std_logic;
+      hresetn : in    std_logic;
+      -- AXI4 write address.
+      axi4_aw_id     : out   std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+      axi4_aw_addr   : out   std_logic_vector(AXI_ADDR_WIDTH - 1 downto 0);
+      axi4_aw_len    : out   std_logic_vector(7 downto 0);
+      axi4_aw_size   : out   std_logic_vector(2 downto 0);
+      axi4_aw_burst  : out   std_logic_vector(1 downto 0);
+      axi4_aw_lock   : out   std_logic;
+      axi4_aw_cache  : out   std_logic_vector(3 downto 0);
+      axi4_aw_prot   : out   std_logic_vector(2 downto 0);
+      axi4_aw_qos    : out   std_logic_vector(3 downto 0);
+      axi4_aw_region : out   std_logic_vector(3 downto 0);
+      axi4_aw_user   : out   std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+      axi4_aw_valid  : out   std_logic;
+      axi4_aw_ready  : in    std_logic;
+      -- AXI4 write data.
+      axi4_w_data  : out   std_logic_vector(AXI_DATA_WIDTH - 1 downto 0);
+      axi4_w_strb  : out   std_logic_vector(AXI_STRB_WIDTH - 1 downto 0);
+      axi4_w_last  : out   std_logic;
+      axi4_w_user  : out   std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+      axi4_w_valid : out   std_logic;
+      axi4_w_ready : in    std_logic;
+      -- AXI4 write response.
+      axi4_b_id    : in    std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+      axi4_b_resp  : in    std_logic_vector(1 downto 0);
+      axi4_b_user  : in    std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+      axi4_b_valid : in    std_logic;
+      axi4_b_ready : out   std_logic;
+      -- AXI4 read address.
+      axi4_ar_id     : out   std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+      axi4_ar_addr   : out   std_logic_vector(AXI_ADDR_WIDTH - 1 downto 0);
+      axi4_ar_len    : out   std_logic_vector(7 downto 0);
+      axi4_ar_size   : out   std_logic_vector(2 downto 0);
+      axi4_ar_burst  : out   std_logic_vector(1 downto 0);
+      axi4_ar_lock   : out   std_logic;
+      axi4_ar_cache  : out   std_logic_vector(3 downto 0);
+      axi4_ar_prot   : out   std_logic_vector(2 downto 0);
+      axi4_ar_qos    : out   std_logic_vector(3 downto 0);
+      axi4_ar_region : out   std_logic_vector(3 downto 0);
+      axi4_ar_user   : out   std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+      axi4_ar_valid  : out   std_logic;
+      axi4_ar_ready  : in    std_logic;
+      -- AXI4 read data.
+      axi4_r_id     : in    std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+      axi4_r_data   : in    std_logic_vector(AXI_DATA_WIDTH - 1 downto 0);
+      axi4_r_resp   : in    std_logic_vector(1 downto 0);
+      axi4_r_last   : in    std_logic;
+      axi4_r_user   : in    std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+      axi4_r_valid  : in    std_logic;
+      axi4_r_ready  : out   std_logic;
+      biu_stb_i     : in    std_logic;
+      biu_stb_ack_o : out   std_logic;
+      biu_d_ack_o   : out   std_logic;
+      biu_adri_i    : in    std_logic_vector(PLEN - 1 downto 0);
+      biu_adro_o    : out   std_logic_vector(PLEN - 1 downto 0);
+      biu_size_i    : in    std_logic_vector(2 downto 0);
+      biu_type_i    : in    std_logic_vector(2 downto 0);
+      biu_prot_i    : in    std_logic_vector(2 downto 0);
+      biu_lock_i    : in    std_logic;
+      biu_we_i      : in    std_logic;
+      biu_d_i       : in    std_logic_vector(XLEN - 1 downto 0);
+      biu_q_o       : out   std_logic_vector(XLEN - 1 downto 0);
+      biu_ack_o     : out   std_logic;
+      biu_err_o     : out   std_logic
     );
   end component pu_riscv_biu2axi4;
 
@@ -232,55 +237,61 @@ architecture test of pu_riscv_bfm_axi4 is
       AXI_USER_WIDTH : positive := 10
     );
     port (
-      -- Active-low asynchronous reset, bus clock and channel payloads.
-      hreset_n       : in  std_logic;
-      hclk           : in  std_logic;
-      axi4_aw_id     : in  std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-      axi4_aw_addr   : in  std_logic_vector(PLEN - 1 downto 0);
-      axi4_aw_len    : in  std_logic_vector(7 downto 0);
-      axi4_aw_size   : in  std_logic_vector(2 downto 0);
-      axi4_aw_burst  : in  std_logic_vector(1 downto 0);
-      axi4_aw_lock   : in  std_logic;
-      axi4_aw_cache  : in  std_logic_vector(3 downto 0);
-      axi4_aw_prot   : in  std_logic_vector(2 downto 0);
-      axi4_aw_qos    : in  std_logic_vector(3 downto 0);
-      axi4_aw_region : in  std_logic_vector(3 downto 0);
-      axi4_aw_user   : in  std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
-      axi4_aw_valid  : in  std_logic;
-      axi4_aw_ready  : out std_logic;
-      axi4_ar_id     : in  std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-      axi4_ar_addr   : in  std_logic_vector(PLEN - 1 downto 0);
-      axi4_ar_len    : in  std_logic_vector(7 downto 0);
-      axi4_ar_size   : in  std_logic_vector(2 downto 0);
-      axi4_ar_burst  : in  std_logic_vector(1 downto 0);
-      axi4_ar_lock   : in  std_logic;
-      axi4_ar_cache  : in  std_logic_vector(3 downto 0);
-      axi4_ar_prot   : in  std_logic_vector(2 downto 0);
-      axi4_ar_qos    : in  std_logic_vector(3 downto 0);
-      axi4_ar_region : in  std_logic_vector(3 downto 0);
-      axi4_ar_user   : in  std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
-      axi4_ar_valid  : in  std_logic;
-      axi4_ar_ready  : out std_logic;
-      axi4_w_data    : in  std_logic_vector(XLEN - 1 downto 0);
-      axi4_w_strb    : in  std_logic_vector(XLEN / 8 - 1 downto 0);
-      axi4_w_last    : in  std_logic;
-      axi4_w_user    : in  std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
-      axi4_w_valid   : in  std_logic;
-      axi4_w_ready   : out std_logic;
-      axi4_r_id      : out std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-      axi4_r_data    : out std_logic_vector(XLEN - 1 downto 0);
-      axi4_r_resp    : out std_logic_vector(1 downto 0);
-      axi4_r_last    : out std_logic;
-      axi4_r_user    : out std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
-      axi4_r_valid   : out std_logic;
-      axi4_r_ready   : in  std_logic;
-      axi4_b_id      : out std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-      axi4_b_resp    : out std_logic_vector(1 downto 0);
-      axi4_b_user    : out std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
-      axi4_b_valid   : out std_logic;
-      axi4_b_ready   : in  std_logic
+      -- Rising bus clock and asynchronous active-low reset.
+      hclk     : in    std_logic;
+      hreset_n : in    std_logic;
+      -- AXI4 write address.
+      axi4_aw_id     : in    std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+      axi4_aw_addr   : in    std_logic_vector(PLEN - 1 downto 0);
+      axi4_aw_len    : in    std_logic_vector(7 downto 0);
+      axi4_aw_size   : in    std_logic_vector(2 downto 0);
+      axi4_aw_burst  : in    std_logic_vector(1 downto 0);
+      axi4_aw_lock   : in    std_logic;
+      axi4_aw_cache  : in    std_logic_vector(3 downto 0);
+      axi4_aw_prot   : in    std_logic_vector(2 downto 0);
+      axi4_aw_qos    : in    std_logic_vector(3 downto 0);
+      axi4_aw_region : in    std_logic_vector(3 downto 0);
+      axi4_aw_user   : in    std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+      axi4_aw_valid  : in    std_logic;
+      axi4_aw_ready  : out   std_logic;
+      -- AXI4 write data.
+      axi4_w_data  : in    std_logic_vector(XLEN - 1 downto 0);
+      axi4_w_strb  : in    std_logic_vector(XLEN / 8 - 1 downto 0);
+      axi4_w_last  : in    std_logic;
+      axi4_w_user  : in    std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+      axi4_w_valid : in    std_logic;
+      axi4_w_ready : out   std_logic;
+      -- AXI4 write response.
+      axi4_b_id    : out   std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+      axi4_b_resp  : out   std_logic_vector(1 downto 0);
+      axi4_b_user  : out   std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+      axi4_b_valid : out   std_logic;
+      axi4_b_ready : in    std_logic;
+      -- AXI4 read address.
+      axi4_ar_id     : in    std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+      axi4_ar_addr   : in    std_logic_vector(PLEN - 1 downto 0);
+      axi4_ar_len    : in    std_logic_vector(7 downto 0);
+      axi4_ar_size   : in    std_logic_vector(2 downto 0);
+      axi4_ar_burst  : in    std_logic_vector(1 downto 0);
+      axi4_ar_lock   : in    std_logic;
+      axi4_ar_cache  : in    std_logic_vector(3 downto 0);
+      axi4_ar_prot   : in    std_logic_vector(2 downto 0);
+      axi4_ar_qos    : in    std_logic_vector(3 downto 0);
+      axi4_ar_region : in    std_logic_vector(3 downto 0);
+      axi4_ar_user   : in    std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+      axi4_ar_valid  : in    std_logic;
+      axi4_ar_ready  : out   std_logic;
+      -- AXI4 read data.
+      axi4_r_id    : out   std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+      axi4_r_data  : out   std_logic_vector(XLEN - 1 downto 0);
+      axi4_r_resp  : out   std_logic_vector(1 downto 0);
+      axi4_r_last  : out   std_logic;
+      axi4_r_user  : out   std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+      axi4_r_valid : out   std_logic;
+      axi4_r_ready : in    std_logic
     );
   end component;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -288,25 +299,25 @@ begin
   -- Require an architectural word width and a matching address width.
   a_width : assert (XLEN = 32 or XLEN = 64) and PLEN = XLEN
     report "Unsupported BIU widths" severity failure;
-  hclk <= not hclk after 5 ns;
-  biu_size_i <= "011" when XLEN = 64 else "010";
-  biu_type_i <= "000";
-  biu_prot_i <= "000";
-  biu_lock_i <= '0';
-  available <= '1' when delay_left = 0 else '0';
+  hclk                 <= not hclk after 5 ns;
+  biu_size_i           <= "011" when XLEN = 64 else "010";
+  biu_type_i           <= "000";
+  biu_prot_i           <= "000";
+  biu_lock_i           <= '0';
+  available            <= '1' when delay_left = 0 else '0';
   target_axi4_aw_valid <= axi4_aw_valid and available;
-  axi4_aw_ready <= target_axi4_aw_ready and available;
+  axi4_aw_ready        <= target_axi4_aw_ready and available;
   target_axi4_ar_valid <= axi4_ar_valid and available;
-  axi4_ar_ready <= target_axi4_ar_ready and available;
-  target_axi4_w_valid <= axi4_w_valid and available;
-  axi4_w_ready <= target_axi4_w_ready and available;
+  axi4_ar_ready        <= target_axi4_ar_ready and available;
+  target_axi4_w_valid  <= axi4_w_valid and available;
+  axi4_w_ready         <= target_axi4_w_ready and available;
 
   -- Observe accepted requests before imposing a bounded target delay.
-  p_delay : process(hclk)
+  p_delay : process (hclk)
   begin
     if rising_edge(hclk) then
       if hresetn = '0' then
-        cycle <= 0;
+        cycle      <= 0;
         delay_left <= 0;
       else
         cycle <= cycle + 1;
@@ -453,14 +464,13 @@ begin
 
   -- Separate the request, acceptance and completion phases of every transfer.
   p_scenarios : process
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- Accumulate independent observations and exact completion counts.
     variable results : responses_t;
-    variable writes  : natural     := 0;
-    variable reads   : natural     := 0;
+    variable writes  : natural := 0;
+    variable reads   : natural := 0;
 
     ----------------------------------------------------------------------------
     -- Procedures
@@ -486,14 +496,14 @@ begin
       variable expected : word_t;
       variable observed : word_t;
     begin
-      address := std_logic_vector(to_unsigned((SLOT + 1) * (XLEN / 8), PLEN));
+      address    := std_logic_vector(to_unsigned((SLOT + 1) * (XLEN / 8), PLEN));
       wait until falling_edge(hclk);
       biu_adri_i <= address;
       if ACTION = STORE_WORD then
-        biu_d_i <= PATTERNS(SLOT)(XLEN - 1 downto 0);
+        biu_d_i  <= PATTERNS(SLOT)(XLEN - 1 downto 0);
         biu_we_i <= '1';
       else
-        biu_d_i <= (others => '0');
+        biu_d_i  <= (others => '0');
         biu_we_i <= '0';
       end if;
       biu_stb_i <= '1';
@@ -516,25 +526,29 @@ begin
         writes := writes + 1;
       else
         assert not is_x(biu_q_o) report "Unknown BIU readback" severity failure;
-        expected := (others => '0');
-        observed := (others => '0');
+        expected                    := (others => '0');
+        observed                    := (others => '0');
         expected(XLEN - 1 downto 0) := PATTERNS(SLOT)(XLEN - 1 downto 0);
         observed(XLEN - 1 downto 0) := biu_q_o;
-        results(SLOT) := (cycle, std_logic_vector(resize(unsigned(biu_adro_o), 64)), expected, observed);
-        reads := reads + 1;
+        results(SLOT)               := (cycle, std_logic_vector(resize(unsigned(biu_adro_o), 64)), expected, observed);
+        reads                       := reads + 1;
       end if;
       wait until rising_edge(hclk);
       check_idle;
     end procedure transfer;
+
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
-    hresetn <= '0';
-    biu_stb_i <= '0';
-    biu_we_i <= '0';
+    hresetn    <= '0';
+    biu_stb_i  <= '0';
+    biu_we_i   <= '0';
     biu_adri_i <= (others => '0');
-    biu_d_i <= (others => '0');
+    biu_d_i    <= (others => '0');
     wait until falling_edge(hclk);
     wait until falling_edge(hclk);
-    hresetn <= '1';
+    hresetn    <= '1';
     wait until rising_edge(hclk);
     check_idle;
 
@@ -554,4 +568,5 @@ begin
     std.env.finish;
     wait;
   end process p_scenarios;
+
 end architecture test;

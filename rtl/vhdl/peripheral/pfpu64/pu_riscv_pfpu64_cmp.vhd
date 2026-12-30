@@ -40,32 +40,32 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.pu_riscv_pfpu32_rnd.all;
-use work.pu_riscv_pfpu32_cmp.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_pfpu32_rnd_pkg.all;
+  use work.pu_riscv_pfpu32_cmp_pkg.all;
 
 -- Use all eleven exponent bits and 52 fraction bits when classifying binary64.
-package pu_riscv_pfpu64_cmp is
+package pu_riscv_pfpu64_cmp_pkg is
 
   ------------------------------------------------------------------------------
   -- Functions
   ------------------------------------------------------------------------------
   -- Decode a binary64 operand or dispatch a smaller format to the narrow decoder.
-  function fp_decode(
+  function fp_decode (
     -- Inspect the register encoding using the source precision.
     bits : fp_bits_t;
     fmt  : fp_format_t
   ) return fp_parts_t;
-end package pu_riscv_pfpu64_cmp;
+end package pu_riscv_pfpu64_cmp_pkg;
 
 -- Implement the datapath operations declared above.
-package body pu_riscv_pfpu64_cmp is
+package body pu_riscv_pfpu64_cmp_pkg is
   ------------------------------------------------------------------------------
   -- Functions
   ------------------------------------------------------------------------------
   -- Normalize finite magnitudes and retain the original special-value class.
-  function fp_decode(
+  function fp_decode (
     -- Inspect the register encoding using the source precision.
     bits : fp_bits_t;
     fmt  : fp_format_t
@@ -76,7 +76,7 @@ package body pu_riscv_pfpu64_cmp is
     -- Normalize subnormals by shifting the significand and reducing the exponent.
     variable parts  : fp_parts_t;
     variable biased : natural range 0 to 2047;
-    variable count  : natural range 0 to 52   := 0;
+    variable count  : natural range 0 to 52 := 0;
   begin
     ----------------------------------------------------------------------------
     -- Body
@@ -84,16 +84,16 @@ package body pu_riscv_pfpu64_cmp is
     if fmt /= "01" then
       return fp_decode_narrow(bits, fmt);
     end if;
-    parts.raw := bits;
-    parts.polarity := parts.raw(63);
-    biased := to_integer(unsigned(parts.raw(62 downto 52)));
-    parts.mantissa := '0' & unsigned(parts.raw(51 downto 0));
-    parts.zero := biased = 0 and parts.mantissa = 0;
+    parts.raw       := bits;
+    parts.polarity  := parts.raw(63);
+    biased          := to_integer(unsigned(parts.raw(62 downto 52)));
+    parts.mantissa  := '0' & unsigned(parts.raw(51 downto 0));
+    parts.zero      := biased = 0 and parts.mantissa = 0;
     parts.subnormal := biased = 0 and not parts.zero;
-    parts.infinity := biased = fp_bias(fmt) * 2 + 1 and parts.mantissa = 0;
-    parts.nan := biased = fp_bias(fmt) * 2 + 1 and parts.mantissa /= 0;
+    parts.infinity  := biased = fp_bias(fmt) * 2 + 1 and parts.mantissa = 0;
+    parts.nan       := biased = fp_bias(fmt) * 2 + 1 and parts.mantissa /= 0;
     parts.signaling := parts.nan and parts.mantissa(51) = '0';
-    parts.exponent := biased - fp_bias(fmt);
+    parts.exponent  := biased - fp_bias(fmt);
     if parts.zero then
       parts.exponent := -2048;
     elsif parts.subnormal then
@@ -109,4 +109,5 @@ package body pu_riscv_pfpu64_cmp is
     end if;
     return parts;
   end function fp_decode;
-end package body pu_riscv_pfpu64_cmp;
+
+end package body pu_riscv_pfpu64_cmp_pkg;

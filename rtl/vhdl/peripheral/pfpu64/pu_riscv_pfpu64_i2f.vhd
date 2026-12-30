@@ -40,31 +40,31 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- Adapt the PFPU64 sign-mask conversion to signed and unsigned operands.
-package pu_riscv_pfpu64_i2f is
+package pu_riscv_pfpu64_i2f_pkg is
 
   ------------------------------------------------------------------------------
   -- Functions
   ------------------------------------------------------------------------------
   -- Return the unsigned magnitude of a 64-bit integer.
-  function fp_magnitude_64(
+  function fp_magnitude_64 (
     -- Negative indicates when a signed operand needs negation.
     operand  : std_logic_vector(63 downto 0);
     negative : std_logic
   ) return unsigned;
-end package pu_riscv_pfpu64_i2f;
+end package pu_riscv_pfpu64_i2f_pkg;
 
 -- Implement the datapath operations declared above.
-package body pu_riscv_pfpu64_i2f is
+package body pu_riscv_pfpu64_i2f_pkg is
 
   ------------------------------------------------------------------------------
   -- Functions
   ------------------------------------------------------------------------------
   -- Negate at the source width to preserve the most negative magnitude.
-  function fp_magnitude_64(
+  function fp_magnitude_64 (
     -- Pass the original integer bits and the decoded sign.
     operand  : std_logic_vector(63 downto 0);
     negative : std_logic
@@ -79,8 +79,9 @@ package body pu_riscv_pfpu64_i2f is
     ----------------------------------------------------------------------------
     -- Body
     ----------------------------------------------------------------------------
-    sign_mask := (others => negative);
+    sign_mask    := (others => negative);
     increment(0) := negative;
     return (unsigned(operand) xor sign_mask) + increment;
   end function fp_magnitude_64;
-end package body pu_riscv_pfpu64_i2f;
+
+end package body pu_riscv_pfpu64_i2f_pkg;

@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              Processor integration module                                  //
-//              TileLink bus interface                                        //
+//              TileLink Bus Interface                                        //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -114,16 +114,15 @@ module pu_riscv_module_tl #(
   // Instruction fetch parcel width in bits.
   parameter PARCEL_SIZE = 32
 ) (
-  // Active-low reset for the bus interface.
-  input HRESETn,
-  // Clock for the processor and memory links.
-  input HCLK,
+  // Rising bus clock and asynchronous active-low reset.
+  input hclk,
+  input hresetn,
 
   // Physical memory attributes and region boundaries.
   input wire [PMA_CNT-1:0][    13:0] pma_cfg_i,
   input wire [PMA_CNT-1:0][XLEN-1:0] pma_adr_i,
 
-  // Independent TL-UL instruction and data links. AXI_ID_WIDTH is retained for source IDs.
+  // Instruction TileLink request a.
   output wire                    tl_ins_a_valid,
   input  wire                    tl_ins_a_ready,
   output wire [             2:0] tl_ins_a_opcode,
@@ -134,6 +133,7 @@ module pu_riscv_module_tl #(
   output wire [      XLEN/8-1:0] tl_ins_a_mask,
   output wire [        XLEN-1:0] tl_ins_a_data,
   output wire                    tl_ins_a_corrupt,
+  // Instruction TileLink response d.
   input  wire                    tl_ins_d_valid,
   output wire                    tl_ins_d_ready,
   input  wire [             2:0] tl_ins_d_opcode,
@@ -145,7 +145,7 @@ module pu_riscv_module_tl #(
   input  wire [        XLEN-1:0] tl_ins_d_data,
   input  wire                    tl_ins_d_corrupt,
 
-  // TileLink data request channel.
+  // Data TileLink request a.
   output wire                    tl_dat_a_valid,
   input  wire                    tl_dat_a_ready,
   output wire [             2:0] tl_dat_a_opcode,
@@ -156,6 +156,7 @@ module pu_riscv_module_tl #(
   output wire [      XLEN/8-1:0] tl_dat_a_mask,
   output wire [        XLEN-1:0] tl_dat_a_data,
   output wire                    tl_dat_a_corrupt,
+  // Data TileLink response d.
   input  wire                    tl_dat_d_valid,
   output wire                    tl_dat_d_ready,
   input  wire [             2:0] tl_dat_d_opcode,
@@ -246,9 +247,9 @@ module pu_riscv_module_tl #(
     .HARTID(HARTID),
 
     .PARCEL_SIZE(PARCEL_SIZE)
-  ) pu (
-    .HRESETn(HRESETn),
-    .HCLK   (HCLK),
+  ) u_pu (
+    .hresetn(hresetn),
+    .hclk   (hclk),
 
     .pma_cfg_i(pma_cfg_i),
     .pma_adr_i(pma_adr_i),

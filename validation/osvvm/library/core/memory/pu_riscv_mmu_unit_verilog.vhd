@@ -40,75 +40,77 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- Bind the VERILOG implementation and verify the build selection.
 architecture verilog_target of pu_riscv_mmu_unit_dut is
-    ----------------------------------------------------------------------------
-    -- Components
-    ----------------------------------------------------------------------------
-    component pu_riscv_mmu is
-      generic (
-        -- Match the word width and implementation parameters to the selected DUT.
-        XLEN : integer;
-        PLEN : integer
-      );
-      port (
-        -- Clock, reset and component signals used by the directed scenario.
-        rst_ni       : in  std_logic;
-        clk_i        : in  std_logic;
-        clr_i        : in  std_logic;
-        vreq_i       : in  std_logic;
-        vadr_i       : in  std_logic_vector(XLEN-1 downto 0);
-        vsize_i      : in  std_logic_vector(2 downto 0);
-        vlock_i      : in  std_logic;
-        vprot_i      : in  std_logic_vector(2 downto 0);
-        vwe_i        : in  std_logic;
-        vd_i         : in  std_logic_vector(XLEN-1 downto 0);
-        preq_o       : out std_logic;
-        padr_o       : out std_logic_vector(PLEN-1 downto 0);
-        psize_o      : out std_logic_vector(2 downto 0);
-        plock_o      : out std_logic;
-        pprot_o      : out std_logic_vector(2 downto 0);
-        pwe_o        : out std_logic;
-        pd_o         : out std_logic_vector(XLEN-1 downto 0);
-        pq_i         : in  std_logic_vector(XLEN-1 downto 0);
-        pack_i       : in  std_logic;
-        page_fault_o : out std_logic
-      );
-    end component pu_riscv_mmu;
+  ------------------------------------------------------------------------------
+  -- Components
+  ------------------------------------------------------------------------------
+  component pu_riscv_mmu is
+    generic (
+      -- Match the word width and implementation parameters to the selected DUT.
+      XLEN : integer;
+      PLEN : integer
+    );
+    port (
+      -- Clock, reset and component signals used by the directed scenario.
+      rst_ni       : in    std_logic;
+      clk_i        : in    std_logic;
+      clr_i        : in    std_logic;
+      vreq_i       : in    std_logic;
+      vadr_i       : in    std_logic_vector(XLEN - 1 downto 0);
+      vsize_i      : in    std_logic_vector(2 downto 0);
+      vlock_i      : in    std_logic;
+      vprot_i      : in    std_logic_vector(2 downto 0);
+      vwe_i        : in    std_logic;
+      vd_i         : in    std_logic_vector(XLEN - 1 downto 0);
+      preq_o       : out   std_logic;
+      padr_o       : out   std_logic_vector(PLEN - 1 downto 0);
+      psize_o      : out   std_logic_vector(2 downto 0);
+      plock_o      : out   std_logic;
+      pprot_o      : out   std_logic_vector(2 downto 0);
+      pwe_o        : out   std_logic;
+      pd_o         : out   std_logic_vector(XLEN - 1 downto 0);
+      pq_i         : in    std_logic_vector(XLEN - 1 downto 0);
+      pack_i       : in    std_logic;
+      page_fault_o : out   std_logic
+    );
+  end component pu_riscv_mmu;
+
 begin
-    ----------------------------------------------------------------------------
-    -- Body
-    ----------------------------------------------------------------------------
-    assert not RTL_VHDL report "Wrong RTL selected" severity failure;
-    -- Connect the selected RTL implementation to the test interface.
-    u_dut : pu_riscv_mmu
-      generic map (
-        XLEN => XLEN,
-        PLEN => PLEN
-      )
-      port map (
-        rst_ni       => rst_ni,
-        clk_i        => clk_i,
-        clr_i        => clr_i,
-        vreq_i       => vreq_i,
-        vadr_i       => vadr_i,
-        vsize_i      => vsize_i,
-        vlock_i      => vlock_i,
-        vprot_i      => vprot_i,
-        vwe_i        => vwe_i,
-        vd_i         => vd_i,
-        preq_o       => preq_o,
-        padr_o       => padr_o,
-        psize_o      => psize_o,
-        plock_o      => plock_o,
-        pprot_o      => pprot_o,
-        pwe_o        => pwe_o,
-        pd_o         => pd_o,
-        pq_i         => pq_i,
-        pack_i       => pack_i,
-        page_fault_o => page_fault_o
-      );
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
+  assert not RTL_VHDL report "Wrong RTL selected" severity failure;
+  -- Connect the selected RTL implementation to the test interface.
+  u_dut : pu_riscv_mmu
+    generic map (
+      XLEN => XLEN,
+      PLEN => PLEN
+    )
+    port map (
+      rst_ni       => rst_ni,
+      clk_i        => clk_i,
+      clr_i        => clr_i,
+      vreq_i       => vreq_i,
+      vadr_i       => vadr_i,
+      vsize_i      => vsize_i,
+      vlock_i      => vlock_i,
+      vprot_i      => vprot_i,
+      vwe_i        => vwe_i,
+      vd_i         => vd_i,
+      preq_o       => preq_o,
+      padr_o       => padr_o,
+      psize_o      => psize_o,
+      plock_o      => plock_o,
+      pprot_o      => pprot_o,
+      pwe_o        => pwe_o,
+      pd_o         => pd_o,
+      pq_i         => pq_i,
+      pack_i       => pack_i,
+      page_fault_o => page_fault_o
+    );
+
 end architecture verilog_target;

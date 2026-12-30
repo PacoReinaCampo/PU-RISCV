@@ -40,8 +40,8 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- Exercise the native APB4 target without a processor or a program image.
 entity pu_riscv_bfm_native_apb4 is
@@ -64,8 +64,11 @@ architecture test of pu_riscv_bfm_native_apb4 is
   -- Types
   ------------------------------------------------------------------------------
   -- Match the active data width for reads, full writes and lane updates.
+
   subtype word_t is std_logic_vector(XLEN - 1 downto 0);
+
   -- Select a read, a full-width write or a single byte update.
+
   type operation_t is (READ_WORD, WRITE_WORD, WRITE_LANE);
 
   ------------------------------------------------------------------------------
@@ -88,11 +91,11 @@ architecture test of pu_riscv_bfm_native_apb4 is
   signal hreset_n : std_logic                               := '0';
   signal psel     : std_logic                               := '0';
   signal penable  : std_logic                               := '0';
-  signal paddr    : std_logic_vector(XLEN - 1 downto 0)     := (others => '0');
-  signal pprot    : std_logic_vector(2 downto 0)            := (others => '0');
   signal pwrite   : std_logic                               := '0';
-  signal pstrb    : std_logic_vector(XLEN / 8 - 1 downto 0) := (others => '0');
+  signal pprot    : std_logic_vector(2 downto 0)            := (others => '0');
+  signal paddr    : std_logic_vector(XLEN - 1 downto 0)     := (others => '0');
   signal pwdata   : std_logic_vector(XLEN - 1 downto 0)     := (others => '0');
+  signal pstrb    : std_logic_vector(XLEN / 8 - 1 downto 0) := (others => '0');
   signal prdata   : std_logic_vector(XLEN - 1 downto 0);
   signal pready   : std_logic;
   signal pslverr  : std_logic;
@@ -109,22 +112,25 @@ architecture test of pu_riscv_bfm_native_apb4 is
       MEMORY_DEPTH : positive := 256
     );
     port (
-      -- Rising-edge clock and active-low asynchronous reset.
-      hclk     : in std_logic;
-      hreset_n : in std_logic;
-      -- APB4 transfer and response pins.
-      psel    : in  std_logic;
-      penable : in  std_logic;
-      paddr   : in  std_logic_vector(PLEN - 1 downto 0);
-      pprot   : in  std_logic_vector(3 - 1 downto 0);
-      pwrite  : in  std_logic;
-      pstrb   : in  std_logic_vector(XLEN / 8 - 1 downto 0);
-      pwdata  : in  std_logic_vector(XLEN - 1 downto 0);
-      prdata  : out std_logic_vector(XLEN - 1 downto 0);
-      pready  : out std_logic;
-      pslverr : out std_logic
+      -- Rising bus clock and asynchronous active-low reset.
+      hclk     : in    std_logic;
+      hreset_n : in    std_logic;
+      -- APB4 selection and control.
+      psel    : in    std_logic;
+      penable : in    std_logic;
+      pwrite  : in    std_logic;
+      pprot   : in    std_logic_vector(3 - 1 downto 0);
+      -- APB4 address, write data and byte strobes.
+      paddr  : in    std_logic_vector(PLEN - 1 downto 0);
+      pwdata : in    std_logic_vector(XLEN - 1 downto 0);
+      pstrb  : in    std_logic_vector(XLEN / 8 - 1 downto 0);
+      -- APB4 read data and response.
+      prdata  : out   std_logic_vector(XLEN - 1 downto 0);
+      pready  : out   std_logic;
+      pslverr : out   std_logic
     );
   end component;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -164,7 +170,6 @@ begin
 
   -- Change inputs on falling edges and inspect handshakes on rising edges.
   p_scenarios : process
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
@@ -182,7 +187,7 @@ begin
       constant ACTION     : in operation_t;
       constant INDEX_WORD : in natural;
       constant PAYLOAD    : in word_t;
-      constant REJECTED   : in std_logic   := '0'
+      constant REJECTED   : in std_logic := '0'
     ) is
       --------------------------------------------------------------------------
       -- Variables
@@ -199,16 +204,16 @@ begin
         writing := '1';
       end if;
       if action = WRITE_LANE then
-        lanes_enabled := (others => '0');
+        lanes_enabled    := (others => '0');
         lanes_enabled(1) := '1';
       end if;
       wait until falling_edge(hclk);
       -- A selected SETUP cycle precedes each ACCESS. Read strobes are zero.
-      psel <= '1';
+      psel    <= '1';
       penable <= '0';
-      paddr <= address;
-      pwrite <= writing;
-      pwdata <= payload;
+      paddr   <= address;
+      pwrite  <= writing;
+      pwdata  <= payload;
       if action = READ_WORD then
         pstrb <= (others => '0');
       else
@@ -220,9 +225,9 @@ begin
       penable <= '1';
       wait until rising_edge(hclk);
       assert pready = '1' and pslverr = rejected report "Incorrect APB access response" severity failure;
-      sample := prdata;
+      sample  := prdata;
       wait until falling_edge(hclk);
-      psel <= '0';
+      psel    <= '0';
       penable <= '0';
 
       -- Reject unknown read data and unexpected extra responses.
@@ -238,6 +243,10 @@ begin
       wait until rising_edge(hclk);
       assert pready = '0' and pslverr = '0' report "APB4 did not return to idle" severity failure;
     end procedure transfer;
+
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
     wait until falling_edge(hclk);
     wait until falling_edge(hclk);
@@ -259,14 +268,14 @@ begin
 
     -- Abandon a SETUP during reset. No write can complete without ACCESS.
     wait until falling_edge(hclk);
-    psel <= '1';
-    pwrite <= '1';
-    paddr <= (others => '0');
-    pstrb <= (others => '1');
-    pwdata <= SECOND_WORD;
+    psel     <= '1';
+    pwrite   <= '1';
+    paddr    <= (others => '0');
+    pstrb    <= (others => '1');
+    pwdata   <= SECOND_WORD;
     wait until rising_edge(hclk);
     wait until falling_edge(hclk);
-    psel <= '0';
+    psel     <= '0';
     hreset_n <= '0';
     wait until falling_edge(hclk);
     hreset_n <= '1';
@@ -284,4 +293,5 @@ begin
     std.env.finish;
     wait;
   end process p_scenarios;
+
 end architecture test;

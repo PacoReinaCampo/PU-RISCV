@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              TileLink to Wishbone bridge                                   //
-//                                                                            //
+//              TileLink to WishBone Bridge                                   //
 ////////////////////////////////////////////////////////////////////////////////
 
 // SPDX-License-Identifier: MIT
@@ -31,7 +31,7 @@ module riscv_tl2wb #(
   // Shared rising clock and asynchronous active-low reset.
   input  logic                       clk,
   input  logic                       rst_l,
-  // TileLink A requests and matching D responses.
+  // TileLink request a.
   input  logic                       tl_a_valid,
   output logic                       tl_a_ready,
   input  logic [              3-1:0] tl_a_opcode,
@@ -42,6 +42,7 @@ module riscv_tl2wb #(
   input  logic [         XLEN/8-1:0] tl_a_mask,
   input  logic [           XLEN-1:0] tl_a_data,
   input  logic                       tl_a_corrupt,
+  // TileLink response d.
   output logic                       tl_d_valid,
   input  logic                       tl_d_ready,
   output logic [              3-1:0] tl_d_opcode,
@@ -52,16 +53,18 @@ module riscv_tl2wb #(
   output logic                       tl_d_denied,
   output logic [           XLEN-1:0] tl_d_data,
   output logic                       tl_d_corrupt,
-  // Classic Wishbone byte address, lane selects and termination.
-  output logic [           PLEN-1:0] wb_adr_o,
-  output logic [           XLEN-1:0] wb_dat_o,
-  output logic [         XLEN/8-1:0] wb_sel_o,
-  output logic                       wb_we_o,
+  // WishBone control and address.
   output logic                       wb_cyc_o,
   output logic                       wb_stb_o,
+  output logic                       wb_we_o,
+  output logic [           PLEN-1:0] wb_adr_o,
+  output logic [         XLEN/8-1:0] wb_sel_o,
   output logic [              3-1:0] wb_cti_o,
   output logic [              2-1:0] wb_bte_o,
+  // WishBone data.
   input  logic [           XLEN-1:0] wb_dat_i,
+  output logic [           XLEN-1:0] wb_dat_o,
+  // WishBone termination and flow control.
   input  logic                       wb_ack_i,
   input  logic                       wb_err_i,
   input  logic [              3-1:0] wb_rty_i

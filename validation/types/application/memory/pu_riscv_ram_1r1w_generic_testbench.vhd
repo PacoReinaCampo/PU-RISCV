@@ -40,9 +40,9 @@
 --   Individual attribution not specified in the original source.
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.pu_riscv_memory_types_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_ram_1r1w_generic_types_pkg.all;
 
 -- Replay a deterministic set of 1r1w_generic requests and check each registered result.
 entity pu_riscv_ram_1r1w_generic_testbench is
@@ -68,14 +68,14 @@ architecture test of pu_riscv_ram_1r1w_generic_testbench is
     );
     port (
       -- Clock, reset and component signals used by the directed scenario.
-      rst_ni  : in  std_logic;
-      clk_i   : in  std_logic;
-      waddr_i : in  std_logic_vector(ABITS-1 downto 0);
-      din_i   : in  std_logic_vector(DBITS-1 downto 0);
-      we_i    : in  std_logic;
-      be_i    : in  std_logic_vector((DBITS+7)/8-1 downto 0);
-      raddr_i : in  std_logic_vector(ABITS-1 downto 0);
-      dout_o  : out std_logic_vector(DBITS-1 downto 0)
+      rst_ni  : in    std_logic;
+      clk_i   : in    std_logic;
+      waddr_i : in    std_logic_vector(ABITS - 1 downto 0);
+      din_i   : in    std_logic_vector(DBITS - 1 downto 0);
+      we_i    : in    std_logic;
+      be_i    : in    std_logic_vector((DBITS + 7) / 8 - 1 downto 0);
+      raddr_i : in    std_logic_vector(ABITS - 1 downto 0);
+      dout_o  : out   std_logic_vector(DBITS - 1 downto 0)
     );
   end component pu_riscv_ram_1r1w_generic;
 
@@ -89,17 +89,19 @@ architecture test of pu_riscv_ram_1r1w_generic_testbench is
   -- Signals
   ------------------------------------------------------------------------------
   -- Requests change at falling edges and outputs settle after rising edges.
-  signal clk      : std_logic                         := '0';
-  signal rst_n    : std_logic                         := '0';
-  signal data_in  : std_logic_vector(XLEN-1 downto 0) := (others => '0');
-  signal data_out : std_logic_vector(XLEN-1 downto 0);
+  signal clk      : std_logic                           := '0';
+  signal rst_n    : std_logic                           := '0';
+  signal data_in  : std_logic_vector(XLEN - 1 downto 0) := (others => '0');
+  signal data_out : std_logic_vector(XLEN - 1 downto 0);
 
   -- Index of the addressed word.
   signal addr : std_logic_vector(2 downto 0) := (others => '0');
+
   -- Write request in the physical port polarity.
   signal strobe : std_logic := not ACTIVE;
+
   -- Byte selection for the current request.
-  signal lanes : std_logic_vector(XLEN/8-1 downto 0) := (others => not ACTIVE);
+  signal lanes : std_logic_vector(XLEN / 8 - 1 downto 0) := (others => not ACTIVE);
 
 begin
   ------------------------------------------------------------------------------
@@ -155,9 +157,9 @@ begin
     rst_n <= '1';
     for step in RAM_REPLAY'range loop
       wait until falling_edge(clk);
-      item := RAM_REPLAY(step);
-      addr <= std_logic_vector(to_unsigned(item.address, addr'length));
-      data_in <= item.data(XLEN-1 downto 0);
+      item    := RAM_REPLAY(step);
+      addr    <= std_logic_vector(to_unsigned(item.address, addr'length));
+      data_in <= item.data(XLEN - 1 downto 0);
       if item.operation = FETCH_WORD then
         strobe <= not ACTIVE;
       else
@@ -176,26 +178,27 @@ begin
       wait until rising_edge(clk);
       wait for 1 ns;
       if model.initialized(item.address) = '1' then
-        observed := (step, (others => '0'));
-        observed.payload(XLEN-1 downto 0) := data_out;
+        observed                            := (step, (others => '0'));
+        observed.payload(XLEN - 1 downto 0) := data_out;
         compare_response(predicted, observed, XLEN);
-        model.checked := model.checked+1;
+        model.checked                       := model.checked + 1;
       else
         -- Never compare an uninitialized location.
         a_initialize : assert item.operation = STORE_WORD report "Uninitialized read" severity failure;
         model.initialized(item.address) := '1';
       end if;
       model.contents(item.address) := updated;
-      model.hits(item.operation) := model.hits(item.operation)+1;
+      model.hits(item.operation)   := model.hits(item.operation) + 1;
     end loop;
     for operation in operation_t loop
       -- Every required operation must have been exercised.
       a_coverage : assert model.hits(operation) > 0 report "Missing RAM operation" severity failure;
     end loop;
     -- Check completion after the final transaction.
-    a_drain : assert model.checked = RAM_REPLAY'length-2 report "Missing response" severity failure;
+    a_drain : assert model.checked = RAM_REPLAY'length - 2 report "Missing response" severity failure;
     report "* PASSED 1";
     std.env.finish;
     wait;
   end process p_replay;
+
 end architecture test;

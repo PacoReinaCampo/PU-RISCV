@@ -40,9 +40,9 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.pu_riscv_execution_unit_procedures_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_execution_unit_procedures_pkg.all;
 
 -- Drive and sample the execution DUT directly at RV32 or RV64.
 entity pu_riscv_execution_unit_testbench is
@@ -65,7 +65,7 @@ architecture test of pu_riscv_execution_unit_testbench is
   constant HAS_RVC        : std_logic                     := '1';
   constant HAS_RVA        : std_logic                     := '1';
   constant HAS_RVM        : std_logic                     := '1';
-  constant MULT_LATENCY   : integer := 1;
+  constant MULT_LATENCY   : integer                       := 1;
   constant PC_INIT        : std_logic_vector(63 downto 0) := x"0000000080000000";
 
   ------------------------------------------------------------------------------
@@ -75,13 +75,13 @@ architecture test of pu_riscv_execution_unit_testbench is
   signal rstn            : std_logic;
   signal clk             : std_logic;
   signal wb_stall        : std_logic;
-  signal id_pc           : std_logic_vector(XLEN-1 downto 0);
+  signal id_pc           : std_logic_vector(XLEN - 1 downto 0);
   signal id_bp_predict   : std_logic_vector(1 downto 0);
   signal id_bubble       : std_logic;
-  signal id_instr        : std_logic_vector(ILEN-1 downto 0);
-  signal id_exception    : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-  signal mem_exception   : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-  signal wb_exception    : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
+  signal id_instr        : std_logic_vector(ILEN - 1 downto 0);
+  signal id_exception    : std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+  signal mem_exception   : std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+  signal wb_exception    : std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
   signal id_userf_op_a   : std_logic;
   signal id_userf_op_b   : std_logic;
   signal id_bypex_op_a   : std_logic;
@@ -90,46 +90,46 @@ architecture test of pu_riscv_execution_unit_testbench is
   signal id_bypmem_op_b  : std_logic;
   signal id_bypwb_op_a   : std_logic;
   signal id_bypwb_op_b   : std_logic;
-  signal id_op_a         : std_logic_vector(XLEN-1 downto 0);
-  signal id_op_b         : std_logic_vector(XLEN-1 downto 0);
-  signal rf_srcv1        : std_logic_vector(XLEN-1 downto 0);
-  signal rf_srcv2        : std_logic_vector(XLEN-1 downto 0);
-  signal mem_r           : std_logic_vector(XLEN-1 downto 0);
-  signal wb_r            : std_logic_vector(XLEN-1 downto 0);
+  signal id_op_a         : std_logic_vector(XLEN - 1 downto 0);
+  signal id_op_b         : std_logic_vector(XLEN - 1 downto 0);
+  signal rf_srcv1        : std_logic_vector(XLEN - 1 downto 0);
+  signal rf_srcv2        : std_logic_vector(XLEN - 1 downto 0);
+  signal mem_r           : std_logic_vector(XLEN - 1 downto 0);
+  signal wb_r            : std_logic_vector(XLEN - 1 downto 0);
   signal st_prv          : std_logic_vector(1 downto 0);
   signal st_xlen         : std_logic_vector(1 downto 0);
   signal st_flush        : std_logic;
-  signal st_csr_rval     : std_logic_vector(XLEN-1 downto 0);
+  signal st_csr_rval     : std_logic_vector(XLEN - 1 downto 0);
   signal dmem_ack        : std_logic;
-  signal dmem_q          : std_logic_vector(XLEN-1 downto 0);
+  signal dmem_q          : std_logic_vector(XLEN - 1 downto 0);
   signal dmem_misaligned : std_logic;
   signal dmem_page_fault : std_logic;
   signal du_stall        : std_logic;
   signal du_stall_dly    : std_logic;
   signal du_flush        : std_logic;
   signal du_we_pc        : std_logic;
-  signal du_dato         : std_logic_vector(XLEN-1 downto 0);
+  signal du_dato         : std_logic_vector(XLEN - 1 downto 0);
   signal du_ie           : std_logic_vector(31 downto 0);
 
   -- Sample only the component outputs.
   signal ex_stall      : std_logic;
-  signal ex_pc         : std_logic_vector(XLEN-1 downto 0);
-  signal bu_nxt_pc     : std_logic_vector(XLEN-1 downto 0);
+  signal ex_pc         : std_logic_vector(XLEN - 1 downto 0);
+  signal bu_nxt_pc     : std_logic_vector(XLEN - 1 downto 0);
   signal bu_flush      : std_logic;
   signal bu_cacheflush : std_logic;
   signal bu_bp_predict : std_logic_vector(1 downto 0);
-  signal bu_bp_history : std_logic_vector(BP_GLOBAL_BITS-1 downto 0);
+  signal bu_bp_history : std_logic_vector(BP_GLOBAL_BITS - 1 downto 0);
   signal bu_bp_btaken  : std_logic;
   signal bu_bp_update  : std_logic;
   signal ex_bubble     : std_logic;
-  signal ex_instr      : std_logic_vector(ILEN-1 downto 0);
-  signal ex_exception  : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-  signal ex_r          : std_logic_vector(XLEN-1 downto 0);
+  signal ex_instr      : std_logic_vector(ILEN - 1 downto 0);
+  signal ex_exception  : std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+  signal ex_r          : std_logic_vector(XLEN - 1 downto 0);
   signal ex_csr_reg    : std_logic_vector(11 downto 0);
-  signal ex_csr_wval   : std_logic_vector(XLEN-1 downto 0);
+  signal ex_csr_wval   : std_logic_vector(XLEN - 1 downto 0);
   signal ex_csr_we     : std_logic;
-  signal dmem_adr      : std_logic_vector(XLEN-1 downto 0);
-  signal dmem_d        : std_logic_vector(XLEN-1 downto 0);
+  signal dmem_adr      : std_logic_vector(XLEN - 1 downto 0);
+  signal dmem_d        : std_logic_vector(XLEN - 1 downto 0);
   signal dmem_req      : std_logic;
   signal dmem_we       : std_logic;
   signal dmem_size     : std_logic_vector(2 downto 0);
@@ -150,33 +150,34 @@ architecture test of pu_riscv_execution_unit_testbench is
       7 => x"0000000000000000",  -- bu_bp_history
       8 => x"0000000000000000",  -- bu_bp_predict
       9 => x"0000000000000000",  -- bu_bp_update
-      10 => x"0000000000000000",  -- bu_cacheflush
-      11 => x"0000000000000000",  -- bu_flush
-      12 => x"0000000000002004",  -- bu_nxt_pc
-      13 => x"0000000000000000",  -- ex_exception
-      14 => x"0000000000000000",  -- ex_csr_we
-      15 => x"0000000000000013",  -- ex_r
-      16 => x"0000000000002004",  -- ex_pc
-      17 => x"0000000000000001",  -- ex_stall
-      18 => x"00000000002081B3",  -- ex_instr
-      19 => x"0000000000000013",  -- ex_r
-      20 => x"0000000000002004",  -- ex_pc
-      21 => x"0000000000000000",  -- ex_stall
-      22 => x"0000000000000026",  -- ex_r
-      23 => x"0000000000002008",  -- ex_pc
-      24 => x"0000000000000340",  -- ex_csr_reg
-      25 => x"0000000000000001",  -- ex_csr_we
-      26 => x"0000000076543210",  -- ex_csr_wval
-      27 => x"00000000000000AA",  -- ex_r
-      28 => x"0000000000000000",  -- ex_csr_we
-      29 => x"0000000000000001",  -- dmem_req
-      30 => x"0000000000000001",  -- dmem_we
-      31 => x"0000000000000002",  -- dmem_size
-      32 => x"0000000000000180",  -- dmem_adr
-      33 => x"0000000000005A5A",  -- dmem_d
+      10 => x"0000000000000000", -- bu_cacheflush
+      11 => x"0000000000000000", -- bu_flush
+      12 => x"0000000000002004", -- bu_nxt_pc
+      13 => x"0000000000000000", -- ex_exception
+      14 => x"0000000000000000", -- ex_csr_we
+      15 => x"0000000000000013", -- ex_r
+      16 => x"0000000000002004", -- ex_pc
+      17 => x"0000000000000001", -- ex_stall
+      18 => x"00000000002081B3", -- ex_instr
+      19 => x"0000000000000013", -- ex_r
+      20 => x"0000000000002004", -- ex_pc
+      21 => x"0000000000000000", -- ex_stall
+      22 => x"0000000000000026", -- ex_r
+      23 => x"0000000000002008", -- ex_pc
+      24 => x"0000000000000340", -- ex_csr_reg
+      25 => x"0000000000000001", -- ex_csr_we
+      26 => x"0000000076543210", -- ex_csr_wval
+      27 => x"00000000000000AA", -- ex_r
+      28 => x"0000000000000000", -- ex_csr_we
+      29 => x"0000000000000001", -- dmem_req
+      30 => x"0000000000000001", -- dmem_we
+      31 => x"0000000000000002", -- dmem_size
+      32 => x"0000000000000180", -- dmem_adr
+      33 => x"0000000000005A5A", -- dmem_d
       34 => x"0000000000000000"  -- ex_csr_we
     );
   end function expected_rv32;
+
   -- The wider configuration changes at least one architectural result.
   function expected_rv64 return expected_array_t is
   begin
@@ -190,33 +191,34 @@ architecture test of pu_riscv_execution_unit_testbench is
       7 => x"0000000000000000",  -- bu_bp_history
       8 => x"0000000000000000",  -- bu_bp_predict
       9 => x"0000000000000000",  -- bu_bp_update
-      10 => x"0000000000000000",  -- bu_cacheflush
-      11 => x"0000000000000000",  -- bu_flush
-      12 => x"0000000000002004",  -- bu_nxt_pc
-      13 => x"0000000000000000",  -- ex_exception
-      14 => x"0000000000000000",  -- ex_csr_we
-      15 => x"0000000000000013",  -- ex_r
-      16 => x"0000000000002004",  -- ex_pc
-      17 => x"0000000000000001",  -- ex_stall
-      18 => x"00000000002081B3",  -- ex_instr
-      19 => x"0000000000000013",  -- ex_r
-      20 => x"0000000000002004",  -- ex_pc
-      21 => x"0000000000000000",  -- ex_stall
-      22 => x"0000000000000026",  -- ex_r
-      23 => x"0000000000002008",  -- ex_pc
-      24 => x"0000000000000340",  -- ex_csr_reg
-      25 => x"0000000000000001",  -- ex_csr_we
-      26 => x"8123456776543210",  -- ex_csr_wval
-      27 => x"00000000000000AA",  -- ex_r
-      28 => x"0000000000000000",  -- ex_csr_we
-      29 => x"0000000000000001",  -- dmem_req
-      30 => x"0000000000000001",  -- dmem_we
-      31 => x"0000000000000002",  -- dmem_size
-      32 => x"0000000000000180",  -- dmem_adr
-      33 => x"0000000000005A5A",  -- dmem_d
+      10 => x"0000000000000000", -- bu_cacheflush
+      11 => x"0000000000000000", -- bu_flush
+      12 => x"0000000000002004", -- bu_nxt_pc
+      13 => x"0000000000000000", -- ex_exception
+      14 => x"0000000000000000", -- ex_csr_we
+      15 => x"0000000000000013", -- ex_r
+      16 => x"0000000000002004", -- ex_pc
+      17 => x"0000000000000001", -- ex_stall
+      18 => x"00000000002081B3", -- ex_instr
+      19 => x"0000000000000013", -- ex_r
+      20 => x"0000000000002004", -- ex_pc
+      21 => x"0000000000000000", -- ex_stall
+      22 => x"0000000000000026", -- ex_r
+      23 => x"0000000000002008", -- ex_pc
+      24 => x"0000000000000340", -- ex_csr_reg
+      25 => x"0000000000000001", -- ex_csr_we
+      26 => x"8123456776543210", -- ex_csr_wval
+      27 => x"00000000000000AA", -- ex_r
+      28 => x"0000000000000000", -- ex_csr_we
+      29 => x"0000000000000001", -- dmem_req
+      30 => x"0000000000000001", -- dmem_we
+      31 => x"0000000000000002", -- dmem_size
+      32 => x"0000000000000180", -- dmem_adr
+      33 => x"0000000000005A5A", -- dmem_d
       34 => x"0000000000000000"  -- ex_csr_we
     );
   end function expected_rv64;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -309,13 +311,12 @@ begin
 
   -- Own the stimulus, completed samples and expected sequence selection.
   p_verify : process
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- The monitor must supply exactly one value for every oracle entry.
     variable observed : expected_array_t(1 to 34);
-    variable count    : natural                   := 0;
+    variable count    : natural := 0;
 
     ----------------------------------------------------------------------------
     -- Procedures
@@ -333,57 +334,57 @@ begin
     -- Apply directed transactions and capture responses after settling.
     procedure exercise is
     begin
-      rstn <= '0';
-      clk <= '0';
-      wb_stall <= '0';
-      id_pc <= (others => '0');
-      id_bp_predict <= (others => '0');
-      id_bubble <= '0';
-      id_instr <= (others => '0');
-      id_exception <= (others => '0');
-      mem_exception <= (others => '0');
-      wb_exception <= (others => '0');
-      id_userf_op_a <= '0';
-      id_userf_op_b <= '0';
-      id_bypex_op_a <= '0';
-      id_bypex_op_b <= '0';
-      id_bypmem_op_a <= '0';
-      id_bypmem_op_b <= '0';
-      id_bypwb_op_a <= '0';
-      id_bypwb_op_b <= '0';
-      id_op_a <= (others => '0');
-      id_op_b <= (others => '0');
-      rf_srcv1 <= (others => '0');
-      rf_srcv2 <= (others => '0');
-      mem_r <= (others => '0');
-      wb_r <= (others => '0');
-      st_prv <= (others => '0');
-      st_xlen <= (others => '0');
-      st_flush <= '0';
-      st_csr_rval <= (others => '0');
-      dmem_ack <= '0';
-      dmem_q <= (others => '0');
+      rstn            <= '0';
+      clk             <= '0';
+      wb_stall        <= '0';
+      id_pc           <= (others => '0');
+      id_bp_predict   <= (others => '0');
+      id_bubble       <= '0';
+      id_instr        <= (others => '0');
+      id_exception    <= (others => '0');
+      mem_exception   <= (others => '0');
+      wb_exception    <= (others => '0');
+      id_userf_op_a   <= '0';
+      id_userf_op_b   <= '0';
+      id_bypex_op_a   <= '0';
+      id_bypex_op_b   <= '0';
+      id_bypmem_op_a  <= '0';
+      id_bypmem_op_b  <= '0';
+      id_bypwb_op_a   <= '0';
+      id_bypwb_op_b   <= '0';
+      id_op_a         <= (others => '0');
+      id_op_b         <= (others => '0');
+      rf_srcv1        <= (others => '0');
+      rf_srcv2        <= (others => '0');
+      mem_r           <= (others => '0');
+      wb_r            <= (others => '0');
+      st_prv          <= (others => '0');
+      st_xlen         <= (others => '0');
+      st_flush        <= '0';
+      st_csr_rval     <= (others => '0');
+      dmem_ack        <= '0';
+      dmem_q          <= (others => '0');
       dmem_misaligned <= '0';
       dmem_page_fault <= '0';
-      du_stall <= '0';
-      du_stall_dly <= '0';
-      du_flush <= '0';
-      du_we_pc <= '0';
-      du_dato <= (others => '0');
-      du_ie <= (others => '0');
+      du_stall        <= '0';
+      du_stall_dly    <= '0';
+      du_flush        <= '0';
+      du_we_pc        <= '0';
+      du_dato         <= (others => '0');
+      du_ie           <= (others => '0');
       tick;
       tick;
-      rstn <= '1';
+      rstn            <= '1';
       wait for 1 ns;
 
       -- ADD x3,x1,x2 takes both register file sources instead of decoded data.
-      st_xlen <= std_logic_vector(to_unsigned(XLEN / 32, 2));
-      id_pc <= std_logic_vector(to_unsigned(16#2000#, XLEN));
-      id_instr <= std_logic_vector(to_unsigned(16#2081B3#, ILEN));
+      st_xlen       <= std_logic_vector(to_unsigned(XLEN / 32, 2));
+      id_pc         <= std_logic_vector(to_unsigned(16#2000#, XLEN));
+      id_instr      <= std_logic_vector(to_unsigned(16#2081B3#, ILEN));
       id_userf_op_a <= '1';
       id_userf_op_b <= '1';
-      rf_srcv1 <= std_logic_vector(to_unsigned(7, XLEN));
-      rf_srcv2 <= std_logic_vector(to_unsigned(9, XLEN));
+      rf_srcv1      <= std_logic_vector(to_unsigned(7, XLEN));
+      rf_srcv2      <= std_logic_vector(to_unsigned(9, XLEN));
       tick;
       monitor(ex_pc, observed, count);
       monitor(ex_r, observed, count);
@@ -401,19 +402,19 @@ begin
       monitor(ex_csr_we, observed, count);
 
       -- EX forwarding has priority over MEM. Source B uses WB forwarding.
-      id_pc <= std_logic_vector(to_unsigned(16#2004#, XLEN));
-      id_bypex_op_a <= '1';
+      id_pc          <= std_logic_vector(to_unsigned(16#2004#, XLEN));
+      id_bypex_op_a  <= '1';
       id_bypmem_op_a <= '1';
-      id_bypwb_op_b <= '1';
-      mem_r <= std_logic_vector(to_unsigned(41, XLEN));
-      wb_r <= std_logic_vector(to_unsigned(3, XLEN));
+      id_bypwb_op_b  <= '1';
+      mem_r          <= std_logic_vector(to_unsigned(41, XLEN));
+      wb_r           <= std_logic_vector(to_unsigned(3, XLEN));
       tick;
       monitor(ex_r, observed, count);
       monitor(ex_pc, observed, count);
 
       -- Backpressure freezes the instruction, PC and result together.
       id_instr <= std_logic_vector(to_unsigned(16#402081B3#, ILEN));
-      id_pc <= std_logic_vector(to_unsigned(16#2008#, XLEN));
+      id_pc    <= std_logic_vector(to_unsigned(16#2008#, XLEN));
       wb_stall <= '1';
       tick;
       monitor(ex_stall, observed, count);
@@ -423,7 +424,7 @@ begin
 
       -- Release backpressure and execute SUB using MEM and WB sources.
       id_bypex_op_a <= '0';
-      wb_stall <= '0';
+      wb_stall      <= '0';
       tick;
       monitor(ex_stall, observed, count);
       monitor(ex_r, observed, count);
@@ -431,10 +432,10 @@ begin
 
       -- CSRRW x3,mscratch,x1 returns the old CSR and writes every bit of x1.
       id_bypmem_op_a <= '0';
-      id_bypwb_op_b <= '0';
-      id_instr <= std_logic_vector(to_unsigned(16#340091F3#, ILEN));
-      st_csr_rval <= std_logic_vector(to_unsigned(16#AA#, XLEN));
-      rf_srcv1 <= std_logic_vector(resize(unsigned'(x"8123456776543210"), XLEN));
+      id_bypwb_op_b  <= '0';
+      id_instr       <= std_logic_vector(to_unsigned(16#340091F3#, ILEN));
+      st_csr_rval    <= std_logic_vector(to_unsigned(16#AA#, XLEN));
+      rf_srcv1       <= std_logic_vector(resize(unsigned'(x"8123456776543210"), XLEN));
       tick;
       monitor(ex_csr_reg, observed, count);
       monitor(ex_csr_we, observed, count);
@@ -448,9 +449,9 @@ begin
 
       -- SW x2,0(x1) must issue a single naturally aligned word transaction.
       id_bubble <= '0';
-      id_instr <= std_logic_vector(to_unsigned(16#20A023#, ILEN));
-      rf_srcv1 <= std_logic_vector(to_unsigned(16#180#, XLEN));
-      rf_srcv2 <= std_logic_vector(to_unsigned(16#5A5A#, XLEN));
+      id_instr  <= std_logic_vector(to_unsigned(16#20A023#, ILEN));
+      rf_srcv1  <= std_logic_vector(to_unsigned(16#180#, XLEN));
+      rf_srcv2  <= std_logic_vector(to_unsigned(16#5A5A#, XLEN));
       tick;
       monitor(dmem_req, observed, count);
       monitor(dmem_we, observed, count);
@@ -459,6 +460,10 @@ begin
       monitor(dmem_d, observed, count);
       monitor(ex_csr_we, observed, count);
     end procedure exercise;
+
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
     exercise;
     if XLEN = 32 then
@@ -471,4 +476,5 @@ begin
     std.env.finish;
     wait;
   end process p_verify;
+
 end architecture test;

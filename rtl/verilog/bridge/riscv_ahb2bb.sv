@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              AHB to BackBone bridge                                        //
-//                                                                            //
+//              AHB4 to BackBone Bridge                                       //
 ////////////////////////////////////////////////////////////////////////////////
 
 // SPDX-License-Identifier: MIT
@@ -31,30 +31,33 @@ module riscv_ahb2bb #(
   // Shared rising clock and asynchronous active-low reset.
   input  logic              clk,
   input  logic              rst_l,
-  // AHB address phase and pipelined data phase.
+  // AHB4 address and control.
   input  logic              ahb4_hsel,
   input  logic [  PLEN-1:0] ahb4_haddr,
-  input  logic [  XLEN-1:0] ahb4_hwdata,
-  output logic [  XLEN-1:0] ahb4_hrdata,
+  input  logic [     2-1:0] ahb4_htrans,
   input  logic              ahb4_hwrite,
   input  logic [     3-1:0] ahb4_hsize,
   input  logic [     3-1:0] ahb4_hburst,
   input  logic [     4-1:0] ahb4_hprot,
-  input  logic [     2-1:0] ahb4_htrans,
   input  logic              ahb4_hmastlock,
   input  logic              ahb4_hreadyin,
+  // AHB4 write data.
+  input  logic [  XLEN-1:0] ahb4_hwdata,
+  // AHB4 read data and response.
+  output logic [  XLEN-1:0] ahb4_hrdata,
   output logic              ahb4_hreadyout,
   output logic              ahb4_hresp,
-  // BackBone request and completion handshakes.
+  // BackBone request.
   output logic              req_valid,
-  output logic              rsp_ready,
-  output logic [  PLEN-1:0] req_addr,
-  input  logic              rsp_valid,
-  output logic              req_write,
-  output logic [XLEN/8-1:0] req_strb,
-  output logic [  XLEN-1:0] req_wdata,
-  input  logic [  XLEN-1:0] rsp_rdata,
   input  logic              req_ready,
+  output logic              req_write,
+  output logic [  PLEN-1:0] req_addr,
+  output logic [  XLEN-1:0] req_wdata,
+  output logic [XLEN/8-1:0] req_strb,
+  // BackBone response.
+  input  logic              rsp_valid,
+  output logic              rsp_ready,
+  input  logic [  XLEN-1:0] rsp_rdata,
   input  logic              rsp_error
 );
 

@@ -72,8 +72,8 @@ module pu_riscv_lsu #(
   output reg [EXCEPTION_SIZE-1:0] lsu_exception,
 
   // Arithmetic source operands.
-  input [XLEN-1:0] opA,
-  input [XLEN-1:0] opB,
+  input [XLEN-1:0] opa,
+  input [XLEN-1:0] opb,
 
   // From State
   input [1:0] st_xlen,
@@ -153,8 +153,8 @@ module pu_riscv_lsu #(
   logic                 reservation_valid;
   // The reservation must match both the byte address and the access size.
   wire  [          4:0] operation = id_instr[31:27];
-  wire                  misaligned = |opA[1:0] || (func3 == DWORD && opA[2]);
-  wire                  sc_valid = reservation_valid && reservation_address == opA && reservation_size == func3;
+  wire                  misaligned = |opa[1:0] || (func3 == DWORD && opa[2]);
+  wire                  sc_valid = reservation_valid && reservation_address == opa && reservation_size == func3;
   wire  [     XLEN-1:0] aligned_word = dmem_q >> (XLEN == 64 && dmem_adr[2] ? 32 : 0);
   wire  [     XLEN-1:0] original = dmem_size == WORD ? {{XLEN - 32{aligned_word[31]}}, aligned_word[31:0]} : dmem_q;
   // The atomic operation produces a write value without changing the returned operand.
@@ -165,7 +165,7 @@ module pu_riscv_lsu #(
   logic                 paired_transfer;
   // Use the effective address for store alignment and the captured address for load extraction.
   wire  [     XLEN-1:0] fp_offset = opcode == OPC_STORE_FP ? imm_s : {{XLEN - 12{id_instr[31]}}, id_instr[31:20]};
-  wire  [     XLEN-1:0] fp_address = opA + fp_offset;
+  wire  [     XLEN-1:0] fp_address = opa + fp_offset;
   wire  [LANE_BITS-1:0] fp_lane = fp_address[LANE_BITS-1:0];
   wire  [LANE_BITS-1:0] load_lane = dmem_adr[LANE_BITS-1:0];
   // The memory controller assembles misaligned accesses in the low lanes.
@@ -253,7 +253,7 @@ module pu_riscv_lsu #(
                   // The data controller splits unaligned main-memory stores.
                   // Preserve all source bytes even when they cross a bus word.
                   if ((size == HWORD && adr[0]) || (size == WORD && |adr[1:0]) || (size == DWORD && |adr[2:0])) begin
-                    dmem_d <= opB;
+                    dmem_d <= opb;
                   end else begin
                     dmem_d <= d;
                   end
@@ -295,7 +295,7 @@ module pu_riscv_lsu #(
                     beats_left        <= BLOCK_LAST;
                     paired_transfer   <= 1'b0;
                     reservation_valid <= 1'b0;
-                    dmem_adr          <= {opA[XLEN-1:6], 6'b0};
+                    dmem_adr          <= {opa[XLEN-1:6], 6'b0};
                     dmem_d            <= '0;
                     dmem_size         <= XLEN == 64 ? DWORD : WORD;
                     dmem_we           <= 1'b1;
@@ -305,12 +305,12 @@ module pu_riscv_lsu #(
                 end
                 OPC_AMO: begin
                   atomic_op         <= operation;
-                  atomic_operand    <= func3 == WORD ? {{XLEN - 32{opB[31]}}, opB[31:0]} : opB;
+                  atomic_operand    <= func3 == WORD ? {{XLEN - 32{opb[31]}}, opb[31:0]} : opb;
                   reservation_valid <= 1'b0;
-                  dmem_adr          <= opA;
+                  dmem_adr          <= opa;
                   dmem_size         <= func3;
                   dmem_we           <= operation == SC_OP;
-                  dmem_d            <= func3 == WORD ? opB[31:0] << (XLEN == 64 && opA[2] ? 32 : 0) : opB;
+                  dmem_d            <= func3 == WORD ? opb[31:0] << (XLEN == 64 && opa[2] ? 32 : 0) : opb;
                   if (misaligned) begin
                     lsu_exception[operation==LR_OP?CAUSE_MISALIGNED_LOAD : CAUSE_MISALIGNED_STORE] <= 1'b1;
                   end else if (operation == SC_OP && !sc_valid) begin
@@ -405,60 +405,60 @@ module pu_riscv_lsu #(
       {
         1'b?, LB
       } : begin
-        adr = opA + opB;
+        adr = opa + opb;
       end
       {
         1'b?, LH
       } : begin
-        adr = opA + opB;
+        adr = opa + opb;
       end
       {
         1'b?, LW
       } : begin
-        adr = opA + opB;
+        adr = opa + opb;
       end
       {
         1'b0, LD
       } : begin
-        adr = opA + opB;
+        adr = opa + opb;
       end  // RV64
       {
         1'b?, LBU
       } : begin
-        adr = opA + opB;
+        adr = opa + opb;
       end
       {
         1'b?, LHU
       } : begin
-        adr = opA + opB;
+        adr = opa + opb;
       end
       {
         1'b0, LWU
       } : begin
-        adr = opA + opB;
+        adr = opa + opb;
       end  // RV64
       {
         1'b?, SB
       } : begin
-        adr = opA + imm_s;
+        adr = opa + imm_s;
       end
       {
         1'b?, SH
       } : begin
-        adr = opA + imm_s;
+        adr = opa + imm_s;
       end
       {
         1'b?, SW
       } : begin
-        adr = opA + imm_s;
+        adr = opa + imm_s;
       end
       {
         1'b0, SD
       } : begin
-        adr = opA + imm_s;
+        adr = opa + imm_s;
       end  // RV64
       default: begin
-        adr = opA + opB;
+        adr = opa + opb;
       end  // 'hx;
     endcase
   end
@@ -520,16 +520,16 @@ module pu_riscv_lsu #(
           func7, func3, opcode
         })  // func7 is don't care
           SB: begin
-            d = opB[7:0] << (8 * adr[2:0]);
+            d = opb[7:0] << (8 * adr[2:0]);
           end
           SH: begin
-            d = opB[15:0] << (8 * adr[2:0]);
+            d = opb[15:0] << (8 * adr[2:0]);
           end
           SW: begin
-            d = opB[31:0] << (8 * adr[2:0]);
+            d = opb[31:0] << (8 * adr[2:0]);
           end
           SD: begin
-            d = opB;
+            d = opb;
           end
           default: begin
             d = 'hx;
@@ -579,13 +579,13 @@ module pu_riscv_lsu #(
           func7, func3, opcode
         })  // func7 is don't care
           SB: begin
-            d = opB[7:0] << (8 * adr[1:0]);
+            d = opb[7:0] << (8 * adr[1:0]);
           end
           SH: begin
-            d = opB[15:0] << (8 * adr[1:0]);
+            d = opb[15:0] << (8 * adr[1:0]);
           end
           SW: begin
-            d = opB;
+            d = opb;
           end
           default: begin
             d = 'hx;

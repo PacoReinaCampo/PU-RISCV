@@ -39,12 +39,11 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-
-use work.pu_riscv_vhdl_pkg.all;
-use work.peripheral_biu_vhdl_pkg.all;
-use work.vhdl_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_vhdl_pkg.all;
+  use work.peripheral_biu_vhdl_pkg.all;
+  use work.vhdl_pkg.all;
 
 -- Load result alignment, exception and writeback control.
 entity pu_riscv_writeback is
@@ -58,44 +57,44 @@ entity pu_riscv_writeback is
 
     -- Startup addresses and processor configuration.
     PC_INIT : std_logic_vector(63 downto 0) := X"0000000080000000"
-    );
+  );
   port (
     -- Reset and clock connections.
-    rst_ni : in std_logic;              -- Reset
-    clk_i : in std_logic;               -- Pipeline clock
+    rst_ni : in    std_logic; -- Reset
+    clk_i  : in    std_logic; -- Pipeline clock
 
-    wb_stall_o : out std_logic;         -- Stall on memory-wait
+    wb_stall_o : out   std_logic; -- Stall on memory-wait
 
-    mem_pc_i : in  std_logic_vector(XLEN-1 downto 0);
-    wb_pc_o  : out std_logic_vector(XLEN-1 downto 0);
+    mem_pc_i : in    std_logic_vector(XLEN - 1 downto 0);
+    wb_pc_o  : out   std_logic_vector(XLEN - 1 downto 0);
 
     -- Memory stage instruction.
-    mem_instr_i  : in  std_logic_vector(ILEN-1 downto 0);
-    mem_bubble_i : in  std_logic;
-    wb_instr_o   : out std_logic_vector(ILEN-1 downto 0);
-    wb_bubble_o  : out std_logic;
+    mem_instr_i  : in    std_logic_vector(ILEN - 1 downto 0);
+    mem_bubble_i : in    std_logic;
+    wb_instr_o   : out   std_logic_vector(ILEN - 1 downto 0);
+    wb_bubble_o  : out   std_logic;
 
     -- Memory exception vector.
-    mem_exception_i : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-    wb_exception_o  : out std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-    wb_badaddr_o    : out std_logic_vector(XLEN-1 downto 0);
+    mem_exception_i : in    std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+    wb_exception_o  : out   std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+    wb_badaddr_o    : out   std_logic_vector(XLEN - 1 downto 0);
 
     -- Memory result and writeback data.
-    mem_r_i      : in std_logic_vector(XLEN-1 downto 0);
-    mem_memadr_i : in std_logic_vector(XLEN-1 downto 0);
+    mem_r_i      : in    std_logic_vector(XLEN - 1 downto 0);
+    mem_memadr_i : in    std_logic_vector(XLEN - 1 downto 0);
 
     -- From Memory System
-    dmem_ack_i        : in std_logic;
-    dmem_err_i        : in std_logic;
-    dmem_q_i          : in std_logic_vector(XLEN-1 downto 0);
-    dmem_misaligned_i : in std_logic;
-    dmem_page_fault_i : in std_logic;
+    dmem_ack_i        : in    std_logic;
+    dmem_err_i        : in    std_logic;
+    dmem_q_i          : in    std_logic_vector(XLEN - 1 downto 0);
+    dmem_misaligned_i : in    std_logic;
+    dmem_page_fault_i : in    std_logic;
 
     -- To Register File
-    wb_dst_o : out std_logic_vector(4 downto 0);
-    wb_r_o   : out std_logic_vector(XLEN-1 downto 0);
-    wb_we_o  : out std_logic
-    );
+    wb_dst_o : out   std_logic_vector(4 downto 0);
+    wb_r_o   : out   std_logic_vector(XLEN - 1 downto 0);
+    wb_we_o  : out   std_logic
+  );
 end pu_riscv_writeback;
 
 -- Choose between execution results and aligned memory data for register updates.
@@ -109,10 +108,10 @@ architecture rtl of pu_riscv_writeback is
   signal dst    : std_logic_vector(4 downto 0);
 
   -- Selected exception state.
-  signal exception : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
+  signal exception : std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
 
   -- Memory result before register writeback.
-  signal m_data : std_logic_vector(XLEN-1 downto 0);
+  signal m_data : std_logic_vector(XLEN - 1 downto 0);
 
   -- Writeback stall and completion.
   signal wb_stall : std_logic;
@@ -125,7 +124,7 @@ begin
   p_pipeline_pc : process (clk_i, rst_ni)
   begin
     if (rst_ni = '0') then
-      wb_pc_o <= PC_INIT(XLEN-1 downto 0);
+      wb_pc_o <= PC_INIT(XLEN - 1 downto 0);
     elsif rising_edge(clk_i) then
       if (wb_stall = '0') then
         wb_pc_o <= mem_pc_i;
@@ -216,7 +215,6 @@ begin
 
   -- From Memory
   p_memory_stall : process (dmem_ack_i, dmem_err_i, dmem_misaligned_i, dmem_page_fault_i, mem_bubble_i, mem_exception_i, opcode)
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
@@ -238,18 +236,17 @@ begin
 
   -- Align the whole response first so every byte lane is addressable.
   p_load_result : process (all)
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- Select the addressed byte lane before sign or zero extension.
-    variable aligned : unsigned(XLEN-1 downto 0);
+    variable aligned : unsigned(XLEN - 1 downto 0);
     variable lane    : natural;
   begin
     lane := 0;
     if opcode = OPC_LOAD and mem_bubble_i = '0' then
       -- The byte sequencer returns unaligned values in the low lanes.
-      lane := to_integer(unsigned(mem_memadr_i(2 downto 0))) mod (XLEN/8);
+      lane := to_integer(unsigned(mem_memadr_i(2 downto 0))) mod (XLEN / 8);
       if (func3(1 downto 0) = "01" and mem_memadr_i(0) = '1') or
          (func3(1 downto 0) = "10" and mem_memadr_i(1 downto 0) /= "00") or
          func3 = "011" then
@@ -350,4 +347,5 @@ begin
       end if;
     end if;
   end process p_pipeline_bubble;
+
 end rtl;

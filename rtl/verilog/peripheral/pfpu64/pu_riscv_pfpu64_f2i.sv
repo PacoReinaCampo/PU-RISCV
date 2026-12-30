@@ -53,6 +53,9 @@ package pu_riscv_pfpu64_f2i_pkg;
                                       input fp_parts_t operand,  // Decoded floating-point operand.
                                       input logic [1:0] kind,  // Signedness and width of the integer result.
                                       input logic [2:0] mode);
+    ////////////////////////////////////////////////////////////////////////////
+    // Variables
+    ////////////////////////////////////////////////////////////////////////////
     // Track overflow separately from the final integer bit pattern.
     logic   [127:0] aligned;
     logic   [ 64:0] rounded;
@@ -62,6 +65,9 @@ package pu_riscv_pfpu64_f2i_pkg;
     logic           negative;
     integer         shift_count;
     begin
+      //////////////////////////////////////////////////////////////////////////
+      // Body
+      //////////////////////////////////////////////////////////////////////////
       negative    = operand.sign_bit && !operand.nan;
       shift_count = 50 - 32'($signed(operand.exponent));
       aligned     = {75'b0, operand.significand};

@@ -40,8 +40,8 @@
 --   Individual attribution not specified in the original source.
 
 library ieee;
-use ieee.std_logic_1164.all;
-use work.peripheral_types_model_pkg.all;
+  use ieee.std_logic_1164.all;
+  use work.peripheral_types_model_pkg.all;
 
 -- The core must begin retiring instructions at its configured boot vector.
 package pu_riscv_core_pkg is
@@ -55,7 +55,10 @@ package pu_riscv_core_pkg is
   -- Procedures
   ------------------------------------------------------------------------------
   -- Validate the first instruction before accumulating subsequent events.
-  procedure check_core(
+  procedure check_core (
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Accumulate observations and coverage for this replay.
     variable sb : inout scoreboard_t;
     -- Current event from the captured stream.
@@ -68,7 +71,7 @@ package body pu_riscv_core_pkg is
   -- Procedures
   ------------------------------------------------------------------------------
   -- Require a real boot observation before the terminal status.
-  procedure check_core(
+  procedure check_core (
     -- Accumulate observations and coverage for this replay.
     variable sb : inout scoreboard_t;
     -- Current event from the captured stream.
@@ -84,4 +87,5 @@ package body pu_riscv_core_pkg is
     end if;
     observe(sb, ITEM);
   end procedure check_core;
+
 end package body pu_riscv_core_pkg;

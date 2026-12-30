@@ -86,8 +86,8 @@ module pu_riscv_divider_unit_testbench #(
     .div_stall (div_stall),
     .id_bubble (id_bubble),
     .id_instr  (id_instr),
-    .opA       (op_a),
-    .opB       (op_b),
+    .opa       (op_a),
+    .opb       (op_b),
     .st_xlen   (st_xlen),
     .div_bubble(div_bubble),
     .div_r     (div_r)

@@ -40,12 +40,13 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+
 library osvvm;
-use osvvm.AlertLogPkg.all;
-use osvvm.CoveragePkg.all;
-use osvvm.ScoreboardPkg_int.all;
+  use osvvm.AlertLogPkg.all;
+  use osvvm.CoveragePkg.all;
+  use osvvm.ScoreboardPkg_int.all;
 
 -- Exercise the native TL target without a processor or a program image.
 entity pu_riscv_bfm_native_tl is
@@ -63,6 +64,7 @@ architecture test of pu_riscv_bfm_native_tl is
   -- Byte addresses cover the first word, last word and first invalid word.
   constant LANES : positive := XLEN / 8;
   constant WORDS : positive := 16;
+
   -- Three-bit transfer size for four or eight bytes.
   constant WORD_SIZE : std_logic_vector(2 downto 0) := std_logic_vector(to_unsigned(1 + XLEN / 32, 3));
 
@@ -75,6 +77,7 @@ architecture test of pu_riscv_bfm_native_tl is
   -- Types
   ------------------------------------------------------------------------------
   -- Match the active data width for reads, full writes and lane updates.
+
   subtype word_t is std_logic_vector(XLEN - 1 downto 0);
 
   ------------------------------------------------------------------------------
@@ -90,6 +93,7 @@ architecture test of pu_riscv_bfm_native_tl is
   -- Types
   ------------------------------------------------------------------------------
   -- Select a read, a full-width write or a single byte update.
+
   type operation_t is (READ_WORD, WRITE_WORD, WRITE_LANE);
 
   ------------------------------------------------------------------------------
@@ -132,31 +136,34 @@ architecture test of pu_riscv_bfm_native_tl is
       AXI_ID_WIDTH : positive := 10
     );
     port (
-      -- Clock, reset and bus signals.
-      hclk         : in  std_logic;
-      hreset_n     : in  std_logic;
-      tl_a_valid   : in  std_logic;
-      tl_a_ready   : out std_logic;
-      tl_a_opcode  : in  std_logic_vector(2 downto 0);
-      tl_a_param   : in  std_logic_vector(2 downto 0);
-      tl_a_size    : in  std_logic_vector(2 downto 0);
-      tl_a_source  : in  std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-      tl_a_address : in  std_logic_vector(PLEN - 1 downto 0);
-      tl_a_mask    : in  std_logic_vector(XLEN / 8 - 1 downto 0);
-      tl_a_data    : in  std_logic_vector(XLEN - 1 downto 0);
-      tl_a_corrupt : in  std_logic;
-      tl_d_valid   : out std_logic;
-      tl_d_ready   : in  std_logic;
-      tl_d_opcode  : out std_logic_vector(2 downto 0);
-      tl_d_param   : out std_logic_vector(1 downto 0);
-      tl_d_size    : out std_logic_vector(2 downto 0);
-      tl_d_source  : out std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-      tl_d_sink    : out std_logic;
-      tl_d_denied  : out std_logic;
-      tl_d_data    : out std_logic_vector(XLEN - 1 downto 0);
-      tl_d_corrupt : out std_logic
+      -- Rising bus clock and asynchronous active-low reset.
+      hclk     : in    std_logic;
+      hreset_n : in    std_logic;
+      -- TileLink request a.
+      tl_a_valid   : in    std_logic;
+      tl_a_ready   : out   std_logic;
+      tl_a_opcode  : in    std_logic_vector(2 downto 0);
+      tl_a_param   : in    std_logic_vector(2 downto 0);
+      tl_a_size    : in    std_logic_vector(2 downto 0);
+      tl_a_source  : in    std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+      tl_a_address : in    std_logic_vector(PLEN - 1 downto 0);
+      tl_a_mask    : in    std_logic_vector(XLEN / 8 - 1 downto 0);
+      tl_a_data    : in    std_logic_vector(XLEN - 1 downto 0);
+      tl_a_corrupt : in    std_logic;
+      -- TileLink response d.
+      tl_d_valid   : out   std_logic;
+      tl_d_ready   : in    std_logic;
+      tl_d_opcode  : out   std_logic_vector(2 downto 0);
+      tl_d_param   : out   std_logic_vector(1 downto 0);
+      tl_d_size    : out   std_logic_vector(2 downto 0);
+      tl_d_source  : out   std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+      tl_d_sink    : out   std_logic;
+      tl_d_denied  : out   std_logic;
+      tl_d_data    : out   std_logic_vector(XLEN - 1 downto 0);
+      tl_d_corrupt : out   std_logic
     );
   end component;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -206,7 +213,6 @@ begin
 
   -- Change inputs on falling edges and inspect handshakes on rising edges.
   p_scenarios : process
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
@@ -228,7 +234,7 @@ begin
       constant ACTION     : in operation_t;
       constant INDEX_WORD : in natural;
       constant PAYLOAD    : in word_t;
-      constant REJECTED   : in std_logic   := '0'
+      constant REJECTED   : in std_logic := '0'
     ) is
       --------------------------------------------------------------------------
       -- Variables
@@ -250,20 +256,20 @@ begin
       end if;
       -- Compute transaction fields on each call, before driving the bus.
       address := std_logic_vector(to_unsigned(INDEX_WORD * LANES, XLEN));
-      tag := std_logic_vector(to_unsigned(completed + 1, 10));
+      tag     := std_logic_vector(to_unsigned(completed + 1, 10));
       if action = WRITE_LANE then
-        lanes_enabled := (others => '0');
+        lanes_enabled    := (others => '0');
         lanes_enabled(1) := '1';
       end if;
       wait until falling_edge(hclk);
       -- Use a different source for each transaction. Hold D ready low for
       -- two samples and check that all fields survive the stall.
-      tl_a_valid <= '1';
-      tl_a_size <= WORD_SIZE;
+      tl_a_valid   <= '1';
+      tl_a_size    <= WORD_SIZE;
       tl_a_address <= address;
-      tl_a_data <= payload;
-      tl_a_mask <= lanes_enabled;
-      tl_a_source <= tag;
+      tl_a_data    <= payload;
+      tl_a_mask    <= lanes_enabled;
+      tl_a_source  <= tag;
       case action is
         when READ_WORD =>
           tl_a_opcode <= "100";
@@ -275,8 +281,8 @@ begin
       wait until rising_edge(hclk);
       assert tl_a_ready = '1' and tl_d_valid = '0' report "TileLink request not accepted" severity failure;
       wait until falling_edge(hclk);
-      tl_a_valid <= '0';
-      tl_a_source <= not tag;
+      tl_a_valid   <= '0';
+      tl_a_source  <= not tag;
       tl_a_address <= (others => '1');
       for stall in 1 to 3 loop
         wait until rising_edge(hclk);
@@ -294,7 +300,7 @@ begin
         if stall > 1 then
           assert tl_d_data = sample report "TileLink data changed while stalled" severity failure;
         end if;
-        sample := tl_d_data;
+        sample        := tl_d_data;
         sampled_error := tl_d_denied;
         wait until falling_edge(hclk);
         if stall = 2 then
@@ -326,9 +332,13 @@ begin
       wait until rising_edge(hclk);
       assert tl_d_valid = '0' and tl_a_ready = '1' report "TL did not return to idle" severity failure;
     end procedure transfer;
+
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
     expected_lanes := NewID("Native read data");
-    outcomes := NewID("Native transfer results");
+    outcomes       := NewID("Native transfer results");
     AddBins(outcomes, "Read", GenBin(0));
     AddBins(outcomes, "Write", GenBin(1));
     AddBins(outcomes, "Byte write", GenBin(2));
@@ -336,7 +346,7 @@ begin
     AddBins(outcomes, "Rejected write", GenBin(4));
     wait until falling_edge(hclk);
     wait until falling_edge(hclk);
-    hreset_n <= '1';
+    hreset_n       <= '1';
 
     -- Full-width writes to the two endpoints must remain independent.
     transfer(READ_WORD, 0, ZERO_WORD);
@@ -354,17 +364,17 @@ begin
 
     -- Cancel a pending Get before the D channel is ready.
     wait until falling_edge(hclk);
-    tl_a_valid <= '1';
+    tl_a_valid   <= '1';
     tl_a_address <= (others => '0');
-    tl_a_mask <= (others => '1');
-    tl_a_opcode <= "100";
+    tl_a_mask    <= (others => '1');
+    tl_a_opcode  <= "100";
     wait until rising_edge(hclk);
     wait until falling_edge(hclk);
     assert tl_d_valid = '1' report "Missing TileLink response before reset" severity failure;
-    tl_a_valid <= '0';
-    hreset_n <= '0';
+    tl_a_valid   <= '0';
+    hreset_n     <= '0';
     wait until falling_edge(hclk);
-    hreset_n <= '1';
+    hreset_n     <= '1';
     wait until rising_edge(hclk);
     assert tl_d_valid = '0' and tl_a_ready = '1' report "Unexpected response after reset" severity failure;
     transfer(READ_WORD, 0, ZERO_WORD);
@@ -385,4 +395,5 @@ begin
     std.env.finish;
     wait;
   end process p_scenarios;
+
 end architecture test;

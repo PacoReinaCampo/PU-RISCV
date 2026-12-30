@@ -39,6 +39,7 @@
 -- Author(s):
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+library std;
   use std.textio.all;
   use work.peripheral_procedures_pkg.all;
 
@@ -61,12 +62,10 @@ begin
   ------------------------------------------------------------------------------
   -- A failed assertion aborts the run before the success marker.
   p_run_replay : process
-
     ----------------------------------------------------------------------------
     -- Files
     ----------------------------------------------------------------------------
     file stream : text open read_mode is TRACE_FILE;
-
   begin
     replay_trace(stream, "BB");
     file_close(stream);

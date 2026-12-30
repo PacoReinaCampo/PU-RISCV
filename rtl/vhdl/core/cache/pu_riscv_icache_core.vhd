@@ -39,12 +39,11 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use ieee.math_real.all;
-
-use work.peripheral_biu_vhdl_pkg.all;
-use work.vhdl_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use ieee.math_real.all;
+  use work.peripheral_biu_vhdl_pkg.all;
+  use work.vhdl_pkg.all;
 
 -- Instruction cache tags, data arrays and burst refill control.
 entity pu_riscv_icache_core is
@@ -64,43 +63,43 @@ entity pu_riscv_icache_core is
 
     -- Implementation technology selection.
     TECHNOLOGY : string := "GENERIC"
-    );
+  );
   port (
     -- Reset and clock connections.
-    rst_ni : in std_logic;
-    clk_i  : in std_logic;
-    clr_i  : in std_logic;              -- clear any pending request
+    rst_ni : in    std_logic;
+    clk_i  : in    std_logic;
+    clr_i  : in    std_logic; -- clear any pending request
 
     -- CPU side
-    mem_vreq_i : in  std_logic;
-    mem_preq_i : in  std_logic;
-    mem_vadr_i : in  std_logic_vector(XLEN-1 downto 0);
-    mem_padr_i : in  std_logic_vector(PLEN-1 downto 0);
-    mem_size_i : in  std_logic_vector(2 downto 0);
-    mem_lock_i : in  std_logic;
-    mem_prot_i : in  std_logic_vector(2 downto 0);
-    mem_q_o    : out std_logic_vector(PARCEL_SIZE-1 downto 0);
-    mem_ack_o  : out std_logic;
-    mem_err_o  : out std_logic;
-    flush_i    : in  std_logic;
-    flushrdy_i : in  std_logic;
+    mem_vreq_i : in    std_logic;
+    mem_preq_i : in    std_logic;
+    mem_vadr_i : in    std_logic_vector(XLEN - 1 downto 0);
+    mem_padr_i : in    std_logic_vector(PLEN - 1 downto 0);
+    mem_size_i : in    std_logic_vector(2 downto 0);
+    mem_lock_i : in    std_logic;
+    mem_prot_i : in    std_logic_vector(2 downto 0);
+    mem_q_o    : out   std_logic_vector(PARCEL_SIZE - 1 downto 0);
+    mem_ack_o  : out   std_logic;
+    mem_err_o  : out   std_logic;
+    flush_i    : in    std_logic;
+    flushrdy_i : in    std_logic;
 
     -- To BIU
-    biu_stb_o : out std_logic;          -- access request
-    biu_stb_ack_i : in std_logic;       -- access acknowledge
-    biu_d_ack_i : in std_logic;         -- BIU needs new data (biu_d_o)
-    biu_adri_o : out std_logic_vector(PLEN-1 downto 0);     -- access start address
-    biu_adro_i : in  std_logic_vector(PLEN-1 downto 0);
-    biu_size_o : out std_logic_vector(2 downto 0);          -- transfer size
-    biu_type_o : out std_logic_vector(2 downto 0);          -- burst type
-    biu_lock_o : out std_logic;         -- locked transfer
-    biu_prot_o : out std_logic_vector(2 downto 0);          -- protection bits
-    biu_we_o : out std_logic;           -- write enable
-    biu_d_o : out std_logic_vector(XLEN-1 downto 0);        -- write data
-    biu_q_i : in std_logic_vector(XLEN-1 downto 0);         -- read data
-    biu_ack_i : in std_logic;           -- transfer acknowledge
-    biu_err_i : in std_logic            -- transfer error
-    );
+    biu_stb_o     : out   std_logic;                           -- access request
+    biu_stb_ack_i : in    std_logic;                           -- access acknowledge
+    biu_d_ack_i   : in    std_logic;                           -- BIU needs new data (biu_d_o)
+    biu_adri_o    : out   std_logic_vector(PLEN - 1 downto 0); -- access start address
+    biu_adro_i    : in    std_logic_vector(PLEN - 1 downto 0);
+    biu_size_o    : out   std_logic_vector(2 downto 0);        -- transfer size
+    biu_type_o    : out   std_logic_vector(2 downto 0);        -- burst type
+    biu_lock_o    : out   std_logic;                           -- locked transfer
+    biu_prot_o    : out   std_logic_vector(2 downto 0);        -- protection bits
+    biu_we_o      : out   std_logic;                           -- write enable
+    biu_d_o       : out   std_logic_vector(XLEN - 1 downto 0); -- write data
+    biu_q_i       : in    std_logic_vector(XLEN - 1 downto 0); -- read data
+    biu_ack_i     : in    std_logic;                           -- transfer acknowledge
+    biu_err_i     : in    std_logic                            -- transfer error
+  );
 end pu_riscv_icache_core;
 
 -- Compare tags in parallel and refill instruction data through the bus interface.
@@ -114,19 +113,19 @@ architecture rtl of pu_riscv_icache_core is
       ABITS      : integer := 10;
       DBITS      : integer := 32;
       TECHNOLOGY : string  := "GENERIC"
-      );
+    );
     port (
       -- Reset and clock connections.
-      rst_ni : in std_logic;
-      clk_i  : in std_logic;
+      rst_ni : in    std_logic;
+      clk_i  : in    std_logic;
 
       -- Request address and attributes.
-      addr_i : in  std_logic_vector(ABITS-1 downto 0);
-      we_i   : in  std_logic;
-      be_i   : in  std_logic_vector((DBITS+7)/8-1 downto 0);
-      din_i  : in  std_logic_vector(DBITS-1 downto 0);
-      dout_o : out std_logic_vector(DBITS-1 downto 0)
-      );
+      addr_i : in    std_logic_vector(ABITS - 1 downto 0);
+      we_i   : in    std_logic;
+      be_i   : in    std_logic_vector((DBITS + 7) / 8 - 1 downto 0);
+      din_i  : in    std_logic_vector(DBITS - 1 downto 0);
+      dout_o : out   std_logic_vector(DBITS - 1 downto 0)
+    );
   end component;
 
   ------------------------------------------------------------------------------
@@ -136,22 +135,22 @@ architecture rtl of pu_riscv_icache_core is
   ------------------------------------------------------------------------------
   -- Constants
   ------------------------------------------------------------------------------
-  constant PAGE_SIZE : integer := 4*1024;     -- 4KB pages
-  constant MAX_IDX_BITS : integer := integer(log2(real(PAGE_SIZE)))-integer(log2(real(ICACHE_BLOCK_SIZE)));  -- Maximum IDX_BITS
+  constant PAGE_SIZE    : integer := 4 * 1024;                                                                -- 4KB pages
+  constant MAX_IDX_BITS : integer := integer(log2(real(PAGE_SIZE))) - integer(log2(real(ICACHE_BLOCK_SIZE))); -- Maximum IDX_BITS
 
-  constant SETS : integer := (ICACHE_SIZE*1024)/ICACHE_BLOCK_SIZE/ICACHE_WAYS;          -- Number of sets TO-DO:SETS=1 doesn't work
-  constant BLK_OFF_BITS : integer := integer(log2(real(ICACHE_BLOCK_SIZE)));  -- Number of BlockOffset bits
-  constant IDX_BITS : integer := integer(log2(real(SETS)));      -- Number of Index-bits
-  constant TAG_BITS : integer := PLEN-IDX_BITS-BLK_OFF_BITS;      -- Number of TAG-bits
-  constant BLK_BITS : integer := 8*ICACHE_BLOCK_SIZE;      -- Total number of bits in a Block
-  constant BURST_SIZE : integer := BLK_BITS/XLEN;    -- Number of transfers to load 1 Block
-  constant BURST_BITS : integer := integer(log2(real(BURST_SIZE)));
-  constant BURST_OFF  : integer := XLEN/8;
-  constant BURST_LSB  : integer := integer(log2(real(BURST_OFF)));
+  constant SETS         : integer := (ICACHE_SIZE * 1024) / ICACHE_BLOCK_SIZE / ICACHE_WAYS; -- Number of sets TO-DO:SETS=1 doesn't work
+  constant BLK_OFF_BITS : integer := integer(log2(real(ICACHE_BLOCK_SIZE)));                 -- Number of BlockOffset bits
+  constant IDX_BITS     : integer := integer(log2(real(SETS)));                              -- Number of Index-bits
+  constant TAG_BITS     : integer := PLEN - IDX_BITS - BLK_OFF_BITS;                         -- Number of TAG-bits
+  constant BLK_BITS     : integer := 8 * ICACHE_BLOCK_SIZE;                                  -- Total number of bits in a Block
+  constant BURST_SIZE   : integer := BLK_BITS / XLEN;                                        -- Number of transfers to load 1 Block
+  constant BURST_BITS   : integer := integer(log2(real(BURST_SIZE)));
+  constant BURST_OFF    : integer := XLEN / 8;
+  constant BURST_LSB    : integer := integer(log2(real(BURST_OFF)));
 
   -- BLOCK decoding
-  constant DAT_OFF_BITS : integer := integer(log2(real(BLK_BITS/XLEN)));     -- Offset in block
-  constant PARCEL_OFF_BITS : integer := integer(log2(real(XLEN/16)));  -- Addressable halfwords per beat
+  constant DAT_OFF_BITS    : integer := integer(log2(real(BLK_BITS / XLEN))); -- Offset in block
+  constant PARCEL_OFF_BITS : integer := integer(log2(real(XLEN / 16)));       -- Addressable halfwords per beat
 
   -- Transfer tracking states.
   constant ARMED        : std_logic_vector(2 downto 0) := "000";
@@ -176,30 +175,28 @@ architecture rtl of pu_riscv_icache_core is
   function size2be (
     -- Transfer size and byte address.
     size : std_logic_vector(2 downto 0);
-    adr  : std_logic_vector(XLEN-1 downto 0)
-    ) return std_logic_vector is
+    adr  : std_logic_vector(XLEN - 1 downto 0)
+  ) return std_logic_vector is
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- Low address bits for byte lane selection.
-    variable adr_lsbs       : std_logic_vector(integer(log2(real(XLEN/8)))-1 downto 0);
-    variable size2be_return : std_logic_vector (XLEN/8-1 downto 0);
+    variable adr_lsbs       : std_logic_vector(integer(log2(real(XLEN / 8))) - 1 downto 0);
+    variable size2be_return : std_logic_vector(XLEN / 8 - 1 downto 0);
   begin
-    adr_lsbs := adr(integer(log2(real(XLEN/8)))-1 downto 0);
-
+    adr_lsbs := adr(integer(log2(real(XLEN / 8))) - 1 downto 0);
     case (size) is
       when BYTE =>
-        size2be_return := std_logic_vector(to_unsigned(1, XLEN/8) sll to_integer(unsigned(adr_lsbs)));
+        size2be_return := std_logic_vector(to_unsigned(1, XLEN / 8) sll to_integer(unsigned(adr_lsbs)));
       when HWORD =>
-        size2be_return := std_logic_vector(to_unsigned(3, XLEN/8) sll to_integer(unsigned(adr_lsbs)));
+        size2be_return := std_logic_vector(to_unsigned(3, XLEN / 8) sll to_integer(unsigned(adr_lsbs)));
       when WORD =>
-        size2be_return := std_logic_vector(to_unsigned(15, XLEN/8) sll to_integer(unsigned(adr_lsbs)));
+        size2be_return := std_logic_vector(to_unsigned(15, XLEN / 8) sll to_integer(unsigned(adr_lsbs)));
       when DWORD =>
-        size2be_return := std_logic_vector(to_unsigned(255, XLEN/8) sll to_integer(unsigned(adr_lsbs)));
+        size2be_return := std_logic_vector(to_unsigned(255, XLEN / 8) sll to_integer(unsigned(adr_lsbs)));
       when others =>
         null;
     end case;
-
     return size2be_return;
   end size2be;
 
@@ -209,69 +206,69 @@ architecture rtl of pu_riscv_icache_core is
   -- Memory Interface State Machine Section
   signal mem_vreq_dly : std_logic;
   signal mem_preq_dly : std_logic;
-  signal mem_vadr_dly : std_logic_vector(XLEN-1 downto 0);
-  signal mem_padr_dly : std_logic_vector(PLEN-1 downto 0);
-  signal mem_be       : std_logic_vector(XLEN/8-1 downto 0);
-  signal mem_be_dly   : std_logic_vector(XLEN/8-1 downto 0);
+  signal mem_vadr_dly : std_logic_vector(XLEN - 1 downto 0);
+  signal mem_padr_dly : std_logic_vector(PLEN - 1 downto 0);
+  signal mem_be       : std_logic_vector(XLEN / 8 - 1 downto 0);
+  signal mem_be_dly   : std_logic_vector(XLEN / 8 - 1 downto 0);
 
   -- Cache tag lookup and update fields.
-  signal core_tag      : std_logic_vector(TAG_BITS-1 downto 0);
-  signal core_tag_hold : std_logic_vector(TAG_BITS-1 downto 0);
+  signal core_tag      : std_logic_vector(TAG_BITS - 1 downto 0);
+  signal core_tag_hold : std_logic_vector(TAG_BITS - 1 downto 0);
 
-  signal hold_flush : std_logic;  -- stretch flush_i until FSM is ready to serve
+  signal hold_flush : std_logic; -- stretch flush_i until FSM is ready to serve
 
   signal memfsm_state : std_logic_vector(2 downto 0);
 
   -- Cache Section
-  signal tag_idx     : std_logic_vector(IDX_BITS-1 downto 0);
-  signal tag_idx_dly : std_logic_vector(IDX_BITS-1 downto 0);   -- delayed version for writing valid/dirty
-  signal tag_idx_hold : std_logic_vector(IDX_BITS-1 downto 0);  -- stretched version for writing TAG during fill
-  signal vadr_idx : std_logic_vector(IDX_BITS-1 downto 0);      -- index bits extracted from vadr_i
-  signal vadr_dly_idx : std_logic_vector(IDX_BITS-1 downto 0);  -- index bits extracted from vadr_dly
-  signal padr_idx     : std_logic_vector(IDX_BITS-1 downto 0);
-  signal padr_dly_idx : std_logic_vector(IDX_BITS-1 downto 0);
+  signal tag_idx      : std_logic_vector(IDX_BITS - 1 downto 0);
+  signal tag_idx_dly  : std_logic_vector(IDX_BITS - 1 downto 0); -- delayed version for writing valid/dirty
+  signal tag_idx_hold : std_logic_vector(IDX_BITS - 1 downto 0); -- stretched version for writing TAG during fill
+  signal vadr_idx     : std_logic_vector(IDX_BITS - 1 downto 0); -- index bits extracted from vadr_i
+  signal vadr_dly_idx : std_logic_vector(IDX_BITS - 1 downto 0); -- index bits extracted from vadr_dly
+  signal padr_idx     : std_logic_vector(IDX_BITS - 1 downto 0);
+  signal padr_dly_idx : std_logic_vector(IDX_BITS - 1 downto 0);
 
   -- Tag memory write controls.
-  signal tag_we : std_logic_vector(ICACHE_WAYS-1 downto 0);
+  signal tag_we : std_logic_vector(ICACHE_WAYS - 1 downto 0);
 
   -- Incoming tag and validity bits.
-  signal tag_in_valid : std_logic_vector(ICACHE_WAYS-1 downto 0);
-  signal tag_in_tag   : std_logic_matrix(ICACHE_WAYS-1 downto 0)(TAG_BITS-1 downto 0);
+  signal tag_in_valid : std_logic_vector(ICACHE_WAYS - 1 downto 0);
+  signal tag_in_tag   : std_logic_matrix_t(ICACHE_WAYS - 1 downto 0)(TAG_BITS - 1 downto 0);
 
   -- Values returned by the tag arrays.
-  signal tag_out_valid : std_logic_vector(ICACHE_WAYS-1 downto 0);
-  signal tag_out_tag   : std_logic_matrix(ICACHE_WAYS-1 downto 0)(TAG_BITS-1 downto 0);
+  signal tag_out_valid : std_logic_vector(ICACHE_WAYS - 1 downto 0);
+  signal tag_out_tag   : std_logic_matrix_t(ICACHE_WAYS - 1 downto 0)(TAG_BITS - 1 downto 0);
 
   -- Bypass for a recently written tag.
-  signal tag_byp_idx : std_logic_matrix(ICACHE_WAYS-1 downto 0)(IDX_BITS-1 downto 0);
-  signal tag_byp_tag : std_logic_matrix(ICACHE_WAYS-1 downto 0)(TAG_BITS-1 downto 0);
-  signal tag_valid   : std_logic_matrix(ICACHE_WAYS-1 downto 0)(SETS-1 downto 0);
+  signal tag_byp_idx : std_logic_matrix_t(ICACHE_WAYS - 1 downto 0)(IDX_BITS - 1 downto 0);
+  signal tag_byp_tag : std_logic_matrix_t(ICACHE_WAYS - 1 downto 0)(TAG_BITS - 1 downto 0);
+  signal tag_valid   : std_logic_matrix_t(ICACHE_WAYS - 1 downto 0)(SETS - 1 downto 0);
 
   -- Cache data array addressing.
-  signal dat_idx     : std_logic_vector(IDX_BITS-1 downto 0);
-  signal dat_idx_dly : std_logic_vector(IDX_BITS-1 downto 0);
-  signal dat_we      : std_logic_vector(ICACHE_WAYS-1 downto 0);
-  signal dat_be      : std_logic_vector(BLK_BITS/8-1 downto 0);
-  signal dat_in      : std_logic_vector(BLK_BITS-1 downto 0);
-  signal dat_out     : std_logic_matrix(ICACHE_WAYS-1 downto 0)(BLK_BITS-1 downto 0);
+  signal dat_idx     : std_logic_vector(IDX_BITS - 1 downto 0);
+  signal dat_idx_dly : std_logic_vector(IDX_BITS - 1 downto 0);
+  signal dat_we      : std_logic_vector(ICACHE_WAYS - 1 downto 0);
+  signal dat_be      : std_logic_vector(BLK_BITS / 8 - 1 downto 0);
+  signal dat_in      : std_logic_vector(BLK_BITS - 1 downto 0);
+  signal dat_out     : std_logic_matrix_t(ICACHE_WAYS - 1 downto 0)(BLK_BITS - 1 downto 0);
 
   -- Data selected from the cache ways.
-  signal way_q_mux   : std_logic_matrix(ICACHE_WAYS-1 downto 0)(BLK_BITS-1 downto 0);
-  signal way_hit     : std_logic_vector(ICACHE_WAYS-1 downto 0);
-  signal way_compare : std_logic_matrix(ICACHE_WAYS-1 downto 0)(TAG_BITS-1 downto 0);
+  signal way_q_mux   : std_logic_matrix_t(ICACHE_WAYS - 1 downto 0)(BLK_BITS - 1 downto 0);
+  signal way_hit     : std_logic_vector(ICACHE_WAYS - 1 downto 0);
+  signal way_compare : std_logic_matrix_t(ICACHE_WAYS - 1 downto 0)(TAG_BITS - 1 downto 0);
 
   -- Position within the data array.
-  signal dat_offset    : std_logic_vector(DAT_OFF_BITS-1 downto 0);
-  signal parcel_offset : std_logic_vector(PARCEL_OFF_BITS-1 downto 0);
+  signal dat_offset    : std_logic_vector(DAT_OFF_BITS - 1 downto 0);
+  signal parcel_offset : std_logic_vector(PARCEL_OFF_BITS - 1 downto 0);
 
   -- Cache lookup result.
   signal cache_hit : std_logic;
-  signal cache_q   : std_logic_vector(XLEN-1 downto 0);
+  signal cache_q   : std_logic_vector(XLEN - 1 downto 0);
 
   -- Replacement way selection.
-  signal way_random           : std_logic_vector(19 downto 0)            := (others => '0');
-  signal fill_way_select      : std_logic_vector(ICACHE_WAYS-1 downto 0);
-  signal fill_way_select_hold : std_logic_vector(ICACHE_WAYS-1 downto 0);
+  signal way_random           : std_logic_vector(19 downto 0) := (others => '0');
+  signal fill_way_select      : std_logic_vector(ICACHE_WAYS - 1 downto 0);
+  signal fill_way_select_hold : std_logic_vector(ICACHE_WAYS - 1 downto 0);
 
   -- Delayed bus and cache address comparison.
   signal biu_adro_eq_cache_adr_dly : std_logic;
@@ -287,32 +284,33 @@ architecture rtl of pu_riscv_icache_core is
   -- Bus transaction acknowledgement.
   signal biufsm_ack           : std_logic;
   signal biufsm_err           : std_logic;
-  signal biufsm_ack_write_way : std_logic;  -- BIU FSM should generate biufsm_ack on WRITE_WAY
-  signal biu_buffer       : std_logic_vector(BLK_BITS-1 downto 0);
-  signal biu_buffer_valid : std_logic_vector(BURST_SIZE-1 downto 0);
-  signal in_biubuffer     : std_logic;
+  signal biufsm_ack_write_way : std_logic; -- BIU FSM should generate biufsm_ack on WRITE_WAY
+  signal biu_buffer           : std_logic_vector(BLK_BITS - 1 downto 0);
+  signal biu_buffer_valid     : std_logic_vector(BURST_SIZE - 1 downto 0);
+  signal in_biubuffer         : std_logic;
 
   -- Stored bus request fields.
-  signal biu_adri_hold : std_logic_vector(PLEN-1 downto 0);
-  signal biu_d_hold    : std_logic_vector(XLEN-1 downto 0);
+  signal biu_adri_hold : std_logic_vector(PLEN - 1 downto 0);
+  signal biu_d_hold    : std_logic_vector(XLEN - 1 downto 0);
 
   -- Cache to bus transfer controls.
-  signal cache_biu : std_logic_vector(BLK_BITS-1 downto 0);
+  signal cache_biu : std_logic_vector(BLK_BITS - 1 downto 0);
 
   -- Burst progress tracking.
-  signal burst_cnt : std_logic_vector(BURST_BITS-1 downto 0);
+  signal burst_cnt : std_logic_vector(BURST_BITS - 1 downto 0);
 
   -- CPU side
   signal mem_ack : std_logic;
 
   -- To BIU
-  signal biu_adri : std_logic_vector(PLEN-1 downto 0);  -- access start address
-  signal biu_d : std_logic_vector(XLEN-1 downto 0);     -- write data
+  signal biu_adri : std_logic_vector(PLEN - 1 downto 0); -- access start address
+  signal biu_d    : std_logic_vector(XLEN - 1 downto 0); -- write data
 
   -- Adapt active-high cache writes to the active-low VHDL single-port RAM.
   signal tag_we_n : std_logic_vector(tag_we'range);
   signal dat_we_n : std_logic_vector(dat_we'range);
   signal dat_be_n : std_logic_vector(dat_be'range);
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -377,13 +375,13 @@ begin
   end process p_delay_physical_address;
 
   -- extract index bits from virtual address(es)
-  vadr_idx     <= mem_vadr_i(BLK_OFF_BITS+IDX_BITS-1 downto BLK_OFF_BITS) when mem_vreq_i = '1' else (others => '0');
-  vadr_dly_idx <= mem_vadr_dly(BLK_OFF_BITS+IDX_BITS-1 downto BLK_OFF_BITS);
-  padr_idx     <= mem_padr_i(BLK_OFF_BITS+IDX_BITS-1 downto BLK_OFF_BITS);
-  padr_dly_idx <= mem_padr_dly(BLK_OFF_BITS+IDX_BITS-1 downto BLK_OFF_BITS);
+  vadr_idx     <= mem_vadr_i(BLK_OFF_BITS + IDX_BITS - 1 downto BLK_OFF_BITS) when mem_vreq_i = '1' else (others => '0');
+  vadr_dly_idx <= mem_vadr_dly(BLK_OFF_BITS + IDX_BITS - 1 downto BLK_OFF_BITS);
+  padr_idx     <= mem_padr_i(BLK_OFF_BITS + IDX_BITS - 1 downto BLK_OFF_BITS);
+  padr_dly_idx <= mem_padr_dly(BLK_OFF_BITS + IDX_BITS - 1 downto BLK_OFF_BITS);
 
   -- extract core_tag from physical address
-  core_tag <= mem_padr_i(PLEN-1 downto PLEN-TAG_BITS);
+  core_tag <= mem_padr_i(PLEN - 1 downto PLEN - TAG_BITS);
 
   -- hold core_tag during filling. Prevents new mem_req (during fill) to mess up the 'tag' value
   p_hold_core_tag : process (clk_i)
@@ -419,7 +417,7 @@ begin
           if (flush_i = '1' or hold_flush = '1') then
             memfsm_state <= FLUSH;
             flushing     <= '1';
-          elsif (mem_vreq_dly = '1' and cache_hit = '0' and (mem_preq_i or mem_preq_dly) = '1') then  -- it takes 1 cycle to read TAG
+          elsif (mem_vreq_dly = '1' and cache_hit = '0' and (mem_preq_i or mem_preq_dly) = '1') then -- it takes 1 cycle to read TAG
             -- Load way
             memfsm_state <= WAIT4BIUCMD0;
             biucmd       <= READ_WAY;
@@ -429,15 +427,15 @@ begin
           end if;
         when FLUSH =>
           if (flushrdy_i = '1') then
-            memfsm_state <= RECOVER;    -- allow to read new tag_idx
+            memfsm_state <= RECOVER; -- allow to read new tag_idx
             flushing     <= '0';
           end if;
         when WAIT4BIUCMD0 =>
           -- Read the pending set before acknowledging a hit after a refill.
           if biufsm_err = '1' or biufsm_ack = '1' then
             memfsm_state <= RECOVER;
-            biucmd <= NOP;
-            filling <= '0';
+            biucmd       <= NOP;
+            filling      <= '0';
           end if;
         when RECOVER =>
           -- Allow DATA memory read after writing/filling
@@ -451,7 +449,7 @@ begin
   end process p_memory_control;
 
   -- address check, used in a few places
-  biu_adro_eq_cache_adr_dly <= to_stdlogic(biu_adro_i(PLEN-1 downto BURST_LSB) = mem_padr_i(PLEN-1 downto BURST_LSB));
+  biu_adro_eq_cache_adr_dly <= to_stdlogic(biu_adro_i(PLEN - 1 downto BURST_LSB) = mem_padr_i(PLEN - 1 downto BURST_LSB));
 
   -- signal downstream that data is ready
   p_acknowledge_memory : process (hold_flush, flush_i, memfsm_state, biu_ack_i, biu_adro_eq_cache_adr_dly, cache_hit, mem_preq_dly, mem_preq_i, mem_vreq_dly)
@@ -482,9 +480,9 @@ begin
     if is_x(parcel_offset) then
       mem_q_o <= (others => 'X');
     elsif memfsm_state = WAIT4BIUCMD0 then
-      mem_q_o <= std_logic_vector(resize(shift_right(unsigned(biu_q_i), to_integer(unsigned(parcel_offset))*16), PARCEL_SIZE));
+      mem_q_o <= std_logic_vector(resize(shift_right(unsigned(biu_q_i), to_integer(unsigned(parcel_offset)) * 16), PARCEL_SIZE));
     else
-      mem_q_o <= std_logic_vector(resize(shift_right(unsigned(cache_q), to_integer(unsigned(parcel_offset))*16), PARCEL_SIZE));
+      mem_q_o <= std_logic_vector(resize(shift_right(unsigned(cache_q), to_integer(unsigned(parcel_offset)) * 16), PARCEL_SIZE));
     end if;
   end process p_read_memory;
 
@@ -504,7 +502,7 @@ begin
         ABITS      => IDX_BITS,
         DBITS      => TAG_BITS,
         TECHNOLOGY => TECHNOLOGY
-        )
+      )
       port map (
         rst_ni => rst_ni,
         clk_i  => clk_i,
@@ -513,7 +511,7 @@ begin
         be_i   => (others => '0'),
         din_i  => tag_in_tag(way),
         dout_o => tag_out_tag(way)
-        );
+      );
 
     -- tag-register for bypass (RAW hazard)
     p_bypass_tag : process (clk_i)
@@ -552,7 +550,7 @@ begin
   end generate gen_tag_ways;
 
   -- Generate 'hit'
-  cache_hit <= reduce_or(way_hit);      -- & mem_vreq_dly;
+  cache_hit <= reduce_or(way_hit); -- & mem_vreq_dly;
 
   -- DATA
   -- Replicate data ways across the selected range.
@@ -564,7 +562,7 @@ begin
         ABITS      => IDX_BITS,
         DBITS      => BLK_BITS,
         TECHNOLOGY => TECHNOLOGY
-        )
+      )
       port map (
         rst_ni => rst_ni,
         clk_i  => clk_i,
@@ -573,28 +571,30 @@ begin
         be_i   => dat_be_n,
         din_i  => dat_in,
         dout_o => dat_out(way)
-        );
+      );
 
     -- assign way_q; Build MUX (AND/OR) structure
     gen_first_way : if (way = 0) generate
-      way_q_mux(way) <= dat_out(way) and (BLK_BITS-1 downto 0 => way_hit(way));
+      way_q_mux(way) <= dat_out(way) and (BLK_BITS - 1 downto 0 => way_hit(way));
     end generate gen_first_way;
+
     -- Select the other ways implementation.
     gen_other_ways : if (way /= 0) generate
-      way_q_mux(way) <= (dat_out(way) and (BLK_BITS-1 downto 0 => way_hit(way))) or way_q_mux(way-1);
+      way_q_mux(way) <= (dat_out(way) and (BLK_BITS - 1 downto 0 => way_hit(way))) or way_q_mux(way - 1);
     end generate gen_other_ways;
+
   end generate gen_data_ways;
 
--- get requested data (XLEN-size) from way_q_mux(BLK_BITS-size)
+  -- get requested data (XLEN-size) from way_q_mux(BLK_BITS-size)
   -- Forward only beats already received for the requested cache line.
   in_biubuffer <= '0' when is_x(dat_offset) else
                   biu_buffer_valid(to_integer(unsigned(dat_offset)))
-                  when (mem_preq_dly = '1' and biu_adri_hold(PLEN-1 downto BLK_OFF_BITS) = mem_padr_dly(PLEN-1 downto BLK_OFF_BITS)) or
-                       (mem_preq_dly = '0' and mem_preq_i = '1' and biu_adri_hold(PLEN-1 downto BLK_OFF_BITS) = mem_padr_i(PLEN-1 downto BLK_OFF_BITS))
-                  else '0';
+                  when (mem_preq_dly = '1' and biu_adri_hold(PLEN - 1 downto BLK_OFF_BITS) = mem_padr_dly(PLEN - 1 downto BLK_OFF_BITS)) or
+                    (mem_preq_dly = '0' and mem_preq_i = '1' and biu_adri_hold(PLEN - 1 downto BLK_OFF_BITS) = mem_padr_i(PLEN - 1 downto BLK_OFF_BITS))
+                    else '0';
 
   cache_biu <= biu_buffer
-               when in_biubuffer = '1' else way_q_mux(ICACHE_WAYS-1);
+               when in_biubuffer = '1' else way_q_mux(ICACHE_WAYS - 1);
   -- Keep undefined data visible without silently selecting word zero.
   cache_q <= (others => 'X') when is_x(dat_offset) else
              std_logic_vector(resize(shift_right(unsigned(cache_biu), to_integer(unsigned(dat_offset)) * XLEN), XLEN));
@@ -620,10 +620,10 @@ begin
   -- select which way to fill
   fill_way_select <= std_logic_vector(to_unsigned(1, ICACHE_WAYS))
                      when (ICACHE_WAYS = 1) else std_logic_vector(
-                       shift_left(to_unsigned(1, ICACHE_WAYS), to_integer(unsigned(way_random)) mod ICACHE_WAYS));
+                                                                   shift_left(to_unsigned(1, ICACHE_WAYS), to_integer(unsigned(way_random)) mod ICACHE_WAYS));
 
   -- Remember the replacement way until both arrays accept the refill.
-  p_hold_way : process(clk_i)
+  p_hold_way : process (clk_i)
   begin
     if rising_edge(clk_i) then
       if memfsm_state = ARMED then
@@ -691,13 +691,14 @@ begin
   -- Update tag during flushing    (clear valid bits)
   gen_tag_enable : for way in 0 to ICACHE_WAYS - 1 generate
     -- Determine write tag.
-    p_write_tag : process(memfsm_state, filling, fill_way_select_hold, biufsm_ack)
+    p_write_tag : process (memfsm_state, filling, fill_way_select_hold, biufsm_ack)
     begin
       case (memfsm_state) is
         when others =>
           tag_we(way) <= filling and fill_way_select_hold(way) and biufsm_ack;
       end case;
     end process p_write_tag;
+
   end generate gen_tag_enable;
 
   -- TAG Write Data
@@ -755,11 +756,11 @@ begin
           dat_we(way) <= '0';
       end case;
     end process p_write_data;
+
   end generate gen_data_enable;
 
   -- DAT Write Data
   p_select_data_input : process (biu_adro_i, biu_buffer, biu_q_i, biufsm_ack)
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
@@ -768,7 +769,7 @@ begin
   begin
     dat_in <= biu_buffer;
     if biufsm_ack = '1' then
-      bit_offset := to_integer(unsigned(biu_adro_i(BLK_OFF_BITS - 1 downto BURST_LSB))) * XLEN;
+      bit_offset                                      := to_integer(unsigned(biu_adro_i(BLK_OFF_BITS - 1 downto BURST_LSB))) * XLEN;
       dat_in(bit_offset + XLEN - 1 downto bit_offset) <= biu_q_i;
     end if;
   end process p_select_data_input;
@@ -798,14 +799,14 @@ begin
               -- read a way from main memory
               if (biu_stb_ack_i = '1') then
                 biufsm_state <= BURST;
-              else                 -- BIU is not ready to start a new transfer
+              else -- BIU is not ready to start a new transfer
                 biufsm_state <= WAIT4BIU;
               end if;
             when WRITE_WAY =>
               -- write way back to main memory
               if (biu_stb_ack_i = '1') then
                 biufsm_state <= BURST;
-              else                 -- BIU is not ready to start a new transfer
+              else -- BIU is not ready to start a new transfer
                 biufsm_state <= WAIT4BIU;
               end if;
             when others =>
@@ -819,7 +820,7 @@ begin
         when BURST =>
           if (biu_err_i = '1' or (reduce_nor(burst_cnt) and biu_ack_i) = '1') then
             -- write complete
-            biufsm_state <= IDLE;  -- TO-DO: detect if another BURST request is pending, skip IDLE
+            biufsm_state <= IDLE; -- TO-DO: detect if another BURST request is pending, skip IDLE
           end if;
         when others =>
           null;
@@ -838,8 +839,8 @@ begin
         when BURST =>
           -- latch incoming data when transfer-acknowledged
           if (biu_ack_i = '1') then
-            biu_buffer(to_integer(unsigned(biu_adro_i(BLK_OFF_BITS - 1 downto BURST_LSB)))*XLEN+XLEN-1 downto to_integer(unsigned(biu_adro_i(BLK_OFF_BITS - 1 downto BURST_LSB)))*XLEN) <= biu_q_i;
-            biu_buffer_valid(to_integer(unsigned(biu_adro_i(BLK_OFF_BITS - 1 downto BURST_LSB))))                                                                                                     <= '1';
+            biu_buffer(to_integer(unsigned(biu_adro_i(BLK_OFF_BITS - 1 downto BURST_LSB))) * XLEN + XLEN - 1 downto to_integer(unsigned(biu_adro_i(BLK_OFF_BITS - 1 downto BURST_LSB))) * XLEN) <= biu_q_i;
+            biu_buffer_valid(to_integer(unsigned(biu_adro_i(BLK_OFF_BITS - 1 downto BURST_LSB))))                                                                                               <= '1';
           end if;
         when others =>
           null;
@@ -874,7 +875,7 @@ begin
           end case;
         when BURST =>
           if (biu_ack_i = '1') then
-            burst_cnt <= std_logic_vector(unsigned(burst_cnt)-to_unsigned(1, BURST_BITS));
+            burst_cnt <= std_logic_vector(unsigned(burst_cnt) - to_unsigned(1, BURST_BITS));
           end if;
         when others =>
           null;
@@ -901,7 +902,7 @@ begin
             biu_adri  <= (others => 'X');
           when READ_WAY =>
             biu_stb_o <= '1';
-            biu_adri  <= (mem_padr_dly(PLEN-1 downto BURST_LSB) & (BURST_LSB-1 downto 0 => '0'));
+            biu_adri  <= (mem_padr_dly(PLEN - 1 downto BURST_LSB) & (BURST_LSB - 1 downto 0 => '0'));
           when others =>
             null;
         end case;
@@ -911,10 +912,10 @@ begin
         biu_adri  <= biu_adri_hold;
       when BURST =>
         biu_stb_o <= '0';
-        biu_adri  <= (others => 'X');   -- don't care
+        biu_adri  <= (others => 'X'); -- don't care
       when others =>
         biu_stb_o <= '0';
-        biu_adri  <= (others => 'X');   -- don't care
+        biu_adri  <= (others => 'X'); -- don't care
     end case;
   end process p_bus_request;
 
@@ -943,4 +944,5 @@ begin
   elsif gen_other_burst : (BURST_SIZE /= 16 and BURST_SIZE /= 8) generate
     biu_type_o <= WRAP4;
   end generate gen_burst_length;
+
 end rtl;

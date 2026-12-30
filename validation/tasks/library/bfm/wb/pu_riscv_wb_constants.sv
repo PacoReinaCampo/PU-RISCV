@@ -46,5 +46,5 @@ package peripheral_wb_verilog_pkg;
   // Constants
   //////////////////////////////////////////////////////////////////////////////
   // Identify a classic single-transfer Wishbone cycle.
-  localparam CTI_CLASSIC = 3'b000;
+  localparam WB_CTI_CLASSIC = 3'b000;
 endpackage

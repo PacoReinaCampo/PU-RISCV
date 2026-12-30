@@ -21,8 +21,8 @@
 --   PU-RISCV contributors
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- Check PTE addresses, protection faults and successful translations for both virtual memory modes.
 entity pu_riscv_page_walk_unit_testbench is
@@ -35,66 +35,117 @@ end entity pu_riscv_page_walk_unit_testbench;
 -- Drive timed requests and check responses with local procedures.
 architecture test of pu_riscv_page_walk_unit_testbench is
   ------------------------------------------------------------------------------
+  -- Components
+  ------------------------------------------------------------------------------
+  -- Use the same scalar and vector ports for VHDL and mixed-language binding.
+  component pu_riscv_page_walk is
+    generic (
+      -- Select the word and physical address widths and the instruction or data path.
+      XLEN        : positive := 64;
+      PLEN        : positive := 64;
+      INSTRUCTION : natural  := 0
+    );
+    port (
+      -- Synchronous walk controls and active-low reset.
+      clk_i   : in    std_logic;
+      rst_ni  : in    std_logic;
+      clear_i : in    std_logic;
+      fence_i : in    std_logic;
+      -- Capture the translation context and effective privilege with the request.
+      context_i   : in    std_logic_vector(XLEN + 4 downto 0);
+      privilege_i : in    std_logic_vector(1 downto 0);
+      request_i   : in    std_logic;
+      payload_i   : in    std_logic_vector(2 * XLEN + 4 downto 0);
+      -- Return the saved transaction with its translation or fault classification.
+      valid_o        : out   std_logic;
+      payload_o      : out   std_logic_vector(2 * XLEN + 4 downto 0);
+      address_o      : out   std_logic_vector(PLEN - 1 downto 0);
+      fault_o        : out   std_logic;
+      access_error_o : out   std_logic;
+      -- Check the page table address before issuing a read on the bus.
+      denied_i  : in    std_logic;
+      read_o    : out   std_logic;
+      pointer_o : out   std_logic_vector(PLEN - 1 downto 0);
+      grant_i   : in    std_logic;
+      done_i    : in    std_logic;
+      error_i   : in    std_logic;
+      entry_i   : in    std_logic_vector(XLEN - 1 downto 0)
+    );
+  end component pu_riscv_page_walk;
+
+  ------------------------------------------------------------------------------
   -- Types
   ------------------------------------------------------------------------------
   -- Keep address calculations separate from the payload and observed response types.
   -- The virtual address 0x41234567 selects different PTE offsets at each level.
-  subtype word_t is std_logic_vector(XLEN-1 downto 0);
+
+  subtype word_t is std_logic_vector(XLEN - 1 downto 0);
+
   -- Test vectors use 32-bit physical addresses for both word widths.
+
   subtype address_t is std_logic_vector(31 downto 0);
+
   -- The walker replays the original request following translation.
-  subtype payload_t is std_logic_vector(2*XLEN+4 downto 0);
+
+  subtype payload_t is std_logic_vector(2 * XLEN + 4 downto 0);
+
   -- Order the outcome bits as valid, page fault and access fault.
+
   subtype status_t is std_logic_vector(2 downto 0);
+
   -- Keep a separate address for each request path.
+
   type words_t is array (0 to 1) of word_t;
+
   -- Keep each original payload available for comparison.
+
   type payloads_t is array (0 to 1) of payload_t;
 
   ------------------------------------------------------------------------------
   -- Constants
   ------------------------------------------------------------------------------
   -- Encode the mutually exclusive success, page-fault and access-error outcomes.
-  constant TRANSLATED : status_t := "100";
-  constant PAGE_FAULT : status_t := "010";
+  constant TRANSLATED   : status_t := "100";
+  constant PAGE_FAULT   : status_t := "010";
   constant ACCESS_ERROR : status_t := "001";
 
   ------------------------------------------------------------------------------
   -- Signals
   ------------------------------------------------------------------------------
   -- The driver changes inputs between rising edges and releases active-low reset after initialization.
-  signal clk : std_logic := '0';
-  signal rstn : std_logic := '0';
-  signal clear : std_logic := '0';
-  signal fence : std_logic := '0';
-  signal vm_context : std_logic_vector(XLEN+4 downto 0) := (others => '0');
-  signal privilege : std_logic_vector(1 downto 0) := "00";
-  signal request : std_logic_vector(1 downto 0) := "00";
-  signal payload : payload_t := (others => '0');
-  signal denied : std_logic := '0';
-  signal grant : std_logic := '0';
-  signal done : std_logic := '0';
-  signal bus_error : std_logic := '0';
-  signal pte : word_t := (others => '0');
-  signal valid : std_logic_vector(1 downto 0);
-  signal fault : std_logic_vector(1 downto 0);
+  signal clk          : std_logic                           := '0';
+  signal rstn         : std_logic                           := '0';
+  signal clear        : std_logic                           := '0';
+  signal fence        : std_logic                           := '0';
+  signal vm_context   : std_logic_vector(XLEN + 4 downto 0) := (others => '0');
+  signal privilege    : std_logic_vector(1 downto 0)        := "00";
+  signal request      : std_logic_vector(1 downto 0)        := "00";
+  signal payload      : payload_t                           := (others => '0');
+  signal denied       : std_logic                           := '0';
+  signal grant        : std_logic                           := '0';
+  signal done         : std_logic                           := '0';
+  signal bus_error    : std_logic                           := '0';
+  signal pte          : word_t                              := (others => '0');
+  signal valid        : std_logic_vector(1 downto 0);
+  signal fault        : std_logic_vector(1 downto 0);
   signal access_fault : std_logic_vector(1 downto 0);
   signal read_request : std_logic_vector(1 downto 0);
-  signal pointer : words_t;
-  signal physical : words_t;
-  signal returned : payloads_t;
+  signal pointer      : words_t;
+  signal physical     : words_t;
+  signal returned     : payloads_t;
 
   ------------------------------------------------------------------------------
   -- Functions
   ------------------------------------------------------------------------------
   -- Zero-extend a known address to the selected word size.
-  function widen(
+  function widen (
     -- Extend the 32-bit test address to the selected word width.
     value : address_t
   ) return word_t is
   begin
     return std_logic_vector(resize(unsigned(value), XLEN));
   end function widen;
+
 begin
   -- Issue one request at a time to the independent instruction and data walkers.
   ------------------------------------------------------------------------------
@@ -103,34 +154,35 @@ begin
   -- Exercise both instruction and data requests against the same controlled page table.
   gen_walker : for path in 0 to 1 generate
     -- Bind this request path to its own page table walker.
-    u_dut : entity work.pu_riscv_page_walk
+    u_dut : component pu_riscv_page_walk
       generic map (
-        XLEN => XLEN,
-        PLEN => XLEN,
+        XLEN        => XLEN,
+        PLEN        => XLEN,
         INSTRUCTION => path
       )
       port map (
-        clk_i => clk,
-        rst_ni => rstn,
-        clear_i => clear,
-        fence_i => fence,
-        context_i => vm_context,
-        privilege_i => privilege,
-        request_i => request(path),
-        payload_i => payload,
-        valid_o => valid(path),
-        payload_o => returned(path),
-        address_o => physical(path),
-        fault_o => fault(path),
+        clk_i          => clk,
+        rst_ni         => rstn,
+        clear_i        => clear,
+        fence_i        => fence,
+        context_i      => vm_context,
+        privilege_i    => privilege,
+        request_i      => request(path),
+        payload_i      => payload,
+        valid_o        => valid(path),
+        payload_o      => returned(path),
+        address_o      => physical(path),
+        fault_o        => fault(path),
         access_error_o => access_fault(path),
-        denied_i => denied,
-        read_o => read_request(path),
-        pointer_o => pointer(path),
-        grant_i => grant,
-        done_i => done,
-        error_i => bus_error,
-        entry_i => pte
+        denied_i       => denied,
+        read_o         => read_request(path),
+        pointer_o      => pointer(path),
+        grant_i        => grant,
+        done_i         => done,
+        error_i        => bus_error,
+        entry_i        => pte
       );
+
   end generate gen_walker;
 
   ------------------------------------------------------------------------------
@@ -142,10 +194,10 @@ begin
     -- Variables
     ----------------------------------------------------------------------------
     -- Count completed checks, excluding reset and idle periods.
-    variable samples : natural := 0;
-    variable fetch : natural range 0 to 1;
-    variable original : payload_t;
-    variable root_pte : address_t;
+    variable samples          : natural := 0;
+    variable fetch            : natural range 0 to 1;
+    variable original         : payload_t;
+    variable root_pte         : address_t;
     variable root_translation : address_t;
 
     ----------------------------------------------------------------------------
@@ -162,22 +214,22 @@ begin
     end procedure tick;
 
     -- Keep previous cached mappings out of each independent scenario.
-    procedure start_walk(
+    procedure start_walk (
       -- The caller supplies reference values independently of the DUT.
       constant INSTRUCTION_PATH : in natural;
-      constant MODE : in std_logic_vector(1 downto 0);
-      constant CONTROLS : in std_logic_vector(4 downto 0);
-      constant STORE : in std_logic
+      constant MODE             : in std_logic_vector(1 downto 0);
+      constant CONTROLS         : in std_logic_vector(4 downto 0);
+      constant STORE            : in std_logic
     ) is
     begin
-      fence <= '1';
+      fence          <= '1';
       tick;
-      fence <= '0';
-      fetch := INSTRUCTION_PATH;
-      privilege <= MODE;
-      vm_context <= '1' & (XLEN-2 downto 1 => '0') & '1' & CONTROLS;
-      original := widen(X"41234567") & "1010" & STORE & widen(X"12345678");
-      payload <= original;
+      fence          <= '0';
+      fetch          := INSTRUCTION_PATH;
+      privilege      <= MODE;
+      vm_context     <= '1' & (XLEN - 2 downto 1 => '0') & '1' & CONTROLS;
+      original       := widen(X"41234567") & "1010" & STORE & widen(X"12345678");
+      payload        <= original;
       request(fetch) <= '1';
       wait for 1 ns;
     end procedure start_walk;
@@ -194,53 +246,53 @@ begin
     end procedure accept_walk;
 
     -- Check the next PTE read request before returning data.
-    procedure check_read(
+    procedure check_read (
       -- Compute the expected PTE address independently of the walker.
       constant EXPECTED : in address_t
     ) is
     begin
-      assert read_request(fetch) = '1' and read_request(1-fetch) = '0' and pointer(fetch) = widen(EXPECTED) and
+      assert read_request(fetch) = '1' and read_request(1 - fetch) = '0' and pointer(fetch) = widen(EXPECTED) and
              valid = "00" and fault = "00" and access_fault = "00"
         report "Walk " & natural'image(samples) & " PTE address " & to_hstring(pointer(fetch)) &
                " expected " & to_hstring(EXPECTED) severity failure;
     end procedure check_read;
 
     -- Insert stalls before grant and before data, with no premature completion.
-    procedure respond(
+    procedure respond (
       -- The caller supplies reference values independently of the DUT.
       constant EXPECTED : in address_t;
-      constant ENTRY : in address_t;
-      constant FAILED : in std_logic
+      constant ENTRY    : in address_t;
+      constant FAILED   : in std_logic
     ) is
     begin
       check_read(EXPECTED);
       tick;
       check_read(EXPECTED);
-      grant <= '1';
+      grant     <= '1';
       tick;
-      grant <= '0';
+      grant     <= '0';
       tick;
       assert valid = "00" and fault = "00" and access_fault = "00" and read_request = "00"
         report "Response before data" severity failure;
-      pte <= widen(ENTRY);
-      done <= not FAILED;
+      pte       <= widen(ENTRY);
+      done      <= not FAILED;
       bus_error <= FAILED;
       tick;
-      done <= '0';
+      done      <= '0';
       bus_error <= '0';
-      pte <= (others => '0');
+      pte       <= (others => '0');
     end procedure respond;
 
     -- Distinguish translation failure from protection or bus errors on a PTE.
-    procedure expect_result(
+    procedure expect_result (
       -- The caller supplies reference values independently of the DUT.
-      constant OUTCOME : in status_t;
+      constant OUTCOME  : in status_t;
       constant EXPECTED : in address_t
     ) is
     begin
       wait for 1 ns;
       assert (valid(fetch) & fault(fetch) & access_fault(fetch)) = OUTCOME and
-             valid(1-fetch) = '0' and fault(1-fetch) = '0' and access_fault(1-fetch) = '0' and
+             valid(1 - fetch) = '0' and fault(1 - fetch) = '0' and access_fault(1 - fetch) = '0' and
              read_request = "00" and returned(fetch) = original
         report "Walk " & natural'image(samples) & " status or payload mismatch" severity failure;
       if OUTCOME = TRANSLATED then
@@ -254,13 +306,17 @@ begin
         report "Duplicate response" severity failure;
       samples := samples + 1;
     end procedure expect_result;
+
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
     assert XLEN = 32 or XLEN = 64 report "Invalid XLEN" severity failure;
     if XLEN = 32 then
-      root_pte := X"00001410";
+      root_pte         := X"00001410";
       root_translation := X"80234567";
     else
-      root_pte := X"00001008";
+      root_pte         := X"00001008";
       root_translation := X"81234567";
     end if;
     tick;
@@ -439,4 +495,5 @@ begin
     wait for 100 us;
     assert false report "page_walk timeout" severity failure;
   end process p_timeout;
+
 end architecture test;

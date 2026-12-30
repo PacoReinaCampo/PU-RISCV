@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              BIU to AXI4 adapter                                           //
-//                                                                            //
+//              AMBA4 AXI4 Bus Interface                                      //
 ////////////////////////////////////////////////////////////////////////////////
 
 // Copyright (c) 2017-2018 by the author(s)
@@ -58,12 +58,11 @@ module pu_riscv_biu2axi4 #(
   parameter AHB_ADDR_WIDTH = 64,
   parameter AHB_DATA_WIDTH = 64
 ) (
-  // Active-low reset for the bus interface.
-  input wire HRESETn,
-  // Clock for the processor and memory links.
-  input wire HCLK,
+  // Rising bus clock and asynchronous active-low reset.
+  input wire hclk,
+  input wire hresetn,
 
-  // AXI4 instruction
+  // AXI4 write address.
   output reg  [AXI_ID_WIDTH    -1:0] axi4_aw_id,
   output reg  [AXI_ADDR_WIDTH  -1:0] axi4_aw_addr,
   output reg  [                 7:0] axi4_aw_len,
@@ -77,8 +76,20 @@ module pu_riscv_biu2axi4 #(
   output reg  [AXI_USER_WIDTH  -1:0] axi4_aw_user,
   output reg                         axi4_aw_valid,
   input  wire                        axi4_aw_ready,
-
-  // AXI read address channel.
+  // AXI4 write data.
+  output reg  [AXI_DATA_WIDTH  -1:0] axi4_w_data,
+  output reg  [AXI_STRB_WIDTH  -1:0] axi4_w_strb,
+  output reg                         axi4_w_last,
+  output reg  [AXI_USER_WIDTH  -1:0] axi4_w_user,
+  output reg                         axi4_w_valid,
+  input  wire                        axi4_w_ready,
+  // AXI4 write response.
+  input  wire [AXI_ID_WIDTH    -1:0] axi4_b_id,
+  input  wire [                 1:0] axi4_b_resp,
+  input  wire [AXI_USER_WIDTH  -1:0] axi4_b_user,
+  input  wire                        axi4_b_valid,
+  output reg                         axi4_b_ready,
+  // AXI4 read address.
   output reg  [AXI_ID_WIDTH    -1:0] axi4_ar_id,
   output reg  [AXI_ADDR_WIDTH  -1:0] axi4_ar_addr,
   output reg  [                 7:0] axi4_ar_len,
@@ -92,16 +103,7 @@ module pu_riscv_biu2axi4 #(
   output reg  [AXI_USER_WIDTH  -1:0] axi4_ar_user,
   output reg                         axi4_ar_valid,
   input  wire                        axi4_ar_ready,
-
-  // AXI write data channel.
-  output reg  [AXI_DATA_WIDTH  -1:0] axi4_w_data,
-  output reg  [AXI_STRB_WIDTH  -1:0] axi4_w_strb,
-  output reg                         axi4_w_last,
-  output reg  [AXI_USER_WIDTH  -1:0] axi4_w_user,
-  output reg                         axi4_w_valid,
-  input  wire                        axi4_w_ready,
-
-  // AXI read response channel.
+  // AXI4 read data.
   input  wire [AXI_ID_WIDTH    -1:0] axi4_r_id,
   input  wire [AXI_DATA_WIDTH  -1:0] axi4_r_data,
   input  wire [                 1:0] axi4_r_resp,
@@ -109,13 +111,6 @@ module pu_riscv_biu2axi4 #(
   input  wire [AXI_USER_WIDTH  -1:0] axi4_r_user,
   input  wire                        axi4_r_valid,
   output reg                         axi4_r_ready,
-
-  // AXI write response channel.
-  input  wire [AXI_ID_WIDTH    -1:0] axi4_b_id,
-  input  wire [                 1:0] axi4_b_resp,
-  input  wire [AXI_USER_WIDTH  -1:0] axi4_b_user,
-  input  wire                        axi4_b_valid,
-  output reg                         axi4_b_ready,
 
   // BIU Bus (Core ports)
   input  wire             biu_stb_i,      // strobe
@@ -197,7 +192,7 @@ module pu_riscv_biu2axi4 #(
   wire failed;
   assign failed = writing ? (axi4_b_resp[1] || |axi4_b_id) : (axi4_r_resp[1] || |axi4_r_id || !axi4_r_last);
 
-  assign biu_stb_ack_o = HRESETn && !busy && biu_stb_i;
+  assign biu_stb_ack_o = hresetn && !busy && biu_stb_i;
   assign biu_err_o     = response && failed;
   assign biu_ack_o     = response && !failed;
   assign biu_d_ack_o   = biu_ack_o && writing;
@@ -207,7 +202,7 @@ module pu_riscv_biu2axi4 #(
   assign axi4_aw_addr   = AXI_ADDR_WIDTH'(biu_adro_o);
   assign axi4_aw_len    = '0;
   assign axi4_aw_size   = size_q;
-  assign axi4_aw_burst  = AXI_BURST_TYPE_INCR;
+  assign axi4_aw_burst  = AXI4_BURST_TYPE_INCR;
   assign axi4_aw_cache  = prot_q[2] ? 4'b1111 : 4'b0000;
   assign axi4_aw_prot   = {~prot_q[0], 1'b0, prot_q[1]};
   assign axi4_aw_qos    = '0;
@@ -217,7 +212,7 @@ module pu_riscv_biu2axi4 #(
   assign axi4_ar_addr   = axi4_aw_addr;
   assign axi4_ar_len    = '0;
   assign axi4_ar_size   = size_q;
-  assign axi4_ar_burst  = AXI_BURST_TYPE_INCR;
+  assign axi4_ar_burst  = AXI4_BURST_TYPE_INCR;
   assign axi4_ar_cache  = axi4_aw_cache;
   assign axi4_ar_prot   = axi4_aw_prot;
   assign axi4_ar_lock   = axi4_aw_lock;
@@ -233,8 +228,8 @@ module pu_riscv_biu2axi4 #(
 
   // Each channel keeps its payload until its own handshake, including when
   // the target takes W before AW. Never reissue a completed channel.
-  always @(posedge HCLK or negedge HRESETn) begin : p_transfer
-    if (!HRESETn) begin
+  always @(posedge hclk or negedge hresetn) begin : p_transfer
+    if (!hresetn) begin
       busy          <= 1'b0;
       writing       <= 1'b0;
       axi4_aw_valid <= 1'b0;

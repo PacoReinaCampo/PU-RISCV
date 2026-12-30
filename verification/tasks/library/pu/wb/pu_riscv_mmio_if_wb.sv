@@ -95,6 +95,7 @@ module pu_riscv_mmio_if_wb #(
   assign wb_err_o = 1'b0;
   assign wb_rty_o = '0;
 
+  // Observe completed writes to the host status register.
   always @(posedge hclk or negedge hreset_n) begin : p_monitor_host
     if (!hreset_n) begin
       observed_status <= '0;

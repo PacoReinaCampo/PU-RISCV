@@ -77,7 +77,7 @@ module pu_riscv_mmio_if_tl #(
   //////////////////////////////////////////////////////////////////////////////
   // Signals
   //////////////////////////////////////////////////////////////////////////////
-  wire host_pending = 1'b1;
+  wire host_pending = 1'b1;  // Keep this path enabled while the host model is active.
 `endif
 
   // Preserve the accepted payload until the response arrives.

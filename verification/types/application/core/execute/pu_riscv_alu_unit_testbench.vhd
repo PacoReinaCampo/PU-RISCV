@@ -40,9 +40,9 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.pu_riscv_alu_unit_types_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_alu_unit_types_pkg.all;
 
 -- Drive and sample the alu DUT directly at RV32 or RV64.
 entity pu_riscv_alu_unit_testbench is
@@ -69,19 +69,19 @@ architecture test of pu_riscv_alu_unit_testbench is
   signal rstn        : std_logic;
   signal clk         : std_logic;
   signal ex_stall    : std_logic;
-  signal id_pc       : std_logic_vector(XLEN-1 downto 0);
+  signal id_pc       : std_logic_vector(XLEN - 1 downto 0);
   signal id_bubble   : std_logic;
-  signal id_instr    : std_logic_vector(ILEN-1 downto 0);
-  signal op_a        : std_logic_vector(XLEN-1 downto 0);
-  signal op_b        : std_logic_vector(XLEN-1 downto 0);
-  signal st_csr_rval : std_logic_vector(XLEN-1 downto 0);
+  signal id_instr    : std_logic_vector(ILEN - 1 downto 0);
+  signal op_a        : std_logic_vector(XLEN - 1 downto 0);
+  signal op_b        : std_logic_vector(XLEN - 1 downto 0);
+  signal st_csr_rval : std_logic_vector(XLEN - 1 downto 0);
   signal st_xlen     : std_logic_vector(1 downto 0);
 
   -- Sample only the component outputs.
   signal alu_bubble  : std_logic;
-  signal alu_r       : std_logic_vector(XLEN-1 downto 0);
+  signal alu_r       : std_logic_vector(XLEN - 1 downto 0);
   signal ex_csr_reg  : std_logic_vector(11 downto 0);
-  signal ex_csr_wval : std_logic_vector(XLEN-1 downto 0);
+  signal ex_csr_wval : std_logic_vector(XLEN - 1 downto 0);
   signal ex_csr_we   : std_logic;
 
   ------------------------------------------------------------------------------
@@ -100,20 +100,21 @@ architecture test of pu_riscv_alu_unit_testbench is
       7 => x"0000000000000000",  -- alu_r
       8 => x"0000000000000000",  -- alu_r
       9 => x"0000000000000001",  -- alu_bubble
-      10 => x"0000000000000000",  -- ex_csr_we
-      11 => x"0000000000000340",  -- ex_csr_reg
-      12 => x"0000000000000001",  -- ex_csr_we
-      13 => x"0000000080000001",  -- ex_csr_wval
-      14 => x"00000000000000AA",  -- alu_r
-      15 => x"0000000000000000",  -- ex_csr_we
-      16 => x"0000000000000000",  -- ex_csr_we
-      17 => x"00000000000000AA",  -- alu_r
-      18 => x"0000000000000001",  -- ex_csr_we
-      19 => x"0000000000000340",  -- ex_csr_reg
-      20 => x"00000000000000A0",  -- ex_csr_wval
+      10 => x"0000000000000000", -- ex_csr_we
+      11 => x"0000000000000340", -- ex_csr_reg
+      12 => x"0000000000000001", -- ex_csr_we
+      13 => x"0000000080000001", -- ex_csr_wval
+      14 => x"00000000000000AA", -- alu_r
+      15 => x"0000000000000000", -- ex_csr_we
+      16 => x"0000000000000000", -- ex_csr_we
+      17 => x"00000000000000AA", -- alu_r
+      18 => x"0000000000000001", -- ex_csr_we
+      19 => x"0000000000000340", -- ex_csr_reg
+      20 => x"00000000000000A0", -- ex_csr_wval
       21 => x"00000000000000AA"  -- alu_r
     );
   end function expected_rv32;
+
   -- The wider configuration changes at least one architectural result.
   function expected_rv64 return expected_array_t is
   begin
@@ -127,20 +128,21 @@ architecture test of pu_riscv_alu_unit_testbench is
       7 => x"0000000000000000",  -- alu_r
       8 => x"0000000000000000",  -- alu_r
       9 => x"0000000000000001",  -- alu_bubble
-      10 => x"0000000000000000",  -- ex_csr_we
-      11 => x"0000000000000340",  -- ex_csr_reg
-      12 => x"0000000000000001",  -- ex_csr_we
-      13 => x"C0FFEE0080000001",  -- ex_csr_wval
-      14 => x"00000000000000AA",  -- alu_r
-      15 => x"0000000000000000",  -- ex_csr_we
-      16 => x"0000000000000000",  -- ex_csr_we
-      17 => x"00000000000000AA",  -- alu_r
-      18 => x"0000000000000001",  -- ex_csr_we
-      19 => x"0000000000000340",  -- ex_csr_reg
-      20 => x"00000000000000A0",  -- ex_csr_wval
+      10 => x"0000000000000000", -- ex_csr_we
+      11 => x"0000000000000340", -- ex_csr_reg
+      12 => x"0000000000000001", -- ex_csr_we
+      13 => x"C0FFEE0080000001", -- ex_csr_wval
+      14 => x"00000000000000AA", -- alu_r
+      15 => x"0000000000000000", -- ex_csr_we
+      16 => x"0000000000000000", -- ex_csr_we
+      17 => x"00000000000000AA", -- alu_r
+      18 => x"0000000000000001", -- ex_csr_we
+      19 => x"0000000000000340", -- ex_csr_reg
+      20 => x"00000000000000A0", -- ex_csr_wval
       21 => x"00000000000000AA"  -- alu_r
     );
   end function expected_rv64;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -183,13 +185,12 @@ begin
 
   -- Own the stimulus, completed samples and expected sequence selection.
   p_verify : process
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- The monitor must supply exactly one value for every oracle entry.
     variable observed : expected_array_t(1 to 21);
-    variable count    : natural                   := 0;
+    variable count    : natural := 0;
 
     ----------------------------------------------------------------------------
     -- Procedures
@@ -210,8 +211,11 @@ begin
       -- Types
       --------------------------------------------------------------------------
       -- Index the logical vectors by ALU operation.
+
       type operation_t is (OP_AND, OP_OR, OP_XOR);
+
       -- Keep each encoding with its source registers and reference result.
+
       type transaction_t is record
         -- Encode one logical operation and its two 64-bit inputs.
         opcode         : natural;
@@ -219,21 +223,27 @@ begin
         right_operand  : word_t;
         expected_value : word_t;
       end record;
+
       -- Require one vector per operation.
+
       type transaction_set_t is array (operation_t) of transaction_t;
 
       --------------------------------------------------------------------------
       -- Constants
       --------------------------------------------------------------------------
       -- Use complementary masks to expose swapped logical operators.
-      constant TRANSACTIONS : transaction_set_t := ( OP_AND => (16#20F1B3#, x"FFFF0000FFFF0000", x"5555555555555555", x"5555000055550000"), OP_OR  => (16#20E1B3#, x"FFFF0000FFFF0000", x"5555555555555555", x"FFFF5555FFFF5555"), OP_XOR => (16#20C1B3#, x"FFFF0000FFFF0000", x"5555555555555555", x"AAAA5555AAAA5555") );
+      constant TRANSACTIONS : transaction_set_t := (OP_AND => (16#20F1B3#, x"FFFF0000FFFF0000", x"5555555555555555", x"5555000055550000"), OP_OR  => (16#20E1B3#, x"FFFF0000FFFF0000", x"5555555555555555", x"FFFF5555FFFF5555"), OP_XOR => (16#20C1B3#, x"FFFF0000FFFF0000", x"5555555555555555", x"AAAA5555AAAA5555"));
+
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     begin
       for op in operation_t loop
         id_instr <= std_logic_vector(to_unsigned(TRANSACTIONS(op).opcode, ILEN));
-        op_a <= TRANSACTIONS(op).left_operand(XLEN-1 downto 0);
-        op_b <= TRANSACTIONS(op).right_operand(XLEN-1 downto 0);
+        op_a     <= TRANSACTIONS(op).left_operand(XLEN - 1 downto 0);
+        op_b     <= TRANSACTIONS(op).right_operand(XLEN - 1 downto 0);
         tick;
-        assert alu_r = TRANSACTIONS(op).expected_value(XLEN-1 downto 0)
+        assert alu_r = TRANSACTIONS(op).expected_value(XLEN - 1 downto 0)
           and alu_bubble = '0' and ex_csr_we = '0'
           report "Logical transaction failed " & operation_t'image(op) severity failure;
       end loop;
@@ -242,26 +252,26 @@ begin
     -- Apply directed transactions and capture responses after settling.
     procedure exercise is
     begin
-      rstn <= '0';
-      clk <= '0';
-      ex_stall <= '0';
-      id_pc <= (others => '0');
-      id_bubble <= '0';
-      id_instr <= (others => '0');
-      op_a <= (others => '0');
-      op_b <= (others => '0');
+      rstn        <= '0';
+      clk         <= '0';
+      ex_stall    <= '0';
+      id_pc       <= (others => '0');
+      id_bubble   <= '0';
+      id_instr    <= (others => '0');
+      op_a        <= (others => '0');
+      op_b        <= (others => '0');
       st_csr_rval <= (others => '0');
-      st_xlen <= (others => '0');
+      st_xlen     <= (others => '0');
       tick;
       tick;
-      rstn <= '1';
+      rstn        <= '1';
       wait for 1 ns;
 
       -- ADD x3,x1,x2. Check both issue and the arithmetic result.
-      st_xlen <= std_logic_vector(to_unsigned(XLEN / 32, 2));
+      st_xlen  <= std_logic_vector(to_unsigned(XLEN / 32, 2));
       id_instr <= std_logic_vector(to_unsigned(16#2081B3#, ILEN));
-      op_a <= std_logic_vector(to_unsigned(37, XLEN));
-      op_b <= std_logic_vector(to_unsigned(5, XLEN));
+      op_a     <= std_logic_vector(to_unsigned(37, XLEN));
+      op_b     <= std_logic_vector(to_unsigned(5, XLEN));
       tick;
       monitor(alu_bubble, observed, count);
       monitor(alu_r, observed, count);
@@ -277,8 +287,8 @@ begin
       monitor(alu_r, observed, count);
 
       -- All ones represents -1 for SLT and the largest register for SLTU.
-      op_a <= (others => '1');
-      op_b <= std_logic_vector(to_unsigned(1, XLEN));
+      op_a     <= (others => '1');
+      op_b     <= std_logic_vector(to_unsigned(1, XLEN));
       id_instr <= std_logic_vector(to_unsigned(16#20A1B3#, ILEN));
       tick;
       monitor(alu_r, observed, count);
@@ -287,7 +297,7 @@ begin
       monitor(alu_r, observed, count);
 
       -- Addition wraps at the active register width.
-      id_instr <= std_logic_vector(to_unsigned(16#2081B3#, ILEN));
+      id_instr  <= std_logic_vector(to_unsigned(16#2081B3#, ILEN));
       tick;
       monitor(alu_r, observed, count);
       id_bubble <= '1';
@@ -296,10 +306,10 @@ begin
       monitor(ex_csr_we, observed, count);
 
       -- CSRRW x3,mscratch,x1 returns the old CSR and writes every bit of x1.
-      id_bubble <= '0';
-      id_instr <= std_logic_vector(to_unsigned(16#340091F3#, ILEN));
+      id_bubble   <= '0';
+      id_instr    <= std_logic_vector(to_unsigned(16#340091F3#, ILEN));
       st_csr_rval <= std_logic_vector(to_unsigned(16#AA#, XLEN));
-      op_a <= std_logic_vector(resize(unsigned'(x"C0FFEE0080000001"), XLEN));
+      op_a        <= std_logic_vector(resize(unsigned'(x"C0FFEE0080000001"), XLEN));
       tick;
       monitor(ex_csr_reg, observed, count);
       monitor(ex_csr_we, observed, count);
@@ -313,19 +323,23 @@ begin
 
       -- CSRRS with x0 is read-only. CSRRCI with mask 10 clears selected bits.
       id_bubble <= '0';
-      id_instr <= std_logic_vector(to_unsigned(16#340021F3#, ILEN));
-      op_a <= (others => '0');
+      id_instr  <= std_logic_vector(to_unsigned(16#340021F3#, ILEN));
+      op_a      <= (others => '0');
       tick;
       monitor(ex_csr_we, observed, count);
       monitor(alu_r, observed, count);
-      id_instr <= std_logic_vector(to_unsigned(16#340571F3#, ILEN));
-      op_b <= std_logic_vector(to_unsigned(10, XLEN));
+      id_instr  <= std_logic_vector(to_unsigned(16#340571F3#, ILEN));
+      op_b      <= std_logic_vector(to_unsigned(10, XLEN));
       tick;
       monitor(ex_csr_we, observed, count);
       monitor(ex_csr_reg, observed, count);
       monitor(ex_csr_wval, observed, count);
       monitor(alu_r, observed, count);
     end procedure exercise;
+
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
     exercise;
     exercise_logical_ops;
@@ -339,4 +353,5 @@ begin
     std.env.finish;
     wait;
   end process p_verify;
+
 end architecture test;

@@ -59,8 +59,8 @@ module pu_riscv_divider #(
   input [ILEN-1:0] id_instr,
 
   // Arithmetic source operands.
-  input [XLEN-1:0] opA,
-  input [XLEN-1:0] opB,
+  input [XLEN-1:0] opa,
+  input [XLEN-1:0] opb,
 
   // From State
   input [1:0] st_xlen,
@@ -171,8 +171,8 @@ module pu_riscv_divider #(
   end
 
   // 32bit operands
-  assign op_a32 = opA[31:0];
-  assign op_b32 = opB[31:0];
+  assign op_a32 = opa[31:0];
+  assign op_b32 = opb[31:0];
 
   // Divide operations
   assign {pa_shifted_p, pa_shifted_a} = {pa_p, pa_a} << 1;
@@ -212,11 +212,11 @@ module pu_riscv_divider #(
               {
                 1'b?, DIV
               } : begin
-                if (~|opB) begin
+                if (~|opb) begin
                   // signed divide by zero
                   div_r      <= {XLEN{1'b1}};  // =-1
                   div_bubble <= 1'b0;
-                end else if (opA == {1'b1, {XLEN - 1{1'b0}}} && &opB) begin
+                end else if (opa == {1'b1, {XLEN - 1{1'b0}}} && &opb) begin
                   // signed overflow (Dividend=-2^(XLEN-1), Divisor=-1)
                   div_r      <= {1'b1, {XLEN - 1{1'b0}}};
                   div_bubble <= 1'b0;
@@ -225,12 +225,12 @@ module pu_riscv_divider #(
                   state     <= ST_DIV;
                   div_stall <= 1'b1;
 
-                  neg_q <= opA[XLEN-1] ^ opB[XLEN-1];
-                  neg_s <= opA[XLEN-1];
+                  neg_q <= opa[XLEN-1] ^ opb[XLEN-1];
+                  neg_s <= opa[XLEN-1];
 
                   pa_p <= 'h0;
-                  pa_a <= abs(opA);
-                  b    <= abs(opB);
+                  pa_a <= abs(opa);
+                  b    <= abs(opb);
                 end
               end
               {
@@ -260,7 +260,7 @@ module pu_riscv_divider #(
               {
                 1'b?, DIVU
               } : begin
-                if (~|opB) begin
+                if (~|opb) begin
                   // unsigned divide by zero
                   div_r      <= {XLEN{1'b1}};  // = 2^XLEN -1
                   div_bubble <= 1'b0;
@@ -273,8 +273,8 @@ module pu_riscv_divider #(
                   neg_s <= 1'b0;
 
                   pa_p <= 'h0;
-                  pa_a <= opA;
-                  b    <= opB;
+                  pa_a <= opa;
+                  b    <= opb;
                 end
               end
               {
@@ -300,11 +300,11 @@ module pu_riscv_divider #(
               {
                 1'b?, REM
               } : begin
-                if (~|opB) begin
+                if (~|opb) begin
                   // signed divide by zero
-                  div_r      <= opA;
+                  div_r      <= opa;
                   div_bubble <= 1'b0;
-                end else if (opA == {1'b1, {XLEN - 1{1'b0}}} && &opB) begin
+                end else if (opa == {1'b1, {XLEN - 1{1'b0}}} && &opb) begin
                   // signed overflow (Dividend=-2^(XLEN-1), Divisor=-1)
                   div_r      <= 'h0;
                   div_bubble <= 1'b0;
@@ -313,12 +313,12 @@ module pu_riscv_divider #(
                   state     <= ST_DIV;
                   div_stall <= 1'b1;
 
-                  neg_q <= opA[XLEN-1] ^ opB[XLEN-1];
-                  neg_s <= opA[XLEN-1];
+                  neg_q <= opa[XLEN-1] ^ opb[XLEN-1];
+                  neg_s <= opa[XLEN-1];
 
                   pa_p <= 'h0;
-                  pa_a <= abs(opA);
-                  b    <= abs(opB);
+                  pa_a <= abs(opa);
+                  b    <= abs(opb);
                 end
               end
               {
@@ -348,9 +348,9 @@ module pu_riscv_divider #(
               {
                 1'b?, REMU
               } : begin
-                if (~|opB) begin
+                if (~|opb) begin
                   // unsigned divide by zero
-                  div_r      <= opA;
+                  div_r      <= opa;
                   div_bubble <= 1'b0;
                 end else begin
                   cnt       <= {$bits(cnt) {1'b1}};
@@ -361,8 +361,8 @@ module pu_riscv_divider #(
                   neg_s <= 1'b0;
 
                   pa_p <= 'h0;
-                  pa_a <= opA;
-                  b    <= opB;
+                  pa_a <= opa;
+                  b    <= opb;
                 end
               end
               {

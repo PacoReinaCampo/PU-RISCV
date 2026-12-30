@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              Wishbone to AHB bridge                                        //
-//                                                                            //
+//              WishBone to AHB4 Bridge                                       //
 ////////////////////////////////////////////////////////////////////////////////
 
 // SPDX-License-Identifier: MIT
@@ -30,31 +30,35 @@ module riscv_wb2ahb #(
   // Shared rising clock and asynchronous active-low reset.
   input  logic              clk,
   input  logic              rst_l,
-  // Classic Wishbone byte address, lane selects and termination.
-  input  logic [  PLEN-1:0] wb_adr_i,
-  input  logic [  XLEN-1:0] wb_dat_i,
-  input  logic [XLEN/8-1:0] wb_sel_i,
-  input  logic              wb_we_i,
+  // WishBone control and address.
   input  logic              wb_cyc_i,
   input  logic              wb_stb_i,
+  input  logic              wb_we_i,
+  input  logic [  PLEN-1:0] wb_adr_i,
+  input  logic [XLEN/8-1:0] wb_sel_i,
   input  logic [     3-1:0] wb_cti_i,
   input  logic [     2-1:0] wb_bte_i,
+  // WishBone data.
+  input  logic [  XLEN-1:0] wb_dat_i,
   output logic [  XLEN-1:0] wb_dat_o,
+  // WishBone termination and flow control.
   output logic              wb_ack_o,
   output logic              wb_err_o,
   output logic [     3-1:0] wb_rty_o,
-  // AHB address phase and pipelined data phase.
+  // AHB4 address and control.
   output logic              ahb4_hsel,
   output logic [  PLEN-1:0] ahb4_haddr,
-  output logic [  XLEN-1:0] ahb4_hwdata,
-  input  logic [  XLEN-1:0] ahb4_hrdata,
+  output logic [     2-1:0] ahb4_htrans,
   output logic              ahb4_hwrite,
   output logic [     3-1:0] ahb4_hsize,
   output logic [     3-1:0] ahb4_hburst,
   output logic [     4-1:0] ahb4_hprot,
-  output logic [     2-1:0] ahb4_htrans,
   output logic              ahb4_hmastlock,
   output logic              ahb4_hreadyin,
+  // AHB4 write data.
+  output logic [  XLEN-1:0] ahb4_hwdata,
+  // AHB4 read data and response.
+  input  logic [  XLEN-1:0] ahb4_hrdata,
   input  logic              ahb4_hreadyout,
   input  logic              ahb4_hresp
 );

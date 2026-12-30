@@ -11,7 +11,7 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              BackBone to AXI4 bridge                                       --
---                                                                            --
+--              BackBone to AXI4 Bridge                                       --
 --------------------------------------------------------------------------------
 
 -- SPDX-License-Identifier: MIT
@@ -20,8 +20,8 @@
 --   Individual attribution not specified in the original source.
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- BackBone Extended to AXI4 single-beat bridge. One downstream transfer at a time.
 -- Both ports use the same rising clock, active-low reset and 32/64-bit data width.
@@ -38,66 +38,69 @@ entity riscv_bb2axi is
   );
   port (
     -- Shared rising clock and asynchronous active-low reset.
-    clk   : in std_logic;
-    rst_l : in std_logic;
-    -- BackBone request and completion handshakes.
-    req_valid : in  std_logic;
-    rsp_ready : in  std_logic;
-    req_addr  : in  std_logic_vector(PLEN-1 downto 0);
-    rsp_valid : out std_logic;
-    req_write : in  std_logic;
-    req_strb  : in  std_logic_vector(XLEN/8-1 downto 0);
-    req_wdata : in  std_logic_vector(XLEN-1 downto 0);
-    rsp_rdata : out std_logic_vector(XLEN-1 downto 0);
-    req_ready : out std_logic;
-    rsp_error : out std_logic;
-    -- AXI write and read addresses with independent handshakes.
-    axi4_aw_id     : out std_logic_vector(AXI_ID_WIDTH-1 downto 0);
-    axi4_aw_addr   : out std_logic_vector(PLEN-1 downto 0);
-    axi4_aw_len    : out std_logic_vector(8-1 downto 0);
-    axi4_aw_size   : out std_logic_vector(3-1 downto 0);
-    axi4_aw_burst  : out std_logic_vector(2-1 downto 0);
-    axi4_aw_lock   : out std_logic;
-    axi4_aw_cache  : out std_logic_vector(4-1 downto 0);
-    axi4_aw_prot   : out std_logic_vector(3-1 downto 0);
-    axi4_aw_qos    : out std_logic_vector(4-1 downto 0);
-    axi4_aw_region : out std_logic_vector(4-1 downto 0);
-    axi4_aw_user   : out std_logic_vector(AXI_USER_WIDTH-1 downto 0);
-    axi4_aw_valid  : out std_logic;
-    axi4_aw_ready  : in  std_logic;
-    axi4_ar_id     : out std_logic_vector(AXI_ID_WIDTH-1 downto 0);
-    axi4_ar_addr   : out std_logic_vector(PLEN-1 downto 0);
-    axi4_ar_len    : out std_logic_vector(8-1 downto 0);
-    axi4_ar_size   : out std_logic_vector(3-1 downto 0);
-    axi4_ar_burst  : out std_logic_vector(2-1 downto 0);
-    axi4_ar_lock   : out std_logic;
-    axi4_ar_cache  : out std_logic_vector(4-1 downto 0);
-    axi4_ar_prot   : out std_logic_vector(3-1 downto 0);
-    axi4_ar_qos    : out std_logic_vector(4-1 downto 0);
-    axi4_ar_region : out std_logic_vector(4-1 downto 0);
-    axi4_ar_user   : out std_logic_vector(AXI_USER_WIDTH-1 downto 0);
-    axi4_ar_valid  : out std_logic;
-    axi4_ar_ready  : in  std_logic;
-    -- AXI write data and per-byte write strobes.
-    axi4_w_data  : out std_logic_vector(XLEN-1 downto 0);
-    axi4_w_strb  : out std_logic_vector(XLEN/8-1 downto 0);
-    axi4_w_last  : out std_logic;
-    axi4_w_user  : out std_logic_vector(AXI_USER_WIDTH-1 downto 0);
-    axi4_w_valid : out std_logic;
-    axi4_w_ready : in  std_logic;
-    -- AXI read data and write completion channels.
-    axi4_r_id    : in  std_logic_vector(AXI_ID_WIDTH-1 downto 0);
-    axi4_r_data  : in  std_logic_vector(XLEN-1 downto 0);
-    axi4_r_resp  : in  std_logic_vector(2-1 downto 0);
-    axi4_r_last  : in  std_logic;
-    axi4_r_user  : in  std_logic_vector(AXI_USER_WIDTH-1 downto 0);
-    axi4_r_valid : in  std_logic;
-    axi4_r_ready : out std_logic;
-    axi4_b_id    : in  std_logic_vector(AXI_ID_WIDTH-1 downto 0);
-    axi4_b_resp  : in  std_logic_vector(2-1 downto 0);
-    axi4_b_user  : in  std_logic_vector(AXI_USER_WIDTH-1 downto 0);
-    axi4_b_valid : in  std_logic;
-    axi4_b_ready : out std_logic
+    clk   : in    std_logic;
+    rst_l : in    std_logic;
+    -- BackBone request.
+    req_valid : in    std_logic;
+    req_ready : out   std_logic;
+    req_write : in    std_logic;
+    req_addr  : in    std_logic_vector(PLEN - 1 downto 0);
+    req_wdata : in    std_logic_vector(XLEN - 1 downto 0);
+    req_strb  : in    std_logic_vector(XLEN / 8 - 1 downto 0);
+    -- BackBone response.
+    rsp_valid : out   std_logic;
+    rsp_ready : in    std_logic;
+    rsp_rdata : out   std_logic_vector(XLEN - 1 downto 0);
+    rsp_error : out   std_logic;
+    -- AXI4 write address.
+    axi4_aw_id     : out   std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    axi4_aw_addr   : out   std_logic_vector(PLEN - 1 downto 0);
+    axi4_aw_len    : out   std_logic_vector(8 - 1 downto 0);
+    axi4_aw_size   : out   std_logic_vector(3 - 1 downto 0);
+    axi4_aw_burst  : out   std_logic_vector(2 - 1 downto 0);
+    axi4_aw_lock   : out   std_logic;
+    axi4_aw_cache  : out   std_logic_vector(4 - 1 downto 0);
+    axi4_aw_prot   : out   std_logic_vector(3 - 1 downto 0);
+    axi4_aw_qos    : out   std_logic_vector(4 - 1 downto 0);
+    axi4_aw_region : out   std_logic_vector(4 - 1 downto 0);
+    axi4_aw_user   : out   std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+    axi4_aw_valid  : out   std_logic;
+    axi4_aw_ready  : in    std_logic;
+    -- AXI4 write data.
+    axi4_w_data  : out   std_logic_vector(XLEN - 1 downto 0);
+    axi4_w_strb  : out   std_logic_vector(XLEN / 8 - 1 downto 0);
+    axi4_w_last  : out   std_logic;
+    axi4_w_user  : out   std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+    axi4_w_valid : out   std_logic;
+    axi4_w_ready : in    std_logic;
+    -- AXI4 write response.
+    axi4_b_id    : in    std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    axi4_b_resp  : in    std_logic_vector(2 - 1 downto 0);
+    axi4_b_user  : in    std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+    axi4_b_valid : in    std_logic;
+    axi4_b_ready : out   std_logic;
+    -- AXI4 read address.
+    axi4_ar_id     : out   std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    axi4_ar_addr   : out   std_logic_vector(PLEN - 1 downto 0);
+    axi4_ar_len    : out   std_logic_vector(8 - 1 downto 0);
+    axi4_ar_size   : out   std_logic_vector(3 - 1 downto 0);
+    axi4_ar_burst  : out   std_logic_vector(2 - 1 downto 0);
+    axi4_ar_lock   : out   std_logic;
+    axi4_ar_cache  : out   std_logic_vector(4 - 1 downto 0);
+    axi4_ar_prot   : out   std_logic_vector(3 - 1 downto 0);
+    axi4_ar_qos    : out   std_logic_vector(4 - 1 downto 0);
+    axi4_ar_region : out   std_logic_vector(4 - 1 downto 0);
+    axi4_ar_user   : out   std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+    axi4_ar_valid  : out   std_logic;
+    axi4_ar_ready  : in    std_logic;
+    -- AXI4 read data.
+    axi4_r_id    : in    std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    axi4_r_data  : in    std_logic_vector(XLEN - 1 downto 0);
+    axi4_r_resp  : in    std_logic_vector(2 - 1 downto 0);
+    axi4_r_last  : in    std_logic;
+    axi4_r_user  : in    std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+    axi4_r_valid : in    std_logic;
+    axi4_r_ready : out   std_logic
   );
 end entity riscv_bb2axi;
 
@@ -107,13 +110,14 @@ architecture rtl of riscv_bb2axi is
   -- Constants
   ------------------------------------------------------------------------------
   -- Only physical byte lanes require strobes.
-  constant AXI_STRB_WIDTH : positive := XLEN/8;
+  constant AXI_STRB_WIDTH : positive := XLEN / 8;
+
   -- Lane geometry for a naturally aligned, single-beat command.
-  constant LANES     : positive                           := XLEN / 8;
-  constant LSB       : positive                           := 2 + XLEN / 64;
-  constant FULL_SIZE : std_logic_vector(2 downto 0)       := std_logic_vector(to_unsigned(LSB, 3));
-  constant ALL_LANES : std_logic_vector(LANES-1 downto 0) := (others => '1');
-  constant NO_LANES  : std_logic_vector(LANES-1 downto 0) := (others => '0');
+  constant LANES     : positive                             := XLEN / 8;
+  constant LSB       : positive                             := 2 + XLEN / 64;
+  constant FULL_SIZE : std_logic_vector(2 downto 0)         := std_logic_vector(to_unsigned(LSB, 3));
+  constant ALL_LANES : std_logic_vector(LANES - 1 downto 0) := (others => '1');
+  constant NO_LANES  : std_logic_vector(LANES - 1 downto 0) := (others => '0');
 
   ------------------------------------------------------------------------------
   -- Signals
@@ -122,14 +126,14 @@ architecture rtl of riscv_bb2axi is
   signal accept_en : std_logic;
   signal cmd_valid : std_logic;
   signal cmd_write : std_logic;
-  signal cmd_addr  : std_logic_vector(PLEN-1 downto 0);
-  signal cmd_wdata : std_logic_vector(XLEN-1 downto 0);
-  signal cmd_mask  : std_logic_vector(LANES-1 downto 0);
+  signal cmd_addr  : std_logic_vector(PLEN - 1 downto 0);
+  signal cmd_wdata : std_logic_vector(XLEN - 1 downto 0);
+  signal cmd_mask  : std_logic_vector(LANES - 1 downto 0);
   signal cmd_size  : std_logic_vector(2 downto 0);
   signal cmd_prot  : std_logic_vector(2 downto 0);
   signal cmd_done  : std_logic;
   signal cmd_error : std_logic;
-  signal cmd_rdata : std_logic_vector(XLEN-1 downto 0);
+  signal cmd_rdata : std_logic_vector(XLEN - 1 downto 0);
 
   -- BackBone addresses are byte offsets aligned to the full data word.
   signal src_aligned : std_logic;
@@ -144,28 +148,29 @@ architecture rtl of riscv_bb2axi is
   -- Functions
   ------------------------------------------------------------------------------
   -- Compare encoded offsets directly, including before the first reset edge.
-  function lane_mask(
+  function lane_mask (
     -- Byte address and log2 of the transfer size in bytes.
-    addr : std_logic_vector(PLEN-1 downto 0);
+    addr : std_logic_vector(PLEN - 1 downto 0);
     size : std_logic_vector(2 downto 0)
   ) return std_logic_vector is
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- Selected lanes remain empty for unsupported transfers.
-    variable mask : std_logic_vector(LANES-1 downto 0) := NO_LANES;
+    variable mask : std_logic_vector(LANES - 1 downto 0) := NO_LANES;
   begin
     for power in 0 to LSB loop
-      for offset in 0 to LANES-1 loop
-        if offset mod (2**power) = 0 and
-           addr(LSB-1 downto 0) = std_logic_vector(to_unsigned(offset, LSB)) and
+      for offset in 0 to LANES - 1 loop
+        if offset mod (2 ** power) = 0 and
+           addr(LSB - 1 downto 0) = std_logic_vector(to_unsigned(offset, LSB)) and
            size = std_logic_vector(to_unsigned(power, 3)) then
-          mask(offset + 2**power - 1 downto offset) := (others => '1');
+          mask(offset + 2 ** power - 1 downto offset) := (others => '1');
         end if;
       end loop;
     end loop;
     return mask;
   end function lane_mask;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -176,10 +181,10 @@ begin
   accept_en <= rst_l;
 
   -- A pending command or stalled response owns the single BackBone slot.
-  req_ready <= accept_en and not cmd_valid and not rsp_valid;
-  src_aligned <= '1' when req_addr(LSB-1 downto 0) = (LSB-1 downto 0 => '0') else '0';
-  cmd_size <= FULL_SIZE;
-  cmd_prot <= "000";
+  req_ready   <= accept_en and not cmd_valid and not rsp_valid;
+  src_aligned <= '1' when req_addr(LSB - 1 downto 0) = (LSB - 1 downto 0 => '0') else '0';
+  cmd_size    <= FULL_SIZE;
+  cmd_prot    <= "000";
 
   -- Retire empty writes locally and never issue a misaligned request.
   p_src_backbone : process (clk, rst_l)
@@ -187,9 +192,9 @@ begin
     if rst_l = '0' then
       cmd_valid <= '0';
       cmd_write <= '0';
-      cmd_addr <= (others => '0');
+      cmd_addr  <= (others => '0');
       cmd_wdata <= (others => '0');
-      cmd_mask <= NO_LANES;
+      cmd_mask  <= NO_LANES;
       rsp_valid <= '0';
       rsp_error <= '0';
       rsp_rdata <= (others => '0');
@@ -202,7 +207,7 @@ begin
         else
           cmd_valid <= '1';
           cmd_write <= req_write;
-          cmd_addr <= req_addr;
+          cmd_addr  <= req_addr;
           cmd_wdata <= req_wdata;
           if req_write = '1' then
             cmd_mask <= req_strb;
@@ -262,10 +267,10 @@ begin
   cmd_done  <= (axi4_b_ready and axi4_b_valid) or
                (axi4_r_ready and axi4_r_valid and axi4_r_last);
   cmd_error <= '1' when (cmd_write = '1' and
-                         (axi4_b_resp /= "00" or axi4_b_id /= (axi4_b_id'range => '0'))) or
-                        (cmd_write = '0' and
-                         (axi4_r_resp /= "00" or axi4_r_id /= (axi4_r_id'range => '0') or
-                          dst_extra_read = '1')) else '0';
+                          (axi4_b_resp /= "00" or axi4_b_id /= (axi4_b_id'range => '0'))) or
+                 (cmd_write = '0' and
+                 (axi4_r_resp /= "00" or axi4_r_id /= (axi4_r_id'range => '0') or
+                   dst_extra_read = '1')) else '0';
   cmd_rdata <= axi4_r_data;
 
   -- Deassert each VALID only after its own handshake. Drain excess R beats
@@ -299,4 +304,5 @@ begin
       end if;
     end if;
   end process p_dst_axi;
+
 end architecture rtl;

@@ -40,14 +40,14 @@
 --   Individual attribution not specified in the original source.
 
 library ieee;
-use ieee.std_logic_1164.all;
+  use ieee.std_logic_1164.all;
 
 library osvvm;
-use osvvm.AlertLogPkg.all;
-use ieee.numeric_std.all;
-use osvvm.CoveragePkg.all;
-use osvvm.ScoreboardPkg_int.all;
-use work.pu_riscv_bfm_pkg.all;
+  use osvvm.AlertLogPkg.all;
+  use ieee.numeric_std.all;
+  use osvvm.CoveragePkg.all;
+  use osvvm.ScoreboardPkg_int.all;
+  use work.pu_riscv_bfm_pkg.all;
 
 -- Apply the BFM contract to one deterministic regression.
 package pu_riscv_osvvm_bfm_pkg is
@@ -56,6 +56,9 @@ package pu_riscv_osvvm_bfm_pkg is
   ------------------------------------------------------------------------------
   -- Compare the recorded responses in transaction order.
   procedure verify_bfm (
+    ----------------------------------------------------------------------------
+    -- Constants
+    ----------------------------------------------------------------------------
     -- A complete set of independently sampled BIU reads.
     constant OBSERVED : in responses_t
   );
@@ -76,8 +79,8 @@ package body pu_riscv_osvvm_bfm_pkg is
     -- Each response is associated with its original transaction cycle.
     variable item       : response_t;
     variable first      : response_t;
-    variable last_cycle : natural    := 0;
-    variable samples    : natural    := 0;
+    variable last_cycle : natural := 0;
+    variable samples    : natural := 0;
     -- The scoreboard stores four unsigned lanes per 64-bit response.
     variable words   : ScoreboardIDType;
     variable changes : CoverageIDType;
@@ -85,21 +88,21 @@ package body pu_riscv_osvvm_bfm_pkg is
     ----------------------------------------------------------------------------
     -- Body
     ----------------------------------------------------------------------------
-    words := NewID("BFM expected data");
+    words   := NewID("BFM expected data");
     changes := NewID("BFM variation");
     AddBins(changes, "address changed", GenBin(0));
     AddBins(changes, "data changed", GenBin(1));
     for slot in OBSERVED'range loop
-      item := OBSERVED(slot);
+      item       := OBSERVED(slot);
       AffirmIf(item.cycle > last_cycle, "Read cycles must increase");
       last_cycle := item.cycle;
       -- Reject nonbinary digits before conversion to scoreboard lanes.
       assert not is_x(item.actual) report "Unknown BFM data" severity failure;
       for lane in 0 to 3 loop
-        Push(words, to_integer(unsigned(item.expected(16*lane+15 downto 16*lane))));
+        Push(words, to_integer(unsigned(item.expected(16 * lane + 15 downto 16 * lane))));
       end loop;
       for lane in 0 to 3 loop
-        Check(words, to_integer(unsigned(item.actual(16*lane+15 downto 16*lane))));
+        Check(words, to_integer(unsigned(item.actual(16 * lane + 15 downto 16 * lane))));
       end loop;
       if samples = 0 then
         first := item;
@@ -120,4 +123,5 @@ package body pu_riscv_osvvm_bfm_pkg is
       report "BFM response checks failed" severity failure;
     report "OSVVM matched " & natural'image(samples) & " bus reads";
   end procedure verify_bfm;
+
 end package body pu_riscv_osvvm_bfm_pkg;

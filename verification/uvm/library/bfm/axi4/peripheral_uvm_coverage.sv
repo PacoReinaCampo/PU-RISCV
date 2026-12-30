@@ -68,7 +68,7 @@ class peripheral_uvm_coverage #(
 
   // Method name : sample
   // Description : sampling peripheral_design coverage
-  function void write(T t);
+  function void write(T t);  // Sample delivered on the analysis port.
     this.cov_transaction = t;
     peripheral_uvm_cg.sample();
   endfunction

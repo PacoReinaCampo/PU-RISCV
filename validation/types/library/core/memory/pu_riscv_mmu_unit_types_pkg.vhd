@@ -40,8 +40,8 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- The local monitor preserves unknown bits and samples in request order.
 package pu_riscv_mmu_unit_types_pkg is
@@ -49,8 +49,11 @@ package pu_riscv_mmu_unit_types_pkg is
   -- Types
   ------------------------------------------------------------------------------
   -- Preserve each sample in a fixed-width word for both architectural widths.
+
   subtype word_t is std_logic_vector(63 downto 0);
+
   -- The positive array index is the expected observation ordinal.
+
   type expected_array_t is array (positive range <>) of word_t;
 
   ------------------------------------------------------------------------------
@@ -58,6 +61,9 @@ package pu_riscv_mmu_unit_types_pkg is
   ------------------------------------------------------------------------------
   -- Sample a scalar or vector without interpreting its signedness.
   procedure monitor (
+    ----------------------------------------------------------------------------
+    -- Constants
+    ----------------------------------------------------------------------------
     -- Value sampled directly from the component output.
     constant ACTUAL : in std_logic;
     -- Append to the sample buffer and advance its valid count.
@@ -88,14 +94,19 @@ package body pu_riscv_mmu_unit_types_pkg is
   -- Types
   ------------------------------------------------------------------------------
   -- Each sample has an ordinal and retains all four-state pin values.
+
   type observation_t is record
     -- Match the captured word to the same position in the expected sequence.
     ordinal : positive;
     value   : word_t;
   end record;
+
   -- Classify each observation and retain the status by ordinal.
+
   type result_t is (UNSEEN, MATCHED, MISMATCHED, NONBINARY);
+
   -- Keep one classification result per expected sample.
+
   type coverage_t is array (positive range <>) of result_t;
 
   ------------------------------------------------------------------------------
@@ -129,7 +140,7 @@ package body pu_riscv_mmu_unit_types_pkg is
     -- Body
     ----------------------------------------------------------------------------
     assert count < observed'length report "Unexpected component observation" severity failure;
-    count := count + 1;
+    count           := count + 1;
     observed(count) := std_logic_vector(resize(unsigned(ACTUAL), word_t'length));
   end procedure monitor;
 
@@ -177,7 +188,7 @@ package body pu_riscv_mmu_unit_types_pkg is
     assert COUNT > 0 and COUNT = REFERENCE'length and COUNT = OBSERVED'length
       report "Missing component observations" severity failure;
     for i in REFERENCE'range loop
-      sample := (ordinal => i, value => OBSERVED(i));
+      sample      := (ordinal => i, value => OBSERVED(i));
       coverage(i) := classify(sample, REFERENCE);
       assert coverage(i) = MATCHED
         report "Sample " & positive'image(i) & " expected " & to_hstring(REFERENCE(i)) &
@@ -187,11 +198,12 @@ package body pu_riscv_mmu_unit_types_pkg is
       assert coverage(i) = MATCHED report "Missing coverage point" severity failure;
     end loop;
   end procedure check_sequence;
+
 end package body pu_riscv_mmu_unit_types_pkg;
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- Use a common pin view for the component and the selected RTL binding.
 entity pu_riscv_mmu_unit_dut is
@@ -203,25 +215,25 @@ entity pu_riscv_mmu_unit_dut is
   );
   port (
     -- Clock, reset and component signals used by the directed scenario.
-    rst_ni       : in  std_logic;
-    clk_i        : in  std_logic;
-    clr_i        : in  std_logic;
-    vreq_i       : in  std_logic;
-    vadr_i       : in  std_logic_vector(XLEN-1 downto 0);
-    vsize_i      : in  std_logic_vector(2 downto 0);
-    vlock_i      : in  std_logic;
-    vprot_i      : in  std_logic_vector(2 downto 0);
-    vwe_i        : in  std_logic;
-    vd_i         : in  std_logic_vector(XLEN-1 downto 0);
-    pq_i         : in  std_logic_vector(XLEN-1 downto 0);
-    pack_i       : in  std_logic;
-    preq_o       : out std_logic;
-    padr_o       : out std_logic_vector(PLEN-1 downto 0);
-    psize_o      : out std_logic_vector(2 downto 0);
-    plock_o      : out std_logic;
-    pprot_o      : out std_logic_vector(2 downto 0);
-    pwe_o        : out std_logic;
-    pd_o         : out std_logic_vector(XLEN-1 downto 0);
-    page_fault_o : out std_logic
+    rst_ni       : in    std_logic;
+    clk_i        : in    std_logic;
+    clr_i        : in    std_logic;
+    vreq_i       : in    std_logic;
+    vadr_i       : in    std_logic_vector(XLEN - 1 downto 0);
+    vsize_i      : in    std_logic_vector(2 downto 0);
+    vlock_i      : in    std_logic;
+    vprot_i      : in    std_logic_vector(2 downto 0);
+    vwe_i        : in    std_logic;
+    vd_i         : in    std_logic_vector(XLEN - 1 downto 0);
+    pq_i         : in    std_logic_vector(XLEN - 1 downto 0);
+    pack_i       : in    std_logic;
+    preq_o       : out   std_logic;
+    padr_o       : out   std_logic_vector(PLEN - 1 downto 0);
+    psize_o      : out   std_logic_vector(2 downto 0);
+    plock_o      : out   std_logic;
+    pprot_o      : out   std_logic_vector(2 downto 0);
+    pwe_o        : out   std_logic;
+    pd_o         : out   std_logic_vector(XLEN - 1 downto 0);
+    page_fault_o : out   std_logic
   );
 end entity pu_riscv_mmu_unit_dut;

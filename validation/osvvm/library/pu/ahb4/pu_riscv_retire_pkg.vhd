@@ -50,6 +50,7 @@ package peripheral_types_model_pkg is
   -- Types
   ------------------------------------------------------------------------------
   -- One line represents either a retired instruction or a completed tohost write.
+
   type retire_t is record
     -- Sample cycle, program counter, instruction and terminal status.
     cycle  : positive;
@@ -137,7 +138,6 @@ package body peripheral_types_model_pkg is
     -- Record decoded from this line.
     variable item : out retire_t
   ) is
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
@@ -148,13 +148,11 @@ package body peripheral_types_model_pkg is
     -- The decimal timestamp is followed by fixed-width hexadecimal fields.
     variable field  : natural := 0;
     variable digits : natural := 0;
-
   begin
     ----------------------------------------------------------------------------
     -- Body
     ----------------------------------------------------------------------------
     readline(stream, row);
-
     for pos in row.all'range loop
       if is_space(row(pos)) then
         digits := 0;
@@ -174,7 +172,6 @@ package body peripheral_types_model_pkg is
         end if;
       end if;
     end loop;
-
     assert field = 4 report "Incomplete retirement trace record" severity failure;
     read(row, stamp, ok);
     assert ok and stamp > 0 report "Cycle must be positive" severity failure;
@@ -196,13 +193,11 @@ package body peripheral_types_model_pkg is
     -- Current processor event.
     constant ITEM : in retire_t
   ) is
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- The observed status selects a mutually exclusive coverage bin.
     variable kind : event_t;
-
   begin
     ----------------------------------------------------------------------------
     -- Body

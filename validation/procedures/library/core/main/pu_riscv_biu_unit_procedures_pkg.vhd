@@ -40,8 +40,8 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- The local monitor preserves unknown bits and samples in request order.
 package pu_riscv_biu_unit_procedures_pkg is
@@ -49,8 +49,11 @@ package pu_riscv_biu_unit_procedures_pkg is
   -- Types
   ------------------------------------------------------------------------------
   -- Preserve each sample in a fixed-width word for both architectural widths.
+
   subtype word_t is std_logic_vector(63 downto 0);
+
   -- The positive array index is the expected observation ordinal.
+
   type expected_array_t is array (positive range <>) of word_t;
 
   ------------------------------------------------------------------------------
@@ -58,6 +61,9 @@ package pu_riscv_biu_unit_procedures_pkg is
   ------------------------------------------------------------------------------
   -- Sample a scalar or vector without interpreting its signedness.
   procedure monitor (
+    ----------------------------------------------------------------------------
+    -- Constants
+    ----------------------------------------------------------------------------
     -- Value sampled directly from the component output.
     constant ACTUAL : in std_logic;
     -- Append to the sample buffer and advance its valid count.
@@ -115,7 +121,7 @@ package body pu_riscv_biu_unit_procedures_pkg is
     -- Body
     ----------------------------------------------------------------------------
     assert count < observed'length report "Unexpected component observation" severity failure;
-    count := count + 1;
+    count           := count + 1;
     observed(count) := std_logic_vector(resize(unsigned(ACTUAL), word_t'length));
   end procedure monitor;
 
@@ -145,12 +151,13 @@ package body pu_riscv_biu_unit_procedures_pkg is
     end loop;
     assert checked = COUNT report "Incomplete check sequence" severity failure;
   end procedure check_sequence;
+
 end package body pu_riscv_biu_unit_procedures_pkg;
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.vhdl_pkg.std_logic_matrix;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.vhdl_pkg.std_logic_matrix_t;
 
 -- Use a common pin view for the component and the selected RTL binding.
 entity pu_riscv_biu_unit_dut is
@@ -201,49 +208,49 @@ entity pu_riscv_biu_unit_dut is
   );
   port (
     -- Processor control and transfer signals crossing the DUT boundary.
-    hreset_n     : in  std_logic;
-    hclk         : in  std_logic;
-    pma_cfg_i    : in  std_logic_matrix(PMA_CNT-1 downto 0)(13 downto 0);
-    pma_adr_i    : in  std_logic_matrix(PMA_CNT-1 downto 0)(XLEN-1 downto 0);
-    ibiu_stb_ack : in  std_logic;
-    ibiu_d_ack   : in  std_logic;
-    ibiu_adro    : in  std_logic_vector(PLEN-1 downto 0);
-    ibiu_q       : in  std_logic_vector(XLEN-1 downto 0);
-    ibiu_ack     : in  std_logic;
-    ibiu_err     : in  std_logic;
-    dbiu_stb_ack : in  std_logic;
-    dbiu_d_ack   : in  std_logic;
-    dbiu_adro    : in  std_logic_vector(PLEN-1 downto 0);
-    dbiu_q       : in  std_logic_vector(XLEN-1 downto 0);
-    dbiu_ack     : in  std_logic;
-    dbiu_err     : in  std_logic;
-    ext_nmi      : in  std_logic;
-    ext_tint     : in  std_logic;
-    ext_sint     : in  std_logic;
-    ext_int      : in  std_logic_vector(3 downto 0);
-    dbg_stall    : in  std_logic;
-    dbg_strb     : in  std_logic;
-    dbg_we       : in  std_logic;
-    dbg_addr     : in  std_logic_vector(PLEN-1 downto 0);
-    dbg_dati     : in  std_logic_vector(XLEN-1 downto 0);
-    ibiu_stb     : out std_logic;
-    ibiu_adri    : out std_logic_vector(PLEN-1 downto 0);
-    ibiu_size    : out std_logic_vector(2 downto 0);
-    ibiu_type    : out std_logic_vector(2 downto 0);
-    ibiu_we      : out std_logic;
-    ibiu_lock    : out std_logic;
-    ibiu_prot    : out std_logic_vector(2 downto 0);
-    ibiu_d       : out std_logic_vector(XLEN-1 downto 0);
-    dbiu_stb     : out std_logic;
-    dbiu_adri    : out std_logic_vector(PLEN-1 downto 0);
-    dbiu_size    : out std_logic_vector(2 downto 0);
-    dbiu_type    : out std_logic_vector(2 downto 0);
-    dbiu_we      : out std_logic;
-    dbiu_lock    : out std_logic;
-    dbiu_prot    : out std_logic_vector(2 downto 0);
-    dbiu_d       : out std_logic_vector(XLEN-1 downto 0);
-    dbg_dato     : out std_logic_vector(XLEN-1 downto 0);
-    dbg_ack      : out std_logic;
-    dbg_bp       : out std_logic
+    hreset_n     : in    std_logic;
+    hclk         : in    std_logic;
+    pma_cfg_i    : in    std_logic_matrix_t(PMA_CNT - 1 downto 0)(13 downto 0);
+    pma_adr_i    : in    std_logic_matrix_t(PMA_CNT - 1 downto 0)(XLEN - 1 downto 0);
+    ibiu_stb_ack : in    std_logic;
+    ibiu_d_ack   : in    std_logic;
+    ibiu_adro    : in    std_logic_vector(PLEN - 1 downto 0);
+    ibiu_q       : in    std_logic_vector(XLEN - 1 downto 0);
+    ibiu_ack     : in    std_logic;
+    ibiu_err     : in    std_logic;
+    dbiu_stb_ack : in    std_logic;
+    dbiu_d_ack   : in    std_logic;
+    dbiu_adro    : in    std_logic_vector(PLEN - 1 downto 0);
+    dbiu_q       : in    std_logic_vector(XLEN - 1 downto 0);
+    dbiu_ack     : in    std_logic;
+    dbiu_err     : in    std_logic;
+    ext_nmi      : in    std_logic;
+    ext_tint     : in    std_logic;
+    ext_sint     : in    std_logic;
+    ext_int      : in    std_logic_vector(3 downto 0);
+    dbg_stall    : in    std_logic;
+    dbg_strb     : in    std_logic;
+    dbg_we       : in    std_logic;
+    dbg_addr     : in    std_logic_vector(PLEN - 1 downto 0);
+    dbg_dati     : in    std_logic_vector(XLEN - 1 downto 0);
+    ibiu_stb     : out   std_logic;
+    ibiu_adri    : out   std_logic_vector(PLEN - 1 downto 0);
+    ibiu_size    : out   std_logic_vector(2 downto 0);
+    ibiu_type    : out   std_logic_vector(2 downto 0);
+    ibiu_we      : out   std_logic;
+    ibiu_lock    : out   std_logic;
+    ibiu_prot    : out   std_logic_vector(2 downto 0);
+    ibiu_d       : out   std_logic_vector(XLEN - 1 downto 0);
+    dbiu_stb     : out   std_logic;
+    dbiu_adri    : out   std_logic_vector(PLEN - 1 downto 0);
+    dbiu_size    : out   std_logic_vector(2 downto 0);
+    dbiu_type    : out   std_logic_vector(2 downto 0);
+    dbiu_we      : out   std_logic;
+    dbiu_lock    : out   std_logic;
+    dbiu_prot    : out   std_logic_vector(2 downto 0);
+    dbiu_d       : out   std_logic_vector(XLEN - 1 downto 0);
+    dbg_dato     : out   std_logic_vector(XLEN - 1 downto 0);
+    dbg_ack      : out   std_logic;
+    dbg_bp       : out   std_logic
   );
 end entity pu_riscv_biu_unit_dut;

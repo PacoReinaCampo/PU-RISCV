@@ -66,7 +66,7 @@ module pu_riscv_memory_model_wb #(
   // Active-low reset for the bus interface.
   input hreset_n,
 
-  input [1:0][PLEN   -1:0] wb_adr_i,
+  input [1:0][PLEN   -1:0] wb_adr_i,  // WishBone control, data and transfer termination.
   input [1:0][XLEN   -1:0] wb_dat_i,
   input [1:0][ XLEN/8-1:0] wb_sel_i,
   input [1:0]              wb_we_i,
@@ -75,7 +75,7 @@ module pu_riscv_memory_model_wb #(
   input [1:0][        2:0] wb_cti_i,
   input [1:0][        1:0] wb_bte_i,
 
-  output reg [1:0][XLEN   -1:0] wb_dat_o,
+  output reg [1:0][XLEN   -1:0] wb_dat_o,  // WishBone control, data and transfer termination.
   output reg [1:0]              wb_ack_o,
   output     [1:0]              wb_err_o,
   output     [1:0][        2:0] wb_rty_o
@@ -255,17 +255,20 @@ module pu_riscv_memory_model_wb #(
   // Generate
   //////////////////////////////////////////////////////////////////////////////
   generate
+    // Maintain independent response timing for both Wishbone ports.
     for (genvar port_id = 0; port_id < 2; port_id++) begin : gen_wishbone_ports
-      integer            delay_count;
-      wire               request = hreset_n && wb_cyc_i[port_id] && wb_stb_i[port_id];
-      wire               complete = request && delay_count == MEM_LATENCY;
-      wire               invalid = wb_cti_i[port_id] != CTI_CLASSIC || wb_sel_i[port_id] == '0;
-      wire    [PLEN-1:0] addr = request ? wb_adr_i[port_id] : BASE;
+      integer delay_count;  // Count outstanding wait cycles in the memory model.
+      // Qualify the current transfer before sampling its payload.
+      wire request = hreset_n && wb_cyc_i[port_id] && wb_stb_i[port_id];
+      wire complete = request && delay_count == MEM_LATENCY;  // Recognize the end of the pending transaction.
+      wire invalid = wb_cti_i[port_id] != WB_CTI_CLASSIC || wb_sel_i[port_id] == '0;
+      wire [PLEN-1:0] addr = request ? wb_adr_i[port_id] : BASE;
 
       assign wb_err_o[port_id] = complete && invalid;
       assign wb_ack_o[port_id] = complete && !invalid;
       assign wb_dat_o[port_id] = request ? mem_array[word_index(addr)] : '0;
 
+      // Count the wait cycles before the Wishbone response.
       always @(posedge hclk or negedge hreset_n) begin : p_response_latency
         if (!hreset_n) begin
           delay_count <= 0;

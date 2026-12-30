@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              BFM slave                                                     //
-//              BackBone bus interface                                        //
+//              BackBone Bus Interface                                        //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -46,18 +46,20 @@ module peripheral_bfm_slave_bb #(
   parameter integer PLEN         = 64,
   parameter integer MEMORY_DEPTH = 256
 ) (
-  // Sample transfers on the rising clock edge.
+  // Rising bus clock and asynchronous active-low reset.
   input  logic                  hclk,
   input  logic                  hreset_n,
+  // BackBone request.
   input  logic                  req_valid,
-  input  logic                  rsp_ready,
-  input  logic [    PLEN - 1:0] req_addr,
-  output logic                  rsp_valid,
-  input  logic                  req_write,
-  input  logic [XLEN / 8 - 1:0] req_strb,
-  input  logic [    XLEN - 1:0] req_wdata,
-  output logic [    XLEN - 1:0] rsp_rdata,
   output logic                  req_ready,
+  input  logic                  req_write,
+  input  logic [    PLEN - 1:0] req_addr,
+  input  logic [    XLEN - 1:0] req_wdata,
+  input  logic [XLEN / 8 - 1:0] req_strb,
+  // BackBone response.
+  output logic                  rsp_valid,
+  input  logic                  rsp_ready,
+  output logic [    XLEN - 1:0] rsp_rdata,
   output logic                  rsp_error
 );
 

@@ -11,7 +11,7 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Bus functional model for the slave                            --
---              APB4 interface                                                --
+--              AMBA4 APB Bus Interface                                       --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -40,8 +40,8 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- Connect the native bus to its local generic memory model.
 entity peripheral_bfm_slave_apb4 is
@@ -52,20 +52,22 @@ entity peripheral_bfm_slave_apb4 is
     MEMORY_DEPTH : positive := 256
   );
   port (
-    -- Rising-edge clock and active-low asynchronous reset.
-    hclk     : in std_logic;
-    hreset_n : in std_logic;
-    -- APB4 transfer and response pins.
-    psel    : in  std_logic;
-    penable : in  std_logic;
-    paddr   : in  std_logic_vector(PLEN - 1 downto 0);
-    pprot   : in  std_logic_vector(3 - 1 downto 0);
-    pwrite  : in  std_logic;
-    pstrb   : in  std_logic_vector(XLEN / 8 - 1 downto 0);
-    pwdata  : in  std_logic_vector(XLEN - 1 downto 0);
-    prdata  : out std_logic_vector(XLEN - 1 downto 0);
-    pready  : out std_logic;
-    pslverr : out std_logic
+    -- Rising bus clock and asynchronous active-low reset.
+    hclk     : in    std_logic;
+    hreset_n : in    std_logic;
+    -- APB4 selection and control.
+    psel    : in    std_logic;
+    penable : in    std_logic;
+    pwrite  : in    std_logic;
+    pprot   : in    std_logic_vector(3 - 1 downto 0);
+    -- APB4 address, write data and byte strobes.
+    paddr  : in    std_logic_vector(PLEN - 1 downto 0);
+    pwdata : in    std_logic_vector(XLEN - 1 downto 0);
+    pstrb  : in    std_logic_vector(XLEN / 8 - 1 downto 0);
+    -- APB4 read data and response.
+    prdata  : out   std_logic_vector(XLEN - 1 downto 0);
+    pready  : out   std_logic;
+    pslverr : out   std_logic
   );
 end entity peripheral_bfm_slave_apb4;
 
@@ -83,22 +85,25 @@ architecture rtl of peripheral_bfm_slave_apb4 is
       MEMORY_DEPTH : positive := 256
     );
     port (
-      -- Rising-edge clock and active-low asynchronous reset.
-      hclk     : in std_logic;
-      hreset_n : in std_logic;
-      -- APB4 transfer and response pins.
-      psel    : in  std_logic;
-      penable : in  std_logic;
-      paddr   : in  std_logic_vector(PLEN - 1 downto 0);
-      pprot   : in  std_logic_vector(3 - 1 downto 0);
-      pwrite  : in  std_logic;
-      pstrb   : in  std_logic_vector(XLEN / 8 - 1 downto 0);
-      pwdata  : in  std_logic_vector(XLEN - 1 downto 0);
-      prdata  : out std_logic_vector(XLEN - 1 downto 0);
-      pready  : out std_logic;
-      pslverr : out std_logic
+      -- Rising bus clock and asynchronous active-low reset.
+      hclk     : in    std_logic;
+      hreset_n : in    std_logic;
+      -- APB4 selection and control.
+      psel    : in    std_logic;
+      penable : in    std_logic;
+      pwrite  : in    std_logic;
+      pprot   : in    std_logic_vector(3 - 1 downto 0);
+      -- APB4 address, write data and byte strobes.
+      paddr  : in    std_logic_vector(PLEN - 1 downto 0);
+      pwdata : in    std_logic_vector(XLEN - 1 downto 0);
+      pstrb  : in    std_logic_vector(XLEN / 8 - 1 downto 0);
+      -- APB4 read data and response.
+      prdata  : out   std_logic_vector(XLEN - 1 downto 0);
+      pready  : out   std_logic;
+      pslverr : out   std_logic
     );
   end component peripheral_bfm_slave_generic_apb4;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -124,4 +129,5 @@ begin
       pready   => pready,
       pslverr  => pslverr
     );
+
 end architecture rtl;

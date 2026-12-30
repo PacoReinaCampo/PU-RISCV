@@ -40,10 +40,10 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.pu_riscv_core_unit_procedures_pkg.all;
-use work.vhdl_pkg.std_logic_matrix;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_core_unit_procedures_pkg.all;
+  use work.vhdl_pkg.std_logic_matrix_t;
 
 -- Drive and sample the core DUT directly at RV32 or RV64.
 entity pu_riscv_core_unit_testbench is
@@ -74,7 +74,7 @@ architecture test of pu_riscv_core_unit_testbench is
   constant HAS_RVM               : std_logic                     := '1';
   constant HAS_RVC               : std_logic                     := '1';
   constant IS_RV32E              : std_logic                     := '1';
-  constant MULT_LATENCY          : integer := 1;
+  constant MULT_LATENCY          : integer                       := 1;
   constant BREAKPOINTS           : integer                       := 8;
   constant PMA_CNT               : integer                       := 4;
   constant PMP_CNT               : integer                       := 16;
@@ -101,12 +101,12 @@ architecture test of pu_riscv_core_unit_testbench is
   signal rstn                 : std_logic;
   signal clk                  : std_logic;
   signal if_stall_nxt_pc      : std_logic;
-  signal if_parcel            : std_logic_vector(PARCEL_SIZE-1 downto 0);
-  signal if_parcel_pc         : std_logic_vector(XLEN-1 downto 0);
-  signal if_parcel_valid      : std_logic_vector(PARCEL_SIZE/16-1 downto 0);
+  signal if_parcel            : std_logic_vector(PARCEL_SIZE - 1 downto 0);
+  signal if_parcel_pc         : std_logic_vector(XLEN - 1 downto 0);
+  signal if_parcel_valid      : std_logic_vector(PARCEL_SIZE / 16 - 1 downto 0);
   signal if_parcel_misaligned : std_logic;
   signal if_parcel_page_fault : std_logic;
-  signal dmem_q               : std_logic_vector(XLEN-1 downto 0);
+  signal dmem_q               : std_logic_vector(XLEN - 1 downto 0);
   signal dmem_ack             : std_logic;
   signal dmem_err             : std_logic;
   signal dmem_misaligned      : std_logic;
@@ -118,23 +118,23 @@ architecture test of pu_riscv_core_unit_testbench is
   signal dbg_stall            : std_logic;
   signal dbg_strb             : std_logic;
   signal dbg_we               : std_logic;
-  signal dbg_addr             : std_logic_vector(PLEN-1 downto 0);
-  signal dbg_dati             : std_logic_vector(XLEN-1 downto 0);
+  signal dbg_addr             : std_logic_vector(PLEN - 1 downto 0);
+  signal dbg_dati             : std_logic_vector(XLEN - 1 downto 0);
 
   -- Sample only the component outputs.
-  signal if_nxt_pc     : std_logic_vector(XLEN-1 downto 0);
+  signal if_nxt_pc     : std_logic_vector(XLEN - 1 downto 0);
   signal if_stall      : std_logic;
   signal if_flush      : std_logic;
-  signal dmem_adr      : std_logic_vector(XLEN-1 downto 0);
-  signal dmem_d        : std_logic_vector(XLEN-1 downto 0);
+  signal dmem_adr      : std_logic_vector(XLEN - 1 downto 0);
+  signal dmem_d        : std_logic_vector(XLEN - 1 downto 0);
   signal dmem_we       : std_logic;
   signal dmem_size     : std_logic_vector(2 downto 0);
   signal dmem_req      : std_logic;
   signal st_prv        : std_logic_vector(1 downto 0);
-  signal st_pmpcfg     : std_logic_matrix(PMP_CNT-1 downto 0)(7 downto 0);
-  signal st_pmpaddr    : std_logic_matrix(PMP_CNT-1 downto 0)(XLEN-1 downto 0);
+  signal st_pmpcfg     : std_logic_matrix_t(PMP_CNT - 1 downto 0)(7 downto 0);
+  signal st_pmpaddr    : std_logic_matrix_t(PMP_CNT - 1 downto 0)(XLEN - 1 downto 0);
   signal bu_cacheflush : std_logic;
-  signal dbg_dato      : std_logic_vector(XLEN-1 downto 0);
+  signal dbg_dato      : std_logic_vector(XLEN - 1 downto 0);
   signal dbg_ack       : std_logic;
   signal dbg_bp        : std_logic;
 
@@ -154,21 +154,22 @@ architecture test of pu_riscv_core_unit_testbench is
       7 => x"0000000000000000",  -- dbg_bp
       8 => x"0000000000000000",  -- dbg_dato
       9 => x"0000000000000000",  -- if_stall
-      10 => x"0000000000000200",  -- if_nxt_pc
-      11 => x"0000000000000000",  -- if_flush
-      12 => x"0000000000000200",  -- if_nxt_pc
-      13 => x"0000000000000204",  -- if_nxt_pc
-      14 => x"0000000000000208",  -- if_nxt_pc
-      15 => x"0000000000000000",  -- dmem_req
-      16 => x"0000000000000001",  -- if_flush
-      17 => x"0000000000000200",  -- if_nxt_pc
-      18 => x"0000000000000001",  -- dmem_req
-      19 => x"0000000000000100",  -- dmem_adr
-      20 => x"0000000000000002",  -- dmem_size
-      21 => x"0000000000000001",  -- dmem_we
+      10 => x"0000000000000200", -- if_nxt_pc
+      11 => x"0000000000000000", -- if_flush
+      12 => x"0000000000000200", -- if_nxt_pc
+      13 => x"0000000000000204", -- if_nxt_pc
+      14 => x"0000000000000208", -- if_nxt_pc
+      15 => x"0000000000000000", -- dmem_req
+      16 => x"0000000000000001", -- if_flush
+      17 => x"0000000000000200", -- if_nxt_pc
+      18 => x"0000000000000001", -- dmem_req
+      19 => x"0000000000000100", -- dmem_adr
+      20 => x"0000000000000002", -- dmem_size
+      21 => x"0000000000000001", -- dmem_we
       22 => x"0000000000000000"  -- dmem_d
     );
   end function expected_rv32;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -264,13 +265,12 @@ begin
 
   -- Own the stimulus, completed samples and expected sequence selection.
   p_verify : process
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- The monitor must supply exactly one value for every oracle entry.
     variable observed : expected_array_t(1 to 22);
-    variable count    : natural                   := 0;
+    variable count    : natural := 0;
 
     ----------------------------------------------------------------------------
     -- Procedures
@@ -286,7 +286,7 @@ begin
     end procedure tick;
 
     -- Test the two register banks through the real request and acknowledge pins.
-    procedure debug_register(
+    procedure debug_register (
       -- Select the bank and data for a readback check or write request.
       constant ADDRESS : natural;
       constant WRITING : std_logic;
@@ -295,7 +295,7 @@ begin
     begin
       dbg_addr <= std_logic_vector(to_unsigned(ADDRESS, PLEN));
       dbg_dati <= std_logic_vector(to_unsigned(DATA, XLEN));
-      dbg_we <= WRITING;
+      dbg_we   <= WRITING;
       dbg_strb <= '1';
       for cycle in 1 to 8 loop
         tick;
@@ -307,7 +307,7 @@ begin
           report "Debug readback mismatch at " & integer'image(ADDRESS) & " data " & to_hstring(dbg_dato) severity failure;
       end if;
       dbg_strb <= '0';
-      dbg_we <= '0';
+      dbg_we   <= '0';
       tick;
       assert dbg_ack = '0' report "Debug acknowledgement did not release" severity failure;
     end procedure debug_register;
@@ -315,31 +315,31 @@ begin
     -- Apply directed transactions and capture responses after settling.
     procedure exercise is
     begin
-      rstn <= '0';
-      clk <= '0';
-      if_stall_nxt_pc <= '0';
-      if_parcel <= (others => '0');
-      if_parcel_pc <= (others => '0');
-      if_parcel_valid <= (others => '0');
+      rstn                 <= '0';
+      clk                  <= '0';
+      if_stall_nxt_pc      <= '0';
+      if_parcel            <= (others => '0');
+      if_parcel_pc         <= (others => '0');
+      if_parcel_valid      <= (others => '0');
       if_parcel_misaligned <= '0';
       if_parcel_page_fault <= '0';
-      dmem_q <= (others => '0');
-      dmem_ack <= '0';
-      dmem_err <= '0';
-      dmem_misaligned <= '0';
-      dmem_page_fault <= '0';
-      ext_nmi <= '0';
-      ext_tint <= '0';
-      ext_sint <= '0';
-      ext_int <= (others => '0');
-      dbg_stall <= '0';
-      dbg_strb <= '0';
-      dbg_we <= '0';
-      dbg_addr <= (others => '0');
-      dbg_dati <= (others => '0');
+      dmem_q               <= (others => '0');
+      dmem_ack             <= '0';
+      dmem_err             <= '0';
+      dmem_misaligned      <= '0';
+      dmem_page_fault      <= '0';
+      ext_nmi              <= '0';
+      ext_tint             <= '0';
+      ext_sint             <= '0';
+      ext_int              <= (others => '0');
+      dbg_stall            <= '0';
+      dbg_strb             <= '0';
+      dbg_we               <= '0';
+      dbg_addr             <= (others => '0');
+      dbg_dati             <= (others => '0');
       tick;
       tick;
-      rstn <= '1';
+      rstn                 <= '1';
       wait for 1 ns;
 
       -- The first state redirect loads PC_INIT even when fetch is stalled.
@@ -381,8 +381,8 @@ begin
       monitor(if_nxt_pc, observed, count);
 
       -- Issue SW x0,256(x0) to exercise the data address and write lanes.
-      if_parcel <= std_logic_vector(resize(unsigned'(x"0000001310002023"), PARCEL_SIZE));
-      if_parcel_pc <= std_logic_vector(resize(unsigned(PC_INIT), XLEN));
+      if_parcel       <= std_logic_vector(resize(unsigned'(x"0000001310002023"), PARCEL_SIZE));
+      if_parcel_pc    <= std_logic_vector(resize(unsigned(PC_INIT), XLEN));
       if_parcel_valid <= std_logic_vector(to_unsigned(3, PARCEL_SIZE / 16));
       tick;
       if_parcel_valid <= (others => '0');
@@ -396,9 +396,9 @@ begin
       monitor(dmem_we, observed, count);
       monitor(dmem_d, observed, count);
       -- Fill both register banks before testing that their addresses do not alias.
-      rstn <= '0';
+      rstn      <= '0';
       tick;
-      rstn <= '1';
+      rstn      <= '1';
       dbg_stall <= '1';
       tick;
       for index in 0 to 31 loop
@@ -413,6 +413,10 @@ begin
       end loop;
       report "DEBUG GPR/FPR readback passed for all 32 indices";
     end procedure exercise;
+
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
     exercise;
     if XLEN = 32 then
@@ -425,4 +429,5 @@ begin
     std.env.finish;
     wait;
   end process p_verify;
+
 end architecture test;

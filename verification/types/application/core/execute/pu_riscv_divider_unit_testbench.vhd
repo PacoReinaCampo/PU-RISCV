@@ -40,9 +40,9 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.pu_riscv_divider_unit_types_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_divider_unit_types_pkg.all;
 
 -- Drive and sample the divider DUT directly at RV32 or RV64.
 entity pu_riscv_divider_unit_testbench is
@@ -69,15 +69,15 @@ architecture test of pu_riscv_divider_unit_testbench is
   signal clk       : std_logic;
   signal ex_stall  : std_logic;
   signal id_bubble : std_logic;
-  signal id_instr  : std_logic_vector(ILEN-1 downto 0);
-  signal op_a      : std_logic_vector(XLEN-1 downto 0);
-  signal op_b      : std_logic_vector(XLEN-1 downto 0);
+  signal id_instr  : std_logic_vector(ILEN - 1 downto 0);
+  signal op_a      : std_logic_vector(XLEN - 1 downto 0);
+  signal op_b      : std_logic_vector(XLEN - 1 downto 0);
   signal st_xlen   : std_logic_vector(1 downto 0);
 
   -- Sample only the component outputs.
   signal div_stall  : std_logic;
   signal div_bubble : std_logic;
-  signal div_r      : std_logic_vector(XLEN-1 downto 0);
+  signal div_r      : std_logic_vector(XLEN - 1 downto 0);
 
   ------------------------------------------------------------------------------
   -- Functions
@@ -95,11 +95,12 @@ architecture test of pu_riscv_divider_unit_testbench is
       7 => x"0000000000000000",  -- div_stall
       8 => x"0000000000000000",  -- div_bubble
       9 => x"00000000FFFFFFFD",  -- div_r
-      10 => x"00000000FFFFFFFF",  -- div_r
-      11 => x"0000000000000000",  -- div_stall
+      10 => x"00000000FFFFFFFF", -- div_r
+      11 => x"0000000000000000", -- div_stall
       12 => x"0000000000000000"  -- div_bubble
     );
   end function expected_rv32;
+
   -- Ordered reference responses for RV64, independent of the sampled pins.
   function expected_rv64 return expected_array_t is
   begin
@@ -113,11 +114,12 @@ architecture test of pu_riscv_divider_unit_testbench is
       7 => x"0000000000000000",  -- div_stall
       8 => x"0000000000000000",  -- div_bubble
       9 => x"FFFFFFFFFFFFFFFD",  -- div_r
-      10 => x"FFFFFFFFFFFFFFFF",  -- div_r
-      11 => x"0000000000000000",  -- div_stall
+      10 => x"FFFFFFFFFFFFFFFF", -- div_r
+      11 => x"0000000000000000", -- div_stall
       12 => x"0000000000000000"  -- div_bubble
     );
   end function expected_rv64;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -155,13 +157,12 @@ begin
 
   -- Own the stimulus, completed samples and expected sequence selection.
   p_verify : process
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- The monitor must supply exactly one value for every oracle entry.
     variable observed : expected_array_t(1 to 12);
-    variable count    : natural                   := 0;
+    variable count    : natural := 0;
 
     ----------------------------------------------------------------------------
     -- Procedures
@@ -179,24 +180,24 @@ begin
     -- Apply directed transactions and capture responses after settling.
     procedure exercise is
     begin
-      rstn <= '0';
-      clk <= '0';
-      ex_stall <= '0';
+      rstn      <= '0';
+      clk       <= '0';
+      ex_stall  <= '0';
       id_bubble <= '0';
-      id_instr <= (others => '0');
-      op_a <= (others => '0');
-      op_b <= (others => '0');
-      st_xlen <= (others => '0');
+      id_instr  <= (others => '0');
+      op_a      <= (others => '0');
+      op_b      <= (others => '0');
+      st_xlen   <= (others => '0');
       tick;
       tick;
-      rstn <= '1';
+      rstn      <= '1';
       wait for 1 ns;
 
       -- DIV x3,x1,x2 must stall through XLEN iterative quotient steps.
-      st_xlen <= std_logic_vector(to_unsigned(XLEN / 32, 2));
+      st_xlen  <= std_logic_vector(to_unsigned(XLEN / 32, 2));
       id_instr <= std_logic_vector(to_unsigned(16#220C1B3#, ILEN));
-      op_a <= std_logic_vector(to_unsigned(101, XLEN));
-      op_b <= std_logic_vector(to_unsigned(7, XLEN));
+      op_a     <= std_logic_vector(to_unsigned(101, XLEN));
+      op_b     <= std_logic_vector(to_unsigned(7, XLEN));
       tick;
       monitor(div_stall, observed, count);
       monitor(div_bubble, observed, count);
@@ -213,7 +214,7 @@ begin
       -- The signed remainder has the dividend's sign.
       ex_stall <= '0';
       id_instr <= std_logic_vector(to_unsigned(16#220E1B3#, ILEN));
-      op_a <= std_logic_vector(to_signed(-101, XLEN));
+      op_a     <= std_logic_vector(to_signed(-101, XLEN));
       tick;
       ex_stall <= '1';
       for iteration in 1 to XLEN + 1 loop
@@ -226,13 +227,17 @@ begin
       -- Division by zero returns all ones without entering the iteration loop.
       ex_stall <= '0';
       id_instr <= std_logic_vector(to_unsigned(16#220C1B3#, ILEN));
-      op_a <= std_logic_vector(to_unsigned(37, XLEN));
-      op_b <= (others => '0');
+      op_a     <= std_logic_vector(to_unsigned(37, XLEN));
+      op_b     <= (others => '0');
       tick;
       monitor(div_r, observed, count);
       monitor(div_stall, observed, count);
       monitor(div_bubble, observed, count);
     end procedure exercise;
+
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
     exercise;
     if XLEN = 32 then
@@ -245,4 +250,5 @@ begin
     std.env.finish;
     wait;
   end process p_verify;
+
 end architecture test;

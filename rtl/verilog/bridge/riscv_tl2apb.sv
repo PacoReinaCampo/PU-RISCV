@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              TileLink to APB bridge                                        //
-//                                                                            //
+//              TileLink to APB4 Bridge                                       //
 ////////////////////////////////////////////////////////////////////////////////
 
 // SPDX-License-Identifier: MIT
@@ -32,7 +32,7 @@ module riscv_tl2apb #(
   // Shared rising clock and asynchronous active-low reset.
   input  logic                       clk,
   input  logic                       rst_l,
-  // TileLink A requests and matching D responses.
+  // TileLink request a.
   input  logic                       tl_a_valid,
   output logic                       tl_a_ready,
   input  logic [              3-1:0] tl_a_opcode,
@@ -43,6 +43,7 @@ module riscv_tl2apb #(
   input  logic [         XLEN/8-1:0] tl_a_mask,
   input  logic [           XLEN-1:0] tl_a_data,
   input  logic                       tl_a_corrupt,
+  // TileLink response d.
   output logic                       tl_d_valid,
   input  logic                       tl_d_ready,
   output logic [              3-1:0] tl_d_opcode,
@@ -53,14 +54,16 @@ module riscv_tl2apb #(
   output logic                       tl_d_denied,
   output logic [           XLEN-1:0] tl_d_data,
   output logic                       tl_d_corrupt,
-  // APB setup, access and selected byte lanes.
+  // APB4 selection and control.
   output logic                       psel,
   output logic                       penable,
-  output logic [           PLEN-1:0] paddr,
-  output logic [              3-1:0] pprot,
   output logic                       pwrite,
-  output logic [         XLEN/8-1:0] pstrb,
+  output logic [              3-1:0] pprot,
+  // APB4 address, write data and byte strobes.
+  output logic [           PLEN-1:0] paddr,
   output logic [           XLEN-1:0] pwdata,
+  output logic [         XLEN/8-1:0] pstrb,
+  // APB4 read data and response.
   input  logic [           XLEN-1:0] prdata,
   input  logic                       pready,
   input  logic                       pslverr

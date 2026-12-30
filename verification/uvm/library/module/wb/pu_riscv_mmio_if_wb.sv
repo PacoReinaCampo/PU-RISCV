@@ -82,7 +82,7 @@ module pu_riscv_mmio_if_wb #(
   //////////////////////////////////////////////////////////////////////////////
   // Signals
   //////////////////////////////////////////////////////////////////////////////
-  wire host_pending = 1'b1;
+  wire host_pending = 1'b1;  // Keep this path enabled while the host model is active.
 `endif
 
   // Cycles elapsed while waiting for the host status.

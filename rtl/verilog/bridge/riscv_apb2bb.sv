@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              APB to BackBone bridge                                        //
-//                                                                            //
+//              APB4 to BackBone Bridge                                       //
 ////////////////////////////////////////////////////////////////////////////////
 
 // SPDX-License-Identifier: MIT
@@ -31,27 +31,30 @@ module riscv_apb2bb #(
   // Shared rising clock and asynchronous active-low reset.
   input  logic              clk,
   input  logic              rst_l,
-  // APB setup, access and selected byte lanes.
+  // APB4 selection and control.
   input  logic              psel,
   input  logic              penable,
-  input  logic [  PLEN-1:0] paddr,
-  input  logic [     3-1:0] pprot,
   input  logic              pwrite,
-  input  logic [XLEN/8-1:0] pstrb,
+  input  logic [     3-1:0] pprot,
+  // APB4 address, write data and byte strobes.
+  input  logic [  PLEN-1:0] paddr,
   input  logic [  XLEN-1:0] pwdata,
+  input  logic [XLEN/8-1:0] pstrb,
+  // APB4 read data and response.
   output logic [  XLEN-1:0] prdata,
   output logic              pready,
   output logic              pslverr,
-  // BackBone request and completion handshakes.
+  // BackBone request.
   output logic              req_valid,
-  output logic              rsp_ready,
-  output logic [  PLEN-1:0] req_addr,
-  input  logic              rsp_valid,
-  output logic              req_write,
-  output logic [XLEN/8-1:0] req_strb,
-  output logic [  XLEN-1:0] req_wdata,
-  input  logic [  XLEN-1:0] rsp_rdata,
   input  logic              req_ready,
+  output logic              req_write,
+  output logic [  PLEN-1:0] req_addr,
+  output logic [  XLEN-1:0] req_wdata,
+  output logic [XLEN/8-1:0] req_strb,
+  // BackBone response.
+  input  logic              rsp_valid,
+  output logic              rsp_ready,
+  input  logic [  XLEN-1:0] rsp_rdata,
   input  logic              rsp_error
 );
 

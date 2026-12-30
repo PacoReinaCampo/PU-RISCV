@@ -40,33 +40,33 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.pu_riscv_pfpu32_rnd.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_pfpu32_rnd_pkg.all;
 
 -- Build the iterative request including the exponent parity needed by square root.
-package pu_riscv_pfpu32_muldiv is
+package pu_riscv_pfpu32_muldiv_pkg is
 
   ------------------------------------------------------------------------------
   -- Functions
   ------------------------------------------------------------------------------
   -- Set up division or square root for the shared digit recurrence.
-  function fp_div_root(
+  function fp_div_root (
     -- The root selector chooses the unary operation on the left operand.
     lhs  : fp_parts_t;
     rhs  : fp_parts_t;
     root : boolean
   ) return fp_plan_t;
-end package pu_riscv_pfpu32_muldiv;
+end package pu_riscv_pfpu32_muldiv_pkg;
 
 -- Implement the datapath operations declared above.
-package body pu_riscv_pfpu32_muldiv is
+package body pu_riscv_pfpu32_muldiv_pkg is
 
   ------------------------------------------------------------------------------
   -- Functions
   ------------------------------------------------------------------------------
   -- Scale the quotient or square root before generating the digits.
-  function fp_div_root(
+  function fp_div_root (
     -- Use the normalized significands and unbiased exponents.
     lhs  : fp_parts_t;
     rhs  : fp_parts_t;
@@ -81,12 +81,12 @@ package body pu_riscv_pfpu32_muldiv is
     ----------------------------------------------------------------------------
     -- Body
     ----------------------------------------------------------------------------
-    plan.round_en := true;
-    plan.iterate := true;
-    plan.root := root;
-    plan.numerator := lhs.mantissa;
+    plan.round_en    := true;
+    plan.iterate     := true;
+    plan.root        := root;
+    plan.numerator   := lhs.mantissa;
     plan.denominator := rhs.mantissa;
-    plan.odd := lhs.exponent mod 2 = 1;
+    plan.odd         := lhs.exponent mod 2 = 1;
     if root then
       plan.exponent := (lhs.exponent - (lhs.exponent mod 2)) / 2;
     else
@@ -95,4 +95,5 @@ package body pu_riscv_pfpu32_muldiv is
     end if;
     return plan;
   end function fp_div_root;
-end package body pu_riscv_pfpu32_muldiv;
+
+end package body pu_riscv_pfpu32_muldiv_pkg;

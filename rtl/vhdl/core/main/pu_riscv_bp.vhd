@@ -39,8 +39,8 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- Branch prediction storage and update logic.
 entity pu_riscv_bp is
@@ -64,24 +64,24 @@ entity pu_riscv_bp is
 
     -- Startup addresses and processor configuration.
     PC_INIT : std_logic_vector(63 downto 0) := X"0000000080000000"
-    );
+  );
   port (
     -- Reset and clock connections.
-    rst_ni : in std_logic;
-    clk_i  : in std_logic;
+    rst_ni : in    std_logic;
+    clk_i  : in    std_logic;
 
     -- Read side
-    id_stall_i      : in  std_logic;
-    if_parcel_pc_i  : in  std_logic_vector(XLEN-1 downto 0);
-    bp_bp_predict_o : out std_logic_vector(1 downto 0);
+    id_stall_i      : in    std_logic;
+    if_parcel_pc_i  : in    std_logic_vector(XLEN - 1 downto 0);
+    bp_bp_predict_o : out   std_logic_vector(1 downto 0);
 
     -- Write side
-    ex_pc_i         : in std_logic_vector(XLEN-1 downto 0);
-    bu_bp_history_i : in std_logic_vector(BP_GLOBAL_BITS-1 downto 0);  -- branch history
-    bu_bp_predict_i : in std_logic_vector(1 downto 0);  -- prediction bits for branch
-    bu_bp_btaken_i : in std_logic;
-    bu_bp_update_i : in std_logic
-    );
+    ex_pc_i         : in    std_logic_vector(XLEN - 1 downto 0);
+    bu_bp_history_i : in    std_logic_vector(BP_GLOBAL_BITS - 1 downto 0); -- branch history
+    bu_bp_predict_i : in    std_logic_vector(1 downto 0);                  -- prediction bits for branch
+    bu_bp_btaken_i  : in    std_logic;
+    bu_bp_update_i  : in    std_logic
+  );
 end pu_riscv_bp;
 
 -- Align the delayed fetch address with prediction table data.
@@ -95,49 +95,50 @@ architecture rtl of pu_riscv_bp is
       ABITS      : integer := 10;
       DBITS      : integer := 32;
       TECHNOLOGY : string  := "GENERIC"
-      );
+    );
     port (
       -- Reset and clock connections.
-      rst_ni : in std_logic;
-      clk_i  : in std_logic;
+      rst_ni : in    std_logic;
+      clk_i  : in    std_logic;
 
       -- Write address and payload.
-      waddr_i : in std_logic_vector(ABITS-1 downto 0);
-      din_i   : in std_logic_vector(DBITS-1 downto 0);
-      we_i    : in std_logic;
-      be_i    : in std_logic_vector((DBITS+7)/8-1 downto 0);
+      waddr_i : in    std_logic_vector(ABITS - 1 downto 0);
+      din_i   : in    std_logic_vector(DBITS - 1 downto 0);
+      we_i    : in    std_logic;
+      be_i    : in    std_logic_vector((DBITS + 7) / 8 - 1 downto 0);
 
       -- Read address and data.
-      raddr_i : in  std_logic_vector(ABITS-1 downto 0);
-      re_i    : in  std_logic;
-      dout_o  : out std_logic_vector(DBITS-1 downto 0)
-      );
+      raddr_i : in    std_logic_vector(ABITS - 1 downto 0);
+      re_i    : in    std_logic;
+      dout_o  : out   std_logic_vector(DBITS - 1 downto 0)
+    );
   end component;
 
   ------------------------------------------------------------------------------
   -- Constants
   ------------------------------------------------------------------------------
   -- Address field width.
-  constant ADR_BITS     : integer := BP_GLOBAL_BITS+BP_LOCAL_BITS;
-  constant MEMORY_DEPTH : integer := 2**ADR_BITS;
+  constant ADR_BITS     : integer := BP_GLOBAL_BITS + BP_LOCAL_BITS;
+  constant MEMORY_DEPTH : integer := 2 ** ADR_BITS;
 
   ------------------------------------------------------------------------------
   -- Signals
   ------------------------------------------------------------------------------
   -- Prediction table address and data.
-  signal radr : std_logic_vector(ADR_BITS-1 downto 0);
-  signal wadr : std_logic_vector(ADR_BITS-1 downto 0);
+  signal radr : std_logic_vector(ADR_BITS - 1 downto 0);
+  signal wadr : std_logic_vector(ADR_BITS - 1 downto 0);
 
   -- Fetch address aligned with prediction data.
-  signal if_parcel_pc_dly : std_logic_vector(XLEN-1 downto 0);
+  signal if_parcel_pc_dly : std_logic_vector(XLEN - 1 downto 0);
 
   -- Updated branch prediction.
   signal new_prediction : std_logic_vector(1 downto 0);
   signal old_prediction : std_logic_vector(1 downto 0);
 
   -- A newly reset predictor defaults to strongly not taken until trained.
-  signal trained          : std_logic_vector(MEMORY_DEPTH-1 downto 0);
+  signal trained          : std_logic_vector(MEMORY_DEPTH - 1 downto 0);
   signal prediction_valid : std_logic;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -146,7 +147,7 @@ begin
   p_track_prediction : process (clk_i, rst_ni)
   begin
     if rst_ni = '0' then
-      trained <= (others => '0');
+      trained          <= (others => '0');
       prediction_valid <= '0';
     elsif rising_edge(clk_i) then
       -- An unresolved fetch address cannot select a trained entry.
@@ -160,11 +161,12 @@ begin
       end if;
     end if;
   end process p_track_prediction;
+
   -- On the rising edge of clk_i, delay parcel pc.
   p_delay_parcel_pc : process (clk_i, rst_ni)
   begin
     if (rst_ni = '0') then
-      if_parcel_pc_dly <= PC_INIT(XLEN-1 downto 0);
+      if_parcel_pc_dly <= PC_INIT(XLEN - 1 downto 0);
     elsif (rising_edge(clk_i)) then
       if (id_stall_i = '0') then
         if_parcel_pc_dly <= if_parcel_pc_i;
@@ -172,9 +174,9 @@ begin
     end if;
   end process p_delay_parcel_pc;
 
-  radr <= (bu_bp_history_i & if_parcel_pc_dly(BP_LOCAL_BITS_LSB+BP_LOCAL_BITS-1 downto BP_LOCAL_BITS_LSB))
-          when (id_stall_i = '1') else (bu_bp_history_i & if_parcel_pc_i(BP_LOCAL_BITS_LSB+BP_LOCAL_BITS-1 downto BP_LOCAL_BITS_LSB));
-  wadr <= (bu_bp_history_i & ex_pc_i(BP_LOCAL_BITS_LSB+BP_LOCAL_BITS-1 downto BP_LOCAL_BITS_LSB));
+  radr <= (bu_bp_history_i & if_parcel_pc_dly(BP_LOCAL_BITS_LSB + BP_LOCAL_BITS - 1 downto BP_LOCAL_BITS_LSB))
+          when (id_stall_i = '1') else (bu_bp_history_i & if_parcel_pc_i(BP_LOCAL_BITS_LSB + BP_LOCAL_BITS - 1 downto BP_LOCAL_BITS_LSB));
+  wadr <= (bu_bp_history_i & ex_pc_i(BP_LOCAL_BITS_LSB + BP_LOCAL_BITS - 1 downto BP_LOCAL_BITS_LSB));
 
   --  *  Calculate new prediction bits
   --  *
@@ -189,7 +191,7 @@ begin
       ABITS      => ADR_BITS,
       DBITS      => 2,
       TECHNOLOGY => TECHNOLOGY
-      )
+    )
     port map (
       rst_ni => rst_ni,
       clk_i  => clk_i,
@@ -198,13 +200,13 @@ begin
       waddr_i => wadr,
       din_i   => new_prediction,
       we_i    => bu_bp_update_i,
-      be_i    => std_logic_vector(to_unsigned(1, (2+7)/8)),
+      be_i    => std_logic_vector(to_unsigned(1, (2 + 7) / 8)),
 
       -- Read side
       raddr_i => radr,
       re_i    => '1',
       dout_o  => old_prediction
-      );
+    );
 
   bp_bp_predict_o <= old_prediction when prediction_valid = '1' else "00";
 end rtl;

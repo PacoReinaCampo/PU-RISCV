@@ -47,7 +47,7 @@ class peripheral_uvm_reference_model extends uvm_component;
   endfunction
 
   // Allocate the analysis endpoints and the transaction FIFO.
-  function void build_phase(uvm_phase phase);
+  function void build_phase(uvm_phase phase);  // Current UVM scheduler phase.
     super.build_phase(phase);
     rm_export          = new("rm_export", this);
     rm2scoreboard_port = new("rm2scoreboard_port", this);
@@ -55,7 +55,7 @@ class peripheral_uvm_reference_model extends uvm_component;
   endfunction : build_phase
 
   // Feed incoming transactions to the prediction FIFO.
-  function void connect_phase(uvm_phase phase);
+  function void connect_phase(uvm_phase phase);  // Current UVM scheduler phase.
     super.connect_phase(phase);
     rm_export.connect(rm_exp_fifo.analysis_export);
   endfunction : connect_phase
@@ -64,7 +64,7 @@ class peripheral_uvm_reference_model extends uvm_component;
   // Tasks
   //////////////////////////////////////////////////////////////////////////////
   // Consume requests in arrival order throughout the run phase.
-  task run_phase(uvm_phase phase);
+  task run_phase(uvm_phase phase);  // Current UVM scheduler phase.
     forever begin
       rm_exp_fifo.get(rm_transaction);
       get_expected_transaction(rm_transaction);

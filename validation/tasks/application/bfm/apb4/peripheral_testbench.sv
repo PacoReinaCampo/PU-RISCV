@@ -104,8 +104,8 @@ module pu_riscv_bfm_apb4 #(
     .XLEN(XLEN),
     .PLEN(PLEN)
   ) u_dut (
-    .HCLK         (clk),
-    .HRESETn      (rst_n),
+    .hclk         (clk),
+    .hresetn      (rst_n),
     .biu_stb_i    (request),
     .biu_stb_ack_o(accepted),
     .biu_d_ack_o  (),
@@ -120,16 +120,16 @@ module pu_riscv_bfm_apb4 #(
     .biu_q_o      (read_data),
     .biu_ack_o    (ack),
     .biu_err_o    (error),
-    .PSEL         (psel),
-    .PENABLE      (penable),
-    .PADDR        (paddr),
-    .PPROT        (pprot),
-    .PWRITE       (pwrite),
-    .PSTRB        (pstrb),
-    .PWDATA       (pwdata),
-    .PRDATA       (prdata[1]),
-    .PREADY       (pready[1]),
-    .PSLVERR      (pslverr[1])
+    .psel         (psel),
+    .penable      (penable),
+    .paddr        (paddr),
+    .pprot        (pprot),
+    .pwrite       (pwrite),
+    .pstrb        (pstrb),
+    .pwdata       (pwdata),
+    .prdata       (prdata[1]),
+    .pready       (pready[1]),
+    .pslverr      (pslverr[1])
   );
 
   // No program image is needed because the stimulus initializes all tested words.

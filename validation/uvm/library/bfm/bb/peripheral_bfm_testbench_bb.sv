@@ -104,8 +104,8 @@ module pu_riscv_bfm_bb #(
     .XLEN(XLEN),
     .PLEN(PLEN)
   ) u_dut (
-    .HCLK         (clk),
-    .HRESETn      (rst_n),
+    .hclk         (clk),
+    .hresetn      (rst_n),
     .biu_stb_i    (request),
     .biu_stb_ack_o(accepted),
     .biu_d_ack_o  (),

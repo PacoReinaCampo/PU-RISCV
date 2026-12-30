@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              Generic BFM slave                                             //
-//              AHB4 bus interface                                            //
+//              AMBA4 AHB-Lite Bus Interface                                  //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -46,19 +46,21 @@ module peripheral_bfm_slave_generic_ahb4 #(
   parameter integer PLEN         = 64,
   parameter integer MEMORY_DEPTH = 256
 ) (
-  // Rising-edge clock and active-low asynchronous reset.
+  // Rising bus clock and asynchronous active-low reset.
   input  logic              hclk,
   input  logic              hreset_n,
-  // AHB4 transfer and response pins.
-  input  logic [   2 - 1:0] htrans,
-  output logic              hready,
-  output logic              hresp,
+  // AHB4 address and control.
   input  logic [PLEN - 1:0] haddr,
+  input  logic [   2 - 1:0] htrans,
   input  logic              hwrite,
   input  logic [   3 - 1:0] hsize,
   input  logic [   3 - 1:0] hburst,
+  output logic              hready,
+  // AHB4 write data.
   input  logic [XLEN - 1:0] hwdata,
-  output logic [XLEN - 1:0] hrdata
+  // AHB4 read data and response.
+  output logic [XLEN - 1:0] hrdata,
+  output logic              hresp
 );
 
   //////////////////////////////////////////////////////////////////////////////
@@ -97,24 +99,25 @@ module peripheral_design_ahb4 #(
   parameter TECHNOLOGY        = "GENERIC",
   parameter REGISTERED_OUTPUT = "NO"
 ) (
-  // AHB clock, active-low reset and transfer controls.
-  input hresetn,
+  // Rising bus clock and asynchronous active-low reset.
   input hclk,
+  input hresetn,
 
-  // AHB Slave Interfaces (receive data from AHB Masters)
-  // AHB Masters connect to these ports
+  // AHB4 address and control.
   input                        hsel,
   input       [HADDR_SIZE-1:0] haddr,
-  input       [HDATA_SIZE-1:0] hwdata,
-  output wire [HDATA_SIZE-1:0] hrdata,
+  input       [           1:0] htrans,
   input                        hwrite,
   input       [           2:0] hsize,
   input       [           2:0] hburst,
   input       [           3:0] hprot,
-  input       [           1:0] htrans,
   input                        hmastlock,
-  output wire                  hreadyout,
   input                        hready,
+  // AHB4 write data.
+  input       [HDATA_SIZE-1:0] hwdata,
+  // AHB4 read data and response.
+  output wire [HDATA_SIZE-1:0] hrdata,
+  output wire                  hreadyout,
   output                       hresp
 );
 

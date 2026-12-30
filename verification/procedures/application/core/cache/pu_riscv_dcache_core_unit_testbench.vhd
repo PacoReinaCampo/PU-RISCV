@@ -40,9 +40,9 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.pu_riscv_dcache_core_unit_procedures_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_dcache_core_unit_procedures_pkg.all;
 
 -- Drive and sample the dcache_core DUT directly at RV32 or RV64.
 entity pu_riscv_dcache_core_unit_testbench is
@@ -74,34 +74,34 @@ architecture test of pu_riscv_dcache_core_unit_testbench is
   signal clk_i         : std_logic;
   signal mem_vreq_i    : std_logic;
   signal mem_preq_i    : std_logic;
-  signal mem_vadr_i    : std_logic_vector(XLEN-1 downto 0);
-  signal mem_padr_i    : std_logic_vector(PLEN-1 downto 0);
+  signal mem_vadr_i    : std_logic_vector(XLEN - 1 downto 0);
+  signal mem_padr_i    : std_logic_vector(PLEN - 1 downto 0);
   signal mem_size_i    : std_logic_vector(2 downto 0);
   signal mem_lock_i    : std_logic;
   signal mem_prot_i    : std_logic_vector(2 downto 0);
-  signal mem_d_i       : std_logic_vector(XLEN-1 downto 0);
+  signal mem_d_i       : std_logic_vector(XLEN - 1 downto 0);
   signal mem_we_i      : std_logic;
   signal flush_i       : std_logic;
   signal biu_stb_ack_i : std_logic;
   signal biu_d_ack_i   : std_logic;
-  signal biu_adro_i    : std_logic_vector(PLEN-1 downto 0);
-  signal biu_q_i       : std_logic_vector(XLEN-1 downto 0);
+  signal biu_adro_i    : std_logic_vector(PLEN - 1 downto 0);
+  signal biu_q_i       : std_logic_vector(XLEN - 1 downto 0);
   signal biu_ack_i     : std_logic;
   signal biu_err_i     : std_logic;
 
   -- Sample only the component outputs.
-  signal mem_q_o    : std_logic_vector(XLEN-1 downto 0);
+  signal mem_q_o    : std_logic_vector(XLEN - 1 downto 0);
   signal mem_ack_o  : std_logic;
   signal mem_err_o  : std_logic;
   signal flushrdy_o : std_logic;
   signal biu_stb_o  : std_logic;
-  signal biu_adri_o : std_logic_vector(PLEN-1 downto 0);
+  signal biu_adri_o : std_logic_vector(PLEN - 1 downto 0);
   signal biu_size_o : std_logic_vector(2 downto 0);
   signal biu_type_o : std_logic_vector(2 downto 0);
   signal biu_lock_o : std_logic;
   signal biu_prot_o : std_logic_vector(2 downto 0);
   signal biu_we_o   : std_logic;
-  signal biu_d_o    : std_logic_vector(XLEN-1 downto 0);
+  signal biu_d_o    : std_logic_vector(XLEN - 1 downto 0);
 
   ------------------------------------------------------------------------------
   -- Functions
@@ -119,16 +119,17 @@ architecture test of pu_riscv_dcache_core_unit_testbench is
       7 => x"0000000000000000",  -- biu_lock_o
       8 => x"0000000000000004",  -- biu_prot_o
       9 => x"0000000000000001",  -- biu_stb_o
-      10 => x"0000000000001100",  -- biu_adri_o
-      11 => x"0000000000000000",  -- biu_stb_o
-      12 => x"0000000000000001",  -- mem_ack_o
-      13 => x"00000000BEEF1234",  -- mem_q_o
-      14 => x"0000000000000001",  -- mem_err_o
-      15 => x"00000000BEEF1234",  -- biu_d_o
-      16 => x"0000000000000000",  -- mem_err_o
+      10 => x"0000000000001100", -- biu_adri_o
+      11 => x"0000000000000000", -- biu_stb_o
+      12 => x"0000000000000001", -- mem_ack_o
+      13 => x"00000000BEEF1234", -- mem_q_o
+      14 => x"0000000000000001", -- mem_err_o
+      15 => x"00000000BEEF1234", -- biu_d_o
+      16 => x"0000000000000000", -- mem_err_o
       17 => x"0000000000000000"  -- flushrdy_o
     );
   end function expected_rv32;
+
   -- Ordered reference responses for RV64, independent of the sampled pins.
   function expected_rv64 return expected_array_t is
   begin
@@ -142,16 +143,17 @@ architecture test of pu_riscv_dcache_core_unit_testbench is
       7 => x"0000000000000000",  -- biu_lock_o
       8 => x"0000000000000004",  -- biu_prot_o
       9 => x"0000000000000001",  -- biu_stb_o
-      10 => x"0000000000001100",  -- biu_adri_o
-      11 => x"0000000000000000",  -- biu_stb_o
-      12 => x"0000000000000001",  -- mem_ack_o
-      13 => x"00000000BEEF1234",  -- mem_q_o
-      14 => x"0000000000000001",  -- mem_err_o
-      15 => x"00000000BEEF1234",  -- biu_d_o
-      16 => x"0000000000000000",  -- mem_err_o
+      10 => x"0000000000001100", -- biu_adri_o
+      11 => x"0000000000000000", -- biu_stb_o
+      12 => x"0000000000000001", -- mem_ack_o
+      13 => x"00000000BEEF1234", -- mem_q_o
+      14 => x"0000000000000001", -- mem_err_o
+      15 => x"00000000BEEF1234", -- biu_d_o
+      16 => x"0000000000000000", -- mem_err_o
       17 => x"0000000000000000"  -- flushrdy_o
     );
   end function expected_rv64;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -213,13 +215,12 @@ begin
 
   -- Own the stimulus, completed samples and expected sequence selection.
   p_verify : process
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- The monitor must supply exactly one value for every oracle entry.
     variable observed : expected_array_t(1 to 17);
-    variable count    : natural                   := 0;
+    variable count    : natural := 0;
 
     ----------------------------------------------------------------------------
     -- Procedures
@@ -237,27 +238,27 @@ begin
     -- Apply directed transactions and capture responses after settling.
     procedure exercise is
     begin
-      rst_ni <= '0';
-      clk_i <= '0';
-      mem_vreq_i <= '0';
-      mem_preq_i <= '0';
-      mem_vadr_i <= (others => '0');
-      mem_padr_i <= (others => '0');
-      mem_size_i <= (others => '0');
-      mem_lock_i <= '0';
-      mem_prot_i <= (others => '0');
-      mem_d_i <= (others => '0');
-      mem_we_i <= '0';
-      flush_i <= '0';
+      rst_ni        <= '0';
+      clk_i         <= '0';
+      mem_vreq_i    <= '0';
+      mem_preq_i    <= '0';
+      mem_vadr_i    <= (others => '0');
+      mem_padr_i    <= (others => '0');
+      mem_size_i    <= (others => '0');
+      mem_lock_i    <= '0';
+      mem_prot_i    <= (others => '0');
+      mem_d_i       <= (others => '0');
+      mem_we_i      <= '0';
+      flush_i       <= '0';
       biu_stb_ack_i <= '0';
-      biu_d_ack_i <= '0';
-      biu_adro_i <= (others => '0');
-      biu_q_i <= (others => '0');
-      biu_ack_i <= '0';
-      biu_err_i <= '0';
+      biu_d_ack_i   <= '0';
+      biu_adro_i    <= (others => '0');
+      biu_q_i       <= (others => '0');
+      biu_ack_i     <= '0';
+      biu_err_i     <= '0';
       tick;
       tick;
-      rst_ni <= '1';
+      rst_ni        <= '1';
       wait for 1 ns;
 
       -- An empty data cache must request a block fill for the first load.
@@ -287,9 +288,9 @@ begin
       biu_stb_ack_i <= '1';
       tick;
       biu_stb_ack_i <= '0';
-      biu_adro_i <= std_logic_vector(to_unsigned(16#1100#, PLEN));
-      biu_q_i <= std_logic_vector(resize(unsigned'(x"00000000BEEF1234"), XLEN));
-      biu_ack_i <= '1';
+      biu_adro_i    <= std_logic_vector(to_unsigned(16#1100#, PLEN));
+      biu_q_i       <= std_logic_vector(resize(unsigned'(x"00000000BEEF1234"), XLEN));
+      biu_ack_i     <= '1';
       wait for 1 ns;
       monitor(biu_stb_o, observed, count);
       monitor(mem_ack_o, observed, count);
@@ -305,11 +306,15 @@ begin
       monitor(biu_d_o, observed, count);
       tick;
       biu_err_i <= '0';
-      flush_i <= '1';
+      flush_i   <= '1';
       wait for 1 ns;
       monitor(mem_err_o, observed, count);
       monitor(flushrdy_o, observed, count);
     end procedure exercise;
+
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
     exercise;
     if XLEN = 32 then
@@ -322,4 +327,5 @@ begin
     std.env.finish;
     wait;
   end process p_verify;
+
 end architecture test;

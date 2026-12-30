@@ -40,16 +40,15 @@
 --   Individual attribution not specified in the original source.
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 library osvvm;
-use osvvm.AlertLogPkg.all;
-use osvvm.CoveragePkg.all;
-use osvvm.ScoreboardPkg_int.all;
-use osvvm.RandomPkg.all;
-
-use work.pu_riscv_memory_osvvm_pkg.all;
+  use osvvm.AlertLogPkg.all;
+  use osvvm.CoveragePkg.all;
+  use osvvm.ScoreboardPkg_int.all;
+  use osvvm.RandomPkg.all;
+  use work.pu_riscv_ram_queue_osvvm_pkg.all;
 
 -- Exercise the selected memory with reproducible word and mask patterns.
 entity pu_riscv_ram_queue_testbench is
@@ -77,18 +76,18 @@ architecture test of pu_riscv_ram_queue_testbench is
     );
     port (
       -- Clock, reset and component signals used by the directed scenario.
-      rst_ni         : in  std_logic;
-      clk_i          : in  std_logic;
-      clr_i          : in  std_logic;
-      ena_i          : in  std_logic;
-      we_i           : in  std_logic;
-      d_i            : in  std_logic_vector(DBITS-1 downto 0);
-      re_i           : in  std_logic;
-      q_o            : out std_logic_vector(DBITS-1 downto 0);
-      empty_o        : out std_logic;
-      full_o         : out std_logic;
-      almost_empty_o : out std_logic;
-      almost_full_o  : out std_logic
+      rst_ni         : in    std_logic;
+      clk_i          : in    std_logic;
+      clr_i          : in    std_logic;
+      ena_i          : in    std_logic;
+      we_i           : in    std_logic;
+      d_i            : in    std_logic_vector(DBITS - 1 downto 0);
+      re_i           : in    std_logic;
+      q_o            : out   std_logic_vector(DBITS - 1 downto 0);
+      empty_o        : out   std_logic;
+      full_o         : out   std_logic;
+      almost_empty_o : out   std_logic;
+      almost_full_o  : out   std_logic
     );
   end component pu_riscv_ram_queue;
 
@@ -97,19 +96,25 @@ architecture test of pu_riscv_ram_queue_testbench is
   ------------------------------------------------------------------------------
   -- Observe settled values one nanosecond after each rising edge.
   signal clk : std_logic := '0';
+
   -- Active-low device reset.
   signal rst_n : std_logic := '0';
+
   -- Request data, driven on the falling edge.
-  signal din : std_logic_vector(XLEN-1 downto 0) := (others => '0');
+  signal din : std_logic_vector(XLEN - 1 downto 0) := (others => '0');
+
   -- Registered data response.
-  signal dout : std_logic_vector(XLEN-1 downto 0);
+  signal dout : std_logic_vector(XLEN - 1 downto 0);
+
   -- Synchronous queue controls.
   signal enable   : std_logic := '0';
   signal clear    : std_logic := '0';
   signal push_req : std_logic := '0';
   signal pop_req  : std_logic := '0';
+
   -- Empty, full, almost empty and almost full in descending significance.
   signal flags : std_logic_vector(3 downto 0);
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -143,7 +148,7 @@ begin
     -- Constants
     ----------------------------------------------------------------------------
     -- Cleared entries must return zero data.
-    constant ZERO_WORD : std_logic_vector(XLEN-1 downto 0) := (others => '0');
+    constant ZERO_WORD : std_logic_vector(XLEN - 1 downto 0) := (others => '0');
 
     ----------------------------------------------------------------------------
     -- Variables
@@ -152,10 +157,10 @@ begin
     variable model : monitor_t;
     -- Generate distinct payloads using a fixed seed.
     variable random_data : RandomPType;
-    variable first       : std_logic_vector(XLEN-1 downto 0);
-    variable second      : std_logic_vector(XLEN-1 downto 0);
-    variable third       : std_logic_vector(XLEN-1 downto 0);
-    variable fourth      : std_logic_vector(XLEN-1 downto 0);
+    variable first       : std_logic_vector(XLEN - 1 downto 0);
+    variable second      : std_logic_vector(XLEN - 1 downto 0);
+    variable third       : std_logic_vector(XLEN - 1 downto 0);
+    variable fourth      : std_logic_vector(XLEN - 1 downto 0);
 
     ----------------------------------------------------------------------------
     -- Procedures
@@ -167,36 +172,40 @@ begin
       -- Requested enable, clear, push and pop bits.
       constant CONTROL : in std_logic_vector(3 downto 0);
       -- Data offered at the FIFO input.
-      constant INPUT_WORD : in std_logic_vector(XLEN-1 downto 0);
+      constant INPUT_WORD : in std_logic_vector(XLEN - 1 downto 0);
       -- Predicted queue head.
-      constant EXPECTED : in std_logic_vector(XLEN-1 downto 0);
+      constant EXPECTED : in std_logic_vector(XLEN - 1 downto 0);
       -- Expected empty, full and watermark flags.
       constant STATUS : in std_logic_vector(3 downto 0)
     ) is
     begin
       predict(model, EXPECTED);
       wait until falling_edge(clk);
-      enable <= CONTROL(3);
-      clear <= CONTROL(2);
+      enable   <= CONTROL(3);
+      clear    <= CONTROL(2);
       push_req <= CONTROL(1);
-      pop_req <= CONTROL(0);
-      din <= INPUT_WORD;
+      pop_req  <= CONTROL(0);
+      din      <= INPUT_WORD;
       wait until rising_edge(clk);
       wait for 1 ns;
       AffirmIf(flags = STATUS, "FIFO status after " & operation_t'image(OP));
       observe(model, OP, dout);
     end procedure step;
+
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
     -- Only the two architectural widths have expected values.
     a_width : assert XLEN = 32 or XLEN = 64 report "Unsupported FIFO width" severity failure;
     initialize(model, RESET_STATE, FLUSH);
     random_data.InitSeed(24120);
-    first := random_data.RandSlv(XLEN);
+    first  := random_data.RandSlv(XLEN);
     second := not first;
-    third := first xor std_logic_vector(to_unsigned(1, XLEN));
+    third  := first xor std_logic_vector(to_unsigned(1, XLEN));
     fourth := not third;
     step(RESET_STATE, "0000", ZERO_WORD, ZERO_WORD, "1010");
-    rst_n <= '1';
+    rst_n  <= '1';
     step(DISABLED, "0010", first, ZERO_WORD, "1010");
     step(ENQUEUE, "1010", first, first, "0000");
     step(ENQUEUE, "1010", second, first, "0000");
@@ -220,4 +229,5 @@ begin
     a_timeout : assert false report "OSVVM memory timeout" severity failure;
     wait;
   end process p_timeout;
+
 end architecture test;

@@ -39,10 +39,9 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-
-use work.vhdl_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.vhdl_pkg.all;
 
 -- Inferred memory with a shared read and write port.
 entity pu_riscv_ram_1rw_generic is
@@ -50,19 +49,19 @@ entity pu_riscv_ram_1rw_generic is
     -- Address and data widths.
     ABITS : integer := 10;
     DBITS : integer := 32
-    );
+  );
   port (
     -- Reset and clock connections.
-    rst_ni : in std_logic;
-    clk_i  : in std_logic;
+    rst_ni : in    std_logic;
+    clk_i  : in    std_logic;
 
     -- Request address and attributes.
-    addr_i : in  std_logic_vector(ABITS-1 downto 0);
-    we_i   : in  std_logic;
-    be_i   : in  std_logic_vector((DBITS+7)/8-1 downto 0);
-    din_i  : in  std_logic_vector(DBITS-1 downto 0);
-    dout_o : out std_logic_vector(DBITS-1 downto 0)
-    );
+    addr_i : in    std_logic_vector(ABITS - 1 downto 0);
+    we_i   : in    std_logic;
+    be_i   : in    std_logic_vector((DBITS + 7) / 8 - 1 downto 0);
+    din_i  : in    std_logic_vector(DBITS - 1 downto 0);
+    dout_o : out   std_logic_vector(DBITS - 1 downto 0)
+  );
 end pu_riscv_ram_1rw_generic;
 
 -- Partition writes by byte lane and handle a partially populated final byte.
@@ -70,7 +69,7 @@ architecture rtl of pu_riscv_ram_1rw_generic is
   ------------------------------------------------------------------------------
   -- Signals
   ------------------------------------------------------------------------------
-  signal mem_array : std_logic_matrix(2 ** ABITS - 1 downto 0)(DBITS - 1 downto 0);  -- memory array
+  signal mem_array : std_logic_matrix_t(2 ** ABITS - 1 downto 0)(DBITS - 1 downto 0);  -- memory array
 
 begin
   ------------------------------------------------------------------------------
@@ -103,4 +102,5 @@ begin
       end if;
     end if;
   end process p_read_data;
+
 end architecture rtl;

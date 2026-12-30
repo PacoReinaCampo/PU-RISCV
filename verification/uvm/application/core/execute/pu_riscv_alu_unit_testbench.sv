@@ -47,6 +47,7 @@ module pu_riscv_alu_unit_testbench #(
   // ModelSim maps integer generics to std_logic by enumeration position.
   // Positions two and three represent the driving values zero and one.
 `ifdef PU_RISCV_MSIM_VHDL
+  // ModelSim encodes the VHDL std_logic zero literal at ordinal two.
   localparam integer LOGIC_ZERO = 2;
 `else
   //////////////////////////////////////////////////////////////////////////////
@@ -102,8 +103,8 @@ module pu_riscv_alu_unit_testbench #(
     .id_pc      (id_pc),
     .id_bubble  (id_bubble),
     .id_instr   (id_instr),
-    .opA        (op_a),
-    .opB        (op_b),
+    .opa        (op_a),
+    .opb        (op_b),
     .alu_bubble (alu_bubble),
     .alu_r      (alu_r),
     .ex_csr_reg (ex_csr_reg),

@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              BFM master                                                    //
-//              TileLink bus interface                                        //
+//              TileLink Bus Interface                                        //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -46,7 +46,7 @@ module peripheral_bfm_master_tl #(
   parameter integer PLEN         = 64,
   parameter integer AXI_ID_WIDTH = 10
 ) (
-  // Synchronous transfers and an asynchronous active-low reset.
+  // Rising bus clock and asynchronous active-low reset.
   input  wire                       hclk,
   input  wire                       hreset_n,
   input  wire                       cmd_valid,
@@ -59,6 +59,7 @@ module peripheral_bfm_master_tl #(
   input  wire                       result_ready,
   output logic [        XLEN - 1:0] result_rdata,
   output logic                      result_error,
+  // TileLink request a.
   output logic                      tl_a_valid,
   input  wire                       tl_a_ready,
   output logic [               2:0] tl_a_opcode,
@@ -69,6 +70,7 @@ module peripheral_bfm_master_tl #(
   output logic [    XLEN / 8 - 1:0] tl_a_mask,
   output logic [        XLEN - 1:0] tl_a_data,
   output logic                      tl_a_corrupt,
+  // TileLink response d.
   input  wire                       tl_d_valid,
   output logic                      tl_d_ready,
   input  wire  [               2:0] tl_d_opcode,

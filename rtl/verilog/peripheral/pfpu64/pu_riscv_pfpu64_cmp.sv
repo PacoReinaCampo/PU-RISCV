@@ -51,6 +51,9 @@ package pu_riscv_pfpu64_cmp_pkg;
                              input fp_parts_t y,  // Right decoded operand.
                              input logic [1:0] fmt  // Select the operand precision.
                                );
+    ////////////////////////////////////////////////////////////////////////////
+    // Body
+    ////////////////////////////////////////////////////////////////////////////
     if (fmt == 1) begin
       fp_less = (x.sign_bit != y.sign_bit) ? x.sign_bit : (x.sign_bit ? x.bits > y.bits : x.bits < y.bits);
     end else begin
@@ -66,6 +69,9 @@ package pu_riscv_pfpu64_cmp_pkg;
                                        input logic equal,  // Numerically equal including zeros.
                                        input logic unordered,  // At least one operand is a NaN.
                                        input logic signaling);
+    ////////////////////////////////////////////////////////////////////////////
+    // Variables
+    ////////////////////////////////////////////////////////////////////////////
     // Return the Boolean result separately from the invalid-operation flag.
     logic invalid;
     logic compare;

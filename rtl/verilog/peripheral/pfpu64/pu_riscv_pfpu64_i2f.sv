@@ -48,6 +48,9 @@ package pu_riscv_pfpu64_i2f_pkg;
   function automatic [64:0] fp_int64(input logic [63:0] operand,  // Use the source bits at the requested integer width.
                                      input logic is_unsigned  // Select unsigned integer semantics.
                                        );
+    ////////////////////////////////////////////////////////////////////////////
+    // Variables
+    ////////////////////////////////////////////////////////////////////////////
     // The unsigned magnitude includes the full range of unsigned long inputs.
     logic        negative;
     logic [63:0] magnitude;

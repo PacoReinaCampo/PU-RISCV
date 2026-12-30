@@ -40,8 +40,8 @@
 --   Individual attribution not specified in the original source.
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- Keep the component declaration local to the selected RTL interface.
 architecture mixed of pu_riscv_program_dut is
@@ -55,8 +55,8 @@ architecture mixed of pu_riscv_program_dut is
       PLEN             : integer;
       PARCEL_SIZE      : integer;
       MULT_LATENCY     : integer;
-      HAS_FPU : integer;
-      HAS_MMU : integer;
+      HAS_FPU          : integer;
+      HAS_MMU          : integer;
       IS_RV32E         : integer;
       ICACHE_SIZE      : integer;
       DCACHE_SIZE      : integer;
@@ -68,113 +68,124 @@ architecture mixed of pu_riscv_program_dut is
       MTVEC_DEFAULT    : std_logic_vector(XLEN - 1 downto 0)
     );
     port (
-      -- Clock, reset and bus transactions for the selected processor interface.
-      hresetn            : in  std_logic;
-      hclk               : in  std_logic;
-      pma_cfg_i          : in  std_logic_vector(4 * 14 - 1 downto 0);
-      pma_adr_i          : in  std_logic_vector(4 * XLEN - 1 downto 0);
-      axi4_ins_aw_id     : out std_logic_vector(10 - 1 downto 0);
-      axi4_ins_aw_addr   : out std_logic_vector(XLEN - 1 downto 0);
-      axi4_ins_aw_len    : out std_logic_vector(8 - 1 downto 0);
-      axi4_ins_aw_size   : out std_logic_vector(3 - 1 downto 0);
-      axi4_ins_aw_burst  : out std_logic_vector(2 - 1 downto 0);
-      axi4_ins_aw_lock   : out std_logic;
-      axi4_ins_aw_cache  : out std_logic_vector(4 - 1 downto 0);
-      axi4_ins_aw_prot   : out std_logic_vector(3 - 1 downto 0);
-      axi4_ins_aw_qos    : out std_logic_vector(4 - 1 downto 0);
-      axi4_ins_aw_region : out std_logic_vector(4 - 1 downto 0);
-      axi4_ins_aw_user   : out std_logic_vector(10 - 1 downto 0);
-      axi4_ins_aw_valid  : out std_logic;
-      axi4_ins_aw_ready  : in  std_logic;
-      axi4_ins_ar_id     : out std_logic_vector(10 - 1 downto 0);
-      axi4_ins_ar_addr   : out std_logic_vector(XLEN - 1 downto 0);
-      axi4_ins_ar_len    : out std_logic_vector(8 - 1 downto 0);
-      axi4_ins_ar_size   : out std_logic_vector(3 - 1 downto 0);
-      axi4_ins_ar_burst  : out std_logic_vector(2 - 1 downto 0);
-      axi4_ins_ar_lock   : out std_logic;
-      axi4_ins_ar_cache  : out std_logic_vector(4 - 1 downto 0);
-      axi4_ins_ar_prot   : out std_logic_vector(3 - 1 downto 0);
-      axi4_ins_ar_qos    : out std_logic_vector(4 - 1 downto 0);
-      axi4_ins_ar_region : out std_logic_vector(4 - 1 downto 0);
-      axi4_ins_ar_user   : out std_logic_vector(10 - 1 downto 0);
-      axi4_ins_ar_valid  : out std_logic;
-      axi4_ins_ar_ready  : in  std_logic;
-      axi4_ins_w_data    : out std_logic_vector(XLEN - 1 downto 0);
-      axi4_ins_w_strb    : out std_logic_vector(XLEN/8 - 1 downto 0);
-      axi4_ins_w_last    : out std_logic;
-      axi4_ins_w_user    : out std_logic_vector(10 - 1 downto 0);
-      axi4_ins_w_valid   : out std_logic;
-      axi4_ins_w_ready   : in  std_logic;
-      axi4_ins_r_id      : in  std_logic_vector(10 - 1 downto 0);
-      axi4_ins_r_data    : in  std_logic_vector(XLEN - 1 downto 0);
-      axi4_ins_r_resp    : in  std_logic_vector(2 - 1 downto 0);
-      axi4_ins_r_last    : in  std_logic;
-      axi4_ins_r_user    : in  std_logic_vector(10 - 1 downto 0);
-      axi4_ins_r_valid   : in  std_logic;
-      axi4_ins_r_ready   : out std_logic;
-      axi4_ins_b_id      : in  std_logic_vector(10 - 1 downto 0);
-      axi4_ins_b_resp    : in  std_logic_vector(2 - 1 downto 0);
-      axi4_ins_b_user    : in  std_logic_vector(10 - 1 downto 0);
-      axi4_ins_b_valid   : in  std_logic;
-      axi4_ins_b_ready   : out std_logic;
-      axi4_dat_aw_id     : out std_logic_vector(10 - 1 downto 0);
-      axi4_dat_aw_addr   : out std_logic_vector(XLEN - 1 downto 0);
-      axi4_dat_aw_len    : out std_logic_vector(8 - 1 downto 0);
-      axi4_dat_aw_size   : out std_logic_vector(3 - 1 downto 0);
-      axi4_dat_aw_burst  : out std_logic_vector(2 - 1 downto 0);
-      axi4_dat_aw_lock   : out std_logic;
-      axi4_dat_aw_cache  : out std_logic_vector(4 - 1 downto 0);
-      axi4_dat_aw_prot   : out std_logic_vector(3 - 1 downto 0);
-      axi4_dat_aw_qos    : out std_logic_vector(4 - 1 downto 0);
-      axi4_dat_aw_region : out std_logic_vector(4 - 1 downto 0);
-      axi4_dat_aw_user   : out std_logic_vector(10 - 1 downto 0);
-      axi4_dat_aw_valid  : out std_logic;
-      axi4_dat_aw_ready  : in  std_logic;
-      axi4_dat_ar_id     : out std_logic_vector(10 - 1 downto 0);
-      axi4_dat_ar_addr   : out std_logic_vector(XLEN - 1 downto 0);
-      axi4_dat_ar_len    : out std_logic_vector(8 - 1 downto 0);
-      axi4_dat_ar_size   : out std_logic_vector(3 - 1 downto 0);
-      axi4_dat_ar_burst  : out std_logic_vector(2 - 1 downto 0);
-      axi4_dat_ar_lock   : out std_logic;
-      axi4_dat_ar_cache  : out std_logic_vector(4 - 1 downto 0);
-      axi4_dat_ar_prot   : out std_logic_vector(3 - 1 downto 0);
-      axi4_dat_ar_qos    : out std_logic_vector(4 - 1 downto 0);
-      axi4_dat_ar_region : out std_logic_vector(4 - 1 downto 0);
-      axi4_dat_ar_user   : out std_logic_vector(10 - 1 downto 0);
-      axi4_dat_ar_valid  : out std_logic;
-      axi4_dat_ar_ready  : in  std_logic;
-      axi4_dat_w_data    : out std_logic_vector(XLEN - 1 downto 0);
-      axi4_dat_w_strb    : out std_logic_vector(XLEN/8 - 1 downto 0);
-      axi4_dat_w_last    : out std_logic;
-      axi4_dat_w_user    : out std_logic_vector(10 - 1 downto 0);
-      axi4_dat_w_valid   : out std_logic;
-      axi4_dat_w_ready   : in  std_logic;
-      axi4_dat_r_id      : in  std_logic_vector(10 - 1 downto 0);
-      axi4_dat_r_data    : in  std_logic_vector(XLEN - 1 downto 0);
-      axi4_dat_r_resp    : in  std_logic_vector(2 - 1 downto 0);
-      axi4_dat_r_last    : in  std_logic;
-      axi4_dat_r_user    : in  std_logic_vector(10 - 1 downto 0);
-      axi4_dat_r_valid   : in  std_logic;
-      axi4_dat_r_ready   : out std_logic;
-      axi4_dat_b_id      : in  std_logic_vector(10 - 1 downto 0);
-      axi4_dat_b_resp    : in  std_logic_vector(2 - 1 downto 0);
-      axi4_dat_b_user    : in  std_logic_vector(10 - 1 downto 0);
-      axi4_dat_b_valid   : in  std_logic;
-      axi4_dat_b_ready   : out std_logic;
-      ext_nmi            : in  std_logic;
-      ext_tint           : in  std_logic;
-      ext_sint           : in  std_logic;
-      ext_int            : in  std_logic_vector(4 - 1 downto 0);
-      dbg_stall          : in  std_logic;
-      dbg_strb           : in  std_logic;
-      dbg_we             : in  std_logic;
-      dbg_addr           : in  std_logic_vector(XLEN - 1 downto 0);
-      dbg_dati           : in  std_logic_vector(XLEN - 1 downto 0);
-      dbg_dato           : out std_logic_vector(XLEN - 1 downto 0);
-      dbg_ack            : out std_logic;
-      dbg_bp             : out std_logic
+      -- Rising bus clock and asynchronous active-low reset.
+      hclk      : in    std_logic;
+      hresetn   : in    std_logic;
+      pma_cfg_i : in    std_logic_vector(4 * 14 - 1 downto 0);
+      pma_adr_i : in    std_logic_vector(4 * XLEN - 1 downto 0);
+      -- Instruction AXI4 write address.
+      axi4_ins_aw_id     : out   std_logic_vector(10 - 1 downto 0);
+      axi4_ins_aw_addr   : out   std_logic_vector(XLEN - 1 downto 0);
+      axi4_ins_aw_len    : out   std_logic_vector(8 - 1 downto 0);
+      axi4_ins_aw_size   : out   std_logic_vector(3 - 1 downto 0);
+      axi4_ins_aw_burst  : out   std_logic_vector(2 - 1 downto 0);
+      axi4_ins_aw_lock   : out   std_logic;
+      axi4_ins_aw_cache  : out   std_logic_vector(4 - 1 downto 0);
+      axi4_ins_aw_prot   : out   std_logic_vector(3 - 1 downto 0);
+      axi4_ins_aw_qos    : out   std_logic_vector(4 - 1 downto 0);
+      axi4_ins_aw_region : out   std_logic_vector(4 - 1 downto 0);
+      axi4_ins_aw_user   : out   std_logic_vector(10 - 1 downto 0);
+      axi4_ins_aw_valid  : out   std_logic;
+      axi4_ins_aw_ready  : in    std_logic;
+      -- Instruction AXI4 write data.
+      axi4_ins_w_data  : out   std_logic_vector(XLEN - 1 downto 0);
+      axi4_ins_w_strb  : out   std_logic_vector(XLEN / 8 - 1 downto 0);
+      axi4_ins_w_last  : out   std_logic;
+      axi4_ins_w_user  : out   std_logic_vector(10 - 1 downto 0);
+      axi4_ins_w_valid : out   std_logic;
+      axi4_ins_w_ready : in    std_logic;
+      -- Instruction AXI4 write response.
+      axi4_ins_b_id    : in    std_logic_vector(10 - 1 downto 0);
+      axi4_ins_b_resp  : in    std_logic_vector(2 - 1 downto 0);
+      axi4_ins_b_user  : in    std_logic_vector(10 - 1 downto 0);
+      axi4_ins_b_valid : in    std_logic;
+      axi4_ins_b_ready : out   std_logic;
+      -- Instruction AXI4 read address.
+      axi4_ins_ar_id     : out   std_logic_vector(10 - 1 downto 0);
+      axi4_ins_ar_addr   : out   std_logic_vector(XLEN - 1 downto 0);
+      axi4_ins_ar_len    : out   std_logic_vector(8 - 1 downto 0);
+      axi4_ins_ar_size   : out   std_logic_vector(3 - 1 downto 0);
+      axi4_ins_ar_burst  : out   std_logic_vector(2 - 1 downto 0);
+      axi4_ins_ar_lock   : out   std_logic;
+      axi4_ins_ar_cache  : out   std_logic_vector(4 - 1 downto 0);
+      axi4_ins_ar_prot   : out   std_logic_vector(3 - 1 downto 0);
+      axi4_ins_ar_qos    : out   std_logic_vector(4 - 1 downto 0);
+      axi4_ins_ar_region : out   std_logic_vector(4 - 1 downto 0);
+      axi4_ins_ar_user   : out   std_logic_vector(10 - 1 downto 0);
+      axi4_ins_ar_valid  : out   std_logic;
+      axi4_ins_ar_ready  : in    std_logic;
+      -- Instruction AXI4 read data.
+      axi4_ins_r_id    : in    std_logic_vector(10 - 1 downto 0);
+      axi4_ins_r_data  : in    std_logic_vector(XLEN - 1 downto 0);
+      axi4_ins_r_resp  : in    std_logic_vector(2 - 1 downto 0);
+      axi4_ins_r_last  : in    std_logic;
+      axi4_ins_r_user  : in    std_logic_vector(10 - 1 downto 0);
+      axi4_ins_r_valid : in    std_logic;
+      axi4_ins_r_ready : out   std_logic;
+      -- Data AXI4 write address.
+      axi4_dat_aw_id     : out   std_logic_vector(10 - 1 downto 0);
+      axi4_dat_aw_addr   : out   std_logic_vector(XLEN - 1 downto 0);
+      axi4_dat_aw_len    : out   std_logic_vector(8 - 1 downto 0);
+      axi4_dat_aw_size   : out   std_logic_vector(3 - 1 downto 0);
+      axi4_dat_aw_burst  : out   std_logic_vector(2 - 1 downto 0);
+      axi4_dat_aw_lock   : out   std_logic;
+      axi4_dat_aw_cache  : out   std_logic_vector(4 - 1 downto 0);
+      axi4_dat_aw_prot   : out   std_logic_vector(3 - 1 downto 0);
+      axi4_dat_aw_qos    : out   std_logic_vector(4 - 1 downto 0);
+      axi4_dat_aw_region : out   std_logic_vector(4 - 1 downto 0);
+      axi4_dat_aw_user   : out   std_logic_vector(10 - 1 downto 0);
+      axi4_dat_aw_valid  : out   std_logic;
+      axi4_dat_aw_ready  : in    std_logic;
+      -- Data AXI4 write data.
+      axi4_dat_w_data  : out   std_logic_vector(XLEN - 1 downto 0);
+      axi4_dat_w_strb  : out   std_logic_vector(XLEN / 8 - 1 downto 0);
+      axi4_dat_w_last  : out   std_logic;
+      axi4_dat_w_user  : out   std_logic_vector(10 - 1 downto 0);
+      axi4_dat_w_valid : out   std_logic;
+      axi4_dat_w_ready : in    std_logic;
+      -- Data AXI4 write response.
+      axi4_dat_b_id    : in    std_logic_vector(10 - 1 downto 0);
+      axi4_dat_b_resp  : in    std_logic_vector(2 - 1 downto 0);
+      axi4_dat_b_user  : in    std_logic_vector(10 - 1 downto 0);
+      axi4_dat_b_valid : in    std_logic;
+      axi4_dat_b_ready : out   std_logic;
+      -- Data AXI4 read address.
+      axi4_dat_ar_id     : out   std_logic_vector(10 - 1 downto 0);
+      axi4_dat_ar_addr   : out   std_logic_vector(XLEN - 1 downto 0);
+      axi4_dat_ar_len    : out   std_logic_vector(8 - 1 downto 0);
+      axi4_dat_ar_size   : out   std_logic_vector(3 - 1 downto 0);
+      axi4_dat_ar_burst  : out   std_logic_vector(2 - 1 downto 0);
+      axi4_dat_ar_lock   : out   std_logic;
+      axi4_dat_ar_cache  : out   std_logic_vector(4 - 1 downto 0);
+      axi4_dat_ar_prot   : out   std_logic_vector(3 - 1 downto 0);
+      axi4_dat_ar_qos    : out   std_logic_vector(4 - 1 downto 0);
+      axi4_dat_ar_region : out   std_logic_vector(4 - 1 downto 0);
+      axi4_dat_ar_user   : out   std_logic_vector(10 - 1 downto 0);
+      axi4_dat_ar_valid  : out   std_logic;
+      axi4_dat_ar_ready  : in    std_logic;
+      -- Data AXI4 read data.
+      axi4_dat_r_id    : in    std_logic_vector(10 - 1 downto 0);
+      axi4_dat_r_data  : in    std_logic_vector(XLEN - 1 downto 0);
+      axi4_dat_r_resp  : in    std_logic_vector(2 - 1 downto 0);
+      axi4_dat_r_last  : in    std_logic;
+      axi4_dat_r_user  : in    std_logic_vector(10 - 1 downto 0);
+      axi4_dat_r_valid : in    std_logic;
+      axi4_dat_r_ready : out   std_logic;
+      ext_nmi          : in    std_logic;
+      ext_tint         : in    std_logic;
+      ext_sint         : in    std_logic;
+      ext_int          : in    std_logic_vector(4 - 1 downto 0);
+      dbg_stall        : in    std_logic;
+      dbg_strb         : in    std_logic;
+      dbg_we           : in    std_logic;
+      dbg_addr         : in    std_logic_vector(XLEN - 1 downto 0);
+      dbg_dati         : in    std_logic_vector(XLEN - 1 downto 0);
+      dbg_dato         : out   std_logic_vector(XLEN - 1 downto 0);
+      dbg_ack          : out   std_logic;
+      dbg_bp           : out   std_logic
     );
   end component;
+
   component pu_riscv_module_axi4 is
     generic (
       -- Match the word width and implementation parameters to the selected DUT.
@@ -182,8 +193,8 @@ architecture mixed of pu_riscv_program_dut is
       PLEN             : integer;
       PARCEL_SIZE      : integer;
       MULT_LATENCY     : integer;
-      HAS_FPU : integer;
-      HAS_MMU : integer;
+      HAS_FPU          : integer;
+      HAS_MMU          : integer;
       IS_RV32E         : integer;
       ICACHE_SIZE      : integer;
       DCACHE_SIZE      : integer;
@@ -195,113 +206,124 @@ architecture mixed of pu_riscv_program_dut is
       MTVEC_DEFAULT    : std_logic_vector(XLEN - 1 downto 0)
     );
     port (
-      -- Clock, reset and bus transactions for the selected processor interface.
-      hresetn            : in  std_logic;
-      hclk               : in  std_logic;
-      pma_cfg_i          : in  std_logic_vector(4 * 14 - 1 downto 0);
-      pma_adr_i          : in  std_logic_vector(4 * XLEN - 1 downto 0);
-      axi4_ins_aw_id     : out std_logic_vector(10 - 1 downto 0);
-      axi4_ins_aw_addr   : out std_logic_vector(XLEN - 1 downto 0);
-      axi4_ins_aw_len    : out std_logic_vector(8 - 1 downto 0);
-      axi4_ins_aw_size   : out std_logic_vector(3 - 1 downto 0);
-      axi4_ins_aw_burst  : out std_logic_vector(2 - 1 downto 0);
-      axi4_ins_aw_lock   : out std_logic;
-      axi4_ins_aw_cache  : out std_logic_vector(4 - 1 downto 0);
-      axi4_ins_aw_prot   : out std_logic_vector(3 - 1 downto 0);
-      axi4_ins_aw_qos    : out std_logic_vector(4 - 1 downto 0);
-      axi4_ins_aw_region : out std_logic_vector(4 - 1 downto 0);
-      axi4_ins_aw_user   : out std_logic_vector(10 - 1 downto 0);
-      axi4_ins_aw_valid  : out std_logic;
-      axi4_ins_aw_ready  : in  std_logic;
-      axi4_ins_ar_id     : out std_logic_vector(10 - 1 downto 0);
-      axi4_ins_ar_addr   : out std_logic_vector(XLEN - 1 downto 0);
-      axi4_ins_ar_len    : out std_logic_vector(8 - 1 downto 0);
-      axi4_ins_ar_size   : out std_logic_vector(3 - 1 downto 0);
-      axi4_ins_ar_burst  : out std_logic_vector(2 - 1 downto 0);
-      axi4_ins_ar_lock   : out std_logic;
-      axi4_ins_ar_cache  : out std_logic_vector(4 - 1 downto 0);
-      axi4_ins_ar_prot   : out std_logic_vector(3 - 1 downto 0);
-      axi4_ins_ar_qos    : out std_logic_vector(4 - 1 downto 0);
-      axi4_ins_ar_region : out std_logic_vector(4 - 1 downto 0);
-      axi4_ins_ar_user   : out std_logic_vector(10 - 1 downto 0);
-      axi4_ins_ar_valid  : out std_logic;
-      axi4_ins_ar_ready  : in  std_logic;
-      axi4_ins_w_data    : out std_logic_vector(XLEN - 1 downto 0);
-      axi4_ins_w_strb    : out std_logic_vector(XLEN/8 - 1 downto 0);
-      axi4_ins_w_last    : out std_logic;
-      axi4_ins_w_user    : out std_logic_vector(10 - 1 downto 0);
-      axi4_ins_w_valid   : out std_logic;
-      axi4_ins_w_ready   : in  std_logic;
-      axi4_ins_r_id      : in  std_logic_vector(10 - 1 downto 0);
-      axi4_ins_r_data    : in  std_logic_vector(XLEN - 1 downto 0);
-      axi4_ins_r_resp    : in  std_logic_vector(2 - 1 downto 0);
-      axi4_ins_r_last    : in  std_logic;
-      axi4_ins_r_user    : in  std_logic_vector(10 - 1 downto 0);
-      axi4_ins_r_valid   : in  std_logic;
-      axi4_ins_r_ready   : out std_logic;
-      axi4_ins_b_id      : in  std_logic_vector(10 - 1 downto 0);
-      axi4_ins_b_resp    : in  std_logic_vector(2 - 1 downto 0);
-      axi4_ins_b_user    : in  std_logic_vector(10 - 1 downto 0);
-      axi4_ins_b_valid   : in  std_logic;
-      axi4_ins_b_ready   : out std_logic;
-      axi4_dat_aw_id     : out std_logic_vector(10 - 1 downto 0);
-      axi4_dat_aw_addr   : out std_logic_vector(XLEN - 1 downto 0);
-      axi4_dat_aw_len    : out std_logic_vector(8 - 1 downto 0);
-      axi4_dat_aw_size   : out std_logic_vector(3 - 1 downto 0);
-      axi4_dat_aw_burst  : out std_logic_vector(2 - 1 downto 0);
-      axi4_dat_aw_lock   : out std_logic;
-      axi4_dat_aw_cache  : out std_logic_vector(4 - 1 downto 0);
-      axi4_dat_aw_prot   : out std_logic_vector(3 - 1 downto 0);
-      axi4_dat_aw_qos    : out std_logic_vector(4 - 1 downto 0);
-      axi4_dat_aw_region : out std_logic_vector(4 - 1 downto 0);
-      axi4_dat_aw_user   : out std_logic_vector(10 - 1 downto 0);
-      axi4_dat_aw_valid  : out std_logic;
-      axi4_dat_aw_ready  : in  std_logic;
-      axi4_dat_ar_id     : out std_logic_vector(10 - 1 downto 0);
-      axi4_dat_ar_addr   : out std_logic_vector(XLEN - 1 downto 0);
-      axi4_dat_ar_len    : out std_logic_vector(8 - 1 downto 0);
-      axi4_dat_ar_size   : out std_logic_vector(3 - 1 downto 0);
-      axi4_dat_ar_burst  : out std_logic_vector(2 - 1 downto 0);
-      axi4_dat_ar_lock   : out std_logic;
-      axi4_dat_ar_cache  : out std_logic_vector(4 - 1 downto 0);
-      axi4_dat_ar_prot   : out std_logic_vector(3 - 1 downto 0);
-      axi4_dat_ar_qos    : out std_logic_vector(4 - 1 downto 0);
-      axi4_dat_ar_region : out std_logic_vector(4 - 1 downto 0);
-      axi4_dat_ar_user   : out std_logic_vector(10 - 1 downto 0);
-      axi4_dat_ar_valid  : out std_logic;
-      axi4_dat_ar_ready  : in  std_logic;
-      axi4_dat_w_data    : out std_logic_vector(XLEN - 1 downto 0);
-      axi4_dat_w_strb    : out std_logic_vector(XLEN/8 - 1 downto 0);
-      axi4_dat_w_last    : out std_logic;
-      axi4_dat_w_user    : out std_logic_vector(10 - 1 downto 0);
-      axi4_dat_w_valid   : out std_logic;
-      axi4_dat_w_ready   : in  std_logic;
-      axi4_dat_r_id      : in  std_logic_vector(10 - 1 downto 0);
-      axi4_dat_r_data    : in  std_logic_vector(XLEN - 1 downto 0);
-      axi4_dat_r_resp    : in  std_logic_vector(2 - 1 downto 0);
-      axi4_dat_r_last    : in  std_logic;
-      axi4_dat_r_user    : in  std_logic_vector(10 - 1 downto 0);
-      axi4_dat_r_valid   : in  std_logic;
-      axi4_dat_r_ready   : out std_logic;
-      axi4_dat_b_id      : in  std_logic_vector(10 - 1 downto 0);
-      axi4_dat_b_resp    : in  std_logic_vector(2 - 1 downto 0);
-      axi4_dat_b_user    : in  std_logic_vector(10 - 1 downto 0);
-      axi4_dat_b_valid   : in  std_logic;
-      axi4_dat_b_ready   : out std_logic;
-      ext_nmi            : in  std_logic;
-      ext_tint           : in  std_logic;
-      ext_sint           : in  std_logic;
-      ext_int            : in  std_logic_vector(4 - 1 downto 0);
-      dbg_stall          : in  std_logic;
-      dbg_strb           : in  std_logic;
-      dbg_we             : in  std_logic;
-      dbg_addr           : in  std_logic_vector(XLEN - 1 downto 0);
-      dbg_dati           : in  std_logic_vector(XLEN - 1 downto 0);
-      dbg_dato           : out std_logic_vector(XLEN - 1 downto 0);
-      dbg_ack            : out std_logic;
-      dbg_bp             : out std_logic
+      -- Rising bus clock and asynchronous active-low reset.
+      hclk      : in    std_logic;
+      hresetn   : in    std_logic;
+      pma_cfg_i : in    std_logic_vector(4 * 14 - 1 downto 0);
+      pma_adr_i : in    std_logic_vector(4 * XLEN - 1 downto 0);
+      -- Instruction AXI4 write address.
+      axi4_ins_aw_id     : out   std_logic_vector(10 - 1 downto 0);
+      axi4_ins_aw_addr   : out   std_logic_vector(XLEN - 1 downto 0);
+      axi4_ins_aw_len    : out   std_logic_vector(8 - 1 downto 0);
+      axi4_ins_aw_size   : out   std_logic_vector(3 - 1 downto 0);
+      axi4_ins_aw_burst  : out   std_logic_vector(2 - 1 downto 0);
+      axi4_ins_aw_lock   : out   std_logic;
+      axi4_ins_aw_cache  : out   std_logic_vector(4 - 1 downto 0);
+      axi4_ins_aw_prot   : out   std_logic_vector(3 - 1 downto 0);
+      axi4_ins_aw_qos    : out   std_logic_vector(4 - 1 downto 0);
+      axi4_ins_aw_region : out   std_logic_vector(4 - 1 downto 0);
+      axi4_ins_aw_user   : out   std_logic_vector(10 - 1 downto 0);
+      axi4_ins_aw_valid  : out   std_logic;
+      axi4_ins_aw_ready  : in    std_logic;
+      -- Instruction AXI4 write data.
+      axi4_ins_w_data  : out   std_logic_vector(XLEN - 1 downto 0);
+      axi4_ins_w_strb  : out   std_logic_vector(XLEN / 8 - 1 downto 0);
+      axi4_ins_w_last  : out   std_logic;
+      axi4_ins_w_user  : out   std_logic_vector(10 - 1 downto 0);
+      axi4_ins_w_valid : out   std_logic;
+      axi4_ins_w_ready : in    std_logic;
+      -- Instruction AXI4 write response.
+      axi4_ins_b_id    : in    std_logic_vector(10 - 1 downto 0);
+      axi4_ins_b_resp  : in    std_logic_vector(2 - 1 downto 0);
+      axi4_ins_b_user  : in    std_logic_vector(10 - 1 downto 0);
+      axi4_ins_b_valid : in    std_logic;
+      axi4_ins_b_ready : out   std_logic;
+      -- Instruction AXI4 read address.
+      axi4_ins_ar_id     : out   std_logic_vector(10 - 1 downto 0);
+      axi4_ins_ar_addr   : out   std_logic_vector(XLEN - 1 downto 0);
+      axi4_ins_ar_len    : out   std_logic_vector(8 - 1 downto 0);
+      axi4_ins_ar_size   : out   std_logic_vector(3 - 1 downto 0);
+      axi4_ins_ar_burst  : out   std_logic_vector(2 - 1 downto 0);
+      axi4_ins_ar_lock   : out   std_logic;
+      axi4_ins_ar_cache  : out   std_logic_vector(4 - 1 downto 0);
+      axi4_ins_ar_prot   : out   std_logic_vector(3 - 1 downto 0);
+      axi4_ins_ar_qos    : out   std_logic_vector(4 - 1 downto 0);
+      axi4_ins_ar_region : out   std_logic_vector(4 - 1 downto 0);
+      axi4_ins_ar_user   : out   std_logic_vector(10 - 1 downto 0);
+      axi4_ins_ar_valid  : out   std_logic;
+      axi4_ins_ar_ready  : in    std_logic;
+      -- Instruction AXI4 read data.
+      axi4_ins_r_id    : in    std_logic_vector(10 - 1 downto 0);
+      axi4_ins_r_data  : in    std_logic_vector(XLEN - 1 downto 0);
+      axi4_ins_r_resp  : in    std_logic_vector(2 - 1 downto 0);
+      axi4_ins_r_last  : in    std_logic;
+      axi4_ins_r_user  : in    std_logic_vector(10 - 1 downto 0);
+      axi4_ins_r_valid : in    std_logic;
+      axi4_ins_r_ready : out   std_logic;
+      -- Data AXI4 write address.
+      axi4_dat_aw_id     : out   std_logic_vector(10 - 1 downto 0);
+      axi4_dat_aw_addr   : out   std_logic_vector(XLEN - 1 downto 0);
+      axi4_dat_aw_len    : out   std_logic_vector(8 - 1 downto 0);
+      axi4_dat_aw_size   : out   std_logic_vector(3 - 1 downto 0);
+      axi4_dat_aw_burst  : out   std_logic_vector(2 - 1 downto 0);
+      axi4_dat_aw_lock   : out   std_logic;
+      axi4_dat_aw_cache  : out   std_logic_vector(4 - 1 downto 0);
+      axi4_dat_aw_prot   : out   std_logic_vector(3 - 1 downto 0);
+      axi4_dat_aw_qos    : out   std_logic_vector(4 - 1 downto 0);
+      axi4_dat_aw_region : out   std_logic_vector(4 - 1 downto 0);
+      axi4_dat_aw_user   : out   std_logic_vector(10 - 1 downto 0);
+      axi4_dat_aw_valid  : out   std_logic;
+      axi4_dat_aw_ready  : in    std_logic;
+      -- Data AXI4 write data.
+      axi4_dat_w_data  : out   std_logic_vector(XLEN - 1 downto 0);
+      axi4_dat_w_strb  : out   std_logic_vector(XLEN / 8 - 1 downto 0);
+      axi4_dat_w_last  : out   std_logic;
+      axi4_dat_w_user  : out   std_logic_vector(10 - 1 downto 0);
+      axi4_dat_w_valid : out   std_logic;
+      axi4_dat_w_ready : in    std_logic;
+      -- Data AXI4 write response.
+      axi4_dat_b_id    : in    std_logic_vector(10 - 1 downto 0);
+      axi4_dat_b_resp  : in    std_logic_vector(2 - 1 downto 0);
+      axi4_dat_b_user  : in    std_logic_vector(10 - 1 downto 0);
+      axi4_dat_b_valid : in    std_logic;
+      axi4_dat_b_ready : out   std_logic;
+      -- Data AXI4 read address.
+      axi4_dat_ar_id     : out   std_logic_vector(10 - 1 downto 0);
+      axi4_dat_ar_addr   : out   std_logic_vector(XLEN - 1 downto 0);
+      axi4_dat_ar_len    : out   std_logic_vector(8 - 1 downto 0);
+      axi4_dat_ar_size   : out   std_logic_vector(3 - 1 downto 0);
+      axi4_dat_ar_burst  : out   std_logic_vector(2 - 1 downto 0);
+      axi4_dat_ar_lock   : out   std_logic;
+      axi4_dat_ar_cache  : out   std_logic_vector(4 - 1 downto 0);
+      axi4_dat_ar_prot   : out   std_logic_vector(3 - 1 downto 0);
+      axi4_dat_ar_qos    : out   std_logic_vector(4 - 1 downto 0);
+      axi4_dat_ar_region : out   std_logic_vector(4 - 1 downto 0);
+      axi4_dat_ar_user   : out   std_logic_vector(10 - 1 downto 0);
+      axi4_dat_ar_valid  : out   std_logic;
+      axi4_dat_ar_ready  : in    std_logic;
+      -- Data AXI4 read data.
+      axi4_dat_r_id    : in    std_logic_vector(10 - 1 downto 0);
+      axi4_dat_r_data  : in    std_logic_vector(XLEN - 1 downto 0);
+      axi4_dat_r_resp  : in    std_logic_vector(2 - 1 downto 0);
+      axi4_dat_r_last  : in    std_logic;
+      axi4_dat_r_user  : in    std_logic_vector(10 - 1 downto 0);
+      axi4_dat_r_valid : in    std_logic;
+      axi4_dat_r_ready : out   std_logic;
+      ext_nmi          : in    std_logic;
+      ext_tint         : in    std_logic;
+      ext_sint         : in    std_logic;
+      ext_int          : in    std_logic_vector(4 - 1 downto 0);
+      dbg_stall        : in    std_logic;
+      dbg_strb         : in    std_logic;
+      dbg_we           : in    std_logic;
+      dbg_addr         : in    std_logic_vector(XLEN - 1 downto 0);
+      dbg_dati         : in    std_logic_vector(XLEN - 1 downto 0);
+      dbg_dato         : out   std_logic_vector(XLEN - 1 downto 0);
+      dbg_ack          : out   std_logic;
+      dbg_bp           : out   std_logic
     );
   end component;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -315,8 +337,8 @@ begin
         PLEN             => XLEN,
         PARCEL_SIZE      => 32,
         MULT_LATENCY     => MULT_LATENCY,
-      HAS_FPU => HAS_FPU,
-      HAS_MMU => HAS_MMU,
+        HAS_FPU          => HAS_FPU,
+        HAS_MMU          => HAS_MMU,
         IS_RV32E         => 0,
         ICACHE_SIZE      => ICACHE_SIZE,
         DCACHE_SIZE      => DCACHE_SIZE,
@@ -433,6 +455,7 @@ begin
         dbg_ack            => dbg_ack,
         dbg_bp             => open
       );
+
   end generate gen_pu;
 
   -- Exercise the module wrapper when selected at elaboration.
@@ -444,8 +467,8 @@ begin
         PLEN             => XLEN,
         PARCEL_SIZE      => 32,
         MULT_LATENCY     => MULT_LATENCY,
-      HAS_FPU => HAS_FPU,
-      HAS_MMU => HAS_MMU,
+        HAS_FPU          => HAS_FPU,
+        HAS_MMU          => HAS_MMU,
         IS_RV32E         => 0,
         ICACHE_SIZE      => ICACHE_SIZE,
         DCACHE_SIZE      => DCACHE_SIZE,
@@ -562,5 +585,7 @@ begin
         dbg_ack            => dbg_ack,
         dbg_bp             => open
       );
+
   end generate gen_module;
+
 end architecture;

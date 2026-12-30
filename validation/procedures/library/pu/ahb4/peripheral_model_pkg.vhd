@@ -40,10 +40,10 @@
 --   Individual attribution not specified in the original source.
 
 library ieee;
-use ieee.std_logic_1164.all;
-use std.textio.all;
-use work.peripheral_types_model_pkg.all;
-use work.peripheral_procedures_pkg.all;
+  use ieee.std_logic_1164.all;
+  use std.textio.all;
+  use work.peripheral_types_model_pkg.all;
+  use work.peripheral_procedures_pkg.all;
 
 -- Native procedures for the MODULE test.
 package pu_riscv_module_procedures_pkg is
@@ -52,6 +52,9 @@ package pu_riscv_module_procedures_pkg is
   ------------------------------------------------------------------------------
   -- Read and validate all required observations.
   procedure check_module (
+    ----------------------------------------------------------------------------
+    -- Constants
+    ----------------------------------------------------------------------------
     -- Path to the ordered transaction capture.
     constant TRACE_PATH : in string;
     -- Path to the debug activity count.
@@ -147,4 +150,5 @@ package body pu_riscv_module_procedures_pkg is
     file_close(stream);
     check_debug(DEBUG_PATH);
   end procedure check_module;
+
 end package body pu_riscv_module_procedures_pkg;

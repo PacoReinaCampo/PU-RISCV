@@ -40,9 +40,9 @@
 --   Individual attribution not specified in the original source.
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.pu_riscv_memory_types_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_ram_queue_types_pkg.all;
 
 -- Replay a deterministic set of queue requests and check each registered result.
 entity pu_riscv_ram_queue_testbench is
@@ -70,18 +70,18 @@ architecture test of pu_riscv_ram_queue_testbench is
     );
     port (
       -- Clock, reset and component signals used by the directed scenario.
-      rst_ni         : in  std_logic;
-      clk_i          : in  std_logic;
-      clr_i          : in  std_logic;
-      ena_i          : in  std_logic;
-      we_i           : in  std_logic;
-      d_i            : in  std_logic_vector(DBITS-1 downto 0);
-      re_i           : in  std_logic;
-      q_o            : out std_logic_vector(DBITS-1 downto 0);
-      empty_o        : out std_logic;
-      full_o         : out std_logic;
-      almost_empty_o : out std_logic;
-      almost_full_o  : out std_logic
+      rst_ni         : in    std_logic;
+      clk_i          : in    std_logic;
+      clr_i          : in    std_logic;
+      ena_i          : in    std_logic;
+      we_i           : in    std_logic;
+      d_i            : in    std_logic_vector(DBITS - 1 downto 0);
+      re_i           : in    std_logic;
+      q_o            : out   std_logic_vector(DBITS - 1 downto 0);
+      empty_o        : out   std_logic;
+      full_o         : out   std_logic;
+      almost_empty_o : out   std_logic;
+      almost_full_o  : out   std_logic
     );
   end component pu_riscv_ram_queue;
 
@@ -89,10 +89,10 @@ architecture test of pu_riscv_ram_queue_testbench is
   -- Signals
   ------------------------------------------------------------------------------
   -- Requests change at falling edges and outputs settle after rising edges.
-  signal clk      : std_logic                         := '0';
-  signal rst_n    : std_logic                         := '0';
-  signal data_in  : std_logic_vector(XLEN-1 downto 0) := (others => '0');
-  signal data_out : std_logic_vector(XLEN-1 downto 0);
+  signal clk      : std_logic                           := '0';
+  signal rst_n    : std_logic                           := '0';
+  signal data_in  : std_logic_vector(XLEN - 1 downto 0) := (others => '0');
+  signal data_out : std_logic_vector(XLEN - 1 downto 0);
 
   -- FIFO control and occupancy indicators.
   signal enable : std_logic := '0';
@@ -161,37 +161,37 @@ begin
     rst_n <= '1';
     for step in FIFO_REPLAY'range loop
       wait until falling_edge(clk);
-      action := FIFO_REPLAY(step);
-      packet := x"BD19284000000000" or std_logic_vector(to_unsigned(step, 64));
-      data_in <= packet(XLEN-1 downto 0);
-      push <= '0';
-      pop <= '0';
-      clear <= '0';
-      enable <= '1';
+      action  := FIFO_REPLAY(step);
+      packet  := x"BD19284000000000" or std_logic_vector(to_unsigned(step, 64));
+      data_in <= packet(XLEN - 1 downto 0);
+      push    <= '0';
+      pop     <= '0';
+      clear   <= '0';
+      enable  <= '1';
       case action is
         when NO_CHANGE =>
           null;
         when BLOCKED_PUSH =>
           enable <= '0';
-          push <= '1';
+          push   <= '1';
         when FLUSH =>
-          clear <= '1';
+          clear       <= '1';
           model.count := 0;
           model.first := 0;
         when ENQUEUE | DEQUEUE | REPLACE_HEAD =>
           if action /= ENQUEUE then
             -- A model read requires an existing entry.
             a_nonempty : assert model.count > 0 report "Invalid replay pop" severity failure;
-            pop <= '1';
-            model.first := (model.first+1) mod 3;
-            model.count := model.count-1;
+            pop         <= '1';
+            model.first := (model.first + 1) mod 3;
+            model.count := model.count - 1;
           end if;
           if action /= DEQUEUE then
             -- A model write requires an available slot.
             a_space : assert model.count < 3 report "Invalid replay push" severity failure;
-            push <= '1';
-            model.storage((model.first+model.count) mod 3) := packet;
-            model.count := model.count+1;
+            push                                             <= '1';
+            model.storage((model.first + model.count) mod 3) := packet;
+            model.count                                      := model.count + 1;
           end if;
       end case;
       wait until rising_edge(clk);
@@ -203,11 +203,11 @@ begin
       a_full : assert (model.count = 3 and full = '1') or (model.count < 3 and full = '0')
         report "Incorrect full flag" severity failure;
       if model.count > 0 then
-        observed := (step, (others => '0'));
-        observed.payload(XLEN-1 downto 0) := data_out;
+        observed                            := (step, (others => '0'));
+        observed.payload(XLEN - 1 downto 0) := data_out;
         compare_response((step, model.storage(model.first)), observed, XLEN);
       end if;
-      model.hits(action) := model.hits(action)+1;
+      model.hits(action) := model.hits(action) + 1;
     end loop;
     for event in action_t loop
       -- Every required operation must have been exercised.
@@ -219,4 +219,5 @@ begin
     std.env.finish;
     wait;
   end process p_replay;
+
 end architecture test;

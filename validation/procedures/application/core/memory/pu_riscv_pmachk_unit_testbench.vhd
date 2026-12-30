@@ -40,10 +40,10 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.pu_riscv_pmachk_unit_procedures_pkg.all;
-use work.vhdl_pkg.std_logic_matrix;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_pmachk_unit_procedures_pkg.all;
+  use work.vhdl_pkg.std_logic_matrix_t;
 
 -- Drive and sample the pmachk DUT directly at RV32 or RV64.
 entity pu_riscv_pmachk_unit_testbench is
@@ -67,11 +67,11 @@ architecture test of pu_riscv_pmachk_unit_testbench is
   -- Signals
   ------------------------------------------------------------------------------
   -- Only the stimulus process drives input pins.
-  signal pma_cfg_i     : std_logic_matrix(PMA_CNT-1 downto 0)(13 downto 0);
-  signal pma_adr_i     : std_logic_matrix(PMA_CNT-1 downto 0)(XLEN-1 downto 0);
+  signal pma_cfg_i     : std_logic_matrix_t(PMA_CNT - 1 downto 0)(13 downto 0);
+  signal pma_adr_i     : std_logic_matrix_t(PMA_CNT - 1 downto 0)(XLEN - 1 downto 0);
   signal instruction_i : std_logic;
   signal req_i         : std_logic;
-  signal adr_i         : std_logic_vector(PLEN-1 downto 0);
+  signal adr_i         : std_logic_vector(PLEN - 1 downto 0);
   signal size_i        : std_logic_vector(2 downto 0);
   signal lock_i        : std_logic;
   signal we_i          : std_logic;
@@ -101,11 +101,11 @@ architecture test of pu_riscv_pmachk_unit_testbench is
       7 => x"0000000000000001",  -- exception_o
       8 => x"0000000000000001",  -- misaligned_o
       9 => x"0000000000000000",  -- is_cache_access_o
-      10 => x"0000000000000001",  -- is_ext_access_o
-      11 => x"0000000000000000",  -- is_cache_access_o
-      12 => x"0000000000002801",  -- pma_o
-      13 => x"0000000000000001",  -- is_tcm_access_o
-      14 => x"0000000000000000",  -- is_ext_access_o
+      10 => x"0000000000000001", -- is_ext_access_o
+      11 => x"0000000000000000", -- is_cache_access_o
+      12 => x"0000000000002801", -- pma_o
+      13 => x"0000000000000001", -- is_tcm_access_o
+      14 => x"0000000000000000", -- is_ext_access_o
       15 => x"0000000000003861", -- pma_o
       16 => x"0000000000000000", -- full-space low word
       17 => x"0000000000000000", -- full-space high word
@@ -119,6 +119,7 @@ architecture test of pu_riscv_pmachk_unit_testbench is
       25 => x"0000000000000001"  -- beyond adjacent TOR
     );
   end function expected_rv32;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -161,13 +162,12 @@ begin
 
   -- Own the stimulus, completed samples and expected sequence selection.
   p_verify : process
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- The monitor must supply exactly one value for every oracle entry.
     variable observed : expected_array_t(1 to 25);
-    variable count    : natural                   := 0;
+    variable count    : natural := 0;
 
     ----------------------------------------------------------------------------
     -- Procedures
@@ -181,40 +181,40 @@ begin
     -- Apply directed transactions and capture responses after settling.
     procedure exercise is
     begin
-      pma_cfg_i <= (others => (others => '0'));
-      pma_adr_i <= (others => (others => '0'));
+      pma_cfg_i     <= (others => (others => '0'));
+      pma_adr_i     <= (others => (others => '0'));
       instruction_i <= '0';
-      req_i <= '0';
-      adr_i <= (others => '0');
-      size_i <= (others => '0');
-      lock_i <= '0';
-      we_i <= '0';
-      misaligned_i <= '0';
+      req_i         <= '0';
+      adr_i         <= (others => '0');
+      size_i        <= (others => '0');
+      lock_i        <= '0';
+      we_i          <= '0';
+      misaligned_i  <= '0';
       tick;
       tick;
 
       -- Restrict the first 4 KiB to cacheable read-only main memory with TOR matching.
       pma_cfg_i(0) <= std_logic_vector(to_unsigned(16#1901#, 14));
       pma_adr_i(0) <= std_logic_vector(to_unsigned(16#400#, XLEN));
-      req_i <= '1';
-      adr_i <= std_logic_vector(to_unsigned(16#FFC#, PLEN));
-      size_i <= std_logic_vector(to_unsigned(2, 3));
+      req_i        <= '1';
+      adr_i        <= std_logic_vector(to_unsigned(16#FFC#, PLEN));
+      size_i       <= std_logic_vector(to_unsigned(2, 3));
       wait for 1 ns;
       monitor(exception_o, observed, count);
       monitor(is_cache_access_o, observed, count);
       monitor(is_ext_access_o, observed, count);
       monitor(pma_o, observed, count);
-      we_i <= '1';
+      we_i         <= '1';
       wait for 1 ns;
       monitor(exception_o, observed, count);
       monitor(is_cache_access_o, observed, count);
 
       -- The first address beyond the exclusive upper bound is inaccessible.
-      we_i <= '0';
-      adr_i <= std_logic_vector(to_unsigned(16#1000#, PLEN));
+      we_i         <= '0';
+      adr_i        <= std_logic_vector(to_unsigned(16#1000#, PLEN));
       wait for 1 ns;
       monitor(exception_o, observed, count);
-      adr_i <= std_logic_vector(to_unsigned(16#102#, PLEN));
+      adr_i        <= std_logic_vector(to_unsigned(16#102#, PLEN));
       misaligned_i <= '1';
       wait for 1 ns;
       monitor(misaligned_o, observed, count);
@@ -222,7 +222,7 @@ begin
 
       -- Reclassify the same region as readable I/O, then tightly coupled memory.
       misaligned_i <= '0';
-      adr_i <= std_logic_vector(to_unsigned(16#100#, PLEN));
+      adr_i        <= std_logic_vector(to_unsigned(16#100#, PLEN));
       pma_cfg_i(0) <= std_logic_vector(to_unsigned(16#2801#, 14));
       wait for 1 ns;
       monitor(is_ext_access_o, observed, count);
@@ -236,46 +236,50 @@ begin
       -- The last byte is valid. A wider transfer there would wrap to zero.
       pma_cfg_i(0) <= std_logic_vector(to_unsigned(16#1903#, 14));
       pma_adr_i(0) <= std_logic_vector(shift_right(not to_unsigned(0, XLEN), 3));
-      adr_i <= (others => '0');
+      adr_i        <= (others => '0');
       wait for 1 ns;
       monitor(exception_o, observed, count);
-      adr_i <= (1 downto 0 => '0', others => '1');
+      adr_i        <= (1 downto 0 => '0', others => '1');
       wait for 1 ns;
       monitor(exception_o, observed, count);
       monitor(is_cache_access_o, observed, count);
-      adr_i <= (others => '1');
+      adr_i        <= (others => '1');
       wait for 1 ns;
       monitor(exception_o, observed, count);
 
       -- A four-byte naturally aligned range may end at the last byte.
       pma_cfg_i(0) <= std_logic_vector(to_unsigned(16#1902#, 14));
       pma_adr_i(0) <= std_logic_vector(shift_right(not to_unsigned(0, XLEN), 2));
-      adr_i <= (1 downto 0 => '0', others => '1');
+      adr_i        <= (1 downto 0 => '0', others => '1');
       wait for 1 ns;
       monitor(exception_o, observed, count);
-      adr_i <= (2 downto 0 => '0', others => '1');
+      adr_i        <= (2 downto 0 => '0', others => '1');
       wait for 1 ns;
       monitor(exception_o, observed, count);
 
       -- Empty TOR followed by adjacent NAPOT and TOR regions.
       pma_cfg_i(0) <= std_logic_vector(to_unsigned(16#1901#, 14));
       pma_adr_i(0) <= (others => '0');
-      adr_i <= (others => '0');
+      adr_i        <= (others => '0');
       wait for 1 ns;
       monitor(exception_o, observed, count);
       pma_cfg_i(0) <= std_logic_vector(to_unsigned(16#1903#, 14));
       pma_cfg_i(1) <= std_logic_vector(to_unsigned(16#2801#, 14));
       pma_adr_i(1) <= std_logic_vector(to_unsigned(4, XLEN));
-      adr_i <= std_logic_vector(to_unsigned(4, PLEN));
+      adr_i        <= std_logic_vector(to_unsigned(4, PLEN));
       wait for 1 ns;
       monitor(is_cache_access_o, observed, count);
-      adr_i <= std_logic_vector(to_unsigned(8, PLEN));
+      adr_i        <= std_logic_vector(to_unsigned(8, PLEN));
       wait for 1 ns;
       monitor(is_ext_access_o, observed, count);
-      adr_i <= std_logic_vector(to_unsigned(16, PLEN));
+      adr_i        <= std_logic_vector(to_unsigned(16, PLEN));
       wait for 1 ns;
       monitor(exception_o, observed, count);
     end procedure exercise;
+
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
     exercise;
     if XLEN = 32 then
@@ -288,4 +292,5 @@ begin
     std.env.finish;
     wait;
   end process p_verify;
+
 end architecture test;

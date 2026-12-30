@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              Processor integration module                                  //
-//              APB4 bus interface                                            //
+//              AMBA4 APB Bus Interface                                       //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -103,38 +103,41 @@ module pu_riscv_module_apb4 #(
   // Instruction fetch parcel width in bits.
   parameter PARCEL_SIZE = 32
 ) (
-  // Active-low reset for the bus interface.
-  input HRESETn,
-  // Clock for the processor and memory links.
-  input HCLK,
+  // Rising bus clock and asynchronous active-low reset.
+  input hclk,
+  input hresetn,
 
   // Physical memory attributes and region boundaries.
   input wire [PMA_CNT-1:0][    13:0] pma_cfg_i,
   input wire [PMA_CNT-1:0][XLEN-1:0] pma_adr_i,
 
-  // APB4 instruction
-  output                     ins_PSEL,
-  output [PLEN         -1:0] ins_PADDR,
-  output [XLEN         -1:0] ins_PWDATA,
-  input  [XLEN         -1:0] ins_PRDATA,
-  output                     ins_PWRITE,
-  output                     ins_PENABLE,
-  output [       XLEN/8-1:0] ins_PSTRB,
-  output [              2:0] ins_PPROT,
-  input                      ins_PREADY,
-  input                      ins_PSLVERR,
+  // Instruction APB4 selection and control.
+  output                     ins_psel,
+  output                     ins_penable,
+  output                     ins_pwrite,
+  output [              2:0] ins_pprot,
+  // Instruction APB4 address, write data and byte strobes.
+  output [PLEN         -1:0] ins_paddr,
+  output [XLEN         -1:0] ins_pwdata,
+  output [       XLEN/8-1:0] ins_pstrb,
+  // Instruction APB4 read data and response.
+  input  [XLEN         -1:0] ins_prdata,
+  input                      ins_pready,
+  input                      ins_pslverr,
 
-  // APB4 data
-  output                     dat_PSEL,
-  output [PLEN         -1:0] dat_PADDR,
-  output [XLEN         -1:0] dat_PWDATA,
-  input  [XLEN         -1:0] dat_PRDATA,
-  output                     dat_PWRITE,
-  output                     dat_PENABLE,
-  output [       XLEN/8-1:0] dat_PSTRB,
-  output [              2:0] dat_PPROT,
-  input                      dat_PREADY,
-  input                      dat_PSLVERR,
+  // Data APB4 selection and control.
+  output                     dat_psel,
+  output                     dat_penable,
+  output                     dat_pwrite,
+  output [              2:0] dat_pprot,
+  // Data APB4 address, write data and byte strobes.
+  output [PLEN         -1:0] dat_paddr,
+  output [XLEN         -1:0] dat_pwdata,
+  output [       XLEN/8-1:0] dat_pstrb,
+  // Data APB4 read data and response.
+  input  [XLEN         -1:0] dat_prdata,
+  input                      dat_pready,
+  input                      dat_pslverr,
 
   // External interrupt sources.
   input       ext_nmi,
@@ -214,36 +217,36 @@ module pu_riscv_module_apb4 #(
     .HARTID(HARTID),
 
     .PARCEL_SIZE(PARCEL_SIZE)
-  ) pu (
-    .HRESETn(HRESETn),
-    .HCLK   (HCLK),
+  ) u_pu (
+    .hresetn(hresetn),
+    .hclk   (hclk),
 
     .pma_cfg_i(pma_cfg_i),
     .pma_adr_i(pma_adr_i),
 
     // APB4 instruction
-    .ins_PSEL   (ins_PSEL),
-    .ins_PADDR  (ins_PADDR),
-    .ins_PWDATA (ins_PWDATA),
-    .ins_PRDATA (ins_PRDATA),
-    .ins_PWRITE (ins_PWRITE),
-    .ins_PENABLE(ins_PENABLE),
-    .ins_PSTRB  (ins_PSTRB),
-    .ins_PPROT  (ins_PPROT),
-    .ins_PREADY (ins_PREADY),
-    .ins_PSLVERR(ins_PSLVERR),
+    .ins_psel   (ins_psel),
+    .ins_paddr  (ins_paddr),
+    .ins_pwdata (ins_pwdata),
+    .ins_prdata (ins_prdata),
+    .ins_pwrite (ins_pwrite),
+    .ins_penable(ins_penable),
+    .ins_pstrb  (ins_pstrb),
+    .ins_pprot  (ins_pprot),
+    .ins_pready (ins_pready),
+    .ins_pslverr(ins_pslverr),
 
     // APB4 data
-    .dat_PSEL   (dat_PSEL),
-    .dat_PADDR  (dat_PADDR),
-    .dat_PWDATA (dat_PWDATA),
-    .dat_PRDATA (dat_PRDATA),
-    .dat_PWRITE (dat_PWRITE),
-    .dat_PENABLE(dat_PENABLE),
-    .dat_PSTRB  (dat_PSTRB),
-    .dat_PPROT  (dat_PPROT),
-    .dat_PREADY (dat_PREADY),
-    .dat_PSLVERR(dat_PSLVERR),
+    .dat_psel   (dat_psel),
+    .dat_paddr  (dat_paddr),
+    .dat_pwdata (dat_pwdata),
+    .dat_prdata (dat_prdata),
+    .dat_pwrite (dat_pwrite),
+    .dat_penable(dat_penable),
+    .dat_pstrb  (dat_pstrb),
+    .dat_pprot  (dat_pprot),
+    .dat_pready (dat_pready),
+    .dat_pslverr(dat_pslverr),
 
     // Interrupts
     .ext_nmi (ext_nmi),

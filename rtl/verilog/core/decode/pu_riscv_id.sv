@@ -108,18 +108,18 @@ module pu_riscv_id #(
   output [4:0] id_src2,
 
   // To execution units
-  output reg [XLEN-1:0] id_opA,
-  output reg [XLEN-1:0] id_opB,
+  output reg [XLEN-1:0] id_opa,
+  output reg [XLEN-1:0] id_opb,
 
   // Register file and forwarding selections for the source operands.
-  output reg id_userf_opA,
-  output reg id_userf_opB,
-  output reg id_bypex_opA,
-  output reg id_bypex_opB,
-  output reg id_bypmem_opA,
-  output reg id_bypmem_opB,
-  output reg id_bypwb_opA,
-  output reg id_bypwb_opB,
+  output reg id_userf_opa,
+  output reg id_userf_opb,
+  output reg id_bypex_opa,
+  output reg id_bypex_opb,
+  output reg id_bypmem_opa,
+  output reg id_bypmem_opb,
+  output reg id_bypwb_opa,
+  output reg id_bypwb_opb,
 
   // from MEM/WB
   input [XLEN-1:0] mem_r,
@@ -419,52 +419,52 @@ module pu_riscv_id #(
     if (!stall) begin
       casex (if_opcode)
         OPC_OP_IMM: begin
-          id_userf_opA <= ~((if_src1 == wb_dst) & |wb_dst & can_ldwb);
-          id_userf_opB <= 'b0;
+          id_userf_opa <= ~((if_src1 == wb_dst) & |wb_dst & can_ldwb);
+          id_userf_opb <= 'b0;
         end
         OPC_AUIPC: begin
-          id_userf_opA <= 'b0;
-          id_userf_opB <= 'b0;
+          id_userf_opa <= 'b0;
+          id_userf_opb <= 'b0;
         end
         OPC_OP_IMM32: begin
-          id_userf_opA <= ~((if_src1 == wb_dst) & |wb_dst & can_ldwb);
-          id_userf_opB <= 'b0;
+          id_userf_opa <= ~((if_src1 == wb_dst) & |wb_dst & can_ldwb);
+          id_userf_opb <= 'b0;
         end
         OPC_OP, OPC_AMO: begin
-          id_userf_opA <= ~((if_src1 == wb_dst) & |wb_dst & can_ldwb);
-          id_userf_opB <= ~((if_src2 == wb_dst) & |wb_dst & can_ldwb);
+          id_userf_opa <= ~((if_src1 == wb_dst) & |wb_dst & can_ldwb);
+          id_userf_opb <= ~((if_src2 == wb_dst) & |wb_dst & can_ldwb);
         end
         OPC_LUI: begin
-          id_userf_opA <= 'b0;
-          id_userf_opB <= 'b0;
+          id_userf_opa <= 'b0;
+          id_userf_opb <= 'b0;
         end
         OPC_OP32: begin
-          id_userf_opA <= ~((if_src1 == wb_dst) & |wb_dst & can_ldwb);
-          id_userf_opB <= ~((if_src2 == wb_dst) & |wb_dst & can_ldwb);
+          id_userf_opa <= ~((if_src1 == wb_dst) & |wb_dst & can_ldwb);
+          id_userf_opb <= ~((if_src2 == wb_dst) & |wb_dst & can_ldwb);
         end
         OPC_BRANCH: begin
-          id_userf_opA <= ~((if_src1 == wb_dst) & |wb_dst & can_ldwb);
-          id_userf_opB <= ~((if_src2 == wb_dst) & |wb_dst & can_ldwb);
+          id_userf_opa <= ~((if_src1 == wb_dst) & |wb_dst & can_ldwb);
+          id_userf_opb <= ~((if_src2 == wb_dst) & |wb_dst & can_ldwb);
         end
         OPC_JALR: begin
-          id_userf_opA <= ~((if_src1 == wb_dst) & |wb_dst & can_ldwb);
-          id_userf_opB <= 'b0;
+          id_userf_opa <= ~((if_src1 == wb_dst) & |wb_dst & can_ldwb);
+          id_userf_opb <= 'b0;
         end
         OPC_LOAD: begin
-          id_userf_opA <= ~((if_src1 == wb_dst) & |wb_dst & can_ldwb);
-          id_userf_opB <= 'b0;
+          id_userf_opa <= ~((if_src1 == wb_dst) & |wb_dst & can_ldwb);
+          id_userf_opb <= 'b0;
         end
         OPC_STORE: begin
-          id_userf_opA <= ~((if_src1 == wb_dst) & |wb_dst & can_ldwb);
-          id_userf_opB <= ~((if_src2 == wb_dst) & |wb_dst & can_ldwb);
+          id_userf_opa <= ~((if_src1 == wb_dst) & |wb_dst & can_ldwb);
+          id_userf_opb <= ~((if_src2 == wb_dst) & |wb_dst & can_ldwb);
         end
         OPC_SYSTEM: begin
-          id_userf_opA <= ~((if_src1 == wb_dst) & |wb_dst & can_ldwb);
-          id_userf_opB <= 'b0;
+          id_userf_opa <= ~((if_src1 == wb_dst) & |wb_dst & can_ldwb);
+          id_userf_opb <= 'b0;
         end
         default: begin
-          id_userf_opA <= 'b1;
-          id_userf_opB <= 'b1;
+          id_userf_opa <= 'b1;
+          id_userf_opb <= 'b1;
         end
       endcase
     end
@@ -479,38 +479,38 @@ module pu_riscv_id #(
         OPC_MISC_MEM: begin
         end
         OPC_OP_IMM: begin
-          id_opA <= wb_r;
-          id_opB <= imm_i;
+          id_opa <= wb_r;
+          id_opb <= imm_i;
         end
         OPC_AUIPC: begin
-          id_opA <= if_pc;
-          id_opB <= imm_u;
+          id_opa <= if_pc;
+          id_opb <= imm_u;
         end
         OPC_OP_IMM32: begin
-          id_opA <= wb_r;
-          id_opB <= imm_i;
+          id_opa <= wb_r;
+          id_opb <= imm_i;
         end
         OPC_LOAD: begin
-          id_opA <= wb_r;
-          id_opB <= imm_i;
+          id_opa <= wb_r;
+          id_opb <= imm_i;
         end
         OPC_STORE: begin
-          id_opA <= wb_r;
-          id_opB <= wb_r;
+          id_opa <= wb_r;
+          id_opb <= wb_r;
         end
         OPC_STORE_FP: begin
         end
         OPC_OP, OPC_AMO: begin
-          id_opA <= wb_r;
-          id_opB <= wb_r;
+          id_opa <= wb_r;
+          id_opb <= wb_r;
         end
         OPC_LUI: begin
-          id_opA <= 0;
-          id_opB <= imm_u;
+          id_opa <= 0;
+          id_opb <= imm_u;
         end
         OPC_OP32: begin
-          id_opA <= wb_r;
-          id_opB <= wb_r;
+          id_opa <= wb_r;
+          id_opb <= wb_r;
         end
         OPC_MADD: begin
         end
@@ -523,20 +523,20 @@ module pu_riscv_id #(
         OPC_OP_FP: begin
         end
         OPC_BRANCH: begin
-          id_opA <= wb_r;
-          id_opB <= wb_r;
+          id_opa <= wb_r;
+          id_opb <= wb_r;
         end
         OPC_JALR: begin
-          id_opA <= wb_r;
-          id_opB <= imm_i;
+          id_opa <= wb_r;
+          id_opb <= imm_i;
         end
         OPC_SYSTEM: begin
-          id_opA <= wb_r;  // for CSRxx
-          id_opB <= {{XLEN - 5{1'b0}}, if_src1};  // for CSRxxI
+          id_opa <= wb_r;  // for CSRxx
+          id_opb <= {{XLEN - 5{1'b0}}, if_src1};  // for CSRxxI
         end
         default: begin
-          id_opA <= 'hx;
-          id_opB <= 'hx;
+          id_opa <= 'hx;
+          id_opb <= 'hx;
         end
       endcase
     end
@@ -756,104 +756,104 @@ module pu_riscv_id #(
     if (!stall) begin
       casex (if_opcode)
         OPC_OP_IMM: begin
-          id_bypex_opA <= (if_src1 == id_dst) & |id_dst & can_bypex;
-          id_bypex_opB <= 1'b0;
+          id_bypex_opa <= (if_src1 == id_dst) & |id_dst & can_bypex;
+          id_bypex_opb <= 1'b0;
 
-          id_bypmem_opA <= (if_src1 == ex_dst) & |ex_dst & can_bypmem;
-          id_bypmem_opB <= 1'b0;
+          id_bypmem_opa <= (if_src1 == ex_dst) & |ex_dst & can_bypmem;
+          id_bypmem_opb <= 1'b0;
 
-          id_bypwb_opA <= (if_src1 == mem_dst) & |mem_dst & can_bypwb;
-          id_bypwb_opB <= 1'b0;
+          id_bypwb_opa <= (if_src1 == mem_dst) & |mem_dst & can_bypwb;
+          id_bypwb_opb <= 1'b0;
         end
         OPC_OP_IMM32: begin
-          id_bypex_opA <= (if_src1 == id_dst) & |id_dst & can_bypex;
-          id_bypex_opB <= 1'b0;
+          id_bypex_opa <= (if_src1 == id_dst) & |id_dst & can_bypex;
+          id_bypex_opb <= 1'b0;
 
-          id_bypmem_opA <= (if_src1 == ex_dst) & |ex_dst & can_bypmem;
-          id_bypmem_opB <= 1'b0;
+          id_bypmem_opa <= (if_src1 == ex_dst) & |ex_dst & can_bypmem;
+          id_bypmem_opb <= 1'b0;
 
-          id_bypwb_opA <= (if_src1 == mem_dst) & |mem_dst & can_bypwb;
-          id_bypwb_opB <= 1'b0;
+          id_bypwb_opa <= (if_src1 == mem_dst) & |mem_dst & can_bypwb;
+          id_bypwb_opb <= 1'b0;
         end
         OPC_OP, OPC_AMO: begin
-          id_bypex_opA <= (if_src1 == id_dst) & |id_dst & can_bypex;
-          id_bypex_opB <= (if_src2 == id_dst) & |id_dst & can_bypex;
+          id_bypex_opa <= (if_src1 == id_dst) & |id_dst & can_bypex;
+          id_bypex_opb <= (if_src2 == id_dst) & |id_dst & can_bypex;
 
-          id_bypmem_opA <= (if_src1 == ex_dst) & |ex_dst & can_bypmem;
-          id_bypmem_opB <= (if_src2 == ex_dst) & |ex_dst & can_bypmem;
+          id_bypmem_opa <= (if_src1 == ex_dst) & |ex_dst & can_bypmem;
+          id_bypmem_opb <= (if_src2 == ex_dst) & |ex_dst & can_bypmem;
 
-          id_bypwb_opA <= (if_src1 == mem_dst) & |mem_dst & can_bypwb;
-          id_bypwb_opB <= (if_src2 == mem_dst) & |mem_dst & can_bypwb;
+          id_bypwb_opa <= (if_src1 == mem_dst) & |mem_dst & can_bypwb;
+          id_bypwb_opb <= (if_src2 == mem_dst) & |mem_dst & can_bypwb;
         end
         OPC_OP32: begin
-          id_bypex_opA <= (if_src1 == id_dst) & |id_dst & can_bypex;
-          id_bypex_opB <= (if_src2 == id_dst) & |id_dst & can_bypex;
+          id_bypex_opa <= (if_src1 == id_dst) & |id_dst & can_bypex;
+          id_bypex_opb <= (if_src2 == id_dst) & |id_dst & can_bypex;
 
-          id_bypmem_opA <= (if_src1 == ex_dst) & |ex_dst & can_bypmem;
-          id_bypmem_opB <= (if_src2 == ex_dst) & |ex_dst & can_bypmem;
+          id_bypmem_opa <= (if_src1 == ex_dst) & |ex_dst & can_bypmem;
+          id_bypmem_opb <= (if_src2 == ex_dst) & |ex_dst & can_bypmem;
 
-          id_bypwb_opA <= (if_src1 == mem_dst) & |mem_dst & can_bypwb;
-          id_bypwb_opB <= (if_src2 == mem_dst) & |mem_dst & can_bypwb;
+          id_bypwb_opa <= (if_src1 == mem_dst) & |mem_dst & can_bypwb;
+          id_bypwb_opb <= (if_src2 == mem_dst) & |mem_dst & can_bypwb;
         end
         OPC_BRANCH: begin
-          id_bypex_opA <= (if_src1 == id_dst) & |id_dst & can_bypex;
-          id_bypex_opB <= (if_src2 == id_dst) & |id_dst & can_bypex;
+          id_bypex_opa <= (if_src1 == id_dst) & |id_dst & can_bypex;
+          id_bypex_opb <= (if_src2 == id_dst) & |id_dst & can_bypex;
 
-          id_bypmem_opA <= (if_src1 == ex_dst) & |ex_dst & can_bypmem;
-          id_bypmem_opB <= (if_src2 == ex_dst) & |ex_dst & can_bypmem;
+          id_bypmem_opa <= (if_src1 == ex_dst) & |ex_dst & can_bypmem;
+          id_bypmem_opb <= (if_src2 == ex_dst) & |ex_dst & can_bypmem;
 
-          id_bypwb_opA <= (if_src1 == mem_dst) & |mem_dst & can_bypwb;
-          id_bypwb_opB <= (if_src2 == mem_dst) & |mem_dst & can_bypwb;
+          id_bypwb_opa <= (if_src1 == mem_dst) & |mem_dst & can_bypwb;
+          id_bypwb_opb <= (if_src2 == mem_dst) & |mem_dst & can_bypwb;
         end
         OPC_JALR: begin
-          id_bypex_opA <= (if_src1 == id_dst) & |id_dst & can_bypex;
-          id_bypex_opB <= 1'b0;
+          id_bypex_opa <= (if_src1 == id_dst) & |id_dst & can_bypex;
+          id_bypex_opb <= 1'b0;
 
-          id_bypmem_opA <= (if_src1 == ex_dst) & |ex_dst & can_bypmem;
-          id_bypmem_opB <= 1'b0;
+          id_bypmem_opa <= (if_src1 == ex_dst) & |ex_dst & can_bypmem;
+          id_bypmem_opb <= 1'b0;
 
-          id_bypwb_opA <= (if_src1 == mem_dst) & |mem_dst & can_bypwb;
-          id_bypwb_opB <= 1'b0;
+          id_bypwb_opa <= (if_src1 == mem_dst) & |mem_dst & can_bypwb;
+          id_bypwb_opb <= 1'b0;
         end
         OPC_LOAD: begin
-          id_bypex_opA <= (if_src1 == id_dst) & |id_dst & can_bypex;
-          id_bypex_opB <= 1'b0;
+          id_bypex_opa <= (if_src1 == id_dst) & |id_dst & can_bypex;
+          id_bypex_opb <= 1'b0;
 
-          id_bypmem_opA <= (if_src1 == ex_dst) & |ex_dst & can_bypmem;
-          id_bypmem_opB <= 1'b0;
+          id_bypmem_opa <= (if_src1 == ex_dst) & |ex_dst & can_bypmem;
+          id_bypmem_opb <= 1'b0;
 
-          id_bypwb_opA <= (if_src1 == mem_dst) & |mem_dst & can_bypwb;
-          id_bypwb_opB <= 1'b0;
+          id_bypwb_opa <= (if_src1 == mem_dst) & |mem_dst & can_bypwb;
+          id_bypwb_opb <= 1'b0;
         end
         OPC_STORE: begin
-          id_bypex_opA <= (if_src1 == id_dst) & |id_dst & can_bypex;
-          id_bypex_opB <= (if_src2 == id_dst) & |id_dst & can_bypex;
+          id_bypex_opa <= (if_src1 == id_dst) & |id_dst & can_bypex;
+          id_bypex_opb <= (if_src2 == id_dst) & |id_dst & can_bypex;
 
-          id_bypmem_opA <= (if_src1 == ex_dst) & |ex_dst & can_bypmem;
-          id_bypmem_opB <= (if_src2 == ex_dst) & |ex_dst & can_bypmem;
+          id_bypmem_opa <= (if_src1 == ex_dst) & |ex_dst & can_bypmem;
+          id_bypmem_opb <= (if_src2 == ex_dst) & |ex_dst & can_bypmem;
 
-          id_bypwb_opA <= (if_src1 == mem_dst) & |mem_dst & can_bypwb;
-          id_bypwb_opB <= (if_src2 == mem_dst) & |mem_dst & can_bypwb;
+          id_bypwb_opa <= (if_src1 == mem_dst) & |mem_dst & can_bypwb;
+          id_bypwb_opb <= (if_src2 == mem_dst) & |mem_dst & can_bypwb;
         end
         OPC_SYSTEM: begin
-          id_bypex_opA <= (if_src1 == id_dst) & |id_dst & can_bypex;
-          id_bypex_opB <= 1'b0;
+          id_bypex_opa <= (if_src1 == id_dst) & |id_dst & can_bypex;
+          id_bypex_opb <= 1'b0;
 
-          id_bypmem_opA <= (if_src1 == ex_dst) & |ex_dst & can_bypmem;
-          id_bypmem_opB <= 1'b0;
+          id_bypmem_opa <= (if_src1 == ex_dst) & |ex_dst & can_bypmem;
+          id_bypmem_opb <= 1'b0;
 
-          id_bypwb_opA <= (if_src1 == mem_dst) & |mem_dst & can_bypwb;
-          id_bypwb_opB <= 1'b0;
+          id_bypwb_opa <= (if_src1 == mem_dst) & |mem_dst & can_bypwb;
+          id_bypwb_opb <= 1'b0;
         end
         default: begin
-          id_bypex_opA <= 1'b0;
-          id_bypex_opB <= 1'b0;
+          id_bypex_opa <= 1'b0;
+          id_bypex_opb <= 1'b0;
 
-          id_bypmem_opA <= 1'b0;
-          id_bypmem_opB <= 1'b0;
+          id_bypmem_opa <= 1'b0;
+          id_bypmem_opb <= 1'b0;
 
-          id_bypwb_opA <= 1'b0;
-          id_bypwb_opB <= 1'b0;
+          id_bypwb_opa <= 1'b0;
+          id_bypwb_opb <= 1'b0;
         end
       endcase
     end

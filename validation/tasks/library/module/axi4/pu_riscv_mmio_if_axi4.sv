@@ -153,6 +153,7 @@ module pu_riscv_mmio_if_axi4 #(
   assign axi4_b_resp   = '0;
   assign axi4_b_user   = '0;
 
+  // Observe bus transactions for memory-mapped test status writes.
   always @(posedge hclk or negedge hreset_n) begin : p_monitor
     if (!hreset_n) begin
       observed_status <= '0;

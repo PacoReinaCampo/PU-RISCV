@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              AHB4 SystemVerilog package                                    //
-//                                                                            //
+//              AMBA4 AHB-Lite Bus Interface                                  //
 ////////////////////////////////////////////////////////////////////////////////
 
 // Copyright (c) 2017-2018 by the author(s)

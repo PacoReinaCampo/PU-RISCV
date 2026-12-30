@@ -51,13 +51,13 @@ package peripheral_ahb4_verilog_pkg;
   localparam HTRANS_BUSY = 2'b01;
   // Mark the first address of a new AHB transfer.
   localparam HTRANS_NONSEQ = 2'b10;
-  // Encode an 8-bit AHB transfer on HSIZE.
+  // Encode an 8-bit AHB transfer on hsize.
   localparam HSIZE_B8 = 3'b000;
-  // Encode a 16-bit AHB transfer on HSIZE.
+  // Encode a 16-bit AHB transfer on hsize.
   localparam HSIZE_B16 = 3'b001;
-  // Encode a 32-bit AHB transfer on HSIZE.
+  // Encode a 32-bit AHB transfer on hsize.
   localparam HSIZE_B32 = 3'b010;
-  // Encode a 64-bit AHB transfer on HSIZE.
+  // Encode a 64-bit AHB transfer on hsize.
   localparam HSIZE_B64 = 3'b011;
   // Select the 8-bit access size in the byte-lane decoder.
   localparam HSIZE_BYTE = HSIZE_B8;

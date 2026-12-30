@@ -40,9 +40,9 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.pu_riscv_bu_unit_types_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_bu_unit_types_pkg.all;
 
 -- Drive and sample the bu DUT directly at RV32 or RV64.
 entity pu_riscv_bu_unit_testbench is
@@ -73,31 +73,31 @@ architecture test of pu_riscv_bu_unit_testbench is
   signal clk           : std_logic;
   signal ex_stall      : std_logic;
   signal st_flush      : std_logic;
-  signal id_pc         : std_logic_vector(XLEN-1 downto 0);
+  signal id_pc         : std_logic_vector(XLEN - 1 downto 0);
   signal id_bp_predict : std_logic_vector(1 downto 0);
   signal id_bubble     : std_logic;
-  signal id_instr      : std_logic_vector(ILEN-1 downto 0);
-  signal id_exception  : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-  signal ex_exception  : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-  signal mem_exception : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-  signal wb_exception  : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-  signal op_a          : std_logic_vector(XLEN-1 downto 0);
-  signal op_b          : std_logic_vector(XLEN-1 downto 0);
+  signal id_instr      : std_logic_vector(ILEN - 1 downto 0);
+  signal id_exception  : std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+  signal ex_exception  : std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+  signal mem_exception : std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+  signal wb_exception  : std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+  signal op_a          : std_logic_vector(XLEN - 1 downto 0);
+  signal op_b          : std_logic_vector(XLEN - 1 downto 0);
   signal du_stall      : std_logic;
   signal du_flush      : std_logic;
   signal du_we_pc      : std_logic;
-  signal du_dato       : std_logic_vector(XLEN-1 downto 0);
+  signal du_dato       : std_logic_vector(XLEN - 1 downto 0);
   signal du_ie         : std_logic_vector(31 downto 0);
 
   -- Sample only the component outputs.
-  signal bu_nxt_pc     : std_logic_vector(XLEN-1 downto 0);
+  signal bu_nxt_pc     : std_logic_vector(XLEN - 1 downto 0);
   signal bu_flush      : std_logic;
   signal bu_cacheflush : std_logic;
   signal bu_bp_predict : std_logic_vector(1 downto 0);
-  signal bu_bp_history : std_logic_vector(BP_GLOBAL_BITS-1 downto 0);
+  signal bu_bp_history : std_logic_vector(BP_GLOBAL_BITS - 1 downto 0);
   signal bu_bp_btaken  : std_logic;
   signal bu_bp_update  : std_logic;
-  signal bu_exception  : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
+  signal bu_exception  : std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
 
   ------------------------------------------------------------------------------
   -- Functions
@@ -115,16 +115,17 @@ architecture test of pu_riscv_bu_unit_testbench is
       7 => x"0000000000000000",  -- bu_bp_history
       8 => x"0000000000000000",  -- bu_flush
       9 => x"0000000000000003",  -- bu_bp_predict
-      10 => x"0000000000000001",  -- bu_bp_history
-      11 => x"0000000000000000",  -- bu_bp_btaken
-      12 => x"0000000000001204",  -- bu_nxt_pc
-      13 => x"0000000000000001",  -- bu_flush
-      14 => x"0000000000000003",  -- bu_bp_history
-      15 => x"0000000000002402",  -- bu_nxt_pc
-      16 => x"0000000000000000",  -- bu_bp_update
+      10 => x"0000000000000001", -- bu_bp_history
+      11 => x"0000000000000000", -- bu_bp_btaken
+      12 => x"0000000000001204", -- bu_nxt_pc
+      13 => x"0000000000000001", -- bu_flush
+      14 => x"0000000000000003", -- bu_bp_history
+      15 => x"0000000000002402", -- bu_nxt_pc
+      16 => x"0000000000000000", -- bu_bp_update
       17 => x"0000000000000001"  -- bu_flush
     );
   end function expected_rv32;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -182,13 +183,12 @@ begin
 
   -- Own the stimulus, completed samples and expected sequence selection.
   p_verify : process
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- The monitor must supply exactly one value for every oracle entry.
     variable observed : expected_array_t(1 to 17);
-    variable count    : natural                   := 0;
+    variable count    : natural := 0;
 
     ----------------------------------------------------------------------------
     -- Procedures
@@ -206,35 +206,35 @@ begin
     -- Apply directed transactions and capture responses after settling.
     procedure exercise is
     begin
-      rstn <= '0';
-      clk <= '0';
-      ex_stall <= '0';
-      st_flush <= '0';
-      id_pc <= (others => '0');
+      rstn          <= '0';
+      clk           <= '0';
+      ex_stall      <= '0';
+      st_flush      <= '0';
+      id_pc         <= (others => '0');
       id_bp_predict <= (others => '0');
-      id_bubble <= '0';
-      id_instr <= (others => '0');
-      id_exception <= (others => '0');
-      ex_exception <= (others => '0');
+      id_bubble     <= '0';
+      id_instr      <= (others => '0');
+      id_exception  <= (others => '0');
+      ex_exception  <= (others => '0');
       mem_exception <= (others => '0');
-      wb_exception <= (others => '0');
-      op_a <= (others => '0');
-      op_b <= (others => '0');
-      du_stall <= '0';
-      du_flush <= '0';
-      du_we_pc <= '0';
-      du_dato <= (others => '0');
-      du_ie <= (others => '0');
+      wb_exception  <= (others => '0');
+      op_a          <= (others => '0');
+      op_b          <= (others => '0');
+      du_stall      <= '0';
+      du_flush      <= '0';
+      du_we_pc      <= '0';
+      du_dato       <= (others => '0');
+      du_ie         <= (others => '0');
       tick;
       tick;
-      rstn <= '1';
+      rstn          <= '1';
       wait for 1 ns;
 
       -- BEQ x1,x2,+8 with a predicted fall-through must redirect on equality.
       id_instr <= std_logic_vector(to_unsigned(16#208463#, ILEN));
-      id_pc <= std_logic_vector(to_unsigned(16#1200#, XLEN));
-      op_a <= std_logic_vector(to_unsigned(7, XLEN));
-      op_b <= std_logic_vector(to_unsigned(7, XLEN));
+      id_pc    <= std_logic_vector(to_unsigned(16#1200#, XLEN));
+      op_a     <= std_logic_vector(to_unsigned(7, XLEN));
+      op_b     <= std_logic_vector(to_unsigned(7, XLEN));
       tick;
       monitor(bu_bp_update, observed, count);
       monitor(bu_bp_btaken, observed, count);
@@ -261,13 +261,17 @@ begin
 
       -- JALR clears the low address bit and bypasses branch prediction.
       id_instr <= std_logic_vector(to_unsigned(16#3080E7#, ILEN));
-      op_a <= std_logic_vector(to_unsigned(16#2400#, XLEN));
-      op_b <= std_logic_vector(to_unsigned(3, XLEN));
+      op_a     <= std_logic_vector(to_unsigned(16#2400#, XLEN));
+      op_b     <= std_logic_vector(to_unsigned(3, XLEN));
       tick;
       monitor(bu_nxt_pc, observed, count);
       monitor(bu_bp_update, observed, count);
       monitor(bu_flush, observed, count);
     end procedure exercise;
+
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
     exercise;
     if XLEN = 32 then
@@ -280,4 +284,5 @@ begin
     std.env.finish;
     wait;
   end process p_verify;
+
 end architecture test;

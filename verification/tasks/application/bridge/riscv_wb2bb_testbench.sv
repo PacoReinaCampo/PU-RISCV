@@ -41,30 +41,35 @@ module riscv_wb2bb_testbench #(
   //////////////////////////////////////////////////////////////////////////////
   // Signals
   //////////////////////////////////////////////////////////////////////////////
+  // Track only transfers that reached the end of response and drain checks.
+  integer       completed_transfers = 0;
+  // Index by {write_en, failed, partial} to detect missing or repeated scenarios.
+  logic   [7:0] checked_scenarios = '0;
+
   // Start in reset and drive only the request and response inputs of the bridge.
   logic               clk = 1'b0;
   logic               rst_l = 1'b0;
-  logic [ XLEN - 1:0] wb_adr_i = '0;
-  logic [ XLEN - 1:0] wb_dat_i = '0;
-  logic [LANES - 1:0] wb_sel_i = '0;
-  logic               wb_we_i = 1'b0;
   logic               wb_cyc_i = 1'b0;
   logic               wb_stb_i = 1'b0;
+  logic               wb_we_i = 1'b0;
+  logic [ XLEN - 1:0] wb_adr_i = '0;
+  logic [LANES - 1:0] wb_sel_i = '0;
   logic [        2:0] wb_cti_i = '0;
   logic [        1:0] wb_bte_i = '0;
+  logic [ XLEN - 1:0] wb_dat_i = '0;
   logic [ XLEN - 1:0] wb_dat_o;
   logic               wb_ack_o;
   logic               wb_err_o;
   logic [        2:0] wb_rty_o;
   logic               req_valid;
-  logic               rsp_ready;
-  logic [ XLEN - 1:0] req_addr;
-  logic               rsp_valid = 1'b0;
-  logic               req_write;
-  logic [LANES - 1:0] req_strb;
-  logic [ XLEN - 1:0] req_wdata;
-  logic [ XLEN - 1:0] rsp_rdata = '0;
   logic               req_ready = 1'b0;
+  logic               req_write;
+  logic [ XLEN - 1:0] req_addr;
+  logic [ XLEN - 1:0] req_wdata;
+  logic [LANES - 1:0] req_strb;
+  logic               rsp_valid = 1'b0;
+  logic               rsp_ready;
+  logic [ XLEN - 1:0] rsp_rdata = '0;
   logic               rsp_error = 1'b0;
 
   //////////////////////////////////////////////////////////////////////////////
@@ -101,102 +106,8 @@ module riscv_wb2bb_testbench #(
     .rsp_error(rsp_error)
   );
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Tasks
-  //////////////////////////////////////////////////////////////////////////////
-  // Drive requests while the clock is low and sample after all registered updates.
-  task automatic tick;
-    #5 clk = 1'b1;
-    #5 clk = 1'b0;
-  endtask
-
-  // One outstanding request, a stalled destination and exactly one response.
-  task automatic transfer(input logic write_en,  // Set for writes and clear for reads.
-                          input logic failed,  // Inject a downstream error response.
-                          input logic partial);  // Select just the most significant byte lane.
-    // Derive enabled bytes independently of the outgoing bus mask.
-    logic [LANES - 1:0] mask;
-    mask = ALL_LANES;
-    if (partial) begin
-      mask = LAST_LANE;
-    end
-    // Issue the upstream request with a nonzero tag where supported.
-    wb_adr_i = TEST_ADDR;
-    wb_cyc_i = 1'b1;
-    wb_stb_i = 1'b1;
-    wb_we_i  = write_en;
-    wb_sel_i = mask;
-    wb_dat_i = WRITE_DATA;
-    tick();
-    // Check payload and control on consecutive cycles under backpressure.
-    repeat (2) begin
-      if (wb_ack_o !== 1'b0) begin
-        $fatal(1, "riscv_wb2bb mismatch on wb_ack_o");
-      end
-      if (wb_err_o !== 1'b0) begin
-        $fatal(1, "riscv_wb2bb mismatch on wb_err_o");
-      end
-      if (req_valid !== 1'b1) begin
-        $fatal(1, "riscv_wb2bb mismatch on req_valid");
-      end
-      if (req_addr !== TEST_ADDR) begin
-        $fatal(1, "riscv_wb2bb mismatch on req_addr");
-      end
-      if (req_write !== write_en) begin
-        $fatal(1, "riscv_wb2bb mismatch on req_write");
-      end
-      if (req_strb !== (write_en ? mask : '0)) begin
-        $fatal(1, "riscv_wb2bb mismatch on req_strb");
-      end
-      if (write_en) begin
-        if (req_wdata !== WRITE_DATA) begin
-          $fatal(1, "riscv_wb2bb mismatch on req_wdata");
-        end
-      end
-      tick();
-    end
-    req_ready = 1'b1;
-    tick();
-    req_ready = 1'b0;
-    if (req_valid !== 1'b0) begin
-      $fatal(1, "riscv_wb2bb mismatch on req_valid");
-    end
-    if (rsp_ready !== 1'b1) begin
-      $fatal(1, "riscv_wb2bb mismatch on rsp_ready");
-    end
-    rsp_valid = 1'b1;
-    rsp_error = failed;
-    rsp_rdata = READ_DATA;
-    tick();
-    rsp_valid = 1'b0;
-    // Check response identity, data and error propagation before consuming it.
-    if (wb_ack_o !== !failed) begin
-      $fatal(1, "riscv_wb2bb mismatch on wb_ack_o");
-    end
-    if (wb_err_o !== failed) begin
-      $fatal(1, "riscv_wb2bb mismatch on wb_err_o");
-    end
-    if (wb_rty_o !== 3'd0) begin
-      $fatal(1, "riscv_wb2bb mismatch on wb_rty_o");
-    end
-    if (!write_en && !failed) begin
-      if (wb_dat_o !== READ_DATA) begin
-        $fatal(1, "riscv_wb2bb mismatch on wb_dat_o");
-      end
-    end
-    tick();
-    wb_cyc_i = 1'b0;
-    wb_stb_i = 1'b0;
-    if (wb_ack_o !== 1'b0) begin
-      $fatal(1, "riscv_wb2bb mismatch on wb_ack_o");
-    end
-    if (wb_err_o !== 1'b0) begin
-      $fatal(1, "riscv_wb2bb mismatch on wb_err_o");
-    end
-    if (req_valid !== 1'b0) begin
-      $fatal(1, "riscv_wb2bb mismatch on req_valid");
-    end
-  endtask
+  // Attach only the local bridge tasks to this instance.
+  `include "riscv_wb2bb_support.svh"
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
@@ -215,7 +126,11 @@ module riscv_wb2bb_testbench #(
     transfer(1'b0, 1'b1, 1'b0);
     transfer(1'b1, 1'b1, 1'b0);
     tick();
-    $display("PASS riscv_wb2bb_testbench XLEN=%0d transactions=5", XLEN);
+    // Require successful read, full and partial writes, and both error responses.
+    if (completed_transfers !== 5 || checked_scenarios !== 8'h75) begin
+      $fatal(1, "Incomplete bridge coverage: transactions=%0d scenarios=%b", completed_transfers, checked_scenarios);
+    end
+    $display("PASS riscv_wb2bb_testbench XLEN=%0d transactions=%0d", XLEN, completed_transfers);
     $finish;
   end
 endmodule

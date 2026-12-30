@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              TileLink SystemVerilog package                                //
-//                                                                            //
+//              TileLink Bus Interface                                        //
 ////////////////////////////////////////////////////////////////////////////////
 
 // Copyright (c) 2017-2018 by the author(s)
@@ -44,40 +44,40 @@ package peripheral_tl_verilog_pkg;
   // Constants
   //////////////////////////////////////////////////////////////////////////////
   // BIU Constants Package
-  localparam BYTE = 3'b000;
-  localparam HWORD = 3'b001;
-  localparam WORD = 3'b010;
-  localparam DWORD = 3'b011;
-  localparam QWORD = 3'b100;
-  localparam UNDEF_SIZE = 3'bxxx;
+  localparam TL_BYTE = 3'b000;
+  localparam TL_HWORD = 3'b001;
+  localparam TL_WORD = 3'b010;
+  localparam TL_DWORD = 3'b011;
+  localparam TL_QWORD = 3'b100;
+  localparam TL_UNDEF_SIZE = 3'bxxx;
 
   // Single and multibeat transfer encodings.
-  localparam SINGLE = 3'b000;
-  localparam INCR = 3'b001;
-  localparam WRAP4 = 3'b010;
-  localparam INCR4 = 3'b011;
-  localparam WRAP8 = 3'b100;
-  localparam INCR8 = 3'b101;
-  localparam WRAP16 = 3'b110;
-  localparam INCR16 = 3'b111;
-  localparam UNDEF_BURST = 3'bxxx;
+  localparam TL_SINGLE = 3'b000;
+  localparam TL_INCR = 3'b001;
+  localparam TL_WRAP4 = 3'b010;
+  localparam TL_INCR4 = 3'b011;
+  localparam TL_WRAP8 = 3'b100;
+  localparam TL_INCR8 = 3'b101;
+  localparam TL_WRAP16 = 3'b110;
+  localparam TL_INCR16 = 3'b111;
+  localparam TL_UNDEF_BURST = 3'bxxx;
 
   // Enumeration Codes
-  localparam PROT_INSTRUCTION = 3'b000;
-  localparam PROT_DATA = 3'b001;
-  localparam PROT_USER = 3'b000;
-  localparam PROT_PRIVILEGED = 3'b010;
-  localparam PROT_NONCACHEABLE = 3'b000;
-  localparam PROT_CACHEABLE = 3'b100;
+  localparam TL_PROT_INSTRUCTION = 3'b000;
+  localparam TL_PROT_DATA = 3'b001;
+  localparam TL_PROT_USER = 3'b000;
+  localparam TL_PROT_PRIVILEGED = 3'b010;
+  localparam TL_PROT_NONCACHEABLE = 3'b000;
+  localparam TL_PROT_CACHEABLE = 3'b100;
 
   // Complex Enumerations
-  localparam NONCACHEABLE_USER_INSTRUCTION = 3'b000;
-  localparam NONCACHEABLE_USER_DATA = 3'b001;
-  localparam NONCACHEABLE_PRIVILEGED_INSTRUCTION = 3'b010;
-  localparam NONCACHEABLE_PRIVILEGED_DATA = 3'b011;
-  localparam CACHEABLE_USER_INSTRUCTION = 3'b100;
-  localparam CACHEABLE_USER_DATA = 3'b101;
-  localparam CACHEABLE_PRIVILEGED_INSTRUCTION = 3'b110;
-  localparam CACHEABLE_PRIVILEGED_DATA = 3'b111;
+  localparam TL_NONCACHEABLE_USER_INSTRUCTION = 3'b000;
+  localparam TL_NONCACHEABLE_USER_DATA = 3'b001;
+  localparam TL_NONCACHEABLE_PRIVILEGED_INSTRUCTION = 3'b010;
+  localparam TL_NONCACHEABLE_PRIVILEGED_DATA = 3'b011;
+  localparam TL_CACHEABLE_USER_INSTRUCTION = 3'b100;
+  localparam TL_CACHEABLE_USER_DATA = 3'b101;
+  localparam TL_CACHEABLE_PRIVILEGED_INSTRUCTION = 3'b110;
+  localparam TL_CACHEABLE_PRIVILEGED_DATA = 3'b111;
 
 endpackage

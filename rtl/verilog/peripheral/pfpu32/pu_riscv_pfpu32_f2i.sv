@@ -48,6 +48,9 @@ package pu_riscv_pfpu32_f2i_pkg;
   function automatic [31:0] fp_word_limit(input logic negative,  // Select the negative saturation limit.
                                           input logic is_unsigned  // Select unsigned integer semantics.
                                             );
+    ////////////////////////////////////////////////////////////////////////////
+    // Body
+    ////////////////////////////////////////////////////////////////////////////
     if (is_unsigned) begin
       fp_word_limit = negative ? 32'b0 : 32'hffff_ffff;
     end else begin

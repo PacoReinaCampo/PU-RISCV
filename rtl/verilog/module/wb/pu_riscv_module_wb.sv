@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              Processor integration module                                  //
-//              Wishbone bus interface                                        //
+//              WishBone B4 Bus Interface                                     //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -103,39 +103,42 @@ module pu_riscv_module_wb #(
   // Instruction fetch parcel width in bits.
   parameter PARCEL_SIZE = 32
 ) (
-  // Active-low reset for the bus interface.
-  input HRESETn,
-  // Clock for the processor and memory links.
-  input HCLK,
+  // Rising bus clock and asynchronous active-low reset.
+  input hclk,
+  input hresetn,
 
   // Physical memory attributes and region boundaries.
   input wire [PMA_CNT-1:0][    13:0] pma_cfg_i,
   input wire [PMA_CNT-1:0][XLEN-1:0] pma_adr_i,
 
-  // WB interfaces
-  output [PLEN         -1:0] wb_ins_adr_o,
-  output [XLEN         -1:0] wb_ins_dat_o,
-  output [       XLEN/8-1:0] wb_ins_sel_o,
-  output                     wb_ins_we_o,
+  // Instruction WishBone control and address.
   output                     wb_ins_cyc_o,
   output                     wb_ins_stb_o,
+  output                     wb_ins_we_o,
+  output [PLEN         -1:0] wb_ins_adr_o,
+  output [       XLEN/8-1:0] wb_ins_sel_o,
   output [              2:0] wb_ins_cti_o,
   output [              1:0] wb_ins_bte_o,
+  // Instruction WishBone data.
   input  [XLEN         -1:0] wb_ins_dat_i,
+  output [XLEN         -1:0] wb_ins_dat_o,
+  // Instruction WishBone termination and flow control.
   input                      wb_ins_ack_i,
   input                      wb_ins_err_i,
   input  [              2:0] wb_ins_rty_i,
 
-  // Data port transfer signals.
-  output [PLEN         -1:0] wb_dat_adr_o,
-  output [XLEN         -1:0] wb_dat_dat_o,
-  output [       XLEN/8-1:0] wb_dat_sel_o,
-  output                     wb_dat_we_o,
-  output                     wb_dat_stb_o,
+  // Data WishBone control and address.
   output                     wb_dat_cyc_o,
+  output                     wb_dat_stb_o,
+  output                     wb_dat_we_o,
+  output [PLEN         -1:0] wb_dat_adr_o,
+  output [       XLEN/8-1:0] wb_dat_sel_o,
   output [              2:0] wb_dat_cti_o,
   output [              1:0] wb_dat_bte_o,
+  // Data WishBone data.
   input  [XLEN         -1:0] wb_dat_dat_i,
+  output [XLEN         -1:0] wb_dat_dat_o,
+  // Data WishBone termination and flow control.
   input                      wb_dat_ack_i,
   input                      wb_dat_err_i,
   input  [              2:0] wb_dat_rty_i,
@@ -218,9 +221,9 @@ module pu_riscv_module_wb #(
     .HARTID(HARTID),
 
     .PARCEL_SIZE(PARCEL_SIZE)
-  ) pu (
-    .HRESETn(HRESETn),
-    .HCLK   (HCLK),
+  ) u_pu (
+    .hresetn(hresetn),
+    .hclk   (hclk),
 
     .pma_cfg_i(pma_cfg_i),
     .pma_adr_i(pma_adr_i),

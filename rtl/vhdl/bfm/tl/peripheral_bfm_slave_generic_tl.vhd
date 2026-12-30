@@ -11,7 +11,7 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Bus functional model for the generic slave                    --
---              TileLink interface                                            --
+--              TileLink Bus Interface                                        --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -40,8 +40,8 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- TileLink UL memory for single-beat Get, PutFullData and PutPartialData.
 entity peripheral_bfm_slave_generic_tl is
@@ -53,29 +53,31 @@ entity peripheral_bfm_slave_generic_tl is
     AXI_ID_WIDTH : positive := 10
   );
   port (
-    -- Clock, reset and bus signals.
-    hclk         : in  std_logic;
-    hreset_n     : in  std_logic;
-    tl_a_valid   : in  std_logic;
-    tl_a_ready   : out std_logic;
-    tl_a_opcode  : in  std_logic_vector(2 downto 0);
-    tl_a_param   : in  std_logic_vector(2 downto 0);
-    tl_a_size    : in  std_logic_vector(2 downto 0);
-    tl_a_source  : in  std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-    tl_a_address : in  std_logic_vector(PLEN - 1 downto 0);
-    tl_a_mask    : in  std_logic_vector(XLEN / 8 - 1 downto 0);
-    tl_a_data    : in  std_logic_vector(XLEN - 1 downto 0);
-    tl_a_corrupt : in  std_logic;
-    tl_d_valid   : out std_logic;
-    tl_d_ready   : in  std_logic;
-    tl_d_opcode  : out std_logic_vector(2 downto 0);
-    tl_d_param   : out std_logic_vector(1 downto 0);
-    tl_d_size    : out std_logic_vector(2 downto 0);
-    tl_d_source  : out std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-    tl_d_sink    : out std_logic;
-    tl_d_denied  : out std_logic;
-    tl_d_data    : out std_logic_vector(XLEN - 1 downto 0);
-    tl_d_corrupt : out std_logic
+    -- Rising bus clock and asynchronous active-low reset.
+    hclk     : in    std_logic;
+    hreset_n : in    std_logic;
+    -- TileLink request a.
+    tl_a_valid   : in    std_logic;
+    tl_a_ready   : out   std_logic;
+    tl_a_opcode  : in    std_logic_vector(2 downto 0);
+    tl_a_param   : in    std_logic_vector(2 downto 0);
+    tl_a_size    : in    std_logic_vector(2 downto 0);
+    tl_a_source  : in    std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    tl_a_address : in    std_logic_vector(PLEN - 1 downto 0);
+    tl_a_mask    : in    std_logic_vector(XLEN / 8 - 1 downto 0);
+    tl_a_data    : in    std_logic_vector(XLEN - 1 downto 0);
+    tl_a_corrupt : in    std_logic;
+    -- TileLink response d.
+    tl_d_valid   : out   std_logic;
+    tl_d_ready   : in    std_logic;
+    tl_d_opcode  : out   std_logic_vector(2 downto 0);
+    tl_d_param   : out   std_logic_vector(1 downto 0);
+    tl_d_size    : out   std_logic_vector(2 downto 0);
+    tl_d_source  : out   std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    tl_d_sink    : out   std_logic;
+    tl_d_denied  : out   std_logic;
+    tl_d_data    : out   std_logic_vector(XLEN - 1 downto 0);
+    tl_d_corrupt : out   std_logic
   );
 end entity peripheral_bfm_slave_generic_tl;
 
@@ -92,10 +94,15 @@ architecture rtl of peripheral_bfm_slave_generic_tl is
   -- Types
   ------------------------------------------------------------------------------
   -- Derive the word width from the data port.
+
   subtype word_t is std_logic_vector(XLEN - 1 downto 0);
+
   -- Index memory by word after removing the byte offset.
+
   type memory_t is array (0 to MEMORY_DEPTH - 1) of word_t;
+
   -- Generate the little-endian lanes for a naturally aligned transfer.
+
   subtype mask_t is std_logic_vector(LANES - 1 downto 0);
 
   ------------------------------------------------------------------------------
@@ -117,7 +124,7 @@ architecture rtl of peripheral_bfm_slave_generic_tl is
   -- Functions
   ------------------------------------------------------------------------------
   -- Return a sentinel for invalid addresses before any integer conversion.
-  function decode(
+  function decode (
     -- Byte address of the transfer.
     address : std_logic_vector
   ) return natural is
@@ -138,7 +145,7 @@ architecture rtl of peripheral_bfm_slave_generic_tl is
   end function decode;
 
   -- Return an empty mask for a misaligned or out-of-range request.
-  function byte_mask(
+  function byte_mask (
     -- Byte address and encoded transfer size.
     address : std_logic_vector;
     size    : std_logic_vector
@@ -147,14 +154,14 @@ architecture rtl of peripheral_bfm_slave_generic_tl is
     -- Variables
     ----------------------------------------------------------------------------
     -- Select the bytes covered by the current transfer.
-    variable enables : mask_t   := (others => '0');
+    variable enables : mask_t := (others => '0');
     variable offset  : natural;
     variable count   : positive;
   begin
     if decode(address) = MEMORY_DEPTH or is_x(size) then
       return enables;
     end if;
-    count := to_integer(shift_left(to_unsigned(1, 8), to_integer(unsigned(size))));
+    count  := to_integer(shift_left(to_unsigned(1, 8), to_integer(unsigned(size))));
     offset := to_integer(unsigned(address)) mod LANES;
     if count <= LANES and (unsigned(address) and to_unsigned(count - 1, address'length)) = 0 then
       for lane in enables'range loop
@@ -165,6 +172,7 @@ architecture rtl of peripheral_bfm_slave_generic_tl is
     end if;
     return enables;
   end function byte_mask;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -174,12 +182,11 @@ begin
 
   -- The D response owns its source ID until accepted.
   tl_a_ready <= hreset_n and not tl_d_valid;
-  tl_d_sink <= '0';
+  tl_d_sink  <= '0';
   tl_d_param <= "00";
 
   -- Reject malformed requests before any byte write.
   p_respond : process (hclk, hreset_n)
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
@@ -189,18 +196,18 @@ begin
     variable valid_request : boolean;
   begin
     if hreset_n = '0' then
-      memory <= (others => (others => '0'));
-      tl_d_valid <= '0';
-      tl_d_size <= (others => '0');
-      tl_d_source <= (others => '0');
-      tl_d_data <= (others => '0');
-      tl_d_denied <= '0';
+      memory       <= (others => (others => '0'));
+      tl_d_valid   <= '0';
+      tl_d_size    <= (others => '0');
+      tl_d_source  <= (others => '0');
+      tl_d_data    <= (others => '0');
+      tl_d_denied  <= '0';
       tl_d_corrupt <= '0';
-      tl_d_opcode <= "000";
+      tl_d_opcode  <= "000";
     elsif rising_edge(hclk) then
       if tl_a_valid = '1' and tl_a_ready = '1' then
-        word_index := decode(tl_a_address);
-        expected := byte_mask(tl_a_address, tl_a_size);
+        word_index    := decode(tl_a_address);
+        expected      := byte_mask(tl_a_address, tl_a_size);
         valid_request := expected /= EMPTY_MASK and tl_a_corrupt = '0' and tl_a_param = "000";
         if tl_a_opcode = OPCODE_PUT_PARTIAL then
           valid_request := valid_request and not is_x(tl_a_mask) and (tl_a_mask and expected) = tl_a_mask;
@@ -209,13 +216,13 @@ begin
                            and tl_a_mask = expected;
         end if;
 
-        tl_d_valid <= '1';
-        tl_d_size <= tl_a_size;
-        tl_d_source <= tl_a_source;
-        tl_d_denied <= '0';
+        tl_d_valid   <= '1';
+        tl_d_size    <= tl_a_size;
+        tl_d_source  <= tl_a_source;
+        tl_d_denied  <= '0';
         tl_d_corrupt <= '0';
-        tl_d_opcode <= "000";
-        tl_d_data <= (others => '0');
+        tl_d_opcode  <= "000";
+        tl_d_data    <= (others => '0');
         if tl_a_opcode = OPCODE_GET then
           tl_d_opcode <= "001";
         end if;
@@ -238,4 +245,5 @@ begin
       end if;
     end if;
   end process p_respond;
+
 end architecture rtl;

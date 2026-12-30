@@ -170,7 +170,12 @@ module pu_riscv_mux #(
   logic                     pending_req;
   logic [$clog2(PORTS)-1:0] pending_port;
   logic [$clog2(PORTS)-1:0] selected_port;
-  logic [              2:0] pending_size;
+  // Singles can occupy both registered phases of the AHB adapter.
+  logic [              1:0] single_count;
+  logic                     single_done;
+  logic                     single_grant;
+  logic                     owner_available;
+  logic                     same_owner;
 
   // Number of transfers pending in the current burst.
   logic [3:0] pending_burst_cnt;
@@ -183,12 +188,30 @@ module pu_riscv_mux #(
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
-  assign pending_req       = busor(biu_req_i);
+
   assign pending_port      = port_select(biu_req_i);
-  assign pending_size      = biu_size_i[pending_port];
   assign pending_burst_cnt = biu_type2cnt(biu_type_i[pending_port]);
 
-  // Access Statemachine
+  // Drain older responses before changing owner or starting a burst.
+  // A new grant may coincide with the previous owner's last response.
+  assign single_done     = (|single_count) && (biu_ack_i || biu_err_i);
+  assign owner_available = (single_count == 0) || ((single_count == 1) && single_done);
+  assign same_owner      = (pending_port == selected_port) && !(|pending_burst_cnt);
+  assign pending_req     = busor(biu_req_i) && (owner_available || (same_owner && ((single_count < 2) || single_done)));
+  assign single_grant    = biu_req_o && biu_req_ack_i && !(|pending_burst_cnt);
+
+  // Count accepted single transfers until the corresponding data or error phase.
+  always @(posedge clk_i, negedge rst_ni) begin : p_track_singles
+    if (!rst_ni) begin
+      single_count <= '0;
+    end else if (single_grant && !single_done) begin
+      single_count <= single_count + 1'b1;
+    end else if (single_done && !single_grant) begin
+      single_count <= single_count - 1'b1;
+    end
+  end
+
+  // Keep the response owner stable throughout a burst.
   always @(posedge clk_i, negedge rst_ni) begin : p_fsm_state
     if (!rst_ni) begin
       fsm_state     <= IDLE;
@@ -202,7 +225,7 @@ module pu_riscv_mux #(
             burst_cnt     <= pending_burst_cnt;
             selected_port <= pending_port;
           end else if (pending_req && biu_req_ack_i) begin
-            // Retain the single-transfer owner until another request arrives.
+            // Latch the owner only on an accepted address phase.
             selected_port <= pending_port;
           end
         end
@@ -280,7 +303,7 @@ module pu_riscv_mux #(
   generate
     // Return the bus response to the selected port.
     for (p = 0; p < PORTS; p = p + 1) begin : gen_decode_ports
-      assign biu_req_ack_o[p] = (p == pending_port) ? biu_req_ack_i : 1'b0;
+      assign biu_req_ack_o[p] = (p == pending_port) ? biu_req_ack_i & biu_req_o : 1'b0;
       assign biu_d_ack_o[p]   = (p == selected_port) ? biu_d_ack_i : 1'b0;
       assign biu_adro_o[p]    = biu_adro_i;
       assign biu_q_o[p]       = biu_q_i;

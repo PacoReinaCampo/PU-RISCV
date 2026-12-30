@@ -39,12 +39,11 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use ieee.math_real.all;
-
-use work.pu_riscv_vhdl_pkg.all;
-use work.vhdl_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use ieee.math_real.all;
+  use work.pu_riscv_vhdl_pkg.all;
+  use work.vhdl_pkg.all;
 
 -- Arithmetic, logic and control register operations.
 entity pu_riscv_alu is
@@ -53,39 +52,39 @@ entity pu_riscv_alu is
     XLEN    : integer   := 64;
     ILEN    : integer   := 64;
     HAS_RVC : std_logic := '1'
-    );
+  );
   port (
     -- Reset and clock connections.
-    rstn : in std_logic;
-    clk  : in std_logic;
+    rstn : in    std_logic;
+    clk  : in    std_logic;
 
     -- Execution stage backpressure.
-    ex_stall : in std_logic;
+    ex_stall : in    std_logic;
 
     -- Program counter
-    id_pc : in std_logic_vector(XLEN-1 downto 0);
+    id_pc : in    std_logic_vector(XLEN - 1 downto 0);
 
     -- Decode validity and instruction data.
-    id_bubble : in std_logic;
-    id_instr  : in std_logic_vector(ILEN-1 downto 0);
+    id_bubble : in    std_logic;
+    id_instr  : in    std_logic_vector(ILEN - 1 downto 0);
 
     -- Execution operand values.
-    opa : in std_logic_vector(XLEN-1 downto 0);
-    opb : in std_logic_vector(XLEN-1 downto 0);
+    opa : in    std_logic_vector(XLEN - 1 downto 0);
+    opb : in    std_logic_vector(XLEN - 1 downto 0);
 
     -- to WB
-    alu_bubble : out std_logic;
-    alu_r      : out std_logic_vector(XLEN-1 downto 0);
+    alu_bubble : out   std_logic;
+    alu_r      : out   std_logic_vector(XLEN - 1 downto 0);
 
     -- To State
-    ex_csr_reg  : out std_logic_vector(11 downto 0);
-    ex_csr_wval : out std_logic_vector(XLEN-1 downto 0);
-    ex_csr_we   : out std_logic;
+    ex_csr_reg  : out   std_logic_vector(11 downto 0);
+    ex_csr_wval : out   std_logic_vector(XLEN - 1 downto 0);
+    ex_csr_we   : out   std_logic;
 
     -- From State
-    st_csr_rval : in std_logic_vector(XLEN-1 downto 0);
-    st_xlen     : in std_logic_vector(1 downto 0)
-    );
+    st_csr_rval : in    std_logic_vector(XLEN - 1 downto 0);
+    st_xlen     : in    std_logic_vector(1 downto 0)
+  );
 end pu_riscv_alu;
 
 -- Select an arithmetic result or forward a control register access.
@@ -98,16 +97,16 @@ architecture rtl of pu_riscv_alu is
     -- Input operand for arithmetic conversion.
     operand : std_logic_vector(31 downto 0)
 
-    ) return std_logic_vector is
+  ) return std_logic_vector is
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- Operand sign for the arithmetic result.
     variable sign          : std_logic;
-    variable sext32_return : std_logic_vector (XLEN-1 downto 0);
+    variable sext32_return : std_logic_vector(XLEN - 1 downto 0);
   begin
     sign          := operand(31);
-    sext32_return := ((XLEN-1 downto 31 => sign) & operand(30 downto 0));
+    sext32_return := ((XLEN - 1 downto 31 => sign) & operand(30 downto 0));
     return sext32_return;
   end sext32;
 
@@ -131,13 +130,13 @@ architecture rtl of pu_riscv_alu is
   -- Operand generation
   signal opa32   : std_logic_vector(31 downto 0);
   signal opb32   : std_logic_vector(31 downto 0);
-  signal shamt   : std_logic_vector(SBITS-1 downto 0);
+  signal shamt   : std_logic_vector(SBITS - 1 downto 0);
   signal shamt32 : std_logic_vector(4 downto 0);
-  signal csri    : std_logic_vector(XLEN-1 downto 0);
+  signal csri    : std_logic_vector(XLEN - 1 downto 0);
 
   -- Shared operation classifier and combinational bit-manipulation result.
   signal bit_operation : bit_operation_t;
-  signal bit_result    : std_logic_vector(XLEN-1 downto 0);
+  signal bit_result    : std_logic_vector(XLEN - 1 downto 0);
 
 begin
   ------------------------------------------------------------------------------
@@ -153,7 +152,7 @@ begin
 
   opa32   <= opa(31 downto 0);
   opb32   <= opb(31 downto 0);
-  shamt   <= opb(SBITS-1 downto 0);
+  shamt   <= opb(SBITS - 1 downto 0);
   shamt32 <= opb(4 downto 0);
 
   -- Address generation and integer bit manipulation. Shift amounts come from
@@ -162,34 +161,33 @@ begin
 
   -- Select the bit manipulation result before the main ALU output multiplexer.
   p_bit_result : process (opa, opb, shamt, shamt32, bit_operation)
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- Use full-width operands for shifts and a double-width carry-less product.
-    variable a             : unsigned(XLEN-1 downto 0);
-    variable b             : unsigned(XLEN-1 downto 0);
-    variable word_unsigned : unsigned(XLEN-1 downto 0);
-    variable one_hot       : unsigned(XLEN-1 downto 0);
-    variable product       : unsigned(2*XLEN-1 downto 0);
-    variable result_value  : unsigned(XLEN-1 downto 0);
+    variable a             : unsigned(XLEN - 1 downto 0);
+    variable b             : unsigned(XLEN - 1 downto 0);
+    variable word_unsigned : unsigned(XLEN - 1 downto 0);
+    variable one_hot       : unsigned(XLEN - 1 downto 0);
+    variable product       : unsigned(2 * XLEN - 1 downto 0);
+    variable result_value  : unsigned(XLEN - 1 downto 0);
     variable count         : natural range 0 to XLEN;
-    variable amount        : natural range 0 to XLEN-1;
+    variable amount        : natural range 0 to XLEN - 1;
     variable word_amount   : natural range 0 to 31;
   begin
-    a := unsigned(opa);
-    b := unsigned(opb);
-    amount := 0;
+    a           := unsigned(opa);
+    b           := unsigned(opb);
+    amount      := 0;
     word_amount := 0;
     if bit_operation /= BM_NONE then
-      amount := to_integer(unsigned(shamt));
+      amount      := to_integer(unsigned(shamt));
       word_amount := to_integer(unsigned(shamt32));
     end if;
-    one_hot := shift_left(to_unsigned(1, XLEN), amount);
+    one_hot       := shift_left(to_unsigned(1, XLEN), amount);
     word_unsigned := resize(a(31 downto 0), XLEN);
-    product := (others => '0');
-    count := 0;
-    result_value := (others => '0');
+    product       := (others => '0');
+    count         := 0;
+    result_value  := (others => '0');
     case bit_operation is
       when BM_SH1ADD => result_value := shift_left(a, 1) + b;
       when BM_SH2ADD => result_value := shift_left(a, 2) + b;
@@ -204,12 +202,12 @@ begin
       when BM_XNOR => result_value := a xor not b;
       when BM_CLZ | BM_CTZ | BM_CPOP | BM_CLZW | BM_CTZW | BM_CPOPW =>
         -- Resetting the count on a set bit leaves the final run of zeroes.
-        for i in 0 to XLEN-1 loop
+        for i in 0 to XLEN - 1 loop
           case bit_operation is
             when BM_CLZ =>
               if a(i) = '1' then count := 0; else count := count + 1; end if;
             when BM_CTZ =>
-              if a(XLEN-1-i) = '1' then count := 0; else count := count + 1; end if;
+              if a(XLEN - 1 - i) = '1' then count := 0; else count := count + 1; end if;
             when BM_CPOP =>
               if a(i) = '1' then count := count + 1; end if;
             when BM_CLZW =>
@@ -218,7 +216,7 @@ begin
               end if;
             when BM_CTZW =>
               if i < 32 then
-                if a(31-i) = '1' then count := 0; else count := count + 1; end if;
+                if a(31 - i) = '1' then count := 0; else count := count + 1; end if;
               end if;
             when others =>
               if i < 32 and a(i) = '1' then count := count + 1; end if;
@@ -241,12 +239,12 @@ begin
       when BM_ROLW => result_value := unsigned(resize(signed(rotate_left(a(31 downto 0), word_amount)), XLEN));
       when BM_RORW => result_value := unsigned(resize(signed(rotate_right(a(31 downto 0), word_amount)), XLEN));
       when BM_ORC_B =>
-        for i in 0 to XLEN/8-1 loop
-          result_value(i*8+7 downto i*8) := (others => reduce_or(opa(i*8+7 downto i*8)));
+        for i in 0 to XLEN / 8 - 1 loop
+          result_value(i * 8 + 7 downto i * 8) := (others => reduce_or(opa(i * 8 + 7 downto i * 8)));
         end loop;
       when BM_REV8 =>
-        for i in 0 to XLEN/8-1 loop
-          result_value(i*8+7 downto i*8) := a(XLEN-1-i*8 downto XLEN-8-i*8);
+        for i in 0 to XLEN / 8 - 1 loop
+          result_value(i * 8 + 7 downto i * 8) := a(XLEN - 1 - i * 8 downto XLEN - 8 - i * 8);
         end loop;
       when BM_BCLR => result_value := a and not one_hot;
       when BM_BEXT => result_value(0) := a(amount);
@@ -254,13 +252,13 @@ begin
       when BM_BSET => result_value := a or one_hot;
       when BM_CLMUL | BM_CLMULH | BM_CLMULR =>
         -- Polynomial multiplication uses XOR for accumulation, with no carry.
-        for i in 0 to XLEN-1 loop
-          product := product xor (shift_left(resize(a, 2*XLEN), i) and (product'range => b(i)));
+        for i in 0 to XLEN - 1 loop
+          product := product xor (shift_left(resize(a, 2 * XLEN), i) and (product'range => b(i)));
         end loop;
         case bit_operation is
-          when BM_CLMUL => result_value := product(XLEN-1 downto 0);
-          when BM_CLMULH => result_value := product(2*XLEN-1 downto XLEN);
-          when others => result_value := product(2*XLEN-2 downto XLEN-1);
+          when BM_CLMUL => result_value := product(XLEN - 1 downto 0);
+          when BM_CLMULH => result_value := product(2 * XLEN - 1 downto XLEN);
+          when others => result_value := product(2 * XLEN - 2 downto XLEN - 1);
         end case;
       when BM_NONE => null;
     end case;
@@ -269,7 +267,6 @@ begin
 
   -- ALU operations
   p_compute_result : process (clk, rstn)
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
@@ -282,114 +279,114 @@ begin
       if (ex_stall = '0') then
         operations := xlen32 & func7 & func3 & opcode;
         if bit_operation /= BM_NONE then
-            alu_r <= bit_result;
+          alu_r <= bit_result;
         elsif instruction_matches(operations, LUI) then
-            -- actually just opB, but simplify encoding
-            alu_r <= std_logic_vector(unsigned(opa)+unsigned(opb));
+          -- actually just opB, but simplify encoding
+          alu_r <= std_logic_vector(unsigned(opa) + unsigned(opb));
         elsif instruction_matches(operations, AUIPC) then
-            alu_r <= std_logic_vector(unsigned(opa)+unsigned(opb));
+          alu_r <= std_logic_vector(unsigned(opa) + unsigned(opb));
         elsif instruction_matches(operations, JAL) or instruction_matches(operations, JALR) then
-            -- Expanded compressed jumps carry 01 in the low bits.
-            if has_rvc_s = '1' and id_instr(1 downto 0) = "01" then
-              alu_r <= std_logic_vector(unsigned(id_pc) + 2);
-            else
-              alu_r <= std_logic_vector(unsigned(id_pc) + 4);
-            end if;
-          -- logical operators
+          -- Expanded compressed jumps carry 01 in the low bits.
+          if has_rvc_s = '1' and id_instr(1 downto 0) = "01" then
+            alu_r <= std_logic_vector(unsigned(id_pc) + 2);
+          else
+            alu_r <= std_logic_vector(unsigned(id_pc) + 4);
+          end if;
+        -- logical operators
         elsif instruction_matches(operations, ADDI) then
-            alu_r <= std_logic_vector(unsigned(opa)+unsigned(opb));
+          alu_r <= std_logic_vector(unsigned(opa) + unsigned(opb));
         elsif instruction_matches(operations, ADDX) then
-            alu_r <= std_logic_vector(unsigned(opa)+unsigned(opb));
+          alu_r <= std_logic_vector(unsigned(opa) + unsigned(opb));
         elsif instruction_matches(operations, ADDIW) then
-            -- RV64
-            alu_r <= sext32(std_logic_vector(unsigned(opa32)+unsigned(opb32)));
+          -- RV64
+          alu_r <= sext32(std_logic_vector(unsigned(opa32) + unsigned(opb32)));
         elsif instruction_matches(operations, ADDW) then
-            -- RV64
-            alu_r <= sext32(std_logic_vector(unsigned(opa32)+unsigned(opb32)));
+          -- RV64
+          alu_r <= sext32(std_logic_vector(unsigned(opa32) + unsigned(opb32)));
         elsif instruction_matches(operations, SUBX) then
-            alu_r <= std_logic_vector(unsigned(opa)-unsigned(opb));
+          alu_r <= std_logic_vector(unsigned(opa) - unsigned(opb));
         elsif instruction_matches(operations, SUBW) then
-            -- RV64
-            alu_r <= sext32(std_logic_vector(unsigned(opa32)-unsigned(opb32)));
+          -- RV64
+          alu_r <= sext32(std_logic_vector(unsigned(opa32) - unsigned(opb32)));
         elsif instruction_matches(operations, XORI) then
-            alu_r <= opa xor opb;
+          alu_r <= opa xor opb;
         elsif instruction_matches(operations, XORX) then
-            alu_r <= opa xor opb;
+          alu_r <= opa xor opb;
         elsif instruction_matches(operations, ORI) then
-            alu_r <= opa or opb;
+          alu_r <= opa or opb;
         elsif instruction_matches(operations, ORX) then
-            alu_r <= opa or opb;
+          alu_r <= opa or opb;
         elsif instruction_matches(operations, ANDI) then
-            alu_r <= opa and opb;
+          alu_r <= opa and opb;
         elsif instruction_matches(operations, ANDX) then
-            alu_r <= opa and opb;
+          alu_r <= opa and opb;
         elsif instruction_matches(operations, SLLI) then
-            alu_r <= std_logic_vector(unsigned(opa) sll to_integer(unsigned(shamt)));
+          alu_r <= std_logic_vector(unsigned(opa) sll to_integer(unsigned(shamt)));
         elsif instruction_matches(operations, SLLX) then
-            alu_r <= std_logic_vector(unsigned(opa) sll to_integer(unsigned(shamt)));
+          alu_r <= std_logic_vector(unsigned(opa) sll to_integer(unsigned(shamt)));
         elsif instruction_matches(operations, SLLIW) then
-            -- RV64
-            alu_r <= sext32(std_logic_vector(unsigned(opa32) sll to_integer(unsigned(shamt32))));
+          -- RV64
+          alu_r <= sext32(std_logic_vector(unsigned(opa32) sll to_integer(unsigned(shamt32))));
         elsif instruction_matches(operations, SLLW) then
-            -- RV64
-            alu_r <= sext32(std_logic_vector(unsigned(opa32) sll to_integer(unsigned(shamt32))));
+          -- RV64
+          alu_r <= sext32(std_logic_vector(unsigned(opa32) sll to_integer(unsigned(shamt32))));
         elsif instruction_matches(operations, SLTI) then
-            if (not opa(XLEN-1) & opa(XLEN-2 downto 0)) < (not opb(XLEN-1) & opb(XLEN-2 downto 0)) then
-              alu_r <= std_logic_vector(to_unsigned(1, XLEN));
-            else
-              alu_r <= (others => '0');
-            end if;
+          if (not opa(XLEN - 1) & opa(XLEN - 2 downto 0)) < (not opb(XLEN - 1) & opb(XLEN - 2 downto 0)) then
+            alu_r <= std_logic_vector(to_unsigned(1, XLEN));
+          else
+            alu_r <= (others => '0');
+          end if;
         elsif instruction_matches(operations, SLT) then
-            if (not opa(XLEN-1) & opa(XLEN-2 downto 0)) < (not opb(XLEN-1) & opb(XLEN-2 downto 0)) then
-              alu_r <= std_logic_vector(to_unsigned(1, XLEN));
-            else
-              alu_r <= (others => '0');
-            end if;
+          if (not opa(XLEN - 1) & opa(XLEN - 2 downto 0)) < (not opb(XLEN - 1) & opb(XLEN - 2 downto 0)) then
+            alu_r <= std_logic_vector(to_unsigned(1, XLEN));
+          else
+            alu_r <= (others => '0');
+          end if;
         elsif instruction_matches(operations, SLTIU) then
-            if (opa < opb) then
-              alu_r <= std_logic_vector(to_unsigned(1, XLEN));
-            else
-              alu_r <= (others => '0');
-            end if;
+          if (opa < opb) then
+            alu_r <= std_logic_vector(to_unsigned(1, XLEN));
+          else
+            alu_r <= (others => '0');
+          end if;
         elsif instruction_matches(operations, SLTU) then
-            if (opa < opb) then
-              alu_r <= std_logic_vector(to_unsigned(1, XLEN));
-            else
-              alu_r <= (others => '0');
-            end if;
+          if (opa < opb) then
+            alu_r <= std_logic_vector(to_unsigned(1, XLEN));
+          else
+            alu_r <= (others => '0');
+          end if;
         elsif instruction_matches(operations, SRLI) then
-            alu_r <= std_logic_vector(unsigned(opa) srl to_integer(unsigned(shamt)));
+          alu_r <= std_logic_vector(unsigned(opa) srl to_integer(unsigned(shamt)));
         elsif instruction_matches(operations, SRLX) then
-            alu_r <= std_logic_vector(unsigned(opa) srl to_integer(unsigned(shamt)));
+          alu_r <= std_logic_vector(unsigned(opa) srl to_integer(unsigned(shamt)));
         elsif instruction_matches(operations, SRLIW) then
-            -- RV64
-            alu_r <= sext32(std_logic_vector(unsigned(opa32) srl to_integer(unsigned(shamt32))));
+          -- RV64
+          alu_r <= sext32(std_logic_vector(unsigned(opa32) srl to_integer(unsigned(shamt32))));
         elsif instruction_matches(operations, SRLW) then
-            -- RV64
-            alu_r <= sext32(std_logic_vector(unsigned(opa32) srl to_integer(unsigned(shamt32))));
+          -- RV64
+          alu_r <= sext32(std_logic_vector(unsigned(opa32) srl to_integer(unsigned(shamt32))));
         elsif instruction_matches(operations, SRAI) then
-            alu_r <= std_logic_vector(shift_right(signed(opa), to_integer(unsigned(shamt))));
+          alu_r <= std_logic_vector(shift_right(signed(opa), to_integer(unsigned(shamt))));
         elsif instruction_matches(operations, SRAX) then
-            alu_r <= std_logic_vector(shift_right(signed(opa), to_integer(unsigned(shamt))));
+          alu_r <= std_logic_vector(shift_right(signed(opa), to_integer(unsigned(shamt))));
         elsif instruction_matches(operations, SRAIW) then
-            alu_r <= std_logic_vector(shift_right(signed(sext32(opa32)), to_integer(unsigned(shamt32))));
+          alu_r <= std_logic_vector(shift_right(signed(sext32(opa32)), to_integer(unsigned(shamt32))));
         elsif instruction_matches(operations, SRAW) then
-            alu_r <= std_logic_vector(shift_right(signed(sext32(opa32)), to_integer(unsigned(shamt32))));
-          -- CSR access
+          alu_r <= std_logic_vector(shift_right(signed(sext32(opa32)), to_integer(unsigned(shamt32))));
+        -- CSR access
         elsif instruction_matches(operations(14 downto 0), CSRRW(14 downto 0)) then
-            alu_r <= (alu_r'range => '0') or st_csr_rval;
+          alu_r <= (alu_r'range => '0') or st_csr_rval;
         elsif instruction_matches(operations(14 downto 0), CSRRWI(14 downto 0)) then
-            alu_r <= (alu_r'range => '0') or st_csr_rval;
+          alu_r <= (alu_r'range => '0') or st_csr_rval;
         elsif instruction_matches(operations(14 downto 0), CSRRS(14 downto 0)) then
-            alu_r <= (alu_r'range => '0') or st_csr_rval;
+          alu_r <= (alu_r'range => '0') or st_csr_rval;
         elsif instruction_matches(operations(14 downto 0), CSRRSI(14 downto 0)) then
-            alu_r <= (alu_r'range => '0') or st_csr_rval;
+          alu_r <= (alu_r'range => '0') or st_csr_rval;
         elsif instruction_matches(operations(14 downto 0), CSRRC(14 downto 0)) then
-            alu_r <= (alu_r'range => '0') or st_csr_rval;
+          alu_r <= (alu_r'range => '0') or st_csr_rval;
         elsif instruction_matches(operations(14 downto 0), CSRRCI(14 downto 0)) then
-            alu_r <= (alu_r'range => '0') or st_csr_rval;
+          alu_r <= (alu_r'range => '0') or st_csr_rval;
         else
-            alu_r <= (others => 'X');
+          alu_r <= (others => 'X');
         end if;
       end if;
     end if;
@@ -397,7 +394,6 @@ begin
 
   -- On the rising edge of clk, propagate bubble.
   p_propagate_bubble : process (clk, rstn)
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
@@ -410,87 +406,87 @@ begin
       if (ex_stall = '0') then
         bubble := xlen32 & func7 & func3 & opcode;
         if bit_operation /= BM_NONE then
-            alu_bubble <= id_bubble;
+          alu_bubble <= id_bubble;
         elsif instruction_matches(bubble, LUI) then
-            alu_bubble <= id_bubble;
+          alu_bubble <= id_bubble;
         elsif instruction_matches(bubble, AUIPC) then
-            alu_bubble <= id_bubble;
+          alu_bubble <= id_bubble;
         elsif instruction_matches(bubble, JAL) then
-            alu_bubble <= id_bubble;
+          alu_bubble <= id_bubble;
         elsif instruction_matches(bubble, JALR) then
-            alu_bubble <= id_bubble;
-          -- logical operators
+          alu_bubble <= id_bubble;
+        -- logical operators
         elsif instruction_matches(bubble, ADDI) then
-            alu_bubble <= id_bubble;
+          alu_bubble <= id_bubble;
         elsif instruction_matches(bubble, ADDX) then
-            alu_bubble <= id_bubble;
+          alu_bubble <= id_bubble;
         elsif instruction_matches(bubble, ADDIW) then
-            alu_bubble <= id_bubble;
+          alu_bubble <= id_bubble;
         elsif instruction_matches(bubble, ADDW) then
-            alu_bubble <= id_bubble;
+          alu_bubble <= id_bubble;
         elsif instruction_matches(bubble, SUBX) then
-            alu_bubble <= id_bubble;
+          alu_bubble <= id_bubble;
         elsif instruction_matches(bubble, SUBW) then
-            alu_bubble <= id_bubble;
+          alu_bubble <= id_bubble;
         elsif instruction_matches(bubble, XORI) then
-            alu_bubble <= id_bubble;
+          alu_bubble <= id_bubble;
         elsif instruction_matches(bubble, XORX) then
-            alu_bubble <= id_bubble;
+          alu_bubble <= id_bubble;
         elsif instruction_matches(bubble, ORI) then
-            alu_bubble <= id_bubble;
+          alu_bubble <= id_bubble;
         elsif instruction_matches(bubble, ORX) then
-            alu_bubble <= id_bubble;
+          alu_bubble <= id_bubble;
         elsif instruction_matches(bubble, ANDI) then
-            alu_bubble <= id_bubble;
+          alu_bubble <= id_bubble;
         elsif instruction_matches(bubble, ANDX) then
-            alu_bubble <= id_bubble;
+          alu_bubble <= id_bubble;
         elsif instruction_matches(bubble, SLLI) then
-            alu_bubble <= id_bubble;
+          alu_bubble <= id_bubble;
         elsif instruction_matches(bubble, SLLX) then
-            alu_bubble <= id_bubble;
+          alu_bubble <= id_bubble;
         elsif instruction_matches(bubble, SLLIW) then
-            alu_bubble <= id_bubble;
+          alu_bubble <= id_bubble;
         elsif instruction_matches(bubble, SLLW) then
-            alu_bubble <= id_bubble;
+          alu_bubble <= id_bubble;
         elsif instruction_matches(bubble, SLTI) then
-            alu_bubble <= id_bubble;
+          alu_bubble <= id_bubble;
         elsif instruction_matches(bubble, SLT) then
-            alu_bubble <= id_bubble;
+          alu_bubble <= id_bubble;
         elsif instruction_matches(bubble, SLTIU) then
-            alu_bubble <= id_bubble;
+          alu_bubble <= id_bubble;
         elsif instruction_matches(bubble, SLTU) then
-            alu_bubble <= id_bubble;
+          alu_bubble <= id_bubble;
         elsif instruction_matches(bubble, SRLI) then
-            alu_bubble <= id_bubble;
+          alu_bubble <= id_bubble;
         elsif instruction_matches(bubble, SRLX) then
-            alu_bubble <= id_bubble;
+          alu_bubble <= id_bubble;
         elsif instruction_matches(bubble, SRLIW) then
-            alu_bubble <= id_bubble;
+          alu_bubble <= id_bubble;
         elsif instruction_matches(bubble, SRLW) then
-            alu_bubble <= id_bubble;
+          alu_bubble <= id_bubble;
         elsif instruction_matches(bubble, SRAI) then
-            alu_bubble <= id_bubble;
+          alu_bubble <= id_bubble;
         elsif instruction_matches(bubble, SRAX) then
-            alu_bubble <= id_bubble;
+          alu_bubble <= id_bubble;
         elsif instruction_matches(bubble, SRAIW) then
-            alu_bubble <= id_bubble;
+          alu_bubble <= id_bubble;
         elsif instruction_matches(bubble, SRAW) then
-            alu_bubble <= id_bubble;
-          -- CSR access
+          alu_bubble <= id_bubble;
+        -- CSR access
         elsif instruction_matches(bubble(14 downto 0), CSRRW(14 downto 0)) then
-            alu_bubble <= id_bubble;
+          alu_bubble <= id_bubble;
         elsif instruction_matches(bubble(14 downto 0), CSRRWI(14 downto 0)) then
-            alu_bubble <= id_bubble;
+          alu_bubble <= id_bubble;
         elsif instruction_matches(bubble(14 downto 0), CSRRS(14 downto 0)) then
-            alu_bubble <= id_bubble;
+          alu_bubble <= id_bubble;
         elsif instruction_matches(bubble(14 downto 0), CSRRSI(14 downto 0)) then
-            alu_bubble <= id_bubble;
+          alu_bubble <= id_bubble;
         elsif instruction_matches(bubble(14 downto 0), CSRRC(14 downto 0)) then
-            alu_bubble <= id_bubble;
+          alu_bubble <= id_bubble;
         elsif instruction_matches(bubble(14 downto 0), CSRRCI(14 downto 0)) then
-            alu_bubble <= id_bubble;
+          alu_bubble <= id_bubble;
         else
-            alu_bubble <= '1';
+          alu_bubble <= '1';
         end if;
       end if;
     end if;
@@ -498,11 +494,10 @@ begin
 
   -- CSR
   ex_csr_reg <= id_instr(31 downto 20);
-  csri       <= ((XLEN-1 downto 5 => '0') & opb(4 downto 0));
+  csri       <= ((XLEN - 1 downto 5 => '0') & opb(4 downto 0));
 
   -- Determine CSR access.
   p_csr_access : process (opa, csri, func3, func7, id_bubble, id_instr, opcode, st_csr_rval)
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
@@ -511,26 +506,27 @@ begin
   begin
     csr := id_bubble & func7 & func3 & opcode;
     if id_bubble = '0' and instruction_matches(csr, CSRRW) then
-        ex_csr_we   <= '1';
-        ex_csr_wval <= opa;
+      ex_csr_we   <= '1';
+      ex_csr_wval <= opa;
     elsif id_bubble = '0' and instruction_matches(csr, CSRRWI) then
-        ex_csr_we   <= '1';
-        ex_csr_wval <= csri;
+      ex_csr_we   <= '1';
+      ex_csr_wval <= csri;
     elsif id_bubble = '0' and instruction_matches(csr, CSRRS) then
-        ex_csr_we   <= reduce_or(id_instr(19 downto 15));
-        ex_csr_wval <= st_csr_rval or opa;
+      ex_csr_we   <= reduce_or(id_instr(19 downto 15));
+      ex_csr_wval <= st_csr_rval or opa;
     elsif id_bubble = '0' and instruction_matches(csr, CSRRSI) then
-        ex_csr_we   <= reduce_or(csri);
-        ex_csr_wval <= st_csr_rval or csri;
+      ex_csr_we   <= reduce_or(csri);
+      ex_csr_wval <= st_csr_rval or csri;
     elsif id_bubble = '0' and instruction_matches(csr, CSRRC) then
-        ex_csr_we   <= reduce_or(id_instr(19 downto 15));
-        ex_csr_wval <= st_csr_rval and not opa;
+      ex_csr_we   <= reduce_or(id_instr(19 downto 15));
+      ex_csr_wval <= st_csr_rval and not opa;
     elsif id_bubble = '0' and instruction_matches(csr, CSRRCI) then
-        ex_csr_we   <= reduce_or(csri);
-        ex_csr_wval <= st_csr_rval and not csri;
+      ex_csr_we   <= reduce_or(csri);
+      ex_csr_wval <= st_csr_rval and not csri;
     else
-        ex_csr_we   <= '0';
-        ex_csr_wval <= (others => 'X');
+      ex_csr_we   <= '0';
+      ex_csr_wval <= (others => 'X');
     end if;
   end process p_csr_access;
+
 end rtl;

@@ -94,8 +94,8 @@ module pu_riscv_multiplier_unit_testbench #(
     .mul_stall (mul_stall),
     .id_bubble (id_bubble),
     .id_instr  (id_instr),
-    .opA       (op_a),
-    .opB       (op_b),
+    .opa       (op_a),
+    .opb       (op_b),
     .st_xlen   (st_xlen),
     .mul_bubble(mul_bubble),
     .mul_r     (mul_r)

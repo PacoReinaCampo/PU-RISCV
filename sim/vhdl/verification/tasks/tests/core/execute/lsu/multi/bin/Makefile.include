@@ -250,9 +250,9 @@ INC_DIR := $(LIB)/memory
 SCENARIO := $(INC_DIR)/$(RTL_TOP)_tasks.svh
 TB_VLOG := $(APP)/memory/$(TB_TOP).sv
 else ifneq ($(SV_METHOD),)
-TB_VLOG := $(LIB)/memory/pu_riscv_memory_$(METHOD).sv $(APP)/memory/$(TB_TOP).sv
+TB_VLOG := $(LIB)/memory/pu_riscv_$(RAM)_$(METHOD).sv $(APP)/memory/$(TB_TOP).sv
 else
-CHECKERS := $(LIB)/memory/pu_riscv_memory_$(METHOD)_pkg.vhd $(APP)/memory/$(TB_TOP).vhd
+CHECKERS := $(LIB)/memory/pu_riscv_$(RAM)_$(METHOD)_pkg.vhd $(APP)/memory/$(TB_TOP).vhd
 PARAMETERS += RTL_VERILOG=$(if $(VERILOG_RTL),1,0)
 endif
 else ifeq ($(MODE),unit)

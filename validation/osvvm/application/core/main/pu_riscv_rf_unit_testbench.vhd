@@ -40,10 +40,10 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.pu_riscv_rf_unit_osvvm_pkg.all;
-use work.vhdl_pkg.std_logic_matrix;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_rf_unit_osvvm_pkg.all;
+  use work.vhdl_pkg.std_logic_matrix_t;
 
 -- Drive and sample the rf DUT directly at RV32 or RV64.
 entity pu_riscv_rf_unit_testbench is
@@ -70,20 +70,20 @@ architecture test of pu_riscv_rf_unit_testbench is
   -- Only the stimulus process drives input pins.
   signal rstn     : std_logic;
   signal clk      : std_logic;
-  signal rf_src1  : std_logic_matrix(RDPORTS-1 downto 0)(AR_BITS-1 downto 0);
-  signal rf_src2  : std_logic_matrix(RDPORTS-1 downto 0)(AR_BITS-1 downto 0);
-  signal rf_dst   : std_logic_matrix(WRPORTS-1 downto 0)(AR_BITS-1 downto 0);
-  signal rf_dstv  : std_logic_matrix(WRPORTS-1 downto 0)(XLEN-1 downto 0);
-  signal rf_we    : std_logic_vector(WRPORTS-1 downto 0);
+  signal rf_src1  : std_logic_matrix_t(RDPORTS - 1 downto 0)(AR_BITS - 1 downto 0);
+  signal rf_src2  : std_logic_matrix_t(RDPORTS - 1 downto 0)(AR_BITS - 1 downto 0);
+  signal rf_dst   : std_logic_matrix_t(WRPORTS - 1 downto 0)(AR_BITS - 1 downto 0);
+  signal rf_dstv  : std_logic_matrix_t(WRPORTS - 1 downto 0)(XLEN - 1 downto 0);
+  signal rf_we    : std_logic_vector(WRPORTS - 1 downto 0);
   signal du_stall : std_logic;
   signal du_we_rf : std_logic;
-  signal du_dato  : std_logic_vector(XLEN-1 downto 0);
+  signal du_dato  : std_logic_vector(XLEN - 1 downto 0);
   signal du_addr  : std_logic_vector(11 downto 0);
 
   -- Sample only the component outputs.
-  signal rf_srcv1   : std_logic_matrix(RDPORTS-1 downto 0)(XLEN-1 downto 0);
-  signal rf_srcv2   : std_logic_matrix(RDPORTS-1 downto 0)(XLEN-1 downto 0);
-  signal du_dati_rf : std_logic_vector(XLEN-1 downto 0);
+  signal rf_srcv1   : std_logic_matrix_t(RDPORTS - 1 downto 0)(XLEN - 1 downto 0);
+  signal rf_srcv2   : std_logic_matrix_t(RDPORTS - 1 downto 0)(XLEN - 1 downto 0);
+  signal du_dati_rf : std_logic_vector(XLEN - 1 downto 0);
 
   ------------------------------------------------------------------------------
   -- Functions
@@ -92,15 +92,16 @@ architecture test of pu_riscv_rf_unit_testbench is
   function expected_rv32 return expected_array_t is
   begin
     return (
-      1 => x"0000000000000000",  -- rf_srcv1(0)
-      2 => x"0000000000000000",  -- du_dati_rf
-      3 => x"0000000089ABCDEF",  -- rf_srcv1(0)
-      4 => x"0000000089ABCDEF",  -- rf_srcv2(1)
-      5 => x"0000000000000000",  -- rf_srcv1(1)
-      6 => x"0000000010203040",  -- du_dati_rf
+      1 => x"0000000000000000", -- rf_srcv1(0)
+      2 => x"0000000000000000", -- du_dati_rf
+      3 => x"0000000089ABCDEF", -- rf_srcv1(0)
+      4 => x"0000000089ABCDEF", -- rf_srcv2(1)
+      5 => x"0000000000000000", -- rf_srcv1(1)
+      6 => x"0000000010203040", -- du_dati_rf
       7 => x"0000000010203040"  -- rf_srcv2(1)
     );
   end function expected_rv32;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -143,13 +144,12 @@ begin
 
   -- Own the stimulus, completed samples and expected sequence selection.
   p_verify : process
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- The monitor must supply exactly one value for every oracle entry.
     variable observed : expected_array_t(1 to 7);
-    variable count    : natural                  := 0;
+    variable count    : natural := 0;
 
     ----------------------------------------------------------------------------
     -- Procedures
@@ -167,24 +167,24 @@ begin
     -- Apply directed transactions and capture responses after settling.
     procedure exercise is
     begin
-      rstn <= '0';
-      clk <= '0';
-      rf_src1 <= (others => (others => '0'));
-      rf_src2 <= (others => (others => '0'));
-      rf_dst <= (others => (others => '0'));
-      rf_dstv <= (others => (others => '0'));
-      rf_we <= (others => '0');
+      rstn     <= '0';
+      clk      <= '0';
+      rf_src1  <= (others => (others => '0'));
+      rf_src2  <= (others => (others => '0'));
+      rf_dst   <= (others => (others => '0'));
+      rf_dstv  <= (others => (others => '0'));
+      rf_we    <= (others => '0');
       du_stall <= '0';
       du_we_rf <= '0';
-      du_dato <= (others => '0');
-      du_addr <= (others => '0');
+      du_dato  <= (others => '0');
+      du_addr  <= (others => '0');
       tick;
       tick;
-      rstn <= '1';
+      rstn     <= '1';
       wait for 1 ns;
 
       -- A write to x0 must be invisible to normal and debug reads.
-      rf_we(0) <= '1';
+      rf_we(0)   <= '1';
       rf_dstv(0) <= (others => '1');
       tick;
       tick;
@@ -192,32 +192,36 @@ begin
       monitor(du_dati_rf, observed, count);
 
       -- Read x5 on two independent ports after the registered read latency.
-      rf_dst(0) <= std_logic_vector(to_unsigned(5, AR_BITS));
+      rf_dst(0)  <= std_logic_vector(to_unsigned(5, AR_BITS));
       rf_dstv(0) <= std_logic_vector(resize(unsigned'(x"0000000089ABCDEF"), XLEN));
       rf_src1(0) <= std_logic_vector(to_unsigned(5, AR_BITS));
       rf_src2(1) <= std_logic_vector(to_unsigned(5, AR_BITS));
       tick;
-      rf_we(0) <= '0';
+      rf_we(0)   <= '0';
       tick;
       monitor(rf_srcv1(0), observed, count);
       monitor(rf_srcv2(1), observed, count);
       monitor(rf_srcv1(1), observed, count);
 
       -- A debug write overrides a competing pipeline write.
-      du_stall <= '1';
-      du_we_rf <= '1';
-      du_addr <= std_logic_vector(to_unsigned(5, 12));
-      du_dato <= std_logic_vector(to_unsigned(16#10203040#, XLEN));
-      rf_we(0) <= '1';
+      du_stall   <= '1';
+      du_we_rf   <= '1';
+      du_addr    <= std_logic_vector(to_unsigned(5, 12));
+      du_dato    <= std_logic_vector(to_unsigned(16#10203040#, XLEN));
+      rf_we(0)   <= '1';
       rf_dstv(0) <= std_logic_vector(resize(unsigned'(x"00000000FFFFAAAA"), XLEN));
       tick;
       monitor(du_dati_rf, observed, count);
-      rf_we(0) <= '0';
-      du_we_rf <= '0';
-      du_stall <= '0';
+      rf_we(0)   <= '0';
+      du_we_rf   <= '0';
+      du_stall   <= '0';
       tick;
       monitor(rf_srcv2(1), observed, count);
     end procedure exercise;
+
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
     exercise;
     if XLEN = 32 then
@@ -230,4 +234,5 @@ begin
     std.env.finish;
     wait;
   end process p_verify;
+
 end architecture test;

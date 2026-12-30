@@ -40,8 +40,8 @@
 --   Individual attribution not specified in the original source.
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- Keep the component declaration local to the selected RTL interface.
 architecture mixed of pu_riscv_program_dut is
@@ -55,8 +55,8 @@ architecture mixed of pu_riscv_program_dut is
       PLEN             : integer;
       PARCEL_SIZE      : integer;
       MULT_LATENCY     : integer;
-      HAS_FPU : integer;
-      HAS_MMU : integer;
+      HAS_FPU          : integer;
+      HAS_MMU          : integer;
       IS_RV32E         : integer;
       ICACHE_SIZE      : integer;
       DCACHE_SIZE      : integer;
@@ -65,49 +65,56 @@ architecture mixed of pu_riscv_program_dut is
       MTVEC_DEFAULT    : std_logic_vector(XLEN - 1 downto 0)
     );
     port (
-      -- Clock, reset and bus transactions for the selected processor interface.
-      hresetn       : in  std_logic;
-      hclk          : in  std_logic;
-      pma_cfg_i     : in  std_logic_vector(4 * 14 - 1 downto 0);
-      pma_adr_i     : in  std_logic_vector(4 * XLEN - 1 downto 0);
-      ins_hsel      : out std_logic;
-      ins_haddr     : out std_logic_vector(XLEN - 1 downto 0);
-      ins_hwdata    : out std_logic_vector(XLEN - 1 downto 0);
-      ins_hrdata    : in  std_logic_vector(XLEN - 1 downto 0);
-      ins_hwrite    : out std_logic;
-      ins_hsize     : out std_logic_vector(3 - 1 downto 0);
-      ins_hburst    : out std_logic_vector(3 - 1 downto 0);
-      ins_hprot     : out std_logic_vector(4 - 1 downto 0);
-      ins_htrans    : out std_logic_vector(2 - 1 downto 0);
-      ins_hmastlock : out std_logic;
-      ins_hready    : in  std_logic;
-      ins_hresp     : in  std_logic;
-      dat_hsel      : out std_logic;
-      dat_haddr     : out std_logic_vector(XLEN - 1 downto 0);
-      dat_hwdata    : out std_logic_vector(XLEN - 1 downto 0);
-      dat_hrdata    : in  std_logic_vector(XLEN - 1 downto 0);
-      dat_hwrite    : out std_logic;
-      dat_hsize     : out std_logic_vector(3 - 1 downto 0);
-      dat_hburst    : out std_logic_vector(3 - 1 downto 0);
-      dat_hprot     : out std_logic_vector(4 - 1 downto 0);
-      dat_htrans    : out std_logic_vector(2 - 1 downto 0);
-      dat_hmastlock : out std_logic;
-      dat_hready    : in  std_logic;
-      dat_hresp     : in  std_logic;
-      ext_nmi       : in  std_logic;
-      ext_tint      : in  std_logic;
-      ext_sint      : in  std_logic;
-      ext_int       : in  std_logic_vector(4 - 1 downto 0);
-      dbg_stall     : in  std_logic;
-      dbg_strb      : in  std_logic;
-      dbg_we        : in  std_logic;
-      dbg_addr      : in  std_logic_vector(XLEN - 1 downto 0);
-      dbg_dati      : in  std_logic_vector(XLEN - 1 downto 0);
-      dbg_dato      : out std_logic_vector(XLEN - 1 downto 0);
-      dbg_ack       : out std_logic;
-      dbg_bp        : out std_logic
+      -- Rising bus clock and asynchronous active-low reset.
+      hclk      : in    std_logic;
+      hresetn   : in    std_logic;
+      pma_cfg_i : in    std_logic_vector(4 * 14 - 1 downto 0);
+      pma_adr_i : in    std_logic_vector(4 * XLEN - 1 downto 0);
+      -- Instruction AHB4 address and control.
+      ins_hsel      : out   std_logic;
+      ins_haddr     : out   std_logic_vector(XLEN - 1 downto 0);
+      ins_htrans    : out   std_logic_vector(2 - 1 downto 0);
+      ins_hwrite    : out   std_logic;
+      ins_hsize     : out   std_logic_vector(3 - 1 downto 0);
+      ins_hburst    : out   std_logic_vector(3 - 1 downto 0);
+      ins_hprot     : out   std_logic_vector(4 - 1 downto 0);
+      ins_hmastlock : out   std_logic;
+      ins_hready    : in    std_logic;
+      -- Instruction AHB4 write data.
+      ins_hwdata : out   std_logic_vector(XLEN - 1 downto 0);
+      -- Instruction AHB4 read data and response.
+      ins_hrdata : in    std_logic_vector(XLEN - 1 downto 0);
+      ins_hresp  : in    std_logic;
+      -- Data AHB4 address and control.
+      dat_hsel      : out   std_logic;
+      dat_haddr     : out   std_logic_vector(XLEN - 1 downto 0);
+      dat_htrans    : out   std_logic_vector(2 - 1 downto 0);
+      dat_hwrite    : out   std_logic;
+      dat_hsize     : out   std_logic_vector(3 - 1 downto 0);
+      dat_hburst    : out   std_logic_vector(3 - 1 downto 0);
+      dat_hprot     : out   std_logic_vector(4 - 1 downto 0);
+      dat_hmastlock : out   std_logic;
+      dat_hready    : in    std_logic;
+      -- Data AHB4 write data.
+      dat_hwdata : out   std_logic_vector(XLEN - 1 downto 0);
+      -- Data AHB4 read data and response.
+      dat_hrdata : in    std_logic_vector(XLEN - 1 downto 0);
+      dat_hresp  : in    std_logic;
+      ext_nmi    : in    std_logic;
+      ext_tint   : in    std_logic;
+      ext_sint   : in    std_logic;
+      ext_int    : in    std_logic_vector(4 - 1 downto 0);
+      dbg_stall  : in    std_logic;
+      dbg_strb   : in    std_logic;
+      dbg_we     : in    std_logic;
+      dbg_addr   : in    std_logic_vector(XLEN - 1 downto 0);
+      dbg_dati   : in    std_logic_vector(XLEN - 1 downto 0);
+      dbg_dato   : out   std_logic_vector(XLEN - 1 downto 0);
+      dbg_ack    : out   std_logic;
+      dbg_bp     : out   std_logic
     );
   end component;
+
   component pu_riscv_module_ahb4 is
     generic (
       -- Match the word width and implementation parameters to the selected DUT.
@@ -115,8 +122,8 @@ architecture mixed of pu_riscv_program_dut is
       PLEN             : integer;
       PARCEL_SIZE      : integer;
       MULT_LATENCY     : integer;
-      HAS_FPU : integer;
-      HAS_MMU : integer;
+      HAS_FPU          : integer;
+      HAS_MMU          : integer;
       IS_RV32E         : integer;
       ICACHE_SIZE      : integer;
       DCACHE_SIZE      : integer;
@@ -125,49 +132,56 @@ architecture mixed of pu_riscv_program_dut is
       MTVEC_DEFAULT    : std_logic_vector(XLEN - 1 downto 0)
     );
     port (
-      -- Clock, reset and bus transactions for the selected processor interface.
-      hresetn       : in  std_logic;
-      hclk          : in  std_logic;
-      pma_cfg_i     : in  std_logic_vector(4 * 14 - 1 downto 0);
-      pma_adr_i     : in  std_logic_vector(4 * XLEN - 1 downto 0);
-      ins_hsel      : out std_logic;
-      ins_haddr     : out std_logic_vector(XLEN - 1 downto 0);
-      ins_hwdata    : out std_logic_vector(XLEN - 1 downto 0);
-      ins_hrdata    : in  std_logic_vector(XLEN - 1 downto 0);
-      ins_hwrite    : out std_logic;
-      ins_hsize     : out std_logic_vector(3 - 1 downto 0);
-      ins_hburst    : out std_logic_vector(3 - 1 downto 0);
-      ins_hprot     : out std_logic_vector(4 - 1 downto 0);
-      ins_htrans    : out std_logic_vector(2 - 1 downto 0);
-      ins_hmastlock : out std_logic;
-      ins_hready    : in  std_logic;
-      ins_hresp     : in  std_logic;
-      dat_hsel      : out std_logic;
-      dat_haddr     : out std_logic_vector(XLEN - 1 downto 0);
-      dat_hwdata    : out std_logic_vector(XLEN - 1 downto 0);
-      dat_hrdata    : in  std_logic_vector(XLEN - 1 downto 0);
-      dat_hwrite    : out std_logic;
-      dat_hsize     : out std_logic_vector(3 - 1 downto 0);
-      dat_hburst    : out std_logic_vector(3 - 1 downto 0);
-      dat_hprot     : out std_logic_vector(4 - 1 downto 0);
-      dat_htrans    : out std_logic_vector(2 - 1 downto 0);
-      dat_hmastlock : out std_logic;
-      dat_hready    : in  std_logic;
-      dat_hresp     : in  std_logic;
-      ext_nmi       : in  std_logic;
-      ext_tint      : in  std_logic;
-      ext_sint      : in  std_logic;
-      ext_int       : in  std_logic_vector(4 - 1 downto 0);
-      dbg_stall     : in  std_logic;
-      dbg_strb      : in  std_logic;
-      dbg_we        : in  std_logic;
-      dbg_addr      : in  std_logic_vector(XLEN - 1 downto 0);
-      dbg_dati      : in  std_logic_vector(XLEN - 1 downto 0);
-      dbg_dato      : out std_logic_vector(XLEN - 1 downto 0);
-      dbg_ack       : out std_logic;
-      dbg_bp        : out std_logic
+      -- Rising bus clock and asynchronous active-low reset.
+      hclk      : in    std_logic;
+      hresetn   : in    std_logic;
+      pma_cfg_i : in    std_logic_vector(4 * 14 - 1 downto 0);
+      pma_adr_i : in    std_logic_vector(4 * XLEN - 1 downto 0);
+      -- Instruction AHB4 address and control.
+      ins_hsel      : out   std_logic;
+      ins_haddr     : out   std_logic_vector(XLEN - 1 downto 0);
+      ins_htrans    : out   std_logic_vector(2 - 1 downto 0);
+      ins_hwrite    : out   std_logic;
+      ins_hsize     : out   std_logic_vector(3 - 1 downto 0);
+      ins_hburst    : out   std_logic_vector(3 - 1 downto 0);
+      ins_hprot     : out   std_logic_vector(4 - 1 downto 0);
+      ins_hmastlock : out   std_logic;
+      ins_hready    : in    std_logic;
+      -- Instruction AHB4 write data.
+      ins_hwdata : out   std_logic_vector(XLEN - 1 downto 0);
+      -- Instruction AHB4 read data and response.
+      ins_hrdata : in    std_logic_vector(XLEN - 1 downto 0);
+      ins_hresp  : in    std_logic;
+      -- Data AHB4 address and control.
+      dat_hsel      : out   std_logic;
+      dat_haddr     : out   std_logic_vector(XLEN - 1 downto 0);
+      dat_htrans    : out   std_logic_vector(2 - 1 downto 0);
+      dat_hwrite    : out   std_logic;
+      dat_hsize     : out   std_logic_vector(3 - 1 downto 0);
+      dat_hburst    : out   std_logic_vector(3 - 1 downto 0);
+      dat_hprot     : out   std_logic_vector(4 - 1 downto 0);
+      dat_hmastlock : out   std_logic;
+      dat_hready    : in    std_logic;
+      -- Data AHB4 write data.
+      dat_hwdata : out   std_logic_vector(XLEN - 1 downto 0);
+      -- Data AHB4 read data and response.
+      dat_hrdata : in    std_logic_vector(XLEN - 1 downto 0);
+      dat_hresp  : in    std_logic;
+      ext_nmi    : in    std_logic;
+      ext_tint   : in    std_logic;
+      ext_sint   : in    std_logic;
+      ext_int    : in    std_logic_vector(4 - 1 downto 0);
+      dbg_stall  : in    std_logic;
+      dbg_strb   : in    std_logic;
+      dbg_we     : in    std_logic;
+      dbg_addr   : in    std_logic_vector(XLEN - 1 downto 0);
+      dbg_dati   : in    std_logic_vector(XLEN - 1 downto 0);
+      dbg_dato   : out   std_logic_vector(XLEN - 1 downto 0);
+      dbg_ack    : out   std_logic;
+      dbg_bp     : out   std_logic
     );
   end component;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -181,8 +195,8 @@ begin
         PLEN             => XLEN,
         PARCEL_SIZE      => 32,
         MULT_LATENCY     => MULT_LATENCY,
-      HAS_FPU => HAS_FPU,
-      HAS_MMU => HAS_MMU,
+        HAS_FPU          => HAS_FPU,
+        HAS_MMU          => HAS_MMU,
         IS_RV32E         => 0,
         ICACHE_SIZE      => ICACHE_SIZE,
         DCACHE_SIZE      => DCACHE_SIZE,
@@ -232,6 +246,7 @@ begin
         dbg_ack       => dbg_ack,
         dbg_bp        => open
       );
+
   end generate gen_pu;
 
   -- Exercise the module wrapper when selected at elaboration.
@@ -243,8 +258,8 @@ begin
         PLEN             => XLEN,
         PARCEL_SIZE      => 32,
         MULT_LATENCY     => MULT_LATENCY,
-      HAS_FPU => HAS_FPU,
-      HAS_MMU => HAS_MMU,
+        HAS_FPU          => HAS_FPU,
+        HAS_MMU          => HAS_MMU,
         IS_RV32E         => 0,
         ICACHE_SIZE      => ICACHE_SIZE,
         DCACHE_SIZE      => DCACHE_SIZE,
@@ -294,5 +309,7 @@ begin
         dbg_ack       => dbg_ack,
         dbg_bp        => open
       );
+
   end generate gen_module;
+
 end architecture;

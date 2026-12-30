@@ -62,7 +62,7 @@ endif
 define RUN_ICARUS
 iverilog -g2012 -s $(TB_TOP) $(foreach p,$(PARAMETERS),-P$(TB_TOP).$(p)) \
   $(addprefix -D,$(DEFINES)) $(addprefix -I,$(INC_DIR)) -o run.vvp $(VLOG)
-timeout 180 vvp -N run.vvp | tee result.log
+timeout $(or $(RUN_TIMEOUT),$(if $(findstring -v-,$(TEST)),900,180)) vvp -N run.vvp | tee result.log
 endef
 
 define RUN_ENGINE

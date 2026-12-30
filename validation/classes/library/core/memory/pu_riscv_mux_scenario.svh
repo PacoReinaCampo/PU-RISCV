@@ -98,4 +98,33 @@ task automatic run_component_scenario;
   check_value(biu_adro_o[1], 8'h40);
   check_value(biu_q_o[0], RESPONSE_B[XLEN-1:0]);
   check_value(biu_q_o[1], RESPONSE_B[XLEN-1:0]);
+  tick();
+
+  // An outstanding read on port zero blocks the next owner despite downstream readiness.
+  biu_err_i     = 1'b0;
+  biu_we_i      = 2'b00;
+  biu_req_i     = 2'b01;
+  biu_req_ack_i = 1'b1;
+  #1;
+  check_value(biu_req_ack_o, 2'b01);
+  tick();
+  biu_req_i = 2'b10;
+  #1;
+  check_value(biu_req_o, 1'b0);
+  check_value(biu_req_ack_o, 2'b00);
+  tick();
+
+  // The completion and new grant must select different ports on this edge.
+  biu_ack_i = 1'b1;
+  #1;
+  check_value(biu_ack_o, 2'b01);
+  check_value(biu_req_ack_o, 2'b10);
+  tick();
+  biu_req_i     = 2'b00;
+  biu_req_ack_i = 1'b0;
+  biu_ack_i     = 1'b0;
+  tick();
+  biu_err_i = 1'b1;
+  #1;
+  check_value(biu_err_o, 2'b10);
 endtask

@@ -40,8 +40,8 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- Exercise the native BB target without a processor or a program image.
 entity pu_riscv_bfm_native_bb is
@@ -59,6 +59,7 @@ architecture test of pu_riscv_bfm_native_bb is
   -- Byte addresses cover the first word, last word and first invalid word.
   constant LANES : positive := XLEN / 8;
   constant WORDS : positive := 16;
+
   -- Independent expected data, including the result of replacing byte one.
   constant FIRST_PATTERN  : std_logic_vector(63 downto 0) := x"0123456789ABCDEF";
   constant SECOND_PATTERN : std_logic_vector(63 downto 0) := x"FEDCBA9876543210";
@@ -68,6 +69,7 @@ architecture test of pu_riscv_bfm_native_bb is
   -- Types
   ------------------------------------------------------------------------------
   -- Match the active data width for reads, full writes and lane updates.
+
   subtype word_t is std_logic_vector(XLEN - 1 downto 0);
 
   ------------------------------------------------------------------------------
@@ -83,8 +85,11 @@ architecture test of pu_riscv_bfm_native_bb is
   -- Types
   ------------------------------------------------------------------------------
   -- Select a read, a full-width write or a single byte update.
+
   type operation_t is (READ_WORD, WRITE_WORD, WRITE_LANE);
+
   -- Bind the expected response to the command that owns the bus handshake.
+
   type transaction_t is record
     -- Select the transfer and its byte enables.
     action : operation_t;
@@ -95,7 +100,9 @@ architecture test of pu_riscv_bfm_native_bb is
     -- Expect a bus error when this field is asserted.
     rejected : std_logic;
   end record transaction_t;
+
   -- Sample the status and the data together at the response edge.
+
   type response_t is record
     -- Compare the bus data only on successful reads.
     data : word_t;
@@ -110,13 +117,13 @@ architecture test of pu_riscv_bfm_native_bb is
   signal hclk      : std_logic                               := '0';
   signal hreset_n  : std_logic                               := '0';
   signal req_valid : std_logic                               := '0';
-  signal rsp_ready : std_logic                               := '0';
-  signal req_addr  : std_logic_vector(XLEN - 1 downto 0)     := (others => '0');
-  signal rsp_valid : std_logic;
-  signal req_write : std_logic                               := '0';
-  signal req_strb  : std_logic_vector(XLEN / 8 - 1 downto 0) := (others => '0');
-  signal req_wdata : std_logic_vector(XLEN - 1 downto 0)     := (others => '0');
   signal req_ready : std_logic;
+  signal req_write : std_logic                               := '0';
+  signal req_addr  : std_logic_vector(XLEN - 1 downto 0)     := (others => '0');
+  signal req_wdata : std_logic_vector(XLEN - 1 downto 0)     := (others => '0');
+  signal req_strb  : std_logic_vector(XLEN / 8 - 1 downto 0) := (others => '0');
+  signal rsp_valid : std_logic;
+  signal rsp_ready : std_logic                               := '0';
   signal rsp_rdata : std_logic_vector(XLEN - 1 downto 0);
   signal rsp_error : std_logic;
 
@@ -132,21 +139,24 @@ architecture test of pu_riscv_bfm_native_bb is
       MEMORY_DEPTH : positive := 256
     );
     port (
-      -- Clock, reset and bus signals.
-      hclk      : in  std_logic;
-      hreset_n  : in  std_logic;
-      req_valid : in  std_logic;
-      rsp_ready : in  std_logic;
-      req_addr  : in  std_logic_vector(PLEN - 1 downto 0);
-      rsp_valid : out std_logic;
-      req_write : in  std_logic;
-      req_strb  : in  std_logic_vector(XLEN / 8 - 1 downto 0);
-      req_wdata : in  std_logic_vector(XLEN - 1 downto 0);
-      rsp_rdata : out std_logic_vector(XLEN - 1 downto 0);
-      req_ready : out std_logic;
-      rsp_error : out std_logic
+      -- Rising bus clock and asynchronous active-low reset.
+      hclk     : in    std_logic;
+      hreset_n : in    std_logic;
+      -- BackBone request.
+      req_valid : in    std_logic;
+      req_ready : out   std_logic;
+      req_write : in    std_logic;
+      req_addr  : in    std_logic_vector(PLEN - 1 downto 0);
+      req_wdata : in    std_logic_vector(XLEN - 1 downto 0);
+      req_strb  : in    std_logic_vector(XLEN / 8 - 1 downto 0);
+      -- BackBone response.
+      rsp_valid : out   std_logic;
+      rsp_ready : in    std_logic;
+      rsp_rdata : out   std_logic_vector(XLEN - 1 downto 0);
+      rsp_error : out   std_logic
     );
   end component;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -186,7 +196,6 @@ begin
 
   -- Change inputs on falling edges and inspect handshakes on rising edges.
   p_scenarios : process
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
@@ -219,21 +228,21 @@ begin
         writing := '1';
       end if;
       if REQUEST.action = WRITE_LANE then
-        lanes_enabled := (others => '0');
+        lanes_enabled    := (others => '0');
         lanes_enabled(1) := '1';
       end if;
       wait until falling_edge(hclk);
       -- The single-outstanding endpoint holds the response through two stalls.
       req_valid <= '1';
-      req_addr <= address;
+      req_addr  <= address;
       req_write <= writing;
       req_wdata <= REQUEST.payload;
-      req_strb <= lanes_enabled;
+      req_strb  <= lanes_enabled;
       wait until rising_edge(hclk);
       assert req_ready = '1' and rsp_valid = '0' report "BackBone request not accepted" severity failure;
       wait until falling_edge(hclk);
       req_valid <= '0';
-      req_addr <= (others => '1');
+      req_addr  <= (others => '1');
       req_wdata <= not REQUEST.payload;
       for stall in 1 to 3 loop
         wait until rising_edge(hclk);
@@ -242,7 +251,7 @@ begin
         if stall > 1 then
           assert rsp_rdata = captured.data report "BackBone data changed while stalled" severity failure;
         end if;
-        captured.data := rsp_rdata;
+        captured.data     := rsp_rdata;
         captured.rejected := rsp_error;
         wait until falling_edge(hclk);
         if stall = 2 then
@@ -266,6 +275,10 @@ begin
       wait until rising_edge(hclk);
       assert rsp_valid = '0' and req_ready = '1' report "BB did not return to idle" severity failure;
     end procedure transfer;
+
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
     wait until falling_edge(hclk);
     wait until falling_edge(hclk);
@@ -289,14 +302,14 @@ begin
     wait until falling_edge(hclk);
     req_valid <= '1';
     req_write <= '0';
-    req_addr <= (others => '0');
+    req_addr  <= (others => '0');
     wait until rising_edge(hclk);
     wait until falling_edge(hclk);
     assert rsp_valid = '1' report "Missing BackBone response before reset" severity failure;
     req_valid <= '0';
-    hreset_n <= '0';
+    hreset_n  <= '0';
     wait until falling_edge(hclk);
-    hreset_n <= '1';
+    hreset_n  <= '1';
     wait until rising_edge(hclk);
     assert rsp_valid = '0' and req_ready = '1' report "Unexpected response after reset" severity failure;
     transfer((READ_WORD, 0, ZERO_WORD, '0'));
@@ -311,4 +324,5 @@ begin
     std.env.finish;
     wait;
   end process p_scenarios;
+
 end architecture test;

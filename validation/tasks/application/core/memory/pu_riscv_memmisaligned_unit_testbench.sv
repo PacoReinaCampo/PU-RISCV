@@ -47,6 +47,7 @@ module pu_riscv_memmisaligned_unit_testbench #(
   // ModelSim maps integer generics to std_logic by enumeration position.
   // Positions two and three represent the driving values zero and one.
 `ifdef PU_RISCV_MSIM_VHDL
+  // ModelSim encodes the VHDL std_logic zero literal at ordinal two.
   localparam integer LOGIC_ZERO = 2;
 `else
   //////////////////////////////////////////////////////////////////////////////

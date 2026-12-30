@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              BIU to APB4 adapter                                           //
-//                                                                            //
+//              AMBA4 APB Bus Interface                                       //
 ////////////////////////////////////////////////////////////////////////////////
 
 // Copyright (c) 2017-2018 by the author(s)
@@ -46,22 +46,23 @@ module pu_riscv_biu2apb4 #(
   parameter XLEN = 64,
   parameter PLEN = 64
 ) (
-  // Active-low reset for the bus interface.
-  input wire HRESETn,
-  // Clock for the processor and memory links.
-  input wire HCLK,
+  // Rising bus clock and asynchronous active-low reset.
+  input wire hclk,
+  input wire hresetn,
 
-  // APB4 Bus
-  output reg               PSEL,
-  output reg  [ PLEN -1:0] PADDR,
-  input  wire [ XLEN -1:0] PRDATA,
-  output reg  [ XLEN -1:0] PWDATA,
-  output reg               PWRITE,
-  output reg               PENABLE,
-  output reg  [XLEN/8-1:0] PSTRB,
-  output reg  [       2:0] PPROT,
-  input  wire              PREADY,
-  input  wire              PSLVERR,
+  // APB4 selection and control.
+  output reg               psel,
+  output reg               penable,
+  output reg               pwrite,
+  output reg  [       2:0] pprot,
+  // APB4 address, write data and byte strobes.
+  output reg  [ PLEN -1:0] paddr,
+  output reg  [ XLEN -1:0] pwdata,
+  output reg  [XLEN/8-1:0] pstrb,
+  // APB4 read data and response.
+  input  wire [ XLEN -1:0] prdata,
+  input  wire              pready,
+  input  wire              pslverr,
 
   // BIU Bus (Core ports)
   input  wire             biu_stb_i,      // strobe
@@ -84,7 +85,7 @@ module pu_riscv_biu2apb4 #(
   //////////////////////////////////////////////////////////////////////////////
   // Constants
   //////////////////////////////////////////////////////////////////////////////
-  // HCLK and HRESETn provide the synchronous APB clock and active-low reset.
+  // hclk and hresetn provide the synchronous APB clock and active-low reset.
   // RV64 uses the project's extended 64-bit APB data path.
   localparam integer LANES = XLEN / 8;
   localparam integer OFFSET = $clog2(LANES);
@@ -143,27 +144,27 @@ module pu_riscv_biu2apb4 #(
   assign next_address = (address & ~wrap_mask) | ((address + (PLEN'(1) << size)) & wrap_mask);
   // Select the participating lanes.
   wire [LANES-1:0] mask = ~({LANES{1'b1}} << (1 << size));
-  wire             complete = PENABLE && PREADY;
+  wire             complete = penable && pready;
 
-  assign PSEL          = state == SETUP || state == ACCESS_PHASE;
-  assign PENABLE       = state == ACCESS_PHASE;
-  assign PADDR         = {address[PLEN-1:OFFSET], {OFFSET{1'b0}}};
-  assign PSTRB         = PWRITE ? mask << address[OFFSET-1:0] : '0;
+  assign psel          = state == SETUP || state == ACCESS_PHASE;
+  assign penable       = state == ACCESS_PHASE;
+  assign paddr         = {address[PLEN-1:OFFSET], {OFFSET{1'b0}}};
+  assign pstrb         = pwrite ? mask << address[OFFSET-1:0] : '0;
   assign biu_adro_o    = address;
-  assign biu_q_o       = PRDATA;
-  assign biu_stb_ack_o = HRESETn && state == IDLE && biu_stb_i;
-  assign biu_ack_o     = complete && !PSLVERR;
-  assign biu_err_o     = state == REJECT || (complete && PSLVERR);
-  assign biu_d_ack_o   = biu_ack_o && PWRITE && remaining != 0;
+  assign biu_q_o       = prdata;
+  assign biu_stb_ack_o = hresetn && state == IDLE && biu_stb_i;
+  assign biu_ack_o     = complete && !pslverr;
+  assign biu_err_o     = state == REJECT || (complete && pslverr);
+  assign biu_d_ack_o   = biu_ack_o && pwrite && remaining != 0;
 
   // Latch the entire transfer before SETUP. A stalled ACCESS cannot alter it.
-  always @(posedge HCLK or negedge HRESETn) begin : p_apb_transfer
-    if (!HRESETn) begin
+  always @(posedge hclk or negedge hresetn) begin : p_apb_transfer
+    if (!hresetn) begin
       state     <= IDLE;
       address   <= '0;
-      PWRITE    <= 1'b0;
-      PWDATA    <= '0;
-      PPROT     <= '0;
+      pwrite    <= 1'b0;
+      pwdata    <= '0;
+      pprot     <= '0;
       size      <= '0;
       remaining <= '0;
       wrap_mask <= '0;
@@ -172,10 +173,10 @@ module pu_riscv_biu2apb4 #(
         IDLE: begin
           if (biu_stb_i) begin
             address   <= biu_adri_i;
-            PWRITE    <= biu_we_i;
-            PWDATA    <= biu_d_i;
+            pwrite    <= biu_we_i;
+            pwdata    <= biu_d_i;
             // Instruction, secure, privileged. Cacheability has no APB field.
-            PPROT     <= {~biu_prot_i[0], 1'b0, biu_prot_i[1]};
+            pprot     <= {~biu_prot_i[0], 1'b0, biu_prot_i[1]};
             size      <= biu_size_i;
             remaining <= extra_beats(biu_type_i);
             wrap_mask <= biu_type_i[0] ? '1 : ((PLEN'(extra_beats(biu_type_i)) + 1'b1) << biu_size_i) - 1'b1;
@@ -191,14 +192,14 @@ module pu_riscv_biu2apb4 #(
           state <= ACCESS_PHASE;
         end
         ACCESS_PHASE: begin
-          if (PREADY) begin
-            if (PSLVERR || remaining == 0) begin
+          if (pready) begin
+            if (pslverr || remaining == 0) begin
               state <= IDLE;
             end else begin
               remaining <= remaining - 1'b1;
               address   <= next_address;
-              if (PWRITE) begin
-                PWDATA <= biu_d_i;
+              if (pwrite) begin
+                pwdata <= biu_d_i;
               end
               state <= SETUP;
             end

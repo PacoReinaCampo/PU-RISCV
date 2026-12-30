@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              BFM master                                                    //
-//              AXI4 bus interface                                            //
+//              AMBA4 AXI4 Bus Interface                                      //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -47,9 +47,9 @@ module peripheral_bfm_master_axi4 #(
   parameter integer AXI_ID_WIDTH   = 10,
   parameter integer AXI_USER_WIDTH = 10
 ) (
-  // Active-low asynchronous reset, bus clock and channel payloads.
-  input  wire                         hreset_n,
+  // Rising bus clock and asynchronous active-low reset.
   input  wire                         hclk,
+  input  wire                         hreset_n,
   input  wire                         cmd_valid,
   output logic                        cmd_ready,
   input  wire                         cmd_write,
@@ -60,6 +60,7 @@ module peripheral_bfm_master_axi4 #(
   input  wire                         result_ready,
   output logic [          XLEN - 1:0] result_rdata,
   output logic                        result_error,
+  // AXI4 write address.
   output logic [  AXI_ID_WIDTH - 1:0] axi4_aw_id,
   output logic [          PLEN - 1:0] axi4_aw_addr,
   output logic [                 7:0] axi4_aw_len,
@@ -73,6 +74,20 @@ module peripheral_bfm_master_axi4 #(
   output logic [AXI_USER_WIDTH - 1:0] axi4_aw_user,
   output logic                        axi4_aw_valid,
   input  wire                         axi4_aw_ready,
+  // AXI4 write data.
+  output logic [          XLEN - 1:0] axi4_w_data,
+  output logic [      XLEN / 8 - 1:0] axi4_w_strb,
+  output logic                        axi4_w_last,
+  output logic [AXI_USER_WIDTH - 1:0] axi4_w_user,
+  output logic                        axi4_w_valid,
+  input  wire                         axi4_w_ready,
+  // AXI4 write response.
+  input  wire  [  AXI_ID_WIDTH - 1:0] axi4_b_id,
+  input  wire  [                 1:0] axi4_b_resp,
+  input  wire  [AXI_USER_WIDTH - 1:0] axi4_b_user,
+  input  wire                         axi4_b_valid,
+  output logic                        axi4_b_ready,
+  // AXI4 read address.
   output logic [  AXI_ID_WIDTH - 1:0] axi4_ar_id,
   output logic [          PLEN - 1:0] axi4_ar_addr,
   output logic [                 7:0] axi4_ar_len,
@@ -86,24 +101,14 @@ module peripheral_bfm_master_axi4 #(
   output logic [AXI_USER_WIDTH - 1:0] axi4_ar_user,
   output logic                        axi4_ar_valid,
   input  wire                         axi4_ar_ready,
-  output logic [          XLEN - 1:0] axi4_w_data,
-  output logic [      XLEN / 8 - 1:0] axi4_w_strb,
-  output logic                        axi4_w_last,
-  output logic [AXI_USER_WIDTH - 1:0] axi4_w_user,
-  output logic                        axi4_w_valid,
-  input  wire                         axi4_w_ready,
+  // AXI4 read data.
   input  wire  [  AXI_ID_WIDTH - 1:0] axi4_r_id,
   input  wire  [          XLEN - 1:0] axi4_r_data,
   input  wire  [                 1:0] axi4_r_resp,
   input  wire                         axi4_r_last,
   input  wire  [AXI_USER_WIDTH - 1:0] axi4_r_user,
   input  wire                         axi4_r_valid,
-  output logic                        axi4_r_ready,
-  input  wire  [  AXI_ID_WIDTH - 1:0] axi4_b_id,
-  input  wire  [                 1:0] axi4_b_resp,
-  input  wire  [AXI_USER_WIDTH - 1:0] axi4_b_user,
-  input  wire                         axi4_b_valid,
-  output logic                        axi4_b_ready
+  output logic                        axi4_r_ready
 );
 
   //////////////////////////////////////////////////////////////////////////////

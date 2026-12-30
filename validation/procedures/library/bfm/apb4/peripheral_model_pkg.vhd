@@ -40,8 +40,8 @@
 --   Individual attribution not specified in the original source.
 
 library ieee;
-use ieee.std_logic_1164.all;
-use work.pu_riscv_bfm_pkg.all;
+  use ieee.std_logic_1164.all;
+  use work.pu_riscv_bfm_pkg.all;
 
 -- Native procedures for the BFM test.
 package pu_riscv_bfm_procedures_pkg is
@@ -50,6 +50,9 @@ package pu_riscv_bfm_procedures_pkg is
   ------------------------------------------------------------------------------
   -- Read and validate all required observations.
   procedure check_bfm (
+    ----------------------------------------------------------------------------
+    -- Constants
+    ----------------------------------------------------------------------------
     -- A complete set of independently sampled BIU reads.
     constant OBSERVED : in responses_t
   );
@@ -100,4 +103,5 @@ package body pu_riscv_bfm_procedures_pkg is
     assert sb.covered(DATA_CHANGE) report "Expected two BFM data values" severity failure;
     report "Checked BFM reads " & natural'image(sb.samples);
   end procedure check_bfm;
+
 end package body pu_riscv_bfm_procedures_pkg;

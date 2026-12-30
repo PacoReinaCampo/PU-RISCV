@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              AHB to AXI bridge                                             //
-//                                                                            //
+//              AHB4 to AXI4 Bridge                                           //
 ////////////////////////////////////////////////////////////////////////////////
 
 // Copyright (c) 2017-2018 by the author(s)
@@ -58,7 +58,7 @@ module riscv_ahb2axi #(
   input  logic                      rst_l,
   input  logic                      scan_mode,
   input  logic                      bus_clk_en,
-  // AXI write and read addresses with independent handshakes.
+  // AXI4 write address.
   output logic [  AXI_ID_WIDTH-1:0] axi4_aw_id,
   output logic [AXI_ADDR_WIDTH-1:0] axi4_aw_addr,
   output logic [             8-1:0] axi4_aw_len,
@@ -72,6 +72,20 @@ module riscv_ahb2axi #(
   output logic [AXI_USER_WIDTH-1:0] axi4_aw_user,
   output logic                      axi4_aw_valid,
   input  logic                      axi4_aw_ready,
+  // AXI4 write data.
+  output logic [AXI_DATA_WIDTH-1:0] axi4_w_data,
+  output logic [AXI_STRB_WIDTH-1:0] axi4_w_strb,
+  output logic                      axi4_w_last,
+  output logic [AXI_USER_WIDTH-1:0] axi4_w_user,
+  output logic                      axi4_w_valid,
+  input  logic                      axi4_w_ready,
+  // AXI4 write response.
+  input  logic [  AXI_ID_WIDTH-1:0] axi4_b_id,
+  input  logic [             2-1:0] axi4_b_resp,
+  input  logic [AXI_USER_WIDTH-1:0] axi4_b_user,
+  input  logic                      axi4_b_valid,
+  output logic                      axi4_b_ready,
+  // AXI4 read address.
   output logic [  AXI_ID_WIDTH-1:0] axi4_ar_id,
   output logic [AXI_ADDR_WIDTH-1:0] axi4_ar_addr,
   output logic [             8-1:0] axi4_ar_len,
@@ -85,14 +99,7 @@ module riscv_ahb2axi #(
   output logic [AXI_USER_WIDTH-1:0] axi4_ar_user,
   output logic                      axi4_ar_valid,
   input  logic                      axi4_ar_ready,
-  // AXI write data and per-byte write strobes.
-  output logic [AXI_DATA_WIDTH-1:0] axi4_w_data,
-  output logic [AXI_STRB_WIDTH-1:0] axi4_w_strb,
-  output logic                      axi4_w_last,
-  output logic [AXI_USER_WIDTH-1:0] axi4_w_user,
-  output logic                      axi4_w_valid,
-  input  logic                      axi4_w_ready,
-  // AXI read data and write completion channels.
+  // AXI4 read data.
   input  logic [  AXI_ID_WIDTH-1:0] axi4_r_id,
   input  logic [AXI_DATA_WIDTH-1:0] axi4_r_data,
   input  logic [             2-1:0] axi4_r_resp,
@@ -100,23 +107,20 @@ module riscv_ahb2axi #(
   input  logic [AXI_USER_WIDTH-1:0] axi4_r_user,
   input  logic                      axi4_r_valid,
   output logic                      axi4_r_ready,
-  input  logic [  AXI_ID_WIDTH-1:0] axi4_b_id,
-  input  logic [             2-1:0] axi4_b_resp,
-  input  logic [AXI_USER_WIDTH-1:0] axi4_b_user,
-  input  logic                      axi4_b_valid,
-  output logic                      axi4_b_ready,
-  // AHB address phase and pipelined data phase.
+  // AHB4 address and control.
   input  logic                      ahb4_hsel,
   input  logic [AHB_ADDR_WIDTH-1:0] ahb4_haddr,
-  input  logic [AHB_DATA_WIDTH-1:0] ahb4_hwdata,
-  output logic [AHB_DATA_WIDTH-1:0] ahb4_hrdata,
+  input  logic [             2-1:0] ahb4_htrans,
   input  logic                      ahb4_hwrite,
   input  logic [             3-1:0] ahb4_hsize,
   input  logic [             3-1:0] ahb4_hburst,
   input  logic [             4-1:0] ahb4_hprot,
-  input  logic [             2-1:0] ahb4_htrans,
   input  logic                      ahb4_hmastlock,
   input  logic                      ahb4_hreadyin,
+  // AHB4 write data.
+  input  logic [AHB_DATA_WIDTH-1:0] ahb4_hwdata,
+  // AHB4 read data and response.
+  output logic [AHB_DATA_WIDTH-1:0] ahb4_hrdata,
   output logic                      ahb4_hreadyout,
   output logic                      ahb4_hresp
 );

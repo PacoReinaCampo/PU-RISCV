@@ -123,4 +123,33 @@ task automatic run_scenarios;
   #1;
   check_value(biu_req_o, 1'b0);
   check_value(biu_err_o, 2'b01);
+  tick();
+
+  // Delay the first response while a second port requests a transfer.
+  biu_err_i     = 1'b0;
+  biu_we_i      = 2'b00;
+  biu_req_i     = 2'b01;
+  biu_req_ack_i = 1'b1;
+  #1;
+  check_value(biu_req_ack_o, 2'b01);
+  tick();
+  biu_req_i = 2'b10;
+  #1;
+  check_value(biu_req_o, 1'b0);
+  check_value(biu_req_ack_o, 2'b00);
+  tick();
+
+  // Return the delayed response and grant the waiting port on the same edge.
+  biu_ack_i = 1'b1;
+  #1;
+  check_value(biu_ack_o, 2'b01);
+  check_value(biu_req_ack_o, 2'b10);
+  tick();
+  biu_req_i     = 2'b00;
+  biu_req_ack_i = 1'b0;
+  biu_ack_i     = 1'b0;
+  tick();
+  biu_err_i = 1'b1;
+  #1;
+  check_value(biu_err_o, 2'b10);
 endtask

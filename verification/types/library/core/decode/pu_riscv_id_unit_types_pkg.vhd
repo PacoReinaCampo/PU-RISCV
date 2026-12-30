@@ -40,8 +40,8 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- The local monitor preserves unknown bits and samples in request order.
 package pu_riscv_id_unit_types_pkg is
@@ -49,8 +49,11 @@ package pu_riscv_id_unit_types_pkg is
   -- Types
   ------------------------------------------------------------------------------
   -- Preserve each sample in a fixed-width word for both architectural widths.
+
   subtype word_t is std_logic_vector(63 downto 0);
+
   -- The positive array index is the expected observation ordinal.
+
   type expected_array_t is array (positive range <>) of word_t;
 
   ------------------------------------------------------------------------------
@@ -58,6 +61,9 @@ package pu_riscv_id_unit_types_pkg is
   ------------------------------------------------------------------------------
   -- Sample a scalar or vector without interpreting its signedness.
   procedure monitor (
+    ----------------------------------------------------------------------------
+    -- Constants
+    ----------------------------------------------------------------------------
     -- Value sampled directly from the component output.
     constant ACTUAL : in std_logic;
     -- Append to the sample buffer and advance its valid count.
@@ -88,14 +94,19 @@ package body pu_riscv_id_unit_types_pkg is
   -- Types
   ------------------------------------------------------------------------------
   -- Each sample has an ordinal and retains all four-state pin values.
+
   type observation_t is record
     -- Match the captured word to the same position in the expected sequence.
     ordinal : positive;
     value   : word_t;
   end record;
+
   -- Classify each observation and retain the status by ordinal.
+
   type result_t is (UNSEEN, MATCHED, MISMATCHED, NONBINARY);
+
   -- Keep one classification result per expected sample.
+
   type coverage_t is array (positive range <>) of result_t;
 
   ------------------------------------------------------------------------------
@@ -129,7 +140,7 @@ package body pu_riscv_id_unit_types_pkg is
     -- Body
     ----------------------------------------------------------------------------
     assert count < observed'length report "Unexpected component observation" severity failure;
-    count := count + 1;
+    count           := count + 1;
     observed(count) := std_logic_vector(resize(unsigned(ACTUAL), word_t'length));
   end procedure monitor;
 
@@ -177,7 +188,7 @@ package body pu_riscv_id_unit_types_pkg is
     assert COUNT > 0 and COUNT = REFERENCE'length and COUNT = OBSERVED'length
       report "Missing component observations" severity failure;
     for i in REFERENCE'range loop
-      sample := (ordinal => i, value => OBSERVED(i));
+      sample      := (ordinal => i, value => OBSERVED(i));
       coverage(i) := classify(sample, REFERENCE);
       assert coverage(i) = MATCHED
         report "Sample " & positive'image(i) & " expected " & to_hstring(REFERENCE(i)) &
@@ -187,11 +198,12 @@ package body pu_riscv_id_unit_types_pkg is
       assert coverage(i) = MATCHED report "Missing coverage point" severity failure;
     end loop;
   end procedure check_sequence;
+
 end package body pu_riscv_id_unit_types_pkg;
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- Use a common pin view for the component and the selected RTL binding.
 entity pu_riscv_id_unit_dut is
@@ -204,55 +216,55 @@ entity pu_riscv_id_unit_dut is
   );
   port (
     -- The selected DUT and the stimulus process share these reset, clock and data pins.
-    rstn           : in  std_logic;
-    clk            : in  std_logic;
-    ex_stall       : in  std_logic;
-    du_stall       : in  std_logic;
-    bu_flush       : in  std_logic;
-    st_flush       : in  std_logic;
-    du_flush       : in  std_logic;
-    bu_nxt_pc      : in  std_logic_vector(XLEN-1 downto 0);
-    st_nxt_pc      : in  std_logic_vector(XLEN-1 downto 0);
-    if_pc          : in  std_logic_vector(XLEN-1 downto 0);
-    if_bp_predict  : in  std_logic_vector(1 downto 0);
-    if_instr       : in  std_logic_vector(ILEN-1 downto 0);
-    if_bubble      : in  std_logic;
-    ex_instr       : in  std_logic_vector(ILEN-1 downto 0);
-    ex_bubble      : in  std_logic;
-    mem_instr      : in  std_logic_vector(ILEN-1 downto 0);
-    mem_bubble     : in  std_logic;
-    wb_instr       : in  std_logic_vector(ILEN-1 downto 0);
-    wb_bubble      : in  std_logic;
-    if_exception   : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-    ex_exception   : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-    mem_exception  : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-    wb_exception   : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-    st_prv         : in  std_logic_vector(1 downto 0);
-    st_xlen        : in  std_logic_vector(1 downto 0);
-    st_tvm         : in  std_logic;
-    st_tw          : in  std_logic;
-    st_tsr         : in  std_logic;
-    st_mcounteren  : in  std_logic_vector(XLEN-1 downto 0);
-    st_scounteren  : in  std_logic_vector(XLEN-1 downto 0);
-    mem_r          : in  std_logic_vector(XLEN-1 downto 0);
-    wb_r           : in  std_logic_vector(XLEN-1 downto 0);
-    id_stall       : out std_logic;
-    id_pc          : out std_logic_vector(XLEN-1 downto 0);
-    id_bp_predict  : out std_logic_vector(1 downto 0);
-    id_instr       : out std_logic_vector(ILEN-1 downto 0);
-    id_bubble      : out std_logic;
-    id_exception   : out std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-    id_src1        : out std_logic_vector(4 downto 0);
-    id_src2        : out std_logic_vector(4 downto 0);
-    id_op_a        : out std_logic_vector(XLEN-1 downto 0);
-    id_op_b        : out std_logic_vector(XLEN-1 downto 0);
-    id_userf_op_a  : out std_logic;
-    id_userf_op_b  : out std_logic;
-    id_bypex_op_a  : out std_logic;
-    id_bypex_op_b  : out std_logic;
-    id_bypmem_op_a : out std_logic;
-    id_bypmem_op_b : out std_logic;
-    id_bypwb_op_a  : out std_logic;
-    id_bypwb_op_b  : out std_logic
+    rstn           : in    std_logic;
+    clk            : in    std_logic;
+    ex_stall       : in    std_logic;
+    du_stall       : in    std_logic;
+    bu_flush       : in    std_logic;
+    st_flush       : in    std_logic;
+    du_flush       : in    std_logic;
+    bu_nxt_pc      : in    std_logic_vector(XLEN - 1 downto 0);
+    st_nxt_pc      : in    std_logic_vector(XLEN - 1 downto 0);
+    if_pc          : in    std_logic_vector(XLEN - 1 downto 0);
+    if_bp_predict  : in    std_logic_vector(1 downto 0);
+    if_instr       : in    std_logic_vector(ILEN - 1 downto 0);
+    if_bubble      : in    std_logic;
+    ex_instr       : in    std_logic_vector(ILEN - 1 downto 0);
+    ex_bubble      : in    std_logic;
+    mem_instr      : in    std_logic_vector(ILEN - 1 downto 0);
+    mem_bubble     : in    std_logic;
+    wb_instr       : in    std_logic_vector(ILEN - 1 downto 0);
+    wb_bubble      : in    std_logic;
+    if_exception   : in    std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+    ex_exception   : in    std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+    mem_exception  : in    std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+    wb_exception   : in    std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+    st_prv         : in    std_logic_vector(1 downto 0);
+    st_xlen        : in    std_logic_vector(1 downto 0);
+    st_tvm         : in    std_logic;
+    st_tw          : in    std_logic;
+    st_tsr         : in    std_logic;
+    st_mcounteren  : in    std_logic_vector(XLEN - 1 downto 0);
+    st_scounteren  : in    std_logic_vector(XLEN - 1 downto 0);
+    mem_r          : in    std_logic_vector(XLEN - 1 downto 0);
+    wb_r           : in    std_logic_vector(XLEN - 1 downto 0);
+    id_stall       : out   std_logic;
+    id_pc          : out   std_logic_vector(XLEN - 1 downto 0);
+    id_bp_predict  : out   std_logic_vector(1 downto 0);
+    id_instr       : out   std_logic_vector(ILEN - 1 downto 0);
+    id_bubble      : out   std_logic;
+    id_exception   : out   std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+    id_src1        : out   std_logic_vector(4 downto 0);
+    id_src2        : out   std_logic_vector(4 downto 0);
+    id_op_a        : out   std_logic_vector(XLEN - 1 downto 0);
+    id_op_b        : out   std_logic_vector(XLEN - 1 downto 0);
+    id_userf_op_a  : out   std_logic;
+    id_userf_op_b  : out   std_logic;
+    id_bypex_op_a  : out   std_logic;
+    id_bypex_op_b  : out   std_logic;
+    id_bypmem_op_a : out   std_logic;
+    id_bypmem_op_b : out   std_logic;
+    id_bypwb_op_a  : out   std_logic;
+    id_bypwb_op_b  : out   std_logic
   );
 end entity pu_riscv_id_unit_dut;

@@ -40,13 +40,13 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 library osvvm;
-use osvvm.AlertLogPkg.all;
-use osvvm.CoveragePkg.all;
-use osvvm.ScoreboardPkg_int.all;
+  use osvvm.AlertLogPkg.all;
+  use osvvm.CoveragePkg.all;
+  use osvvm.ScoreboardPkg_int.all;
 
 -- Exercise the complete APB4 path from local command to memory and back.
 entity pu_riscv_bfm_pair_apb4 is
@@ -70,10 +70,15 @@ architecture test of pu_riscv_bfm_pair_apb4 is
   -- Types
   ------------------------------------------------------------------------------
   -- Size words and byte masks from the active data width.
+
   subtype word_t is std_logic_vector(XLEN - 1 downto 0);
+
   -- Each mask bit selects one byte of the data word.
+
   subtype mask_t is std_logic_vector(LANES - 1 downto 0);
+
   -- Retain the complete 64-bit pattern before selecting the active width.
+
   subtype pattern_t is std_logic_vector(63 downto 0);
 
   ------------------------------------------------------------------------------
@@ -99,31 +104,33 @@ architecture test of pu_riscv_bfm_pair_apb4 is
       PLEN : positive := 64
     );
     port (
-      -- Rising-edge clock and active-low asynchronous reset.
-      hclk     : in std_logic;
-      hreset_n : in std_logic;
+      -- Rising bus clock and asynchronous active-low reset.
+      hclk     : in    std_logic;
+      hreset_n : in    std_logic;
       -- Hold the request or response until both valid and ready are asserted.
-      cmd_valid    : in  std_logic;
-      cmd_ready    : out std_logic;
-      cmd_addr     : in  std_logic_vector(PLEN - 1 downto 0);
-      cmd_write    : in  std_logic;
-      cmd_wdata    : in  std_logic_vector(XLEN - 1 downto 0);
-      cmd_strb     : in  std_logic_vector(XLEN / 8 - 1 downto 0);
-      result_valid : out std_logic;
-      result_ready : in  std_logic;
-      result_rdata : out std_logic_vector(XLEN - 1 downto 0);
-      result_error : out std_logic;
-      -- APB4 transfer and response pins.
-      psel    : out std_logic;
-      penable : out std_logic;
-      paddr   : out std_logic_vector(PLEN - 1 downto 0);
-      pprot   : out std_logic_vector(3 - 1 downto 0);
-      pwrite  : out std_logic;
-      pstrb   : out std_logic_vector(XLEN / 8 - 1 downto 0);
-      pwdata  : out std_logic_vector(XLEN - 1 downto 0);
-      prdata  : in  std_logic_vector(XLEN - 1 downto 0);
-      pready  : in  std_logic;
-      pslverr : in  std_logic
+      cmd_valid    : in    std_logic;
+      cmd_ready    : out   std_logic;
+      cmd_addr     : in    std_logic_vector(PLEN - 1 downto 0);
+      cmd_write    : in    std_logic;
+      cmd_wdata    : in    std_logic_vector(XLEN - 1 downto 0);
+      cmd_strb     : in    std_logic_vector(XLEN / 8 - 1 downto 0);
+      result_valid : out   std_logic;
+      result_ready : in    std_logic;
+      result_rdata : out   std_logic_vector(XLEN - 1 downto 0);
+      result_error : out   std_logic;
+      -- APB4 selection and control.
+      psel    : out   std_logic;
+      penable : out   std_logic;
+      pwrite  : out   std_logic;
+      pprot   : out   std_logic_vector(3 - 1 downto 0);
+      -- APB4 address, write data and byte strobes.
+      paddr  : out   std_logic_vector(PLEN - 1 downto 0);
+      pwdata : out   std_logic_vector(XLEN - 1 downto 0);
+      pstrb  : out   std_logic_vector(XLEN / 8 - 1 downto 0);
+      -- APB4 read data and response.
+      prdata  : in    std_logic_vector(XLEN - 1 downto 0);
+      pready  : in    std_logic;
+      pslverr : in    std_logic
     );
   end component;
 
@@ -136,20 +143,22 @@ architecture test of pu_riscv_bfm_pair_apb4 is
       MEMORY_DEPTH : positive := 256
     );
     port (
-      -- Rising-edge clock and active-low asynchronous reset.
-      hclk     : in std_logic;
-      hreset_n : in std_logic;
-      -- APB4 transfer and response pins.
-      psel    : in  std_logic;
-      penable : in  std_logic;
-      paddr   : in  std_logic_vector(PLEN - 1 downto 0);
-      pprot   : in  std_logic_vector(3 - 1 downto 0);
-      pwrite  : in  std_logic;
-      pstrb   : in  std_logic_vector(XLEN / 8 - 1 downto 0);
-      pwdata  : in  std_logic_vector(XLEN - 1 downto 0);
-      prdata  : out std_logic_vector(XLEN - 1 downto 0);
-      pready  : out std_logic;
-      pslverr : out std_logic
+      -- Rising bus clock and asynchronous active-low reset.
+      hclk     : in    std_logic;
+      hreset_n : in    std_logic;
+      -- APB4 selection and control.
+      psel    : in    std_logic;
+      penable : in    std_logic;
+      pwrite  : in    std_logic;
+      pprot   : in    std_logic_vector(3 - 1 downto 0);
+      -- APB4 address, write data and byte strobes.
+      paddr  : in    std_logic_vector(PLEN - 1 downto 0);
+      pwdata : in    std_logic_vector(XLEN - 1 downto 0);
+      pstrb  : in    std_logic_vector(XLEN / 8 - 1 downto 0);
+      -- APB4 read data and response.
+      prdata  : out   std_logic_vector(XLEN - 1 downto 0);
+      pready  : out   std_logic;
+      pslverr : out   std_logic
     );
   end component;
 
@@ -216,6 +225,7 @@ architecture test of pu_riscv_bfm_pair_apb4 is
     end if;
     return '0';
   end function expected_error;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -285,7 +295,6 @@ begin
 
   -- All local inputs change on falling edges, away from the sample edge.
   p_stimulus : process
-
     ----------------------------------------------------------------------------
     -- Procedures
     ----------------------------------------------------------------------------
@@ -314,16 +323,16 @@ begin
       wait until falling_edge(hclk);
       cmd_valid <= '1';
       cmd_write <= WR;
-      cmd_addr <= std_logic_vector(to_unsigned(WORD_INDEX * LANES, PLEN));
+      cmd_addr  <= std_logic_vector(to_unsigned(WORD_INDEX * LANES, PLEN));
       cmd_wdata <= DATA(word_t'range);
-      cmd_strb <= MASK;
+      cmd_strb  <= MASK;
       wait until rising_edge(hclk) and cmd_ready = '1';
       wait until falling_edge(hclk);
       cmd_valid <= '0';
       cmd_write <= not WR;
-      cmd_addr <= (others => '1');
+      cmd_addr  <= (others => '1');
       cmd_wdata <= not DATA(word_t'range);
-      cmd_strb <= (others => '0');
+      cmd_strb  <= (others => '0');
 
       -- Leave the first sample and the next two samples unacknowledged.
       wait until rising_edge(hclk) and result_valid = '1';
@@ -357,6 +366,10 @@ begin
       transfer('0', 0, EMPTY_PATTERN, ALL_LANES);
       transfer('0', 15, EMPTY_PATTERN, ALL_LANES);
     end procedure exercise_errors;
+
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
     reset_bus;
     exercise_endpoints;
@@ -370,16 +383,15 @@ begin
 
   -- Own all accounting here and sample only the externally visible handshakes.
   p_monitor : process
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- Track handshakes, checked results and response stalls.
-    variable accepted    : natural          := 0;
-    variable checked     : natural          := 0;
-    variable errors_seen : natural          := 0;
-    variable stalled     : natural          := 0;
-    variable holding     : boolean          := false;
+    variable accepted    : natural := 0;
+    variable checked     : natural := 0;
+    variable errors_seen : natural := 0;
+    variable stalled     : natural := 0;
+    variable holding     : boolean := false;
     variable held_data   : word_t;
     variable held_error  : std_logic;
     variable scoreboard  : ScoreboardIDType;
@@ -388,7 +400,7 @@ begin
   begin
     -- Each response contributes XLEN/16 unsigned lanes and a status check.
     scoreboard := NewID("Expected data lanes");
-    points := NewID("Directed response coverage");
+    points     := NewID("Directed response coverage");
     for step in 0 to 11 loop
       AddBins(points, "Response " & natural'image(step), GenBin(step));
       reference := expected_data(step);
@@ -425,10 +437,10 @@ begin
             end if;
             holding := false;
           else
-            held_data := result_rdata;
+            held_data  := result_rdata;
             held_error := result_error;
-            holding := true;
-            stalled := stalled + 1;
+            holding    := true;
+            stalled    := stalled + 1;
           end if;
         end if;
       end if;
@@ -446,4 +458,5 @@ begin
     std.env.finish;
     wait;
   end process p_monitor;
+
 end architecture test;

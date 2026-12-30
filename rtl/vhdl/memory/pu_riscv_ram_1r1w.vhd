@@ -39,8 +39,8 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- Independent read and write ports with collision handling.
 entity pu_riscv_ram_1r1w is
@@ -49,23 +49,23 @@ entity pu_riscv_ram_1r1w is
     ABITS      : integer := 10;
     DBITS      : integer := 32;
     TECHNOLOGY : string  := "GENERIC"
-    );
+  );
   port (
     -- Reset and clock connections.
-    rst_ni : in std_logic;
-    clk_i  : in std_logic;
+    rst_ni : in    std_logic;
+    clk_i  : in    std_logic;
 
     -- Write side
-    waddr_i : in std_logic_vector(ABITS-1 downto 0);
-    din_i   : in std_logic_vector(DBITS-1 downto 0);
-    we_i    : in std_logic;
-    be_i    : in std_logic_vector((DBITS+7)/8-1 downto 0);
+    waddr_i : in    std_logic_vector(ABITS - 1 downto 0);
+    din_i   : in    std_logic_vector(DBITS - 1 downto 0);
+    we_i    : in    std_logic;
+    be_i    : in    std_logic_vector((DBITS + 7) / 8 - 1 downto 0);
 
     -- Read side
-    raddr_i : in  std_logic_vector(ABITS-1 downto 0);
-    re_i    : in  std_logic;
-    dout_o  : out std_logic_vector(DBITS-1 downto 0)
-    );
+    raddr_i : in    std_logic_vector(ABITS - 1 downto 0);
+    re_i    : in    std_logic;
+    dout_o  : out   std_logic_vector(DBITS - 1 downto 0)
+  );
 end pu_riscv_ram_1r1w;
 
 -- Select the storage implementation and track simultaneous accesses to the same address.
@@ -78,22 +78,22 @@ architecture rtl of pu_riscv_ram_1r1w is
       -- Address and data widths.
       ABITS : integer := 10;
       DBITS : integer := 32
-      );
+    );
     port (
       -- Reset and clock connections.
-      rst_ni : in std_logic;
-      clk_i  : in std_logic;
+      rst_ni : in    std_logic;
+      clk_i  : in    std_logic;
 
       -- Write address and payload.
-      waddr_i : in std_logic_vector(ABITS - 1 downto 0);
-      din_i   : in std_logic_vector(DBITS - 1 downto 0);
-      we_i    : in std_logic;
-      be_i    : in std_logic_vector((DBITS + 7) / 8 - 1 downto 0);
+      waddr_i : in    std_logic_vector(ABITS - 1 downto 0);
+      din_i   : in    std_logic_vector(DBITS - 1 downto 0);
+      we_i    : in    std_logic;
+      be_i    : in    std_logic_vector((DBITS + 7) / 8 - 1 downto 0);
 
       -- Read address and data.
-      raddr_i : in  std_logic_vector(ABITS - 1 downto 0);
-      dout_o  : out std_logic_vector(DBITS - 1 downto 0)
-      );
+      raddr_i : in    std_logic_vector(ABITS - 1 downto 0);
+      dout_o  : out   std_logic_vector(DBITS - 1 downto 0)
+    );
   end component;
 
   ------------------------------------------------------------------------------
@@ -116,7 +116,7 @@ begin
       generic map (
         ABITS => ABITS,
         DBITS => DBITS
-        )
+      )
       port map (
         rst_ni => rst_ni,
         clk_i  => clk_i,
@@ -128,7 +128,8 @@ begin
 
         raddr_i => raddr_i,
         dout_o  => mem_dout
-        );
+      );
+
   end generate gen_generic_memory;
 
   -- Align the collision mask and write data with the synchronous read port.
@@ -147,6 +148,7 @@ begin
   -- Disabled lanes keep their stored bits, including a partial final byte.
   gen_bypass_bit : for bit_index in 0 to DBITS - 1 generate
     select_data : dout_o(bit_index) <= din_dly(bit_index) when bypass_mask(bit_index / 8) = '1'
-                                      else mem_dout(bit_index);
+                                         else mem_dout(bit_index);
   end generate gen_bypass_bit;
+
 end architecture rtl;

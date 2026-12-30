@@ -40,12 +40,13 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+
 library osvvm;
-use osvvm.AlertLogPkg.all;
-use osvvm.CoveragePkg.all;
-use osvvm.ScoreboardPkg_int.all;
+  use osvvm.AlertLogPkg.all;
+  use osvvm.CoveragePkg.all;
+  use osvvm.ScoreboardPkg_int.all;
 
 -- The local monitor preserves unknown bits and samples in request order.
 package pu_riscv_dcache_core_unit_osvvm_pkg is
@@ -53,8 +54,11 @@ package pu_riscv_dcache_core_unit_osvvm_pkg is
   -- Types
   ------------------------------------------------------------------------------
   -- Preserve each sample in a fixed-width word for both architectural widths.
+
   subtype word_t is std_logic_vector(63 downto 0);
+
   -- The positive array index is the expected observation ordinal.
+
   type expected_array_t is array (positive range <>) of word_t;
 
   ------------------------------------------------------------------------------
@@ -119,7 +123,7 @@ package body pu_riscv_dcache_core_unit_osvvm_pkg is
     -- Body
     ----------------------------------------------------------------------------
     assert count < observed'length report "Unexpected component observation" severity failure;
-    count := count + 1;
+    count           := count + 1;
     observed(count) := std_logic_vector(resize(unsigned(ACTUAL), word_t'length));
   end procedure monitor;
 
@@ -153,6 +157,7 @@ package body pu_riscv_dcache_core_unit_osvvm_pkg is
     -- Types
     ----------------------------------------------------------------------------
     -- Suppress duplicate bins for the same pin and response class.
+
     type hit_table_t is array (1 to 12, 0 to 3) of boolean;
 
     ----------------------------------------------------------------------------
@@ -161,7 +166,7 @@ package body pu_riscv_dcache_core_unit_osvvm_pkg is
     -- Split words into four lanes and track unique coverage goals.
     variable lanes   : ScoreboardIDType;
     variable points  : CoverageIDType;
-    variable planned : hit_table_t      := (others => (others => false));
+    variable planned : hit_table_t := (others => (others => false));
 
     ----------------------------------------------------------------------------
     -- Functions
@@ -181,13 +186,14 @@ package body pu_riscv_dcache_core_unit_osvvm_pkg is
       end if;
       return 3;
     end function value_class;
+
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
-    ----------------------------------------------------------------------------
-    -- Body
-    ----------------------------------------------------------------------------
     assert COUNT > 0 and COUNT = REFERENCE'length and COUNT = OBSERVED'length
       report "Missing component observations" severity failure;
-    lanes := NewID("Expected unit output lanes");
+    lanes  := NewID("Expected unit output lanes");
     points := NewID("Output by response class");
     for i in REFERENCE'range loop
       if not planned(PIN_ID(i), value_class(REFERENCE(i))) then
@@ -214,11 +220,12 @@ package body pu_riscv_dcache_core_unit_osvvm_pkg is
     assert GetAlertCount = 0 and GetAffirmCount >= COUNT
       report "OSVVM component verification failed" severity failure;
   end procedure check_sequence;
+
 end package body pu_riscv_dcache_core_unit_osvvm_pkg;
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- Use a common pin view for the component and the selected RTL binding.
 entity pu_riscv_dcache_core_unit_dut is
@@ -235,35 +242,35 @@ entity pu_riscv_dcache_core_unit_dut is
   );
   port (
     -- Clock, reset and component signals used by the directed scenario.
-    rst_ni        : in  std_logic;
-    clk_i         : in  std_logic;
-    mem_vreq_i    : in  std_logic;
-    mem_preq_i    : in  std_logic;
-    mem_vadr_i    : in  std_logic_vector(XLEN-1 downto 0);
-    mem_padr_i    : in  std_logic_vector(PLEN-1 downto 0);
-    mem_size_i    : in  std_logic_vector(2 downto 0);
-    mem_lock_i    : in  std_logic;
-    mem_prot_i    : in  std_logic_vector(2 downto 0);
-    mem_d_i       : in  std_logic_vector(XLEN-1 downto 0);
-    mem_we_i      : in  std_logic;
-    flush_i       : in  std_logic;
-    biu_stb_ack_i : in  std_logic;
-    biu_d_ack_i   : in  std_logic;
-    biu_adro_i    : in  std_logic_vector(PLEN-1 downto 0);
-    biu_q_i       : in  std_logic_vector(XLEN-1 downto 0);
-    biu_ack_i     : in  std_logic;
-    biu_err_i     : in  std_logic;
-    mem_q_o       : out std_logic_vector(XLEN-1 downto 0);
-    mem_ack_o     : out std_logic;
-    mem_err_o     : out std_logic;
-    flushrdy_o    : out std_logic;
-    biu_stb_o     : out std_logic;
-    biu_adri_o    : out std_logic_vector(PLEN-1 downto 0);
-    biu_size_o    : out std_logic_vector(2 downto 0);
-    biu_type_o    : out std_logic_vector(2 downto 0);
-    biu_lock_o    : out std_logic;
-    biu_prot_o    : out std_logic_vector(2 downto 0);
-    biu_we_o      : out std_logic;
-    biu_d_o       : out std_logic_vector(XLEN-1 downto 0)
+    rst_ni        : in    std_logic;
+    clk_i         : in    std_logic;
+    mem_vreq_i    : in    std_logic;
+    mem_preq_i    : in    std_logic;
+    mem_vadr_i    : in    std_logic_vector(XLEN - 1 downto 0);
+    mem_padr_i    : in    std_logic_vector(PLEN - 1 downto 0);
+    mem_size_i    : in    std_logic_vector(2 downto 0);
+    mem_lock_i    : in    std_logic;
+    mem_prot_i    : in    std_logic_vector(2 downto 0);
+    mem_d_i       : in    std_logic_vector(XLEN - 1 downto 0);
+    mem_we_i      : in    std_logic;
+    flush_i       : in    std_logic;
+    biu_stb_ack_i : in    std_logic;
+    biu_d_ack_i   : in    std_logic;
+    biu_adro_i    : in    std_logic_vector(PLEN - 1 downto 0);
+    biu_q_i       : in    std_logic_vector(XLEN - 1 downto 0);
+    biu_ack_i     : in    std_logic;
+    biu_err_i     : in    std_logic;
+    mem_q_o       : out   std_logic_vector(XLEN - 1 downto 0);
+    mem_ack_o     : out   std_logic;
+    mem_err_o     : out   std_logic;
+    flushrdy_o    : out   std_logic;
+    biu_stb_o     : out   std_logic;
+    biu_adri_o    : out   std_logic_vector(PLEN - 1 downto 0);
+    biu_size_o    : out   std_logic_vector(2 downto 0);
+    biu_type_o    : out   std_logic_vector(2 downto 0);
+    biu_lock_o    : out   std_logic;
+    biu_prot_o    : out   std_logic_vector(2 downto 0);
+    biu_we_o      : out   std_logic;
+    biu_d_o       : out   std_logic_vector(XLEN - 1 downto 0)
   );
 end entity pu_riscv_dcache_core_unit_dut;

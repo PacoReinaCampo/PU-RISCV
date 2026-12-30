@@ -40,8 +40,8 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- Exercise the complete TL path from local command to memory and back.
 entity pu_riscv_bfm_pair_tl is
@@ -66,10 +66,15 @@ architecture test of pu_riscv_bfm_pair_tl is
   -- Types
   ------------------------------------------------------------------------------
   -- Size words and byte masks from the active data width.
+
   subtype word_t is std_logic_vector(XLEN - 1 downto 0);
+
   -- Each mask bit selects one byte of the data word.
+
   subtype mask_t is std_logic_vector(LANES - 1 downto 0);
+
   -- Retain the complete 64-bit pattern before selecting the active width.
+
   subtype pattern_t is std_logic_vector(63 downto 0);
 
   ------------------------------------------------------------------------------
@@ -88,36 +93,49 @@ architecture test of pu_riscv_bfm_pair_tl is
   -- Types
   ------------------------------------------------------------------------------
   -- Keep the replay and its immutable oracle separate from sampled state.
+
   type operation_t is (READ_WORD, WRITE_WORD, WRITE_BYTE);
+
   -- Index the twelve commands in issue order.
+
   subtype step_t is natural range 0 to 11;
+
   -- Group each operation with its target and payload.
+
   type command_t is record
     -- Command type, target word and source pattern.
     operation  : operation_t;
     word_index : natural range 0 to MEMORY_DEPTH;
     payload    : pattern_t;
   end record;
+
   -- Pair the expected read value with its expected error flag.
+
   type result_t is record
     -- Data and status expected when this result retires.
     data  : pattern_t;
     error : std_logic;
   end record;
+
   -- Index every replay command and response by its step.
+
   type sequence_t is array (step_t) of command_t;
+
   -- Record completed steps independently of their result values.
+
   type coverage_t is array (step_t) of boolean;
+
   -- Expected response indexed by the retired command number.
+
   type reference_t is array (step_t) of result_t;
 
   ------------------------------------------------------------------------------
   -- Constants
   ------------------------------------------------------------------------------
   -- Replay accesses to the first, last and first unmapped words.
-  constant COMMANDS : sequence_t := ( (WRITE_WORD, 0, FIRST_PATTERN), (WRITE_WORD, 15, LAST_PATTERN), (READ_WORD, 0, EMPTY_PATTERN), (WRITE_BYTE, 0, LAST_PATTERN), (READ_WORD, 0, EMPTY_PATTERN), (READ_WORD, 15, EMPTY_PATTERN), (WRITE_WORD, 16, BAD_PATTERN), (READ_WORD, 16, BAD_PATTERN), (READ_WORD, 0, EMPTY_PATTERN), (READ_WORD, 15, EMPTY_PATTERN), (WRITE_WORD, 0, NEW_PATTERN), (READ_WORD, 0, EMPTY_PATTERN) );
+  constant COMMANDS       : sequence_t  := ((WRITE_WORD, 0, FIRST_PATTERN), (WRITE_WORD, 15, LAST_PATTERN), (READ_WORD, 0, EMPTY_PATTERN), (WRITE_BYTE, 0, LAST_PATTERN), (READ_WORD, 0, EMPTY_PATTERN), (READ_WORD, 15, EMPTY_PATTERN), (WRITE_WORD, 16, BAD_PATTERN), (READ_WORD, 16, BAD_PATTERN), (READ_WORD, 0, EMPTY_PATTERN), (READ_WORD, 15, EMPTY_PATTERN), (WRITE_WORD, 0, NEW_PATTERN), (READ_WORD, 0, EMPTY_PATTERN));
   constant MERGED_PATTERN : pattern_t   := x"0123456789AB32EF";
-  constant REFERENCE : reference_t := ( 2 => (FIRST_PATTERN, '0'), 4 | 8 => (MERGED_PATTERN, '0'), 5 | 9 => (LAST_PATTERN, '0'), 6 | 7 => ((others => '0'), '1'), 11 => (NEW_PATTERN, '0'), others => ((others => '0'), '0') );
+  constant REFERENCE      : reference_t := ( 2 => (FIRST_PATTERN, '0'), 4 | 8 => (MERGED_PATTERN, '0'), 5 | 9 => (LAST_PATTERN, '0'), 6 | 7 => ((others => '0'), '1'), 11 => (NEW_PATTERN, '0'), others => ((others => '0'), '0'));
 
   ------------------------------------------------------------------------------
   -- Components
@@ -131,39 +149,41 @@ architecture test of pu_riscv_bfm_pair_tl is
       AXI_ID_WIDTH : positive := 10
     );
     port (
-      -- Local command and TileLink A/D handshakes share a clock and reset.
-      hclk         : in  std_logic;
-      hreset_n     : in  std_logic;
-      cmd_valid    : in  std_logic;
-      cmd_ready    : out std_logic;
-      cmd_write    : in  std_logic;
-      cmd_addr     : in  std_logic_vector(PLEN - 1 downto 0);
-      cmd_wdata    : in  std_logic_vector(XLEN - 1 downto 0);
-      cmd_strb     : in  std_logic_vector(XLEN / 8 - 1 downto 0);
-      result_valid : out std_logic;
-      result_ready : in  std_logic;
-      result_rdata : out std_logic_vector(XLEN - 1 downto 0);
-      result_error : out std_logic;
-      tl_a_valid   : out std_logic;
-      tl_a_ready   : in  std_logic;
-      tl_a_opcode  : out std_logic_vector(2 downto 0);
-      tl_a_param   : out std_logic_vector(2 downto 0);
-      tl_a_size    : out std_logic_vector(2 downto 0);
-      tl_a_source  : out std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-      tl_a_address : out std_logic_vector(PLEN - 1 downto 0);
-      tl_a_mask    : out std_logic_vector(XLEN / 8 - 1 downto 0);
-      tl_a_data    : out std_logic_vector(XLEN - 1 downto 0);
-      tl_a_corrupt : out std_logic;
-      tl_d_valid   : in  std_logic;
-      tl_d_ready   : out std_logic;
-      tl_d_opcode  : in  std_logic_vector(2 downto 0);
-      tl_d_param   : in  std_logic_vector(1 downto 0);
-      tl_d_size    : in  std_logic_vector(2 downto 0);
-      tl_d_source  : in  std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-      tl_d_sink    : in  std_logic;
-      tl_d_denied  : in  std_logic;
-      tl_d_data    : in  std_logic_vector(XLEN - 1 downto 0);
-      tl_d_corrupt : in  std_logic
+      -- Rising bus clock and asynchronous active-low reset.
+      hclk         : in    std_logic;
+      hreset_n     : in    std_logic;
+      cmd_valid    : in    std_logic;
+      cmd_ready    : out   std_logic;
+      cmd_write    : in    std_logic;
+      cmd_addr     : in    std_logic_vector(PLEN - 1 downto 0);
+      cmd_wdata    : in    std_logic_vector(XLEN - 1 downto 0);
+      cmd_strb     : in    std_logic_vector(XLEN / 8 - 1 downto 0);
+      result_valid : out   std_logic;
+      result_ready : in    std_logic;
+      result_rdata : out   std_logic_vector(XLEN - 1 downto 0);
+      result_error : out   std_logic;
+      -- TileLink request a.
+      tl_a_valid   : out   std_logic;
+      tl_a_ready   : in    std_logic;
+      tl_a_opcode  : out   std_logic_vector(2 downto 0);
+      tl_a_param   : out   std_logic_vector(2 downto 0);
+      tl_a_size    : out   std_logic_vector(2 downto 0);
+      tl_a_source  : out   std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+      tl_a_address : out   std_logic_vector(PLEN - 1 downto 0);
+      tl_a_mask    : out   std_logic_vector(XLEN / 8 - 1 downto 0);
+      tl_a_data    : out   std_logic_vector(XLEN - 1 downto 0);
+      tl_a_corrupt : out   std_logic;
+      -- TileLink response d.
+      tl_d_valid   : in    std_logic;
+      tl_d_ready   : out   std_logic;
+      tl_d_opcode  : in    std_logic_vector(2 downto 0);
+      tl_d_param   : in    std_logic_vector(1 downto 0);
+      tl_d_size    : in    std_logic_vector(2 downto 0);
+      tl_d_source  : in    std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+      tl_d_sink    : in    std_logic;
+      tl_d_denied  : in    std_logic;
+      tl_d_data    : in    std_logic_vector(XLEN - 1 downto 0);
+      tl_d_corrupt : in    std_logic
     );
   end component;
 
@@ -177,29 +197,31 @@ architecture test of pu_riscv_bfm_pair_tl is
       AXI_ID_WIDTH : positive := 10
     );
     port (
-      -- Clock, reset and bus signals.
-      hclk         : in  std_logic;
-      hreset_n     : in  std_logic;
-      tl_a_valid   : in  std_logic;
-      tl_a_ready   : out std_logic;
-      tl_a_opcode  : in  std_logic_vector(2 downto 0);
-      tl_a_param   : in  std_logic_vector(2 downto 0);
-      tl_a_size    : in  std_logic_vector(2 downto 0);
-      tl_a_source  : in  std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-      tl_a_address : in  std_logic_vector(PLEN - 1 downto 0);
-      tl_a_mask    : in  std_logic_vector(XLEN / 8 - 1 downto 0);
-      tl_a_data    : in  std_logic_vector(XLEN - 1 downto 0);
-      tl_a_corrupt : in  std_logic;
-      tl_d_valid   : out std_logic;
-      tl_d_ready   : in  std_logic;
-      tl_d_opcode  : out std_logic_vector(2 downto 0);
-      tl_d_param   : out std_logic_vector(1 downto 0);
-      tl_d_size    : out std_logic_vector(2 downto 0);
-      tl_d_source  : out std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-      tl_d_sink    : out std_logic;
-      tl_d_denied  : out std_logic;
-      tl_d_data    : out std_logic_vector(XLEN - 1 downto 0);
-      tl_d_corrupt : out std_logic
+      -- Rising bus clock and asynchronous active-low reset.
+      hclk     : in    std_logic;
+      hreset_n : in    std_logic;
+      -- TileLink request a.
+      tl_a_valid   : in    std_logic;
+      tl_a_ready   : out   std_logic;
+      tl_a_opcode  : in    std_logic_vector(2 downto 0);
+      tl_a_param   : in    std_logic_vector(2 downto 0);
+      tl_a_size    : in    std_logic_vector(2 downto 0);
+      tl_a_source  : in    std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+      tl_a_address : in    std_logic_vector(PLEN - 1 downto 0);
+      tl_a_mask    : in    std_logic_vector(XLEN / 8 - 1 downto 0);
+      tl_a_data    : in    std_logic_vector(XLEN - 1 downto 0);
+      tl_a_corrupt : in    std_logic;
+      -- TileLink response d.
+      tl_d_valid   : out   std_logic;
+      tl_d_ready   : in    std_logic;
+      tl_d_opcode  : out   std_logic_vector(2 downto 0);
+      tl_d_param   : out   std_logic_vector(1 downto 0);
+      tl_d_size    : out   std_logic_vector(2 downto 0);
+      tl_d_source  : out   std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+      tl_d_sink    : out   std_logic;
+      tl_d_denied  : out   std_logic;
+      tl_d_data    : out   std_logic_vector(XLEN - 1 downto 0);
+      tl_d_corrupt : out   std_logic
     );
   end component;
 
@@ -207,16 +229,16 @@ architecture test of pu_riscv_bfm_pair_tl is
   -- Signals
   ------------------------------------------------------------------------------
   -- Only the stimulus process drives the local command and reset inputs.
-  signal hclk         : std_logic                                   := '0';
-  signal hreset_n     : std_logic                                   := '0';
-  signal cmd_valid    : std_logic                                   := '0';
+  signal hclk         : std_logic                               := '0';
+  signal hreset_n     : std_logic                               := '0';
+  signal cmd_valid    : std_logic                               := '0';
   signal cmd_ready    : std_logic;
-  signal cmd_write    : std_logic                                   := '0';
-  signal cmd_addr     : std_logic_vector(PLEN - 1 downto 0)         := (others => '0');
-  signal cmd_wdata    : std_logic_vector(XLEN - 1 downto 0)         := (others => '0');
-  signal cmd_strb     : std_logic_vector(XLEN / 8 - 1 downto 0)     := (others => '0');
+  signal cmd_write    : std_logic                               := '0';
+  signal cmd_addr     : std_logic_vector(PLEN - 1 downto 0)     := (others => '0');
+  signal cmd_wdata    : std_logic_vector(XLEN - 1 downto 0)     := (others => '0');
+  signal cmd_strb     : std_logic_vector(XLEN / 8 - 1 downto 0) := (others => '0');
   signal result_valid : std_logic;
-  signal result_ready : std_logic                                   := '0';
+  signal result_ready : std_logic                               := '0';
   signal result_rdata : std_logic_vector(XLEN - 1 downto 0);
   signal result_error : std_logic;
   signal tl_a_valid   : std_logic;
@@ -239,7 +261,8 @@ architecture test of pu_riscv_bfm_pair_tl is
   signal tl_d_denied  : std_logic;
   signal tl_d_data    : std_logic_vector(XLEN - 1 downto 0);
   signal tl_d_corrupt : std_logic;
-  signal finished     : boolean                                     := false;
+  signal finished     : boolean                                 := false;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -331,7 +354,6 @@ begin
 
   -- All local inputs change on falling edges, away from the sample edge.
   p_stimulus : process
-
     ----------------------------------------------------------------------------
     -- Procedures
     ----------------------------------------------------------------------------
@@ -360,16 +382,16 @@ begin
       wait until falling_edge(hclk);
       cmd_valid <= '1';
       cmd_write <= WR;
-      cmd_addr <= std_logic_vector(to_unsigned(WORD_INDEX * LANES, PLEN));
+      cmd_addr  <= std_logic_vector(to_unsigned(WORD_INDEX * LANES, PLEN));
       cmd_wdata <= DATA(word_t'range);
-      cmd_strb <= MASK;
+      cmd_strb  <= MASK;
       wait until rising_edge(hclk) and cmd_ready = '1';
       wait until falling_edge(hclk);
       cmd_valid <= '0';
       cmd_write <= not WR;
-      cmd_addr <= (others => '1');
+      cmd_addr  <= (others => '1');
       cmd_wdata <= not DATA(word_t'range);
-      cmd_strb <= (others => '0');
+      cmd_strb  <= (others => '0');
 
       -- Leave the first sample and the next two samples unacknowledged.
       wait until rising_edge(hclk) and result_valid = '1';
@@ -383,6 +405,10 @@ begin
       wait until rising_edge(hclk);
       assert result_valid = '0' report "Response repeated after acceptance" severity failure;
     end procedure transfer;
+
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
     for step in COMMANDS'range loop
       if step = 0 or step = 10 then
@@ -403,7 +429,6 @@ begin
 
   -- Own all accounting here and sample only the externally visible handshakes.
   p_monitor : process
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
@@ -436,21 +461,21 @@ begin
           assert not is_x(result_rdata) and not is_x(result_error)
             report "Unknown response payload" severity failure;
           if result_ready = '1' then
-            observed := (std_logic_vector(resize(unsigned(result_rdata), 64)), result_error);
+            observed         := (std_logic_vector(resize(unsigned(result_rdata), 64)), result_error);
             assert observed.data(word_t'range) = REFERENCE(checked).data(word_t'range) and
                    observed.error = REFERENCE(checked).error and not covered(checked)
               report "Incorrect response at step " & natural'image(checked) severity failure;
             covered(checked) := true;
-            checked := checked + 1;
+            checked          := checked + 1;
             if result_error = '1' then
               errors_seen := errors_seen + 1;
             end if;
             holding := false;
           else
-            held_data := result_rdata;
+            held_data  := result_rdata;
             held_error := result_error;
-            holding := true;
-            stalled := stalled + 1;
+            holding    := true;
+            stalled    := stalled + 1;
           end if;
         end if;
       end if;
@@ -464,4 +489,5 @@ begin
     std.env.finish;
     wait;
   end process p_monitor;
+
 end architecture test;

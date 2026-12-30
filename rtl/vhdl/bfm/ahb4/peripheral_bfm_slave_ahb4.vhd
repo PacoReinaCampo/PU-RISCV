@@ -11,7 +11,7 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Bus functional model for the slave                            --
---              AHB4 interface                                                --
+--              AMBA4 AHB-Lite Bus Interface                                  --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -40,8 +40,8 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- Connect the native bus to its local generic memory model.
 entity peripheral_bfm_slave_ahb4 is
@@ -52,19 +52,21 @@ entity peripheral_bfm_slave_ahb4 is
     MEMORY_DEPTH : positive := 256
   );
   port (
-    -- Rising-edge clock and active-low asynchronous reset.
-    hclk     : in std_logic;
-    hreset_n : in std_logic;
-    -- AHB4 transfer and response pins.
-    htrans : in  std_logic_vector(2 - 1 downto 0);
-    hready : out std_logic;
-    hresp  : out std_logic;
-    haddr  : in  std_logic_vector(PLEN - 1 downto 0);
-    hwrite : in  std_logic;
-    hsize  : in  std_logic_vector(3 - 1 downto 0);
-    hburst : in  std_logic_vector(3 - 1 downto 0);
-    hwdata : in  std_logic_vector(XLEN - 1 downto 0);
-    hrdata : out std_logic_vector(XLEN - 1 downto 0)
+    -- Rising bus clock and asynchronous active-low reset.
+    hclk     : in    std_logic;
+    hreset_n : in    std_logic;
+    -- AHB4 address and control.
+    haddr  : in    std_logic_vector(PLEN - 1 downto 0);
+    htrans : in    std_logic_vector(2 - 1 downto 0);
+    hwrite : in    std_logic;
+    hsize  : in    std_logic_vector(3 - 1 downto 0);
+    hburst : in    std_logic_vector(3 - 1 downto 0);
+    hready : out   std_logic;
+    -- AHB4 write data.
+    hwdata : in    std_logic_vector(XLEN - 1 downto 0);
+    -- AHB4 read data and response.
+    hrdata : out   std_logic_vector(XLEN - 1 downto 0);
+    hresp  : out   std_logic
   );
 end entity peripheral_bfm_slave_ahb4;
 
@@ -82,21 +84,24 @@ architecture rtl of peripheral_bfm_slave_ahb4 is
       MEMORY_DEPTH : positive := 256
     );
     port (
-      -- Rising-edge clock and active-low asynchronous reset.
-      hclk     : in std_logic;
-      hreset_n : in std_logic;
-      -- AHB4 transfer and response pins.
-      htrans : in  std_logic_vector(2 - 1 downto 0);
-      hready : out std_logic;
-      hresp  : out std_logic;
-      haddr  : in  std_logic_vector(PLEN - 1 downto 0);
-      hwrite : in  std_logic;
-      hsize  : in  std_logic_vector(3 - 1 downto 0);
-      hburst : in  std_logic_vector(3 - 1 downto 0);
-      hwdata : in  std_logic_vector(XLEN - 1 downto 0);
-      hrdata : out std_logic_vector(XLEN - 1 downto 0)
+      -- Rising bus clock and asynchronous active-low reset.
+      hclk     : in    std_logic;
+      hreset_n : in    std_logic;
+      -- AHB4 address and control.
+      haddr  : in    std_logic_vector(PLEN - 1 downto 0);
+      htrans : in    std_logic_vector(2 - 1 downto 0);
+      hwrite : in    std_logic;
+      hsize  : in    std_logic_vector(3 - 1 downto 0);
+      hburst : in    std_logic_vector(3 - 1 downto 0);
+      hready : out   std_logic;
+      -- AHB4 write data.
+      hwdata : in    std_logic_vector(XLEN - 1 downto 0);
+      -- AHB4 read data and response.
+      hrdata : out   std_logic_vector(XLEN - 1 downto 0);
+      hresp  : out   std_logic
     );
   end component peripheral_bfm_slave_generic_ahb4;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -121,4 +126,5 @@ begin
       hwdata   => hwdata,
       hrdata   => hrdata
     );
+
 end architecture rtl;

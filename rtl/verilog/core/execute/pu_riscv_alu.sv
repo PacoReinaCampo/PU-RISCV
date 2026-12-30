@@ -62,8 +62,8 @@ module pu_riscv_alu #(
   input [ILEN-1:0] id_instr,
 
   // Arithmetic source operands.
-  input [XLEN-1:0] opA,
-  input [XLEN-1:0] opB,
+  input [XLEN-1:0] opa,
+  input [XLEN-1:0] opb,
 
   // To WB
   output reg            alu_bubble,
@@ -132,10 +132,10 @@ module pu_riscv_alu #(
   assign xlen32  = (st_xlen == RV32I);
   assign has_rvc = (HAS_RVC != 0);
 
-  assign op_a32  = opA[31:0];
-  assign op_b32  = opB[31:0];
-  assign shamt   = opB[SBITS-1:0];
-  assign shamt32 = opB[4:0];
+  assign op_a32  = opa[31:0];
+  assign op_b32  = opb[31:0];
+  assign shamt   = opb[SBITS-1:0];
+  assign shamt32 = opb[4:0];
 
   // Expanded compressed jumps carry 01 in the low bits and link to PC + 2.
   // Address generation and integer bit manipulation. Shift amounts come from
@@ -161,64 +161,64 @@ module pu_riscv_alu #(
     bit_result    = '0;
     case (bit_operation)
       BM_SH1ADD: begin
-        bit_result = (opA << 1) + opB;
+        bit_result = (opa << 1) + opb;
       end
       BM_SH2ADD: begin
-        bit_result = (opA << 2) + opB;
+        bit_result = (opa << 2) + opb;
       end
       BM_SH3ADD: begin
-        bit_result = (opA << 3) + opB;
+        bit_result = (opa << 3) + opb;
       end
       BM_ADD_UW: begin
-        bit_result = word_unsigned + opB;
+        bit_result = word_unsigned + opb;
       end
       BM_SH1ADD_UW: begin
-        bit_result = (word_unsigned << 1) + opB;
+        bit_result = (word_unsigned << 1) + opb;
       end
       BM_SH2ADD_UW: begin
-        bit_result = (word_unsigned << 2) + opB;
+        bit_result = (word_unsigned << 2) + opb;
       end
       BM_SH3ADD_UW: begin
-        bit_result = (word_unsigned << 3) + opB;
+        bit_result = (word_unsigned << 3) + opb;
       end
       BM_SLLI_UW: begin
         bit_result = word_unsigned << shamt;
       end
       BM_ANDN: begin
-        bit_result = opA & ~opB;
+        bit_result = opa & ~opb;
       end
       BM_ORN: begin
-        bit_result = opA | ~opB;
+        bit_result = opa | ~opb;
       end
       BM_XNOR: begin
-        bit_result = opA ^ ~opB;
+        bit_result = opa ^ ~opb;
       end
       BM_CLZ, BM_CTZ, BM_CPOP, BM_CLZW, BM_CTZW, BM_CPOPW: begin
         // Resetting the count on a set bit leaves the final run of zeroes.
         for (i = 0; i < XLEN; i = i + 1) begin
           case (bit_operation)
             BM_CLZ: begin
-              count = opA[i] ? 0 : count + 1;
+              count = opa[i] ? 0 : count + 1;
             end
             BM_CTZ: begin
-              count = opA[XLEN-1-i] ? 0 : count + 1;
+              count = opa[XLEN-1-i] ? 0 : count + 1;
             end
             BM_CPOP: begin
-              count = count + opA[i];
+              count = count + opa[i];
             end
             BM_CLZW: begin
               if (i < 32) begin
-                count = opA[i] ? 0 : count + 1;
+                count = opa[i] ? 0 : count + 1;
               end
             end
             BM_CTZW: begin
               if (i < 32) begin
-                count = opA[31-i] ? 0 : count + 1;
+                count = opa[31-i] ? 0 : count + 1;
               end
             end
             default: begin
               if (i < 32) begin
-                count = count + opA[i];
+                count = count + opa[i];
               end
             end
           endcase
@@ -226,31 +226,31 @@ module pu_riscv_alu #(
         bit_result = {{(XLEN - 32) {1'b0}}, count[31:0]};
       end
       BM_MIN: begin
-        bit_result = $signed(opA) < $signed(opB) ? opA : opB;
+        bit_result = $signed(opa) < $signed(opb) ? opa : opb;
       end
       BM_MINU: begin
-        bit_result = opA < opB ? opA : opB;
+        bit_result = opa < opb ? opa : opb;
       end
       BM_MAX: begin
-        bit_result = $signed(opA) > $signed(opB) ? opA : opB;
+        bit_result = $signed(opa) > $signed(opb) ? opa : opb;
       end
       BM_MAXU: begin
-        bit_result = opA > opB ? opA : opB;
+        bit_result = opa > opb ? opa : opb;
       end
       BM_SEXT_B: begin
-        bit_result = {{(XLEN - 8) {opA[7]}}, opA[7:0]};
+        bit_result = {{(XLEN - 8) {opa[7]}}, opa[7:0]};
       end
       BM_SEXT_H: begin
-        bit_result = {{(XLEN - 16) {opA[15]}}, opA[15:0]};
+        bit_result = {{(XLEN - 16) {opa[15]}}, opa[15:0]};
       end
       BM_ZEXT_H: begin
-        bit_result = {{(XLEN - 16) {1'b0}}, opA[15:0]};
+        bit_result = {{(XLEN - 16) {1'b0}}, opa[15:0]};
       end
       BM_ROL: begin
-        bit_result = (opA << shamt) | (opA >> (XLEN - shamt));
+        bit_result = (opa << shamt) | (opa >> (XLEN - shamt));
       end
       BM_ROR: begin
-        bit_result = (opA >> shamt) | (opA << (XLEN - shamt));
+        bit_result = (opa >> shamt) | (opa << (XLEN - shamt));
       end
       BM_ROLW: begin
         bit_result = sext32((op_a32 << shamt32) | (op_a32 >> (32 - shamt32)));
@@ -260,30 +260,30 @@ module pu_riscv_alu #(
       end
       BM_ORC_B: begin
         for (i = 0; i < XLEN; i = i + 8) begin
-          bit_result[i+:8] = {8{|opA[i+:8]}};
+          bit_result[i+:8] = {8{|opa[i+:8]}};
         end
       end
       BM_REV8: begin
         for (i = 0; i < XLEN; i = i + 8) begin
-          bit_result[i+:8] = opA[XLEN-1-i-:8];
+          bit_result[i+:8] = opa[XLEN-1-i-:8];
         end
       end
       BM_BCLR: begin
-        bit_result = opA & ~one_hot;
+        bit_result = opa & ~one_hot;
       end
       BM_BEXT: begin
-        bit_result[0] = opA[shamt];
+        bit_result[0] = opa[shamt];
       end
       BM_BINV: begin
-        bit_result = opA ^ one_hot;
+        bit_result = opa ^ one_hot;
       end
       BM_BSET: begin
-        bit_result = opA | one_hot;
+        bit_result = opa | one_hot;
       end
       BM_CLMUL, BM_CLMULH, BM_CLMULR: begin
         // Polynomial multiplication uses XOR for accumulation, with no carry.
         for (i = 0; i < XLEN; i = i + 1) begin
-          product = product ^ (({{XLEN{1'b0}}, opA} << i) & {(2 * XLEN) {opB[i]}});
+          product = product ^ (({{XLEN{1'b0}}, opa} << i) & {(2 * XLEN) {opb[i]}});
         end
         case (bit_operation)
           BM_CLMUL: begin
@@ -314,12 +314,12 @@ module pu_riscv_alu #(
         {
           1'b?, LUI
         } : begin
-          alu_r <= opA + opB;
+          alu_r <= opa + opb;
         end  // actually just opB, but simplify encoding
         {
           1'b?, AUIPC
         } : begin
-          alu_r <= opA + opB;
+          alu_r <= opa + opb;
         end
         {
           1'b?, JAL
@@ -336,12 +336,12 @@ module pu_riscv_alu #(
         {
           1'b?, ADDI
         } : begin
-          alu_r <= opA + opB;
+          alu_r <= opa + opb;
         end
         {
           1'b?, ADD
         } : begin
-          alu_r <= opA + opB;
+          alu_r <= opa + opb;
         end
         {
           1'b0, ADDIW
@@ -356,7 +356,7 @@ module pu_riscv_alu #(
         {
           1'b?, SUB
         } : begin
-          alu_r <= opA - opB;
+          alu_r <= opa - opb;
         end
         {
           1'b0, SUBW
@@ -366,42 +366,42 @@ module pu_riscv_alu #(
         {
           1'b?, XORI
         } : begin
-          alu_r <= opA ^ opB;
+          alu_r <= opa ^ opb;
         end
         {
           1'b?, XORX
         } : begin
-          alu_r <= opA ^ opB;
+          alu_r <= opa ^ opb;
         end
         {
           1'b?, ORI
         } : begin
-          alu_r <= opA | opB;
+          alu_r <= opa | opb;
         end
         {
           1'b?, ORX
         } : begin
-          alu_r <= opA | opB;
+          alu_r <= opa | opb;
         end
         {
           1'b?, ANDI
         } : begin
-          alu_r <= opA & opB;
+          alu_r <= opa & opb;
         end
         {
           1'b?, ANDX
         } : begin
-          alu_r <= opA & opB;
+          alu_r <= opa & opb;
         end
         {
           1'b?, SLLI
         } : begin
-          alu_r <= opA << shamt;
+          alu_r <= opa << shamt;
         end
         {
           1'b?, SLLX
         } : begin
-          alu_r <= opA << shamt;
+          alu_r <= opa << shamt;
         end
         {
           1'b0, SLLIW
@@ -416,32 +416,32 @@ module pu_riscv_alu #(
         {
           1'b?, SLTI
         } : begin
-          alu_r <= {~opA[XLEN-1], opA[XLEN-2:0]} < {~opB[XLEN-1], opB[XLEN-2:0]} ? 'h1 : 'h0;
+          alu_r <= {~opa[XLEN-1], opa[XLEN-2:0]} < {~opb[XLEN-1], opb[XLEN-2:0]} ? 'h1 : 'h0;
         end
         {
           1'b?, SLT
         } : begin
-          alu_r <= {~opA[XLEN-1], opA[XLEN-2:0]} < {~opB[XLEN-1], opB[XLEN-2:0]} ? 'h1 : 'h0;
+          alu_r <= {~opa[XLEN-1], opa[XLEN-2:0]} < {~opb[XLEN-1], opb[XLEN-2:0]} ? 'h1 : 'h0;
         end
         {
           1'b?, SLTIU
         } : begin
-          alu_r <= opA < opB ? 'h1 : 'h0;
+          alu_r <= opa < opb ? 'h1 : 'h0;
         end
         {
           1'b?, SLTU
         } : begin
-          alu_r <= opA < opB ? 'h1 : 'h0;
+          alu_r <= opa < opb ? 'h1 : 'h0;
         end
         {
           1'b?, SRLI
         } : begin
-          alu_r <= opA >> shamt;
+          alu_r <= opa >> shamt;
         end
         {
           1'b?, SRLX
         } : begin
-          alu_r <= opA >> shamt;
+          alu_r <= opa >> shamt;
         end
         {
           1'b0, SRLIW
@@ -456,12 +456,12 @@ module pu_riscv_alu #(
         {
           1'b?, SRAI
         } : begin
-          alu_r <= $signed(opA) >>> shamt;
+          alu_r <= $signed(opa) >>> shamt;
         end
         {
           1'b?, SRAX
         } : begin
-          alu_r <= $signed(opA) >>> shamt;
+          alu_r <= $signed(opa) >>> shamt;
         end
         {
           1'b0, SRAIW
@@ -723,7 +723,7 @@ module pu_riscv_alu #(
 
   // CSR
   assign ex_csr_reg = id_instr[31:20];
-  assign csri       = {{XLEN - 5{1'b0}}, opB[4:0]};
+  assign csri       = {{XLEN - 5{1'b0}}, opb[4:0]};
 
   // Qualify writes to control and status registers.
   always @(*) begin : p_ex_csr_we
@@ -734,7 +734,7 @@ module pu_riscv_alu #(
         1'b0, CSRRW
       } : begin
         ex_csr_we   = 'b1;
-        ex_csr_wval = opA;
+        ex_csr_wval = opa;
       end
       {
         1'b0, CSRRWI
@@ -746,7 +746,7 @@ module pu_riscv_alu #(
         1'b0, CSRRS
       } : begin
         ex_csr_we   = |id_instr[19:15];
-        ex_csr_wval = st_csr_rval | opA;
+        ex_csr_wval = st_csr_rval | opa;
       end
       {
         1'b0, CSRRSI
@@ -758,7 +758,7 @@ module pu_riscv_alu #(
         1'b0, CSRRC
       } : begin
         ex_csr_we   = |id_instr[19:15];
-        ex_csr_wval = st_csr_rval & ~opA;
+        ex_csr_wval = st_csr_rval & ~opa;
       end
       {
         1'b0, CSRRCI

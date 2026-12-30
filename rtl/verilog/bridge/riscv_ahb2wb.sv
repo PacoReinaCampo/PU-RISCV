@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              AHB to Wishbone bridge                                        //
-//                                                                            //
+//              AHB4 to WishBone Bridge                                       //
 ////////////////////////////////////////////////////////////////////////////////
 
 // SPDX-License-Identifier: MIT
@@ -30,30 +30,34 @@ module riscv_ahb2wb #(
   // Shared rising clock and asynchronous active-low reset.
   input  logic              clk,
   input  logic              rst_l,
-  // AHB address phase and pipelined data phase.
+  // AHB4 address and control.
   input  logic              ahb4_hsel,
   input  logic [  PLEN-1:0] ahb4_haddr,
-  input  logic [  XLEN-1:0] ahb4_hwdata,
-  output logic [  XLEN-1:0] ahb4_hrdata,
+  input  logic [     2-1:0] ahb4_htrans,
   input  logic              ahb4_hwrite,
   input  logic [     3-1:0] ahb4_hsize,
   input  logic [     3-1:0] ahb4_hburst,
   input  logic [     4-1:0] ahb4_hprot,
-  input  logic [     2-1:0] ahb4_htrans,
   input  logic              ahb4_hmastlock,
   input  logic              ahb4_hreadyin,
+  // AHB4 write data.
+  input  logic [  XLEN-1:0] ahb4_hwdata,
+  // AHB4 read data and response.
+  output logic [  XLEN-1:0] ahb4_hrdata,
   output logic              ahb4_hreadyout,
   output logic              ahb4_hresp,
-  // Classic Wishbone byte address, lane selects and termination.
-  output logic [  PLEN-1:0] wb_adr_o,
-  output logic [  XLEN-1:0] wb_dat_o,
-  output logic [XLEN/8-1:0] wb_sel_o,
-  output logic              wb_we_o,
+  // WishBone control and address.
   output logic              wb_cyc_o,
   output logic              wb_stb_o,
+  output logic              wb_we_o,
+  output logic [  PLEN-1:0] wb_adr_o,
+  output logic [XLEN/8-1:0] wb_sel_o,
   output logic [     3-1:0] wb_cti_o,
   output logic [     2-1:0] wb_bte_o,
+  // WishBone data.
   input  logic [  XLEN-1:0] wb_dat_i,
+  output logic [  XLEN-1:0] wb_dat_o,
+  // WishBone termination and flow control.
   input  logic              wb_ack_i,
   input  logic              wb_err_i,
   input  logic [     3-1:0] wb_rty_i

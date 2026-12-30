@@ -78,6 +78,9 @@ package pu_riscv_module_pkg;
 
     // Prepare component dependencies before starting observation.
     function void build_phase(uvm_phase phase);  // Phase supplied by the UVM scheduler.
+      //////////////////////////////////////////////////////////////////////////
+      // Body
+      //////////////////////////////////////////////////////////////////////////
       super.build_phase(phase);
       if (!uvm_config_db#(virtual pu_riscv_debug_if)::get(this, "", "debug_vif", debug_vif)) begin
         `uvm_fatal("CONFIG", "Missing module debug interface")

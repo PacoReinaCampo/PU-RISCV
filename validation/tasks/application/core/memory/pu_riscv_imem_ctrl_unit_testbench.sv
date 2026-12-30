@@ -91,6 +91,7 @@ module pu_riscv_imem_ctrl_unit_testbench #(
   logic                         biu_ack_i;
   logic                         biu_err_i;
 
+  // Carry the translation and privilege context of this request.
   logic [XLEN+4:0] vm_context_i;
 
   // Observe only the DUT response pins.

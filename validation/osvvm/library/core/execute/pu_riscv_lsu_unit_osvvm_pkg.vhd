@@ -40,12 +40,13 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+
 library osvvm;
-use osvvm.AlertLogPkg.all;
-use osvvm.CoveragePkg.all;
-use osvvm.ScoreboardPkg_int.all;
+  use osvvm.AlertLogPkg.all;
+  use osvvm.CoveragePkg.all;
+  use osvvm.ScoreboardPkg_int.all;
 
 -- The local monitor preserves unknown bits and samples in request order.
 package pu_riscv_lsu_unit_osvvm_pkg is
@@ -53,8 +54,11 @@ package pu_riscv_lsu_unit_osvvm_pkg is
   -- Types
   ------------------------------------------------------------------------------
   -- Preserve each sample in a fixed-width word for both architectural widths.
+
   subtype word_t is std_logic_vector(63 downto 0);
+
   -- The positive array index is the expected observation ordinal.
+
   type expected_array_t is array (positive range <>) of word_t;
 
   ------------------------------------------------------------------------------
@@ -119,7 +123,7 @@ package body pu_riscv_lsu_unit_osvvm_pkg is
     -- Body
     ----------------------------------------------------------------------------
     assert count < observed'length report "Unexpected component observation" severity failure;
-    count := count + 1;
+    count           := count + 1;
     observed(count) := std_logic_vector(resize(unsigned(ACTUAL), word_t'length));
   end procedure monitor;
 
@@ -150,6 +154,7 @@ package body pu_riscv_lsu_unit_osvvm_pkg is
     -- Types
     ----------------------------------------------------------------------------
     -- Suppress duplicate bins for the same pin and response class.
+
     type hit_table_t is array (1 to 9, 0 to 3) of boolean;
 
     ----------------------------------------------------------------------------
@@ -158,7 +163,7 @@ package body pu_riscv_lsu_unit_osvvm_pkg is
     -- Split words into four lanes and track unique coverage goals.
     variable lanes   : ScoreboardIDType;
     variable points  : CoverageIDType;
-    variable planned : hit_table_t      := (others => (others => false));
+    variable planned : hit_table_t := (others => (others => false));
 
     ----------------------------------------------------------------------------
     -- Functions
@@ -178,13 +183,14 @@ package body pu_riscv_lsu_unit_osvvm_pkg is
       end if;
       return 3;
     end function value_class;
+
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
-    ----------------------------------------------------------------------------
-    -- Body
-    ----------------------------------------------------------------------------
     assert COUNT > 0 and COUNT = REFERENCE'length and COUNT = OBSERVED'length
       report "Missing component observations" severity failure;
-    lanes := NewID("Expected unit output lanes");
+    lanes  := NewID("Expected unit output lanes");
     points := NewID("Output by response class");
     for i in REFERENCE'range loop
       if not planned(PIN_ID(i), value_class(REFERENCE(i))) then
@@ -211,11 +217,12 @@ package body pu_riscv_lsu_unit_osvvm_pkg is
     assert GetAlertCount = 0 and GetAffirmCount >= COUNT
       report "OSVVM component verification failed" severity failure;
   end procedure check_sequence;
+
 end package body pu_riscv_lsu_unit_osvvm_pkg;
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- Use a common pin view for the component and the selected RTL binding.
 entity pu_riscv_lsu_unit_dut is
@@ -228,30 +235,30 @@ entity pu_riscv_lsu_unit_dut is
   );
   port (
     -- The selected DUT and the stimulus process share these reset, clock and data pins.
-    rstn            : in  std_logic;
-    clk             : in  std_logic;
-    ex_stall        : in  std_logic;
-    id_bubble       : in  std_logic;
-    id_instr        : in  std_logic_vector(ILEN-1 downto 0);
-    id_exception    : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-    ex_exception    : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-    mem_exception   : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-    wb_exception    : in  std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-    op_a            : in  std_logic_vector(XLEN-1 downto 0);
-    op_b            : in  std_logic_vector(XLEN-1 downto 0);
-    st_xlen         : in  std_logic_vector(1 downto 0);
-    dmem_ack        : in  std_logic;
-    dmem_q          : in  std_logic_vector(XLEN-1 downto 0);
-    dmem_misaligned : in  std_logic;
-    dmem_page_fault : in  std_logic;
-    lsu_stall       : out std_logic;
-    lsu_bubble      : out std_logic;
-    lsu_r           : out std_logic_vector(XLEN-1 downto 0);
-    lsu_exception   : out std_logic_vector(EXCEPTION_SIZE-1 downto 0);
-    dmem_adr        : out std_logic_vector(XLEN-1 downto 0);
-    dmem_d          : out std_logic_vector(XLEN-1 downto 0);
-    dmem_req        : out std_logic;
-    dmem_we         : out std_logic;
-    dmem_size       : out std_logic_vector(2 downto 0)
+    rstn            : in    std_logic;
+    clk             : in    std_logic;
+    ex_stall        : in    std_logic;
+    id_bubble       : in    std_logic;
+    id_instr        : in    std_logic_vector(ILEN - 1 downto 0);
+    id_exception    : in    std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+    ex_exception    : in    std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+    mem_exception   : in    std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+    wb_exception    : in    std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+    op_a            : in    std_logic_vector(XLEN - 1 downto 0);
+    op_b            : in    std_logic_vector(XLEN - 1 downto 0);
+    st_xlen         : in    std_logic_vector(1 downto 0);
+    dmem_ack        : in    std_logic;
+    dmem_q          : in    std_logic_vector(XLEN - 1 downto 0);
+    dmem_misaligned : in    std_logic;
+    dmem_page_fault : in    std_logic;
+    lsu_stall       : out   std_logic;
+    lsu_bubble      : out   std_logic;
+    lsu_r           : out   std_logic_vector(XLEN - 1 downto 0);
+    lsu_exception   : out   std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+    dmem_adr        : out   std_logic_vector(XLEN - 1 downto 0);
+    dmem_d          : out   std_logic_vector(XLEN - 1 downto 0);
+    dmem_req        : out   std_logic;
+    dmem_we         : out   std_logic;
+    dmem_size       : out   std_logic_vector(2 downto 0)
   );
 end entity pu_riscv_lsu_unit_dut;

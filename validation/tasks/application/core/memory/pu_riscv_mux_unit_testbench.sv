@@ -162,7 +162,7 @@ module pu_riscv_mux_unit_testbench #(
   // Completion requires the full directed test, including the last comparison.
   initial begin : p_test
     run_scenarios();
-    if (samples != 20) begin
+    if (samples != 26) begin
       $fatal(1, "Incomplete mux sequence");
     end
     $display("TASKS mux checks=%0d", samples);

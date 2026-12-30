@@ -54,7 +54,7 @@ module pu_riscv_ram_1r1w_generic_testbench #(
   //////////////////////////////////////////////////////////////////////////////
   // Replicate distinct byte patterns across both architectural widths.
   localparam integer LANES = DBITS / 8;
-  import pu_riscv_memory_classes_pkg::*;
+  import pu_riscv_ram_1r1w_generic_classes_pkg::*;
 
   //////////////////////////////////////////////////////////////////////////////
   // Signals

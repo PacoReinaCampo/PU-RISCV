@@ -1,5 +1,5 @@
 vhdl2008 work ../../../../../../../rtl/vhdl/pkg/core/vhdl_pkg.vhd
 vhdl2008 work ../../../../../../../rtl/vhdl/memory/pu_riscv_ram_1rw_generic.vhd
 vhdl2008 work ../../../../../../../rtl/vhdl/memory/pu_riscv_ram_1rw.vhd
-vhdl2008 work ../../../../../../../validation/types/library/memory/pu_riscv_memory_types_pkg.vhd
+vhdl2008 work ../../../../../../../validation/types/library/memory/pu_riscv_ram_1rw_types_pkg.vhd
 vhdl2008 work ../../../../../../../validation/types/application/memory/pu_riscv_ram_1rw_testbench.vhd

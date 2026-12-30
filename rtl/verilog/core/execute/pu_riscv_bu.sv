@@ -81,8 +81,8 @@ module pu_riscv_bu #(
   output reg [EXCEPTION_SIZE-1:0] bu_exception,
 
   // from ID
-  input [XLEN          -1:0] opA,
-  input [XLEN          -1:0] opB,
+  input [XLEN          -1:0] opa,
+  input [XLEN          -1:0] opb,
 
   // Debug Unit
   input                      du_stall,
@@ -121,8 +121,9 @@ module pu_riscv_bu #(
   logic [BP_GLOBAL_BITS:0] bp_history;
   // Expanded compressed transfers retain their original two-byte length.
   wire  [        XLEN-1:0] fallthrough = id_pc + (id_instr[1:0] == 2'b01 ? 2 : 4);
+  // Candidate next program counter from the branch unit.
   logic [XLEN        -1:0] nxt_pc;
-  logic [XLEN        -1:0] du_nxt_pc;
+  logic [XLEN        -1:0] du_nxt_pc;  // Next program counter selected by the debug interface.
   logic                    du_we_pc_dly;
   logic                    du_wrote_pc;
 
@@ -206,12 +207,12 @@ module pu_riscv_bu #(
         bp_update  = 'b0;
         pipeflush  = 'b1;
         cacheflush = 'b0;
-        nxt_pc     = (opA + opB) & {{XLEN - 1{1'b1}}, 1'b0};
+        nxt_pc     = (opa + opb) & {{XLEN - 1{1'b1}}, 1'b0};
       end
       {
         1'b0, BEQ
       } : begin
-        btaken     = (opA == opB);
+        btaken     = (opa == opb);
         bp_update  = 'b1;
         pipeflush  = btaken ^ id_bp_predict[1];
         cacheflush = 'b0;
@@ -220,7 +221,7 @@ module pu_riscv_bu #(
       {
         1'b0, BNE
       } : begin
-        btaken     = (opA != opB);
+        btaken     = (opa != opb);
         bp_update  = 'b1;
         pipeflush  = btaken ^ id_bp_predict[1];
         cacheflush = 'b0;
@@ -229,7 +230,7 @@ module pu_riscv_bu #(
       {
         1'b0, BLTU
       } : begin
-        btaken     = (opA < opB);
+        btaken     = (opa < opb);
         bp_update  = 'b1;
         pipeflush  = btaken ^ id_bp_predict[1];
         cacheflush = 'b0;
@@ -238,7 +239,7 @@ module pu_riscv_bu #(
       {
         1'b0, BGEU
       } : begin
-        btaken     = (opA >= opB);
+        btaken     = (opa >= opb);
         bp_update  = 'b1;
         pipeflush  = btaken ^ id_bp_predict[1];
         cacheflush = 'b0;
@@ -247,7 +248,7 @@ module pu_riscv_bu #(
       {
         1'b0, BLT
       } : begin
-        btaken     = $signed(opA) < $signed(opB);
+        btaken     = $signed(opa) < $signed(opb);
         bp_update  = 'b1;
         pipeflush  = btaken ^ id_bp_predict[1];
         cacheflush = 'b0;
@@ -256,7 +257,7 @@ module pu_riscv_bu #(
       {
         1'b0, BGE
       } : begin
-        btaken     = $signed(opA) >= $signed(opB);
+        btaken     = $signed(opa) >= $signed(opb);
         bp_update  = 'b1;
         pipeflush  = btaken ^ id_bp_predict[1];
         cacheflush = 'b0;

@@ -39,7 +39,8 @@
 -- Author(s):
 --   Individual attribution not specified in the original source.
 
-use work.pu_riscv_module_procedures_pkg.all;
+library work;
+  use work.pu_riscv_module_procedures_pkg.all;
 
 -- Validate the MODULE capture before reporting successful completion.
 entity pu_riscv_module_replay is
@@ -65,4 +66,5 @@ begin
     std.env.finish;
     wait;
   end process p_run_replay;
+
 end architecture test;

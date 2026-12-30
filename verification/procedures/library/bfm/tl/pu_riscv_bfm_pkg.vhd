@@ -40,8 +40,8 @@
 --   Individual attribution not specified in the original source.
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- One record represents a completed read observed by the bus fixture.
 package pu_riscv_bfm_pkg is
@@ -49,6 +49,7 @@ package pu_riscv_bfm_pkg is
   -- Types
   ------------------------------------------------------------------------------
   -- The expected result comes from the independently driven test pattern.
+
   type response_t is record
     -- Response timestamp, address, predicted data and sampled data.
     cycle    : positive;
@@ -58,32 +59,44 @@ package pu_riscv_bfm_pkg is
   end record;
 
   -- Keep expected patterns immutable while the monitor records completed reads.
+
   subtype word_t is std_logic_vector(63 downto 0);
+
   -- Index the four distinct test addresses and their patterns.
+
   subtype slot_t is natural range 0 to 3;
+
   -- Store one distinct word per selected slot.
+
   type pattern_array_t is array (slot_t) of word_t;
 
   ------------------------------------------------------------------------------
   -- Constants
   ------------------------------------------------------------------------------
   -- Unique word patterns distinguish both address and data errors.
-  constant PATTERNS : pattern_array_t := ( x"01234567DEADBEEF", x"89ABCDEF12345678", x"CAFE3401ABCDEF00", x"55AA9944AA5566BB" );
+  constant PATTERNS : pattern_array_t := (x"01234567DEADBEEF", x"89ABCDEF12345678", x"CAFE3401ABCDEF00", x"55AA9944AA5566BB");
 
   ------------------------------------------------------------------------------
   -- Types
   ------------------------------------------------------------------------------
   -- One owner records and checks responses in accepted request order.
+
   type direction_t is (STORE_WORD, FETCH_WORD);
+
   -- Keep each completed read at its original slot index.
+
   type responses_t is array (slot_t) of response_t;
 
   -- Both the address and data must change during the test.
+
   type variation_t is (ADDRESS_CHANGE, DATA_CHANGE);
+
   -- Track variation in both address and data fields.
+
   type coverage_t is array (variation_t) of boolean;
 
   -- The first sample anchors the two independent coverage checks.
+
   type bfm_scoreboard_t is record
     -- Reference response, timing, sample count and coverage state.
     first      : response_t;
@@ -102,7 +115,10 @@ package pu_riscv_bfm_pkg is
   -- Procedures
   ------------------------------------------------------------------------------
   -- Compare a single read and update ordering and coverage.
-  procedure check_response(
+  procedure check_response (
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
     -- Accumulate observations and coverage for this replay.
     variable sb : inout bfm_scoreboard_t;
     -- Current event from the captured stream.
@@ -115,7 +131,7 @@ package body pu_riscv_bfm_pkg is
   -- Procedures
   ------------------------------------------------------------------------------
   -- Record only fully matched responses.
-  procedure check_response(
+  procedure check_response (
     -- Accumulate observations and coverage for this replay.
     variable sb : inout bfm_scoreboard_t;
     -- Current event from the captured stream.
@@ -134,8 +150,9 @@ package body pu_riscv_bfm_pkg is
       sb.first := ITEM;
     end if;
     sb.covered(ADDRESS_CHANGE) := sb.covered(ADDRESS_CHANGE) or ITEM.address /= sb.first.address;
-    sb.covered(DATA_CHANGE) := sb.covered(DATA_CHANGE) or ITEM.actual /= sb.first.actual;
-    sb.last_cycle := ITEM.cycle;
-    sb.samples := sb.samples + 1;
+    sb.covered(DATA_CHANGE)    := sb.covered(DATA_CHANGE) or ITEM.actual /= sb.first.actual;
+    sb.last_cycle              := ITEM.cycle;
+    sb.samples                 := sb.samples + 1;
   end procedure check_response;
+
 end package body pu_riscv_bfm_pkg;

@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              BIU to BackBone adapter                                       //
-//                                                                            //
+//              BackBone Bus Interface                                        //
 ////////////////////////////////////////////////////////////////////////////////
 
 // Copyright (c) 2017-2018 by the author(s)
@@ -46,21 +46,21 @@ module pu_riscv_biu2bb #(
   parameter XLEN = 64,
   parameter PLEN = 64
 ) (
-  // Active-low reset for the bus interface.
-  input wire HRESETn,
-  // Clock for the processor and memory links.
-  input wire HCLK,
+  // Rising bus clock and asynchronous active-low reset.
+  input wire hclk,
+  input wire hresetn,
 
-  // BB-Extended Bus
+  // BackBone request.
   output reg               req_valid,
-  output reg  [ PLEN -1:0] req_addr,
-  input  wire [ XLEN -1:0] rsp_rdata,
-  output reg  [ XLEN -1:0] req_wdata,
-  output reg               req_write,
-  output reg               rsp_ready,
-  output reg  [XLEN/8-1:0] req_strb,
-  input  wire              rsp_valid,
   input  wire              req_ready,
+  output reg               req_write,
+  output reg  [ PLEN -1:0] req_addr,
+  output reg  [ XLEN -1:0] req_wdata,
+  output reg  [XLEN/8-1:0] req_strb,
+  // BackBone response.
+  input  wire              rsp_valid,
+  output reg               rsp_ready,
+  input  wire [ XLEN -1:0] rsp_rdata,
   input  wire              rsp_error,
 
   // BIU Bus (Core ports)
@@ -84,9 +84,9 @@ module pu_riscv_biu2bb #(
   //////////////////////////////////////////////////////////////////////////////
   // Signals
   //////////////////////////////////////////////////////////////////////////////
-  // BBE-1.0 uses a synchronous reset, derived from the core's HRESETn.
+  // BBE-1.0 uses a synchronous reset, derived from the core's hresetn.
   // The target sees an aligned address. The BIU retains the byte offset.
-  wire reset = !HRESETn;
+  wire reset = !hresetn;
 
   //////////////////////////////////////////////////////////////////////////////
   // Constants
@@ -153,13 +153,13 @@ module pu_riscv_biu2bb #(
   assign req_strb      = req_write ? mask << address[OFFSET-1:0] : '0;
   assign biu_adro_o    = address;
   assign biu_q_o       = rsp_rdata;
-  assign biu_stb_ack_o = HRESETn && state == IDLE && biu_stb_i;
+  assign biu_stb_ack_o = hresetn && state == IDLE && biu_stb_i;
   assign biu_ack_o     = complete && !rsp_error;
   assign biu_err_o     = (!reset && state == REJECT) || (complete && rsp_error);
   assign biu_d_ack_o   = biu_ack_o && req_write && remaining != 0;
 
   // Issue one request per beat and wait for its response before advancing.
-  always @(posedge HCLK) begin : p_bb_transfer
+  always @(posedge hclk) begin : p_bb_transfer
     if (reset) begin
       state     <= IDLE;
       address   <= '0;

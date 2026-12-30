@@ -39,10 +39,9 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-
-use work.vhdl_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.vhdl_pkg.all;
 
 -- Inferred memory with separate read and write ports.
 entity pu_riscv_ram_1r1w_generic is
@@ -50,22 +49,22 @@ entity pu_riscv_ram_1r1w_generic is
     -- Address and data widths.
     ABITS : integer := 10;
     DBITS : integer := 32
-    );
+  );
   port (
     -- Reset and clock connections.
-    rst_ni : in std_logic;
-    clk_i  : in std_logic;
+    rst_ni : in    std_logic;
+    clk_i  : in    std_logic;
 
     -- Write side
-    waddr_i : in std_logic_vector(ABITS-1 downto 0);
-    din_i   : in std_logic_vector(DBITS-1 downto 0);
-    we_i    : in std_logic;
-    be_i    : in std_logic_vector((DBITS+7)/8-1 downto 0);
+    waddr_i : in    std_logic_vector(ABITS - 1 downto 0);
+    din_i   : in    std_logic_vector(DBITS - 1 downto 0);
+    we_i    : in    std_logic;
+    be_i    : in    std_logic_vector((DBITS + 7) / 8 - 1 downto 0);
 
     -- Read side
-    raddr_i : in  std_logic_vector(ABITS-1 downto 0);
-    dout_o  : out std_logic_vector(DBITS-1 downto 0)
-    );
+    raddr_i : in    std_logic_vector(ABITS - 1 downto 0);
+    dout_o  : out   std_logic_vector(DBITS - 1 downto 0)
+  );
 end pu_riscv_ram_1r1w_generic;
 
 -- Apply write enables to individual lanes while sampling the read port.
@@ -73,7 +72,7 @@ architecture rtl of pu_riscv_ram_1r1w_generic is
   ------------------------------------------------------------------------------
   -- Signals
   ------------------------------------------------------------------------------
-  signal mem_array : std_logic_matrix(2 ** ABITS - 1 downto 0)(DBITS - 1 downto 0);  -- memory array
+  signal mem_array : std_logic_matrix_t(2 ** ABITS - 1 downto 0)(DBITS - 1 downto 0);  -- memory array
 
 begin
   ------------------------------------------------------------------------------
@@ -107,4 +106,5 @@ begin
       end if;
     end if;
   end process p_read_data;
+
 end architecture rtl;

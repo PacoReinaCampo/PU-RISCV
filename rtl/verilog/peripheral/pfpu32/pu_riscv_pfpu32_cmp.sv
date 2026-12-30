@@ -50,6 +50,9 @@ package pu_riscv_pfpu32_cmp_pkg;
                                     input logic [31:0] left,  // First encoded operand.
                                     input logic [31:0] right,  // Second encoded operand.
                                     input logic half);
+    ////////////////////////////////////////////////////////////////////////////
+    // Variables
+    ////////////////////////////////////////////////////////////////////////////
     // Compare exponent and fraction independently before applying the common sign.
     logic left_sign;
     logic right_sign;
@@ -58,6 +61,9 @@ package pu_riscv_pfpu32_cmp_pkg;
     logic fract_gt;
     logic fract_eq;
     begin
+      //////////////////////////////////////////////////////////////////////////
+      // Body
+      //////////////////////////////////////////////////////////////////////////
       left_sign  = half ? left[15] : left[31];
       right_sign = half ? right[15] : right[31];
       exp_gt     = half ? left[14:10] > right[14:10] : left[30:23] > right[30:23];

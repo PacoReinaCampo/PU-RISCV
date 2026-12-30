@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              BIU to Wishbone adapter                                       //
-//                                                                            //
+//              WishBone B4 Bus Interface                                     //
 ////////////////////////////////////////////////////////////////////////////////
 
 // Copyright (c) 2017-2018 by the author(s)
@@ -47,26 +47,25 @@ module pu_riscv_biu2wb #(
   parameter XLEN = 64,
   parameter PLEN = 64
 ) (
-  // Active-low reset for the bus interface.
-  input wire HRESETn,
-  // Clock for the processor and memory links.
-  input wire HCLK,
+  // Rising bus clock and asynchronous active-low reset.
+  input wire hclk,
+  input wire hresetn,
 
-  // WB Bus
-  output reg [ PLEN -1:0] wb_adr_o,
-  output reg [ XLEN -1:0] wb_dat_o,
-  output reg [XLEN/8-1:0] wb_sel_o,
-  output reg              wb_we_o,
-  output reg              wb_cyc_o,
-  output reg              wb_stb_o,
-  output reg [       2:0] wb_cti_o,
-  output reg [       1:0] wb_bte_o,
-
-  // Wishbone return data and handshake signals.
-  input wire [XLEN -1:0] wb_dat_i,
-  input wire             wb_ack_i,
-  input wire             wb_err_i,
-  input wire [      2:0] wb_rty_i,
+  // WishBone control and address.
+  output reg               wb_cyc_o,
+  output reg               wb_stb_o,
+  output reg               wb_we_o,
+  output reg  [ PLEN -1:0] wb_adr_o,
+  output reg  [XLEN/8-1:0] wb_sel_o,
+  output reg  [       2:0] wb_cti_o,
+  output reg  [       1:0] wb_bte_o,
+  // WishBone data.
+  input  wire [ XLEN -1:0] wb_dat_i,
+  output reg  [ XLEN -1:0] wb_dat_o,
+  // WishBone termination and flow control.
+  input  wire              wb_ack_i,
+  input  wire              wb_err_i,
+  input  wire [       2:0] wb_rty_i,
 
   // BIU Bus (Core ports)
   input  wire             biu_stb_i,      // strobe
@@ -149,10 +148,10 @@ module pu_riscv_biu2wb #(
 
   assign wb_stb_o      = state == TRANSFER;
   assign wb_cyc_o      = wb_stb_o;
-  assign wb_cti_o      = CTI_CLASSIC;
-  assign wb_bte_o      = BTE_LINEAR;
+  assign wb_cti_o      = WB_CTI_CLASSIC;
+  assign wb_bte_o      = WB_BTE_LINEAR;
   assign wb_sel_o      = mask << wb_adr_o[OFFSET-1:0];
-  assign biu_stb_ack_o = HRESETn && state == IDLE && biu_stb_i;
+  assign biu_stb_ack_o = hresetn && state == IDLE && biu_stb_i;
   assign biu_adro_o    = wb_adr_o;
   assign biu_q_o       = wb_dat_i;
   assign biu_err_o     = state == REJECT || (wb_stb_o && wb_err_i);
@@ -160,8 +159,8 @@ module pu_riscv_biu2wb #(
   assign biu_d_ack_o   = biu_ack_o && wb_we_o && remaining != 0;
 
   // Hold the Wishbone cycle through the transfer handshake.
-  always @(posedge HCLK or negedge HRESETn) begin : p_wishbone_cycle
-    if (!HRESETn) begin
+  always @(posedge hclk or negedge hresetn) begin : p_wishbone_cycle
+    if (!hresetn) begin
       state     <= IDLE;
       wb_adr_o  <= '0;
       wb_dat_o  <= '0;

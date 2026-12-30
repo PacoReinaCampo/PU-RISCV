@@ -40,9 +40,9 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.pu_riscv_bp_unit_osvvm_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_bp_unit_osvvm_pkg.all;
 
 -- Drive and sample the bp DUT directly at RV32 or RV64.
 entity pu_riscv_bp_unit_testbench is
@@ -74,9 +74,9 @@ architecture test of pu_riscv_bp_unit_testbench is
   signal rst_ni          : std_logic;
   signal clk_i           : std_logic;
   signal id_stall_i      : std_logic;
-  signal if_parcel_pc_i  : std_logic_vector(XLEN-1 downto 0);
-  signal ex_pc_i         : std_logic_vector(XLEN-1 downto 0);
-  signal bu_bp_history_i : std_logic_vector(BP_GLOBAL_BITS-1 downto 0);
+  signal if_parcel_pc_i  : std_logic_vector(XLEN - 1 downto 0);
+  signal ex_pc_i         : std_logic_vector(XLEN - 1 downto 0);
+  signal bu_bp_history_i : std_logic_vector(BP_GLOBAL_BITS - 1 downto 0);
   signal bu_bp_predict_i : std_logic_vector(1 downto 0);
   signal bu_bp_btaken_i  : std_logic;
   signal bu_bp_update_i  : std_logic;
@@ -91,13 +91,14 @@ architecture test of pu_riscv_bp_unit_testbench is
   function expected_rv32 return expected_array_t is
   begin
     return (
-      1 => x"0000000000000002",  -- bp_bp_predict_o
-      2 => x"0000000000000002",  -- bp_bp_predict_o
-      3 => x"0000000000000000",  -- bp_bp_predict_o
-      4 => x"0000000000000001",  -- bp_bp_predict_o
+      1 => x"0000000000000002", -- bp_bp_predict_o
+      2 => x"0000000000000002", -- bp_bp_predict_o
+      3 => x"0000000000000000", -- bp_bp_predict_o
+      4 => x"0000000000000001", -- bp_bp_predict_o
       5 => x"0000000000000002"  -- bp_bp_predict_o
     );
   end function expected_rv32;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -140,13 +141,12 @@ begin
 
   -- Own the stimulus, completed samples and expected sequence selection.
   p_verify : process
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- The monitor must supply exactly one value for every oracle entry.
     variable observed : expected_array_t(1 to 5);
-    variable count    : natural                  := 0;
+    variable count    : natural := 0;
 
     ----------------------------------------------------------------------------
     -- Procedures
@@ -164,42 +164,42 @@ begin
     -- Apply directed transactions and capture responses after settling.
     procedure exercise is
     begin
-      rst_ni <= '0';
-      clk_i <= '0';
-      id_stall_i <= '0';
-      if_parcel_pc_i <= (others => '0');
-      ex_pc_i <= (others => '0');
+      rst_ni          <= '0';
+      clk_i           <= '0';
+      id_stall_i      <= '0';
+      if_parcel_pc_i  <= (others => '0');
+      ex_pc_i         <= (others => '0');
       bu_bp_history_i <= (others => '0');
       bu_bp_predict_i <= (others => '0');
-      bu_bp_btaken_i <= '0';
-      bu_bp_update_i <= '0';
+      bu_bp_btaken_i  <= '0';
+      bu_bp_update_i  <= '0';
       tick;
       tick;
-      rst_ni <= '1';
+      rst_ni          <= '1';
       wait for 1 ns;
 
       -- Train a taken prediction and sample the synchronous RAM one cycle later.
-      if_parcel_pc_i <= std_logic_vector(resize(unsigned'(x"0000000080000040"), XLEN));
-      ex_pc_i <= std_logic_vector(resize(unsigned'(x"0000000080000040"), XLEN));
+      if_parcel_pc_i  <= std_logic_vector(resize(unsigned'(x"0000000080000040"), XLEN));
+      ex_pc_i         <= std_logic_vector(resize(unsigned'(x"0000000080000040"), XLEN));
       bu_bp_predict_i <= std_logic_vector(to_unsigned(2, 2));
-      bu_bp_btaken_i <= '1';
-      bu_bp_update_i <= '1';
+      bu_bp_btaken_i  <= '1';
+      bu_bp_update_i  <= '1';
       tick;
-      bu_bp_update_i <= '0';
+      bu_bp_update_i  <= '0';
       tick;
       monitor(bp_bp_predict_o, observed, count);
 
       -- Keep the stalled fetch address while training a different entry.
-      id_stall_i <= '1';
-      if_parcel_pc_i <= std_logic_vector(resize(unsigned'(x"0000000080000044"), XLEN));
-      ex_pc_i <= std_logic_vector(resize(unsigned'(x"0000000080000044"), XLEN));
+      id_stall_i      <= '1';
+      if_parcel_pc_i  <= std_logic_vector(resize(unsigned'(x"0000000080000044"), XLEN));
+      ex_pc_i         <= std_logic_vector(resize(unsigned'(x"0000000080000044"), XLEN));
       bu_bp_predict_i <= (others => '0');
-      bu_bp_btaken_i <= '0';
-      bu_bp_update_i <= '1';
+      bu_bp_btaken_i  <= '0';
+      bu_bp_update_i  <= '1';
       tick;
       monitor(bp_bp_predict_o, observed, count);
-      bu_bp_update_i <= '0';
-      id_stall_i <= '0';
+      bu_bp_update_i  <= '0';
+      id_stall_i      <= '0';
       tick;
       monitor(bp_bp_predict_o, observed, count);
 
@@ -214,6 +214,10 @@ begin
       tick;
       monitor(bp_bp_predict_o, observed, count);
     end procedure exercise;
+
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
     exercise;
     if XLEN = 32 then
@@ -226,4 +230,5 @@ begin
     std.env.finish;
     wait;
   end process p_verify;
+
 end architecture test;

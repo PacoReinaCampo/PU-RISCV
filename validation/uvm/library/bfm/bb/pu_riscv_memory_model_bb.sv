@@ -217,8 +217,11 @@ module pu_riscv_memory_model_bb #(
   // Read data and status remain stable until the initiator accepts them.
   for (genvar port = 0; port < 2; port++) begin : gen_bb_target
     integer wait_count;
+    // Index the bytes enabled within the current data word.
     integer lane;
+    // Track the request until the target returns a response.
     logic   pending;
+    // Reject transfers that violate the memory model address checks.
     wire    invalid_access;
     assign invalid_access = (req_addr[port] % WORD_BYTES != 0) || (req_addr[port] < BASE) ||
       (req_addr[port] - BASE >= 32'h0100_0000) || (port == 0 && req_write[port]);

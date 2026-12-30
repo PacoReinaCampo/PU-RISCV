@@ -11,7 +11,7 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Bus functional model for the generic slave                    --
---              AHB4 interface                                                --
+--              AMBA4 AHB-Lite Bus Interface                                  --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -40,8 +40,8 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- AHB memory. TECHNOLOGY is retained for compatibility with the generic SV model.
 entity peripheral_design_ahb4 is
@@ -55,22 +55,25 @@ entity peripheral_design_ahb4 is
     REGISTERED_OUTPUT : string   := "NO"
   );
   port (
-    -- Clock, reset and bus signals.
-    hresetn   : in  std_logic;
-    hclk      : in  std_logic;
-    hsel      : in  std_logic;
-    haddr     : in  std_logic_vector(HADDR_SIZE - 1 downto 0);
-    hwdata    : in  std_logic_vector(HDATA_SIZE - 1 downto 0);
-    hrdata    : out std_logic_vector(HDATA_SIZE - 1 downto 0);
-    hwrite    : in  std_logic;
-    hsize     : in  std_logic_vector(2 downto 0);
-    hburst    : in  std_logic_vector(2 downto 0);
-    hprot     : in  std_logic_vector(3 downto 0);
-    htrans    : in  std_logic_vector(1 downto 0);
-    hmastlock : in  std_logic;
-    hreadyout : out std_logic;
-    hready    : in  std_logic;
-    hresp     : out std_logic
+    -- Rising bus clock and asynchronous active-low reset.
+    hclk    : in    std_logic;
+    hresetn : in    std_logic;
+    -- AHB4 address and control.
+    hsel      : in    std_logic;
+    haddr     : in    std_logic_vector(HADDR_SIZE - 1 downto 0);
+    htrans    : in    std_logic_vector(1 downto 0);
+    hwrite    : in    std_logic;
+    hsize     : in    std_logic_vector(2 downto 0);
+    hburst    : in    std_logic_vector(2 downto 0);
+    hprot     : in    std_logic_vector(3 downto 0);
+    hmastlock : in    std_logic;
+    hready    : in    std_logic;
+    -- AHB4 write data.
+    hwdata : in    std_logic_vector(HDATA_SIZE - 1 downto 0);
+    -- AHB4 read data and response.
+    hrdata    : out   std_logic_vector(HDATA_SIZE - 1 downto 0);
+    hreadyout : out   std_logic;
+    hresp     : out   std_logic
   );
 end entity peripheral_design_ahb4;
 
@@ -87,6 +90,10 @@ architecture rtl of peripheral_design_ahb4 is
     ----------------------------------------------------------------------------
     -- Convert the configured storage capacity to a word count.
     constant SIZE_IN_WORDS : natural := MEMORY_SIZE / (HDATA_SIZE / 8);
+
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
     if SIZE_IN_WORDS > MEMORY_DEPTH then
       return SIZE_IN_WORDS;
@@ -107,10 +114,15 @@ architecture rtl of peripheral_design_ahb4 is
   -- Types
   ------------------------------------------------------------------------------
   -- Derive the word width from the data port.
+
   subtype word_t is std_logic_vector(HDATA_SIZE - 1 downto 0);
+
   -- Index memory by word after removing the byte offset.
+
   type memory_t is array (0 to WORDS - 1) of word_t;
+
   -- Generate the little-endian lanes for a naturally aligned transfer.
+
   subtype mask_t is std_logic_vector(LANES - 1 downto 0);
 
   ------------------------------------------------------------------------------
@@ -124,6 +136,7 @@ architecture rtl of peripheral_design_ahb4 is
   ------------------------------------------------------------------------------
   -- Store words locally and update only the selected byte lanes.
   signal memory : memory_t;
+
   -- Retain the decoded word and pending data phase controls.
   signal word_index   : natural range 0 to WORDS - 1;
   signal byte_enable  : mask_t;
@@ -136,7 +149,7 @@ architecture rtl of peripheral_design_ahb4 is
   -- Functions
   ------------------------------------------------------------------------------
   -- Return a sentinel for invalid addresses before any integer conversion.
-  function decode(
+  function decode (
     -- Byte address of the transfer.
     address : std_logic_vector
   ) return natural is
@@ -157,7 +170,7 @@ architecture rtl of peripheral_design_ahb4 is
   end function decode;
 
   -- Return an empty mask for a misaligned or out-of-range request.
-  function byte_mask(
+  function byte_mask (
     -- Byte address and encoded transfer size.
     address : std_logic_vector;
     size    : std_logic_vector
@@ -166,14 +179,14 @@ architecture rtl of peripheral_design_ahb4 is
     -- Variables
     ----------------------------------------------------------------------------
     -- Select the bytes covered by the current transfer.
-    variable enables : mask_t   := (others => '0');
+    variable enables : mask_t := (others => '0');
     variable offset  : natural;
     variable count   : positive;
   begin
     if decode(address) = WORDS or is_x(size) then
       return enables;
     end if;
-    count := to_integer(shift_left(to_unsigned(1, 8), to_integer(unsigned(size))));
+    count  := to_integer(shift_left(to_unsigned(1, 8), to_integer(unsigned(size))));
     offset := to_integer(unsigned(address)) mod LANES;
     if count <= LANES and (unsigned(address) and to_unsigned(count - 1, address'length)) = 0 then
       for lane in enables'range loop
@@ -184,6 +197,7 @@ architecture rtl of peripheral_design_ahb4 is
     end if;
     return enables;
   end function byte_mask;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -191,14 +205,13 @@ begin
   assert HDATA_SIZE = 8 or HDATA_SIZE = 16 or HDATA_SIZE = 32 or HDATA_SIZE = 64 or
          HDATA_SIZE = 128 or HDATA_SIZE = 256 or HDATA_SIZE = 512 or HDATA_SIZE = 1024
     report "Unsupported HSIZE encoding for the selected bus width" severity failure;
-  hresp <= error_phase;
+  hresp     <= error_phase;
   hreadyout <= not wait_cycle;
-  hrdata <= delayed_read when REGISTERED_OUTPUT /= "NO" else memory(word_index);
+  hrdata    <= delayed_read when REGISTERED_OUTPUT /= "NO" else memory(word_index);
 
   -- HPROT and HMASTLOCK do not restrict access to this single-initiator target.
   -- Each beat of HBURST supplies its own address. IDLE and BUSY create no data phase.
   p_pipeline : process (hclk, hresetn)
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
@@ -206,16 +219,16 @@ begin
     variable enables : mask_t;
   begin
     if hresetn = '0' then
-      memory <= (others => (others => '0'));
-      writing <= '0';
-      word_index <= 0;
-      byte_enable <= EMPTY_MASK;
-      error_phase <= '0';
-      wait_cycle <= '0';
+      memory       <= (others => (others => '0'));
+      writing      <= '0';
+      word_index   <= 0;
+      byte_enable  <= EMPTY_MASK;
+      error_phase  <= '0';
+      wait_cycle   <= '0';
       delayed_read <= (others => '0');
     elsif rising_edge(hclk) then
       if wait_cycle = '1' then
-        wait_cycle <= '0';
+        wait_cycle   <= '0';
         delayed_read <= memory(word_index);
       elsif hready = '1' then
         if writing = '1' then
@@ -225,18 +238,18 @@ begin
             end if;
           end loop;
         end if;
-        writing <= '0';
+        writing     <= '0';
         error_phase <= '0';
         if hsel = '1' and htrans(1) = '1' then
           enables := byte_mask(haddr, hsize);
           if enables = EMPTY_MASK then
             -- HRESP remains high for both the stalled and completing cycles.
             error_phase <= '1';
-            wait_cycle <= '1';
+            wait_cycle  <= '1';
           else
-            word_index <= decode(haddr);
+            word_index  <= decode(haddr);
             byte_enable <= enables;
-            writing <= hwrite;
+            writing     <= hwrite;
             if REGISTERED_OUTPUT /= "NO" and hwrite = '0' then
               wait_cycle <= '1';
             end if;
@@ -245,11 +258,12 @@ begin
       end if;
     end if;
   end process p_pipeline;
+
 end architecture rtl;
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- AHB-Lite memory with pipelined data phases and a two-cycle error response.
 entity peripheral_bfm_slave_generic_ahb4 is
@@ -260,18 +274,21 @@ entity peripheral_bfm_slave_generic_ahb4 is
     MEMORY_DEPTH : positive := 256
   );
   port (
-    -- Clock, reset and bus signals.
-    hclk     : in  std_logic;
-    hreset_n : in  std_logic;
-    htrans   : in  std_logic_vector(1 downto 0);
-    hready   : out std_logic;
-    hresp    : out std_logic;
-    haddr    : in  std_logic_vector(PLEN - 1 downto 0);
-    hwrite   : in  std_logic;
-    hsize    : in  std_logic_vector(2 downto 0);
-    hburst   : in  std_logic_vector(2 downto 0);
-    hwdata   : in  std_logic_vector(XLEN - 1 downto 0);
-    hrdata   : out std_logic_vector(XLEN - 1 downto 0)
+    -- Rising bus clock and asynchronous active-low reset.
+    hclk     : in    std_logic;
+    hreset_n : in    std_logic;
+    -- AHB4 address and control.
+    haddr  : in    std_logic_vector(PLEN - 1 downto 0);
+    htrans : in    std_logic_vector(1 downto 0);
+    hwrite : in    std_logic;
+    hsize  : in    std_logic_vector(2 downto 0);
+    hburst : in    std_logic_vector(2 downto 0);
+    hready : out   std_logic;
+    -- AHB4 write data.
+    hwdata : in    std_logic_vector(XLEN - 1 downto 0);
+    -- AHB4 read data and response.
+    hrdata : out   std_logic_vector(XLEN - 1 downto 0);
+    hresp  : out   std_logic
   );
 end entity peripheral_bfm_slave_generic_ahb4;
 
@@ -314,4 +331,5 @@ begin
       hready    => ready,
       hresp     => hresp
     );
+
 end architecture rtl;

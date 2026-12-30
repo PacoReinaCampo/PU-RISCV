@@ -11,7 +11,7 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Bus functional model for the generic slave                    --
---              APB4 interface                                                --
+--              AMBA4 APB Bus Interface                                       --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -40,8 +40,8 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- APB4 byte-addressed memory with one SETUP phase per access.
 entity peripheral_bfm_slave_generic_apb4 is
@@ -52,19 +52,22 @@ entity peripheral_bfm_slave_generic_apb4 is
     MEMORY_DEPTH : positive := 256
   );
   port (
-    -- Clock, reset and bus signals.
-    hclk     : in  std_logic;
-    hreset_n : in  std_logic;
-    psel     : in  std_logic;
-    penable  : in  std_logic;
-    paddr    : in  std_logic_vector(PLEN - 1 downto 0);
-    pprot    : in  std_logic_vector(2 downto 0);
-    pwrite   : in  std_logic;
-    pstrb    : in  std_logic_vector(XLEN / 8 - 1 downto 0);
-    pwdata   : in  std_logic_vector(XLEN - 1 downto 0);
-    prdata   : out std_logic_vector(XLEN - 1 downto 0);
-    pready   : out std_logic;
-    pslverr  : out std_logic
+    -- Rising bus clock and asynchronous active-low reset.
+    hclk     : in    std_logic;
+    hreset_n : in    std_logic;
+    -- APB4 selection and control.
+    psel    : in    std_logic;
+    penable : in    std_logic;
+    pwrite  : in    std_logic;
+    pprot   : in    std_logic_vector(2 downto 0);
+    -- APB4 address, write data and byte strobes.
+    paddr  : in    std_logic_vector(PLEN - 1 downto 0);
+    pwdata : in    std_logic_vector(XLEN - 1 downto 0);
+    pstrb  : in    std_logic_vector(XLEN / 8 - 1 downto 0);
+    -- APB4 read data and response.
+    prdata  : out   std_logic_vector(XLEN - 1 downto 0);
+    pready  : out   std_logic;
+    pslverr : out   std_logic
   );
 end entity peripheral_bfm_slave_generic_apb4;
 
@@ -81,8 +84,11 @@ architecture rtl of peripheral_bfm_slave_generic_apb4 is
   -- Types
   ------------------------------------------------------------------------------
   -- Derive the word width from the data port.
+
   subtype word_t is std_logic_vector(XLEN - 1 downto 0);
+
   -- Index memory by word after removing the byte offset.
+
   type memory_t is array (0 to MEMORY_DEPTH - 1) of word_t;
 
   ------------------------------------------------------------------------------
@@ -99,7 +105,7 @@ architecture rtl of peripheral_bfm_slave_generic_apb4 is
   -- Functions
   ------------------------------------------------------------------------------
   -- Return a sentinel for invalid addresses before any integer conversion.
-  function decode(
+  function decode (
     -- Byte address of the transfer.
     address : std_logic_vector
   ) return natural is
@@ -121,6 +127,7 @@ architecture rtl of peripheral_bfm_slave_generic_apb4 is
     end if;
     return byte_index / LANES;
   end function decode;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -130,17 +137,17 @@ begin
 
   -- PPROT carries no permissions in this unrestricted local RAM.
   word_index <= decode(paddr);
-  pready <= setup_seen and psel and penable;
-  pslverr <= pready when word_index = MEMORY_DEPTH else '0';
-  prdata <= memory(word_index) when pready = '1' and pwrite = '0' and
-            word_index < MEMORY_DEPTH else (others => '0');
+  pready     <= setup_seen and psel and penable;
+  pslverr    <= pready when word_index = MEMORY_DEPTH else '0';
+  prdata     <= memory(word_index) when pready = '1' and pwrite = '0' and
+                  word_index < MEMORY_DEPTH else (others => '0');
 
   -- Commit exactly once on the selected ACCESS edge, including back-to-back writes.
   p_access : process (hclk, hreset_n)
   begin
     if hreset_n = '0' then
       setup_seen <= '0';
-      memory <= (others => (others => '0'));
+      memory     <= (others => (others => '0'));
     elsif rising_edge(hclk) then
       setup_seen <= psel and not penable;
       if pready = '1' and pwrite = '1' and word_index < MEMORY_DEPTH then
@@ -152,11 +159,12 @@ begin
       end if;
     end if;
   end process p_access;
+
 end architecture rtl;
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- Legacy APB ports with an active-low reset and 32 word-addressed locations.
 entity peripheral_design_apb4 is
@@ -167,17 +175,20 @@ entity peripheral_design_apb4 is
   );
   port (
     -- Clock, reset and bus signals.
-    pclk    : in  std_logic;
-    presetn : in  std_logic;
-    paddr   : in  std_logic_vector(PADDR_SIZE - 1 downto 0);
-    pstrb   : in  std_logic_vector(1 downto 0);
-    pwrite  : in  std_logic;
-    pready  : out std_logic;
-    psel    : in  std_logic;
-    pwdata  : in  std_logic_vector(PDATA_SIZE - 1 downto 0);
-    prdata  : out std_logic_vector(PDATA_SIZE - 1 downto 0);
-    penable : in  std_logic;
-    pslverr : out std_logic
+    pclk    : in    std_logic;
+    presetn : in    std_logic;
+    -- APB4 selection and control.
+    psel    : in    std_logic;
+    penable : in    std_logic;
+    pwrite  : in    std_logic;
+    -- APB4 address, write data and byte strobes.
+    paddr  : in    std_logic_vector(PADDR_SIZE - 1 downto 0);
+    pwdata : in    std_logic_vector(PDATA_SIZE - 1 downto 0);
+    pstrb  : in    std_logic_vector(1 downto 0);
+    -- APB4 read data and response.
+    prdata  : out   std_logic_vector(PDATA_SIZE - 1 downto 0);
+    pready  : out   std_logic;
+    pslverr : out   std_logic
   );
 end entity peripheral_design_apb4;
 
@@ -221,4 +232,5 @@ begin
       pready   => pready,
       pslverr  => pslverr
     );
+
 end architecture rtl;

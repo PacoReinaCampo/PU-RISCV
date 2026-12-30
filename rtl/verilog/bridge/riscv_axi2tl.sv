@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              AXI to TileLink bridge                                        //
-//                                                                            //
+//              AXI4 to TileLink Bridge                                       //
 ////////////////////////////////////////////////////////////////////////////////
 
 // SPDX-License-Identifier: MIT
@@ -34,7 +34,7 @@ module riscv_axi2tl #(
   // Shared rising clock and asynchronous active-low reset.
   input  logic                       clk,
   input  logic                       rst_l,
-  // AXI write and read addresses with independent handshakes.
+  // AXI4 write address.
   input  logic [   AXI_ID_WIDTH-1:0] axi4_aw_id,
   input  logic [           PLEN-1:0] axi4_aw_addr,
   input  logic [              8-1:0] axi4_aw_len,
@@ -48,6 +48,20 @@ module riscv_axi2tl #(
   input  logic [ AXI_USER_WIDTH-1:0] axi4_aw_user,
   input  logic                       axi4_aw_valid,
   output logic                       axi4_aw_ready,
+  // AXI4 write data.
+  input  logic [           XLEN-1:0] axi4_w_data,
+  input  logic [         XLEN/8-1:0] axi4_w_strb,
+  input  logic                       axi4_w_last,
+  input  logic [ AXI_USER_WIDTH-1:0] axi4_w_user,
+  input  logic                       axi4_w_valid,
+  output logic                       axi4_w_ready,
+  // AXI4 write response.
+  output logic [   AXI_ID_WIDTH-1:0] axi4_b_id,
+  output logic [              2-1:0] axi4_b_resp,
+  output logic [ AXI_USER_WIDTH-1:0] axi4_b_user,
+  output logic                       axi4_b_valid,
+  input  logic                       axi4_b_ready,
+  // AXI4 read address.
   input  logic [   AXI_ID_WIDTH-1:0] axi4_ar_id,
   input  logic [           PLEN-1:0] axi4_ar_addr,
   input  logic [              8-1:0] axi4_ar_len,
@@ -61,14 +75,7 @@ module riscv_axi2tl #(
   input  logic [ AXI_USER_WIDTH-1:0] axi4_ar_user,
   input  logic                       axi4_ar_valid,
   output logic                       axi4_ar_ready,
-  // AXI write data and per-byte write strobes.
-  input  logic [           XLEN-1:0] axi4_w_data,
-  input  logic [         XLEN/8-1:0] axi4_w_strb,
-  input  logic                       axi4_w_last,
-  input  logic [ AXI_USER_WIDTH-1:0] axi4_w_user,
-  input  logic                       axi4_w_valid,
-  output logic                       axi4_w_ready,
-  // AXI read data and write completion channels.
+  // AXI4 read data.
   output logic [   AXI_ID_WIDTH-1:0] axi4_r_id,
   output logic [           XLEN-1:0] axi4_r_data,
   output logic [              2-1:0] axi4_r_resp,
@@ -76,12 +83,7 @@ module riscv_axi2tl #(
   output logic [ AXI_USER_WIDTH-1:0] axi4_r_user,
   output logic                       axi4_r_valid,
   input  logic                       axi4_r_ready,
-  output logic [   AXI_ID_WIDTH-1:0] axi4_b_id,
-  output logic [              2-1:0] axi4_b_resp,
-  output logic [ AXI_USER_WIDTH-1:0] axi4_b_user,
-  output logic                       axi4_b_valid,
-  input  logic                       axi4_b_ready,
-  // TileLink A requests and matching D responses.
+  // TileLink request a.
   output logic                       tl_a_valid,
   input  logic                       tl_a_ready,
   output logic [              3-1:0] tl_a_opcode,
@@ -92,6 +94,7 @@ module riscv_axi2tl #(
   output logic [         XLEN/8-1:0] tl_a_mask,
   output logic [           XLEN-1:0] tl_a_data,
   output logic                       tl_a_corrupt,
+  // TileLink response d.
   input  logic                       tl_d_valid,
   output logic                       tl_d_ready,
   input  logic [              3-1:0] tl_d_opcode,

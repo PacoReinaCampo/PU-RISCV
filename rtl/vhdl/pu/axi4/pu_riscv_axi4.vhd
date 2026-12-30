@@ -11,7 +11,7 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Processing unit                                               --
---              AXI4 interface                                                --
+--              AMBA4 AXI4 Bus Interface                                      --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -79,24 +79,24 @@ entity pu_riscv_axi4 is
     -- Multiplier pipeline configuration.
     MULT_LATENCY : integer := 1;
 
-    BREAKPOINTS : integer := 8;  -- Number of hardware breakpoints
+    BREAKPOINTS : integer := 8; -- Number of hardware breakpoints
 
     PMA_CNT : integer := 4;
-    PMP_CNT : integer := 16;  -- Number of Physical Memory Protection entries
+    PMP_CNT : integer := 16; -- Number of Physical Memory Protection entries
 
     BP_GLOBAL_BITS    : integer := 2;
     BP_LOCAL_BITS     : integer := 10;
     BP_LOCAL_BITS_LSB : integer := 2;
 
-    ICACHE_SIZE : integer := 64;        -- in KBytes
-    ICACHE_BLOCK_SIZE : integer := 64;  -- in Bytes
-    ICACHE_WAYS : integer := 2;         -- 'n'-way set associative
+    ICACHE_SIZE        : integer := 64; -- in KBytes
+    ICACHE_BLOCK_SIZE  : integer := 64; -- in Bytes
+    ICACHE_WAYS        : integer := 2;  -- 'n'-way set associative
     ICACHE_REPLACE_ALG : integer := 0;
     ITCM_SIZE          : integer := 0;
 
-    DCACHE_SIZE : integer := 64;        -- in KBytes
-    DCACHE_BLOCK_SIZE : integer := 64;  -- in Bytes
-    DCACHE_WAYS : integer := 2;         -- 'n'-way set associative
+    DCACHE_SIZE        : integer := 64; -- in KBytes
+    DCACHE_BLOCK_SIZE  : integer := 64; -- in Bytes
+    DCACHE_WAYS        : integer := 2;  -- 'n'-way set associative
     DCACHE_REPLACE_ALG : integer := 0;
     DTCM_SIZE          : integer := 0;
     WRITEBUFFER_SIZE   : integer := 8;
@@ -125,139 +125,130 @@ entity pu_riscv_axi4 is
     PARCEL_SIZE : integer := 32
   );
   port (
-    -- Active-low reset for the bus interface.
-    hresetn : in std_logic;
-    -- Clock for the processor and memory links.
-    hclk : in std_logic;
+    -- Rising bus clock and asynchronous active-low reset.
+    hclk    : in    std_logic;
+    hresetn : in    std_logic;
 
     -- Physical memory attributes and region boundaries.
-    pma_cfg_i : in std_logic_matrix(PMA_CNT - 1 downto 0)(13 downto 0);
-    pma_adr_i : in std_logic_matrix(PMA_CNT - 1 downto 0)(XLEN - 1 downto 0);
+    pma_cfg_i : in    std_logic_matrix_t(PMA_CNT - 1 downto 0)(13 downto 0);
+    pma_adr_i : in    std_logic_matrix_t(PMA_CNT - 1 downto 0)(XLEN - 1 downto 0);
 
-    -- AXI4 instruction
-    axi4_ins_aw_id     : out std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-    axi4_ins_aw_addr   : out std_logic_vector(AXI_ADDR_WIDTH - 1 downto 0);
-    axi4_ins_aw_len    : out std_logic_vector(7 downto 0);
-    axi4_ins_aw_size   : out std_logic_vector(2 downto 0);
-    axi4_ins_aw_burst  : out std_logic_vector(1 downto 0);
-    axi4_ins_aw_lock   : out std_logic;
-    axi4_ins_aw_cache  : out std_logic_vector(3 downto 0);
-    axi4_ins_aw_prot   : out std_logic_vector(2 downto 0);
-    axi4_ins_aw_qos    : out std_logic_vector(3 downto 0);
-    axi4_ins_aw_region : out std_logic_vector(3 downto 0);
-    axi4_ins_aw_user   : out std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
-    axi4_ins_aw_valid  : out std_logic;
-    axi4_ins_aw_ready  : in  std_logic;
+    -- Instruction AXI4 write address.
+    axi4_ins_aw_id     : out   std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    axi4_ins_aw_addr   : out   std_logic_vector(AXI_ADDR_WIDTH - 1 downto 0);
+    axi4_ins_aw_len    : out   std_logic_vector(7 downto 0);
+    axi4_ins_aw_size   : out   std_logic_vector(2 downto 0);
+    axi4_ins_aw_burst  : out   std_logic_vector(1 downto 0);
+    axi4_ins_aw_lock   : out   std_logic;
+    axi4_ins_aw_cache  : out   std_logic_vector(3 downto 0);
+    axi4_ins_aw_prot   : out   std_logic_vector(2 downto 0);
+    axi4_ins_aw_qos    : out   std_logic_vector(3 downto 0);
+    axi4_ins_aw_region : out   std_logic_vector(3 downto 0);
+    axi4_ins_aw_user   : out   std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+    axi4_ins_aw_valid  : out   std_logic;
+    axi4_ins_aw_ready  : in    std_logic;
+    -- Instruction AXI4 write data.
+    axi4_ins_w_data  : out   std_logic_vector(AXI_DATA_WIDTH - 1 downto 0);
+    axi4_ins_w_strb  : out   std_logic_vector(AXI_STRB_WIDTH - 1 downto 0);
+    axi4_ins_w_last  : out   std_logic;
+    axi4_ins_w_user  : out   std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+    axi4_ins_w_valid : out   std_logic;
+    axi4_ins_w_ready : in    std_logic;
+    -- Instruction AXI4 write response.
+    axi4_ins_b_id    : in    std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    axi4_ins_b_resp  : in    std_logic_vector(1 downto 0);
+    axi4_ins_b_user  : in    std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+    axi4_ins_b_valid : in    std_logic;
+    axi4_ins_b_ready : out   std_logic;
+    -- Instruction AXI4 read address.
+    axi4_ins_ar_id     : out   std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    axi4_ins_ar_addr   : out   std_logic_vector(AXI_ADDR_WIDTH - 1 downto 0);
+    axi4_ins_ar_len    : out   std_logic_vector(7 downto 0);
+    axi4_ins_ar_size   : out   std_logic_vector(2 downto 0);
+    axi4_ins_ar_burst  : out   std_logic_vector(1 downto 0);
+    axi4_ins_ar_lock   : out   std_logic;
+    axi4_ins_ar_cache  : out   std_logic_vector(3 downto 0);
+    axi4_ins_ar_prot   : out   std_logic_vector(2 downto 0);
+    axi4_ins_ar_qos    : out   std_logic_vector(3 downto 0);
+    axi4_ins_ar_region : out   std_logic_vector(3 downto 0);
+    axi4_ins_ar_user   : out   std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+    axi4_ins_ar_valid  : out   std_logic;
+    axi4_ins_ar_ready  : in    std_logic;
+    -- Instruction AXI4 read data.
+    axi4_ins_r_id    : in    std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    axi4_ins_r_data  : in    std_logic_vector(AXI_DATA_WIDTH - 1 downto 0);
+    axi4_ins_r_resp  : in    std_logic_vector(1 downto 0);
+    axi4_ins_r_last  : in    std_logic;
+    axi4_ins_r_user  : in    std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+    axi4_ins_r_valid : in    std_logic;
+    axi4_ins_r_ready : out   std_logic;
 
-    -- Instruction AXI read address channel.
-    axi4_ins_ar_id     : out std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-    axi4_ins_ar_addr   : out std_logic_vector(AXI_ADDR_WIDTH - 1 downto 0);
-    axi4_ins_ar_len    : out std_logic_vector(7 downto 0);
-    axi4_ins_ar_size   : out std_logic_vector(2 downto 0);
-    axi4_ins_ar_burst  : out std_logic_vector(1 downto 0);
-    axi4_ins_ar_lock   : out std_logic;
-    axi4_ins_ar_cache  : out std_logic_vector(3 downto 0);
-    axi4_ins_ar_prot   : out std_logic_vector(2 downto 0);
-    axi4_ins_ar_qos    : out std_logic_vector(3 downto 0);
-    axi4_ins_ar_region : out std_logic_vector(3 downto 0);
-    axi4_ins_ar_user   : out std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
-    axi4_ins_ar_valid  : out std_logic;
-    axi4_ins_ar_ready  : in  std_logic;
-
-    -- Instruction AXI write data channel.
-    axi4_ins_w_data  : out std_logic_vector(AXI_DATA_WIDTH - 1 downto 0);
-    axi4_ins_w_strb  : out std_logic_vector(AXI_STRB_WIDTH - 1 downto 0);
-    axi4_ins_w_last  : out std_logic;
-    axi4_ins_w_user  : out std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
-    axi4_ins_w_valid : out std_logic;
-    axi4_ins_w_ready : in  std_logic;
-
-    -- Instruction AXI read data channel.
-    axi4_ins_r_id    : in  std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-    axi4_ins_r_data  : in  std_logic_vector(AXI_DATA_WIDTH - 1 downto 0);
-    axi4_ins_r_resp  : in  std_logic_vector(1 downto 0);
-    axi4_ins_r_last  : in  std_logic;
-    axi4_ins_r_user  : in  std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
-    axi4_ins_r_valid : in  std_logic;
-    axi4_ins_r_ready : out std_logic;
-
-    -- Instruction AXI write response channel.
-    axi4_ins_b_id    : in  std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-    axi4_ins_b_resp  : in  std_logic_vector(1 downto 0);
-    axi4_ins_b_user  : in  std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
-    axi4_ins_b_valid : in  std_logic;
-    axi4_ins_b_ready : out std_logic;
-
-    -- AXI4 data
-    axi4_dat_aw_id     : out std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-    axi4_dat_aw_addr   : out std_logic_vector(AXI_ADDR_WIDTH - 1 downto 0);
-    axi4_dat_aw_len    : out std_logic_vector(7 downto 0);
-    axi4_dat_aw_size   : out std_logic_vector(2 downto 0);
-    axi4_dat_aw_burst  : out std_logic_vector(1 downto 0);
-    axi4_dat_aw_lock   : out std_logic;
-    axi4_dat_aw_cache  : out std_logic_vector(3 downto 0);
-    axi4_dat_aw_prot   : out std_logic_vector(2 downto 0);
-    axi4_dat_aw_qos    : out std_logic_vector(3 downto 0);
-    axi4_dat_aw_region : out std_logic_vector(3 downto 0);
-    axi4_dat_aw_user   : out std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
-    axi4_dat_aw_valid  : out std_logic;
-    axi4_dat_aw_ready  : in  std_logic;
-
-    -- Data AXI read address channel.
-    axi4_dat_ar_id     : out std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-    axi4_dat_ar_addr   : out std_logic_vector(AXI_ADDR_WIDTH - 1 downto 0);
-    axi4_dat_ar_len    : out std_logic_vector(7 downto 0);
-    axi4_dat_ar_size   : out std_logic_vector(2 downto 0);
-    axi4_dat_ar_burst  : out std_logic_vector(1 downto 0);
-    axi4_dat_ar_lock   : out std_logic;
-    axi4_dat_ar_cache  : out std_logic_vector(3 downto 0);
-    axi4_dat_ar_prot   : out std_logic_vector(2 downto 0);
-    axi4_dat_ar_qos    : out std_logic_vector(3 downto 0);
-    axi4_dat_ar_region : out std_logic_vector(3 downto 0);
-    axi4_dat_ar_user   : out std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
-    axi4_dat_ar_valid  : out std_logic;
-    axi4_dat_ar_ready  : in  std_logic;
-
-    -- Data AXI write data channel.
-    axi4_dat_w_data  : out std_logic_vector(AXI_DATA_WIDTH - 1 downto 0);
-    axi4_dat_w_strb  : out std_logic_vector(AXI_STRB_WIDTH - 1 downto 0);
-    axi4_dat_w_last  : out std_logic;
-    axi4_dat_w_user  : out std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
-    axi4_dat_w_valid : out std_logic;
-    axi4_dat_w_ready : in  std_logic;
-
-    -- Data AXI read data channel.
-    axi4_dat_r_id    : in  std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-    axi4_dat_r_data  : in  std_logic_vector(AXI_DATA_WIDTH - 1 downto 0);
-    axi4_dat_r_resp  : in  std_logic_vector(1 downto 0);
-    axi4_dat_r_last  : in  std_logic;
-    axi4_dat_r_user  : in  std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
-    axi4_dat_r_valid : in  std_logic;
-    axi4_dat_r_ready : out std_logic;
-
-    -- Data AXI write response channel.
-    axi4_dat_b_id    : in  std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-    axi4_dat_b_resp  : in  std_logic_vector(1 downto 0);
-    axi4_dat_b_user  : in  std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
-    axi4_dat_b_valid : in  std_logic;
-    axi4_dat_b_ready : out std_logic;
+    -- Data AXI4 write address.
+    axi4_dat_aw_id     : out   std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    axi4_dat_aw_addr   : out   std_logic_vector(AXI_ADDR_WIDTH - 1 downto 0);
+    axi4_dat_aw_len    : out   std_logic_vector(7 downto 0);
+    axi4_dat_aw_size   : out   std_logic_vector(2 downto 0);
+    axi4_dat_aw_burst  : out   std_logic_vector(1 downto 0);
+    axi4_dat_aw_lock   : out   std_logic;
+    axi4_dat_aw_cache  : out   std_logic_vector(3 downto 0);
+    axi4_dat_aw_prot   : out   std_logic_vector(2 downto 0);
+    axi4_dat_aw_qos    : out   std_logic_vector(3 downto 0);
+    axi4_dat_aw_region : out   std_logic_vector(3 downto 0);
+    axi4_dat_aw_user   : out   std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+    axi4_dat_aw_valid  : out   std_logic;
+    axi4_dat_aw_ready  : in    std_logic;
+    -- Data AXI4 write data.
+    axi4_dat_w_data  : out   std_logic_vector(AXI_DATA_WIDTH - 1 downto 0);
+    axi4_dat_w_strb  : out   std_logic_vector(AXI_STRB_WIDTH - 1 downto 0);
+    axi4_dat_w_last  : out   std_logic;
+    axi4_dat_w_user  : out   std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+    axi4_dat_w_valid : out   std_logic;
+    axi4_dat_w_ready : in    std_logic;
+    -- Data AXI4 write response.
+    axi4_dat_b_id    : in    std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    axi4_dat_b_resp  : in    std_logic_vector(1 downto 0);
+    axi4_dat_b_user  : in    std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+    axi4_dat_b_valid : in    std_logic;
+    axi4_dat_b_ready : out   std_logic;
+    -- Data AXI4 read address.
+    axi4_dat_ar_id     : out   std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    axi4_dat_ar_addr   : out   std_logic_vector(AXI_ADDR_WIDTH - 1 downto 0);
+    axi4_dat_ar_len    : out   std_logic_vector(7 downto 0);
+    axi4_dat_ar_size   : out   std_logic_vector(2 downto 0);
+    axi4_dat_ar_burst  : out   std_logic_vector(1 downto 0);
+    axi4_dat_ar_lock   : out   std_logic;
+    axi4_dat_ar_cache  : out   std_logic_vector(3 downto 0);
+    axi4_dat_ar_prot   : out   std_logic_vector(2 downto 0);
+    axi4_dat_ar_qos    : out   std_logic_vector(3 downto 0);
+    axi4_dat_ar_region : out   std_logic_vector(3 downto 0);
+    axi4_dat_ar_user   : out   std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+    axi4_dat_ar_valid  : out   std_logic;
+    axi4_dat_ar_ready  : in    std_logic;
+    -- Data AXI4 read data.
+    axi4_dat_r_id    : in    std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    axi4_dat_r_data  : in    std_logic_vector(AXI_DATA_WIDTH - 1 downto 0);
+    axi4_dat_r_resp  : in    std_logic_vector(1 downto 0);
+    axi4_dat_r_last  : in    std_logic;
+    axi4_dat_r_user  : in    std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+    axi4_dat_r_valid : in    std_logic;
+    axi4_dat_r_ready : out   std_logic;
 
     -- Interrupts
     -- External interrupt sources.
-    ext_nmi  : in std_logic;
-    ext_tint : in std_logic;
-    ext_sint : in std_logic;
-    ext_int  : in std_logic_vector(3 downto 0);
+    ext_nmi  : in    std_logic;
+    ext_tint : in    std_logic;
+    ext_sint : in    std_logic;
+    ext_int  : in    std_logic_vector(3 downto 0);
 
     -- Debug Interface
-    dbg_stall : in  std_logic;
-    dbg_strb  : in  std_logic;
-    dbg_we    : in  std_logic;
-    dbg_addr  : in  std_logic_vector(PLEN - 1 downto 0);
-    dbg_dati  : in  std_logic_vector(XLEN - 1 downto 0);
-    dbg_dato  : out std_logic_vector(XLEN - 1 downto 0);
-    dbg_ack   : out std_logic;
-    dbg_bp    : out std_logic
+    dbg_stall : in    std_logic;
+    dbg_strb  : in    std_logic;
+    dbg_we    : in    std_logic;
+    dbg_addr  : in    std_logic_vector(PLEN - 1 downto 0);
+    dbg_dati  : in    std_logic_vector(XLEN - 1 downto 0);
+    dbg_dato  : out   std_logic_vector(XLEN - 1 downto 0);
+    dbg_ack   : out   std_logic;
+    dbg_bp    : out   std_logic
   );
 end entity pu_riscv_axi4;
 
@@ -331,58 +322,58 @@ architecture rtl of pu_riscv_axi4 is
     );
     port (
       -- Reset and clock connections.
-      rstn : in std_logic;    -- Reset
-      clk : in std_logic;     -- Pipeline clock
+      rstn : in    std_logic; -- Reset
+      clk  : in    std_logic; -- Pipeline clock
 
       -- Instruction Memory Access bus
-      if_stall_nxt_pc      : in  std_logic;
-      if_nxt_pc            : out std_logic_vector(XLEN - 1 downto 0);
-      if_stall             : out std_logic;
-      if_flush             : out std_logic;
-      if_parcel            : in  std_logic_vector(PARCEL_SIZE - 1 downto 0);
-      if_parcel_pc         : in  std_logic_vector(XLEN - 1 downto 0);
-      if_parcel_valid      : in  std_logic_vector(PARCEL_SIZE / 16 - 1 downto 0);
-      if_parcel_misaligned : in  std_logic;
-      if_parcel_page_fault : in  std_logic;
+      if_stall_nxt_pc      : in    std_logic;
+      if_nxt_pc            : out   std_logic_vector(XLEN - 1 downto 0);
+      if_stall             : out   std_logic;
+      if_flush             : out   std_logic;
+      if_parcel            : in    std_logic_vector(PARCEL_SIZE - 1 downto 0);
+      if_parcel_pc         : in    std_logic_vector(XLEN - 1 downto 0);
+      if_parcel_valid      : in    std_logic_vector(PARCEL_SIZE / 16 - 1 downto 0);
+      if_parcel_misaligned : in    std_logic;
+      if_parcel_page_fault : in    std_logic;
 
       -- Data Memory Access bus
-      dmem_adr        : out std_logic_vector(XLEN - 1 downto 0);
-      dmem_d          : out std_logic_vector(XLEN - 1 downto 0);
-      dmem_q          : in  std_logic_vector(XLEN - 1 downto 0);
-      dmem_we         : out std_logic;
-      dmem_size       : out std_logic_vector(2 downto 0);
-      dmem_req        : out std_logic;
-      dmem_ack        : in  std_logic;
-      dmem_err        : in  std_logic;
-      dmem_misaligned : in  std_logic;
-      dmem_page_fault : in  std_logic;
+      dmem_adr        : out   std_logic_vector(XLEN - 1 downto 0);
+      dmem_d          : out   std_logic_vector(XLEN - 1 downto 0);
+      dmem_q          : in    std_logic_vector(XLEN - 1 downto 0);
+      dmem_we         : out   std_logic;
+      dmem_size       : out   std_logic_vector(2 downto 0);
+      dmem_req        : out   std_logic;
+      dmem_ack        : in    std_logic;
+      dmem_err        : in    std_logic;
+      dmem_misaligned : in    std_logic;
+      dmem_page_fault : in    std_logic;
 
       -- cpu state
-      st_prv     : out std_logic_vector(1 downto 0);
-      st_pmpcfg  : out std_logic_matrix(PMP_CNT - 1 downto 0)(7 downto 0);
-      st_pmpaddr : out std_logic_matrix(PMP_CNT - 1 downto 0)(PLEN - 1 downto 0);
+      st_prv     : out   std_logic_vector(1 downto 0);
+      st_pmpcfg  : out   std_logic_matrix_t(PMP_CNT - 1 downto 0)(7 downto 0);
+      st_pmpaddr : out   std_logic_matrix_t(PMP_CNT - 1 downto 0)(PLEN - 1 downto 0);
 
       -- Cache invalidation controls.
-      bu_cacheflush : out std_logic;
+      bu_cacheflush : out   std_logic;
 
       -- Interrupts
       -- External interrupt sources.
-      ext_nmi  : in std_logic;
-      ext_tint : in std_logic;
-      ext_sint : in std_logic;
-      ext_int  : in std_logic_vector(3 downto 0);
+      ext_nmi  : in    std_logic;
+      ext_tint : in    std_logic;
+      ext_sint : in    std_logic;
+      ext_int  : in    std_logic_vector(3 downto 0);
 
       -- Debug Interface
-      dbg_stall       : in  std_logic;
-      dbg_strb        : in  std_logic;
-      dbg_we          : in  std_logic;
-      dbg_addr        : in  std_logic_vector(PLEN - 1 downto 0);
-      dbg_dati        : in  std_logic_vector(XLEN - 1 downto 0);
-      dbg_dato        : out std_logic_vector(XLEN - 1 downto 0);
-      dbg_ack         : out std_logic;
-      dbg_bp          : out std_logic;
-      vm_context_o    : out std_logic_vector(XLEN+4 downto 0)   := (others => '0');
-      if_parcel_error : in  std_logic                           := '0'
+      dbg_stall       : in    std_logic;
+      dbg_strb        : in    std_logic;
+      dbg_we          : in    std_logic;
+      dbg_addr        : in    std_logic_vector(PLEN - 1 downto 0);
+      dbg_dati        : in    std_logic_vector(XLEN - 1 downto 0);
+      dbg_dato        : out   std_logic_vector(XLEN - 1 downto 0);
+      dbg_ack         : out   std_logic;
+      dbg_bp          : out   std_logic;
+      vm_context_o    : out   std_logic_vector(XLEN + 4 downto 0)   := (others => '0');
+      if_parcel_error : in    std_logic                           := '0'
     );
   end component;
 
@@ -414,49 +405,49 @@ architecture rtl of pu_riscv_axi4 is
     );
     port (
       -- Active-low reset and rising-edge clock.
-      rst_ni : in std_logic;
-      clk_i  : in std_logic;
+      rst_ni : in    std_logic;
+      clk_i  : in    std_logic;
 
       -- Configuration
       -- Physical memory attribute configuration.
-      pma_cfg_i : std_logic_matrix(PMA_CNT - 1 downto 0)(13 downto 0);
-      pma_adr_i : std_logic_matrix(PMA_CNT - 1 downto 0)(PLEN - 1 downto 0);
+      pma_cfg_i : std_logic_matrix_t(PMA_CNT - 1 downto 0)(13 downto 0);
+      pma_adr_i : std_logic_matrix_t(PMA_CNT - 1 downto 0)(PLEN - 1 downto 0);
 
       -- CPU side
-      nxt_pc_i       : in  std_logic_vector(XLEN - 1 downto 0);
-      stall_nxt_pc_o : out std_logic;
-      stall_i        : in  std_logic;
-      flush_i        : in  std_logic;
-      parcel_pc_o    : out std_logic_vector(XLEN - 1 downto 0);
-      parcel_o       : out std_logic_vector(PARCEL_SIZE - 1 downto 0);
-      parcel_valid_o : out std_logic_vector(PARCEL_SIZE / 16 - 1 downto 0);
-      err_o          : out std_logic;
-      misaligned_o   : out std_logic;
-      page_fault_o   : out std_logic;
-      cache_flush_i  : in  std_logic;
-      dcflush_rdy_i  : in  std_logic;
+      nxt_pc_i       : in    std_logic_vector(XLEN - 1 downto 0);
+      stall_nxt_pc_o : out   std_logic;
+      stall_i        : in    std_logic;
+      flush_i        : in    std_logic;
+      parcel_pc_o    : out   std_logic_vector(XLEN - 1 downto 0);
+      parcel_o       : out   std_logic_vector(PARCEL_SIZE - 1 downto 0);
+      parcel_valid_o : out   std_logic_vector(PARCEL_SIZE / 16 - 1 downto 0);
+      err_o          : out   std_logic;
+      misaligned_o   : out   std_logic;
+      page_fault_o   : out   std_logic;
+      cache_flush_i  : in    std_logic;
+      dcflush_rdy_i  : in    std_logic;
 
       -- Memory protection configuration.
-      st_pmpcfg_i  : in std_logic_matrix(PMP_CNT - 1 downto 0)(7 downto 0);
-      st_pmpaddr_i : in std_logic_matrix(PMP_CNT - 1 downto 0)(PLEN - 1 downto 0);
-      st_prv_i     : in std_logic_vector(1 downto 0);
+      st_pmpcfg_i  : in    std_logic_matrix_t(PMP_CNT - 1 downto 0)(7 downto 0);
+      st_pmpaddr_i : in    std_logic_matrix_t(PMP_CNT - 1 downto 0)(PLEN - 1 downto 0);
+      st_prv_i     : in    std_logic_vector(1 downto 0);
 
       -- BIU ports
-      biu_stb_o     : out std_logic;
-      biu_stb_ack_i : in  std_logic;
-      biu_d_ack_i   : in  std_logic;
-      biu_adri_o    : out std_logic_vector(PLEN - 1 downto 0);
-      biu_adro_i    : in  std_logic_vector(PLEN - 1 downto 0);
-      biu_size_o    : out std_logic_vector(2 downto 0);
-      biu_type_o    : out std_logic_vector(2 downto 0);
-      biu_we_o      : out std_logic;
-      biu_lock_o    : out std_logic;
-      biu_prot_o    : out std_logic_vector(2 downto 0);
-      biu_d_o       : out std_logic_vector(XLEN - 1 downto 0);
-      biu_q_i       : in  std_logic_vector(XLEN - 1 downto 0);
-      biu_ack_i     : in  std_logic;
-      biu_err_i     : in  std_logic;
-      vm_context_i  : in  std_logic_vector(XLEN+4 downto 0)   := (others => '0')
+      biu_stb_o     : out   std_logic;
+      biu_stb_ack_i : in    std_logic;
+      biu_d_ack_i   : in    std_logic;
+      biu_adri_o    : out   std_logic_vector(PLEN - 1 downto 0);
+      biu_adro_i    : in    std_logic_vector(PLEN - 1 downto 0);
+      biu_size_o    : out   std_logic_vector(2 downto 0);
+      biu_type_o    : out   std_logic_vector(2 downto 0);
+      biu_we_o      : out   std_logic;
+      biu_lock_o    : out   std_logic;
+      biu_prot_o    : out   std_logic_vector(2 downto 0);
+      biu_d_o       : out   std_logic_vector(XLEN - 1 downto 0);
+      biu_q_i       : in    std_logic_vector(XLEN - 1 downto 0);
+      biu_ack_i     : in    std_logic;
+      biu_err_i     : in    std_logic;
+      vm_context_i  : in    std_logic_vector(XLEN + 4 downto 0)   := (others => '0')
     );
   end component;
 
@@ -485,50 +476,50 @@ architecture rtl of pu_riscv_axi4 is
     );
     port (
       -- Active-low reset and rising-edge clock.
-      rst_ni : in std_logic;
-      clk_i  : in std_logic;
+      rst_ni : in    std_logic;
+      clk_i  : in    std_logic;
 
       -- Configuration
       -- Physical memory attribute configuration.
-      pma_cfg_i : std_logic_matrix(PMA_CNT - 1 downto 0)(13 downto 0);
-      pma_adr_i : std_logic_matrix(PMA_CNT - 1 downto 0)(XLEN - 1 downto 0);
+      pma_cfg_i : std_logic_matrix_t(PMA_CNT - 1 downto 0)(13 downto 0);
+      pma_adr_i : std_logic_matrix_t(PMA_CNT - 1 downto 0)(XLEN - 1 downto 0);
 
       -- CPU side
-      mem_req_i        : in  std_logic;
-      mem_adr_i        : in  std_logic_vector(XLEN - 1 downto 0);
-      mem_size_i       : in  std_logic_vector(2 downto 0);
-      mem_lock_i       : in  std_logic;
-      mem_we_i         : in  std_logic;
-      mem_d_i          : in  std_logic_vector(XLEN - 1 downto 0);
-      mem_q_o          : out std_logic_vector(XLEN - 1 downto 0);
-      mem_ack_o        : out std_logic;
-      mem_err_o        : out std_logic;
-      mem_misaligned_o : out std_logic;
-      mem_page_fault_o : out std_logic;
-      cache_flush_i    : in  std_logic;
-      dcflush_rdy_o    : out std_logic;
+      mem_req_i        : in    std_logic;
+      mem_adr_i        : in    std_logic_vector(XLEN - 1 downto 0);
+      mem_size_i       : in    std_logic_vector(2 downto 0);
+      mem_lock_i       : in    std_logic;
+      mem_we_i         : in    std_logic;
+      mem_d_i          : in    std_logic_vector(XLEN - 1 downto 0);
+      mem_q_o          : out   std_logic_vector(XLEN - 1 downto 0);
+      mem_ack_o        : out   std_logic;
+      mem_err_o        : out   std_logic;
+      mem_misaligned_o : out   std_logic;
+      mem_page_fault_o : out   std_logic;
+      cache_flush_i    : in    std_logic;
+      dcflush_rdy_o    : out   std_logic;
 
       -- Memory protection configuration.
-      st_pmpcfg_i  : in std_logic_matrix(PMP_CNT - 1 downto 0)(7 downto 0);
-      st_pmpaddr_i : in std_logic_matrix(PMP_CNT - 1 downto 0)(PLEN - 1 downto 0);
-      st_prv_i     : in std_logic_vector(1 downto 0);
+      st_pmpcfg_i  : in    std_logic_matrix_t(PMP_CNT - 1 downto 0)(7 downto 0);
+      st_pmpaddr_i : in    std_logic_matrix_t(PMP_CNT - 1 downto 0)(PLEN - 1 downto 0);
+      st_prv_i     : in    std_logic_vector(1 downto 0);
 
       -- BIU ports
-      biu_stb_o     : out std_logic;
-      biu_stb_ack_i : in  std_logic;
-      biu_d_ack_i   : in  std_logic;
-      biu_adri_o    : out std_logic_vector(PLEN - 1 downto 0);
-      biu_adro_i    : in  std_logic_vector(PLEN - 1 downto 0);
-      biu_size_o    : out std_logic_vector(2 downto 0);
-      biu_type_o    : out std_logic_vector(2 downto 0);
-      biu_we_o      : out std_logic;
-      biu_lock_o    : out std_logic;
-      biu_prot_o    : out std_logic_vector(2 downto 0);
-      biu_d_o       : out std_logic_vector(XLEN - 1 downto 0);
-      biu_q_i       : in  std_logic_vector(XLEN - 1 downto 0);
-      biu_ack_i     : in  std_logic;
-      biu_err_i     : in  std_logic;
-      vm_context_i  : in  std_logic_vector(XLEN+4 downto 0)   := (others => '0')
+      biu_stb_o     : out   std_logic;
+      biu_stb_ack_i : in    std_logic;
+      biu_d_ack_i   : in    std_logic;
+      biu_adri_o    : out   std_logic_vector(PLEN - 1 downto 0);
+      biu_adro_i    : in    std_logic_vector(PLEN - 1 downto 0);
+      biu_size_o    : out   std_logic_vector(2 downto 0);
+      biu_type_o    : out   std_logic_vector(2 downto 0);
+      biu_we_o      : out   std_logic;
+      biu_lock_o    : out   std_logic;
+      biu_prot_o    : out   std_logic_vector(2 downto 0);
+      biu_d_o       : out   std_logic_vector(XLEN - 1 downto 0);
+      biu_q_i       : in    std_logic_vector(XLEN - 1 downto 0);
+      biu_ack_i     : in    std_logic;
+      biu_err_i     : in    std_logic;
+      vm_context_i  : in    std_logic_vector(XLEN + 4 downto 0)   := (others => '0')
     );
   end component;
 
@@ -565,9 +556,9 @@ architecture rtl of pu_riscv_axi4 is
   -- Privilege and protection settings used for address checks.
   signal st_prv          : std_logic_vector(1 downto 0);
   signal if_parcel_error : std_logic;
-  signal vm_context      : std_logic_vector(XLEN+4 downto 0);
-  signal st_pmpcfg       : std_logic_matrix(PMP_CNT - 1 downto 0)(7 downto 0);
-  signal st_pmpaddr      : std_logic_matrix(PMP_CNT - 1 downto 0)(XLEN - 1 downto 0);
+  signal vm_context      : std_logic_vector(XLEN + 4 downto 0);
+  signal st_pmpcfg       : std_logic_matrix_t(PMP_CNT - 1 downto 0)(7 downto 0);
+  signal st_pmpaddr      : std_logic_matrix_t(PMP_CNT - 1 downto 0)(XLEN - 1 downto 0);
 
   -- Coordinate cache flushes with instruction fetch.
   signal cacheflush  : std_logic;

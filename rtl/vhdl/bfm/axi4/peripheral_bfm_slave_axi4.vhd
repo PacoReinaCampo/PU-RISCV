@@ -11,7 +11,7 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Bus functional model for the slave                            --
---              AXI4 interface                                                --
+--              AMBA4 AXI4 Bus Interface                                      --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -40,8 +40,8 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- Expose the parameterized AXI target at the processor bus boundary.
 entity peripheral_bfm_slave_axi4 is
@@ -54,53 +54,58 @@ entity peripheral_bfm_slave_axi4 is
     AXI_USER_WIDTH : positive := 10
   );
   port (
-    -- Active-low asynchronous reset, bus clock and channel payloads.
-    hreset_n       : in  std_logic;
-    hclk           : in  std_logic;
-    axi4_aw_id     : in  std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-    axi4_aw_addr   : in  std_logic_vector(PLEN - 1 downto 0);
-    axi4_aw_len    : in  std_logic_vector(7 downto 0);
-    axi4_aw_size   : in  std_logic_vector(2 downto 0);
-    axi4_aw_burst  : in  std_logic_vector(1 downto 0);
-    axi4_aw_lock   : in  std_logic;
-    axi4_aw_cache  : in  std_logic_vector(3 downto 0);
-    axi4_aw_prot   : in  std_logic_vector(2 downto 0);
-    axi4_aw_qos    : in  std_logic_vector(3 downto 0);
-    axi4_aw_region : in  std_logic_vector(3 downto 0);
-    axi4_aw_user   : in  std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
-    axi4_aw_valid  : in  std_logic;
-    axi4_aw_ready  : out std_logic;
-    axi4_ar_id     : in  std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-    axi4_ar_addr   : in  std_logic_vector(PLEN - 1 downto 0);
-    axi4_ar_len    : in  std_logic_vector(7 downto 0);
-    axi4_ar_size   : in  std_logic_vector(2 downto 0);
-    axi4_ar_burst  : in  std_logic_vector(1 downto 0);
-    axi4_ar_lock   : in  std_logic;
-    axi4_ar_cache  : in  std_logic_vector(3 downto 0);
-    axi4_ar_prot   : in  std_logic_vector(2 downto 0);
-    axi4_ar_qos    : in  std_logic_vector(3 downto 0);
-    axi4_ar_region : in  std_logic_vector(3 downto 0);
-    axi4_ar_user   : in  std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
-    axi4_ar_valid  : in  std_logic;
-    axi4_ar_ready  : out std_logic;
-    axi4_w_data    : in  std_logic_vector(XLEN - 1 downto 0);
-    axi4_w_strb    : in  std_logic_vector(XLEN / 8 - 1 downto 0);
-    axi4_w_last    : in  std_logic;
-    axi4_w_user    : in  std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
-    axi4_w_valid   : in  std_logic;
-    axi4_w_ready   : out std_logic;
-    axi4_r_id      : out std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-    axi4_r_data    : out std_logic_vector(XLEN - 1 downto 0);
-    axi4_r_resp    : out std_logic_vector(1 downto 0);
-    axi4_r_last    : out std_logic;
-    axi4_r_user    : out std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
-    axi4_r_valid   : out std_logic;
-    axi4_r_ready   : in  std_logic;
-    axi4_b_id      : out std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
-    axi4_b_resp    : out std_logic_vector(1 downto 0);
-    axi4_b_user    : out std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
-    axi4_b_valid   : out std_logic;
-    axi4_b_ready   : in  std_logic
+    -- Rising bus clock and asynchronous active-low reset.
+    hclk     : in    std_logic;
+    hreset_n : in    std_logic;
+    -- AXI4 write address.
+    axi4_aw_id     : in    std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    axi4_aw_addr   : in    std_logic_vector(PLEN - 1 downto 0);
+    axi4_aw_len    : in    std_logic_vector(7 downto 0);
+    axi4_aw_size   : in    std_logic_vector(2 downto 0);
+    axi4_aw_burst  : in    std_logic_vector(1 downto 0);
+    axi4_aw_lock   : in    std_logic;
+    axi4_aw_cache  : in    std_logic_vector(3 downto 0);
+    axi4_aw_prot   : in    std_logic_vector(2 downto 0);
+    axi4_aw_qos    : in    std_logic_vector(3 downto 0);
+    axi4_aw_region : in    std_logic_vector(3 downto 0);
+    axi4_aw_user   : in    std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+    axi4_aw_valid  : in    std_logic;
+    axi4_aw_ready  : out   std_logic;
+    -- AXI4 write data.
+    axi4_w_data  : in    std_logic_vector(XLEN - 1 downto 0);
+    axi4_w_strb  : in    std_logic_vector(XLEN / 8 - 1 downto 0);
+    axi4_w_last  : in    std_logic;
+    axi4_w_user  : in    std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+    axi4_w_valid : in    std_logic;
+    axi4_w_ready : out   std_logic;
+    -- AXI4 write response.
+    axi4_b_id    : out   std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    axi4_b_resp  : out   std_logic_vector(1 downto 0);
+    axi4_b_user  : out   std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+    axi4_b_valid : out   std_logic;
+    axi4_b_ready : in    std_logic;
+    -- AXI4 read address.
+    axi4_ar_id     : in    std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    axi4_ar_addr   : in    std_logic_vector(PLEN - 1 downto 0);
+    axi4_ar_len    : in    std_logic_vector(7 downto 0);
+    axi4_ar_size   : in    std_logic_vector(2 downto 0);
+    axi4_ar_burst  : in    std_logic_vector(1 downto 0);
+    axi4_ar_lock   : in    std_logic;
+    axi4_ar_cache  : in    std_logic_vector(3 downto 0);
+    axi4_ar_prot   : in    std_logic_vector(2 downto 0);
+    axi4_ar_qos    : in    std_logic_vector(3 downto 0);
+    axi4_ar_region : in    std_logic_vector(3 downto 0);
+    axi4_ar_user   : in    std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+    axi4_ar_valid  : in    std_logic;
+    axi4_ar_ready  : out   std_logic;
+    -- AXI4 read data.
+    axi4_r_id    : out   std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    axi4_r_data  : out   std_logic_vector(XLEN - 1 downto 0);
+    axi4_r_resp  : out   std_logic_vector(1 downto 0);
+    axi4_r_last  : out   std_logic;
+    axi4_r_user  : out   std_logic_vector(AXI_USER_WIDTH - 1 downto 0);
+    axi4_r_valid : out   std_logic;
+    axi4_r_ready : in    std_logic
   );
 end entity peripheral_bfm_slave_axi4;
 
@@ -167,4 +172,5 @@ begin
       axi4_b_valid   => axi4_b_valid,
       axi4_b_ready   => axi4_b_ready
     );
+
 end architecture rtl;

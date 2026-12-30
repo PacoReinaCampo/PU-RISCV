@@ -40,10 +40,10 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.pu_riscv_bfm_pkg.all;
-use work.pu_riscv_bfm_procedures_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_bfm_pkg.all;
+  use work.pu_riscv_bfm_procedures_pkg.all;
 
 -- Read back four distinct locations through the real BIU adapter.
 entity pu_riscv_bfm_apb4 is
@@ -69,33 +69,36 @@ architecture test of pu_riscv_bfm_apb4 is
       PLEN : integer := 64
     );
     port (
-      -- Clock, reset and bus transactions for the selected processor interface.
-      hresetn       : in  std_logic;
-      hclk          : in  std_logic;
-      psel          : out std_logic;
-      paddr         : out std_logic_vector(PLEN - 1 downto 0);
-      prdata        : in  std_logic_vector(XLEN - 1 downto 0);
-      pwdata        : out std_logic_vector(XLEN - 1 downto 0);
-      pwrite        : out std_logic;
-      penable       : out std_logic;
-      pstrb         : out std_logic_vector(XLEN / 8 - 1 downto 0);
-      pprot         : out std_logic_vector(2 downto 0);
-      pready        : in  std_logic;
-      pslverr       : in  std_logic;
-      biu_stb_i     : in  std_logic;
-      biu_stb_ack_o : out std_logic;
-      biu_d_ack_o   : out std_logic;
-      biu_adri_i    : in  std_logic_vector(PLEN - 1 downto 0);
-      biu_adro_o    : out std_logic_vector(PLEN - 1 downto 0);
-      biu_size_i    : in  std_logic_vector(2 downto 0);
-      biu_type_i    : in  std_logic_vector(2 downto 0);
-      biu_prot_i    : in  std_logic_vector(2 downto 0);
-      biu_lock_i    : in  std_logic;
-      biu_we_i      : in  std_logic;
-      biu_d_i       : in  std_logic_vector(XLEN - 1 downto 0);
-      biu_q_o       : out std_logic_vector(XLEN - 1 downto 0);
-      biu_ack_o     : out std_logic;
-      biu_err_o     : out std_logic
+      -- Rising bus clock and asynchronous active-low reset.
+      hclk    : in    std_logic;
+      hresetn : in    std_logic;
+      -- APB4 selection and control.
+      psel    : out   std_logic;
+      penable : out   std_logic;
+      pwrite  : out   std_logic;
+      pprot   : out   std_logic_vector(2 downto 0);
+      -- APB4 address, write data and byte strobes.
+      paddr  : out   std_logic_vector(PLEN - 1 downto 0);
+      pwdata : out   std_logic_vector(XLEN - 1 downto 0);
+      pstrb  : out   std_logic_vector(XLEN / 8 - 1 downto 0);
+      -- APB4 read data and response.
+      prdata        : in    std_logic_vector(XLEN - 1 downto 0);
+      pready        : in    std_logic;
+      pslverr       : in    std_logic;
+      biu_stb_i     : in    std_logic;
+      biu_stb_ack_o : out   std_logic;
+      biu_d_ack_o   : out   std_logic;
+      biu_adri_i    : in    std_logic_vector(PLEN - 1 downto 0);
+      biu_adro_o    : out   std_logic_vector(PLEN - 1 downto 0);
+      biu_size_i    : in    std_logic_vector(2 downto 0);
+      biu_type_i    : in    std_logic_vector(2 downto 0);
+      biu_prot_i    : in    std_logic_vector(2 downto 0);
+      biu_lock_i    : in    std_logic;
+      biu_we_i      : in    std_logic;
+      biu_d_i       : in    std_logic_vector(XLEN - 1 downto 0);
+      biu_q_o       : out   std_logic_vector(XLEN - 1 downto 0);
+      biu_ack_o     : out   std_logic;
+      biu_err_o     : out   std_logic
     );
   end component pu_riscv_biu2apb4;
 
@@ -150,22 +153,25 @@ architecture test of pu_riscv_bfm_apb4 is
       MEMORY_DEPTH : positive := 256
     );
     port (
-      -- Rising-edge clock and active-low asynchronous reset.
-      hclk     : in std_logic;
-      hreset_n : in std_logic;
-      -- APB4 transfer and response pins.
-      psel    : in  std_logic;
-      penable : in  std_logic;
-      paddr   : in  std_logic_vector(PLEN - 1 downto 0);
-      pprot   : in  std_logic_vector(3 - 1 downto 0);
-      pwrite  : in  std_logic;
-      pstrb   : in  std_logic_vector(XLEN / 8 - 1 downto 0);
-      pwdata  : in  std_logic_vector(XLEN - 1 downto 0);
-      prdata  : out std_logic_vector(XLEN - 1 downto 0);
-      pready  : out std_logic;
-      pslverr : out std_logic
+      -- Rising bus clock and asynchronous active-low reset.
+      hclk     : in    std_logic;
+      hreset_n : in    std_logic;
+      -- APB4 selection and control.
+      psel    : in    std_logic;
+      penable : in    std_logic;
+      pwrite  : in    std_logic;
+      pprot   : in    std_logic_vector(3 - 1 downto 0);
+      -- APB4 address, write data and byte strobes.
+      paddr  : in    std_logic_vector(PLEN - 1 downto 0);
+      pwdata : in    std_logic_vector(XLEN - 1 downto 0);
+      pstrb  : in    std_logic_vector(XLEN / 8 - 1 downto 0);
+      -- APB4 read data and response.
+      prdata  : out   std_logic_vector(XLEN - 1 downto 0);
+      pready  : out   std_logic;
+      pslverr : out   std_logic
     );
   end component;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -173,20 +179,20 @@ begin
   -- Require an architectural word width and a matching address width.
   a_width : assert (XLEN = 32 or XLEN = 64) and PLEN = XLEN
     report "Unsupported BIU widths" severity failure;
-  hclk <= not hclk after 5 ns;
-  biu_size_i <= "011" when XLEN = 64 else "010";
-  biu_type_i <= "000";
-  biu_prot_i <= "000";
-  biu_lock_i <= '0';
-  available <= '1' when delay_left = 0 else '0';
+  hclk           <= not hclk after 5 ns;
+  biu_size_i     <= "011" when XLEN = 64 else "010";
+  biu_type_i     <= "000";
+  biu_prot_i     <= "000";
+  biu_lock_i     <= '0';
+  available      <= '1' when delay_left = 0 else '0';
   target_penable <= penable and available;
 
   -- Observe accepted requests before imposing a bounded target delay.
-  p_delay : process(hclk)
+  p_delay : process (hclk)
   begin
     if rising_edge(hclk) then
       if hresetn = '0' then
-        cycle <= 0;
+        cycle      <= 0;
         delay_left <= 0;
       else
         cycle <= cycle + 1;
@@ -265,14 +271,13 @@ begin
 
   -- Separate the request, acceptance and completion phases of every transfer.
   p_scenarios : process
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- Accumulate independent observations and exact completion counts.
     variable results : responses_t;
-    variable writes  : natural     := 0;
-    variable reads   : natural     := 0;
+    variable writes  : natural := 0;
+    variable reads   : natural := 0;
 
     ----------------------------------------------------------------------------
     -- Procedures
@@ -298,14 +303,14 @@ begin
       variable expected : word_t;
       variable observed : word_t;
     begin
-      address := std_logic_vector(to_unsigned((SLOT + 1) * (XLEN / 8), PLEN));
+      address    := std_logic_vector(to_unsigned((SLOT + 1) * (XLEN / 8), PLEN));
       wait until falling_edge(hclk);
       biu_adri_i <= address;
       if ACTION = STORE_WORD then
-        biu_d_i <= PATTERNS(SLOT)(XLEN - 1 downto 0);
+        biu_d_i  <= PATTERNS(SLOT)(XLEN - 1 downto 0);
         biu_we_i <= '1';
       else
-        biu_d_i <= (others => '0');
+        biu_d_i  <= (others => '0');
         biu_we_i <= '0';
       end if;
       biu_stb_i <= '1';
@@ -328,25 +333,29 @@ begin
         writes := writes + 1;
       else
         assert not is_x(biu_q_o) report "Unknown BIU readback" severity failure;
-        expected := (others => '0');
-        observed := (others => '0');
+        expected                    := (others => '0');
+        observed                    := (others => '0');
         expected(XLEN - 1 downto 0) := PATTERNS(SLOT)(XLEN - 1 downto 0);
         observed(XLEN - 1 downto 0) := biu_q_o;
-        results(SLOT) := (cycle, std_logic_vector(resize(unsigned(biu_adro_o), 64)), expected, observed);
-        reads := reads + 1;
+        results(SLOT)               := (cycle, std_logic_vector(resize(unsigned(biu_adro_o), 64)), expected, observed);
+        reads                       := reads + 1;
       end if;
       wait until rising_edge(hclk);
       check_idle;
     end procedure transfer;
+
+  ------------------------------------------------------------------------------
+  -- Body
+  ------------------------------------------------------------------------------
   begin
-    hresetn <= '0';
-    biu_stb_i <= '0';
-    biu_we_i <= '0';
+    hresetn    <= '0';
+    biu_stb_i  <= '0';
+    biu_we_i   <= '0';
     biu_adri_i <= (others => '0');
-    biu_d_i <= (others => '0');
+    biu_d_i    <= (others => '0');
     wait until falling_edge(hclk);
     wait until falling_edge(hclk);
-    hresetn <= '1';
+    hresetn    <= '1';
     wait until rising_edge(hclk);
     check_idle;
 
@@ -366,4 +375,5 @@ begin
     std.env.finish;
     wait;
   end process p_scenarios;
+
 end architecture test;

@@ -11,7 +11,7 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Bus functional model for the generic slave                    --
---              BackBone interface                                            --
+--              BackBone Bus Interface                                        --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -40,8 +40,8 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
 -- Single-outstanding BackBone memory with a registered response.
 entity peripheral_bfm_slave_generic_bb is
@@ -52,19 +52,21 @@ entity peripheral_bfm_slave_generic_bb is
     MEMORY_DEPTH : positive := 256
   );
   port (
-    -- Clock, reset and bus signals.
-    hclk      : in  std_logic;
-    hreset_n  : in  std_logic;
-    req_valid : in  std_logic;
-    rsp_ready : in  std_logic;
-    req_addr  : in  std_logic_vector(PLEN - 1 downto 0);
-    rsp_valid : out std_logic;
-    req_write : in  std_logic;
-    req_strb  : in  std_logic_vector(XLEN / 8 - 1 downto 0);
-    req_wdata : in  std_logic_vector(XLEN - 1 downto 0);
-    rsp_rdata : out std_logic_vector(XLEN - 1 downto 0);
-    req_ready : out std_logic;
-    rsp_error : out std_logic
+    -- Rising bus clock and asynchronous active-low reset.
+    hclk     : in    std_logic;
+    hreset_n : in    std_logic;
+    -- BackBone request.
+    req_valid : in    std_logic;
+    req_ready : out   std_logic;
+    req_write : in    std_logic;
+    req_addr  : in    std_logic_vector(PLEN - 1 downto 0);
+    req_wdata : in    std_logic_vector(XLEN - 1 downto 0);
+    req_strb  : in    std_logic_vector(XLEN / 8 - 1 downto 0);
+    -- BackBone response.
+    rsp_valid : out   std_logic;
+    rsp_ready : in    std_logic;
+    rsp_rdata : out   std_logic_vector(XLEN - 1 downto 0);
+    rsp_error : out   std_logic
   );
 end entity peripheral_bfm_slave_generic_bb;
 
@@ -81,8 +83,11 @@ architecture rtl of peripheral_bfm_slave_generic_bb is
   -- Types
   ------------------------------------------------------------------------------
   -- Derive the word width from the data port.
+
   subtype word_t is std_logic_vector(XLEN - 1 downto 0);
+
   -- Index memory by word after removing the byte offset.
+
   type memory_t is array (0 to MEMORY_DEPTH - 1) of word_t;
 
   ------------------------------------------------------------------------------
@@ -95,7 +100,7 @@ architecture rtl of peripheral_bfm_slave_generic_bb is
   -- Functions
   ------------------------------------------------------------------------------
   -- Return a sentinel for invalid addresses before any integer conversion.
-  function decode(
+  function decode (
     -- Byte address of the transfer.
     address : std_logic_vector
   ) return natural is
@@ -130,7 +135,6 @@ begin
 
   -- A stalled response retains its data and error status.
   p_response : process (hclk)
-
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
@@ -139,15 +143,15 @@ begin
   begin
     if rising_edge(hclk) then
       if hreset_n = '0' then
-        memory <= (others => (others => '0'));
+        memory    <= (others => (others => '0'));
         rsp_valid <= '0';
         rsp_rdata <= (others => '0');
         rsp_error <= '0';
       elsif req_valid = '1' and req_ready = '1' then
         word_index := decode(req_addr);
-        rsp_valid <= '1';
-        rsp_error <= '0';
-        rsp_rdata <= (others => '0');
+        rsp_valid  <= '1';
+        rsp_error  <= '0';
+        rsp_rdata  <= (others => '0');
         if word_index = MEMORY_DEPTH then
           rsp_error <= '1';
         elsif req_write = '1' then
@@ -164,4 +168,5 @@ begin
       end if;
     end if;
   end process p_response;
+
 end architecture rtl;

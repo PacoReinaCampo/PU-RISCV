@@ -39,11 +39,10 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-
-use work.peripheral_biu_vhdl_pkg.all;
-use work.vhdl_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.peripheral_biu_vhdl_pkg.all;
+  use work.vhdl_pkg.all;
 
 -- Transfer alignment checks for the requested size.
 entity pu_riscv_memmisaligned is
@@ -51,20 +50,20 @@ entity pu_riscv_memmisaligned is
     -- Processor word size and interface dimensions.
     XLEN    : integer   := 64;
     HAS_RVC : std_logic := '1'
-    );
+  );
   port (
     -- Clock and control signals.
-    clk_i : in std_logic;
+    clk_i : in    std_logic;
 
     -- CPU side
-    instruction_i : in std_logic;
-    req_i         : in std_logic;
-    adr_i         : in std_logic_vector(XLEN-1 downto 0);
-    size_i        : in std_logic_vector(2 downto 0);
+    instruction_i : in    std_logic;
+    req_i         : in    std_logic;
+    adr_i         : in    std_logic_vector(XLEN - 1 downto 0);
+    size_i        : in    std_logic_vector(2 downto 0);
 
     -- To memory subsystem
-    misaligned_o : out std_logic
-    );
+    misaligned_o : out   std_logic
+  );
 end pu_riscv_memmisaligned;
 
 -- Compare low address bits with the alignment required by the transfer size.
@@ -111,4 +110,5 @@ begin
       misaligned_o <= req_i and misaligned;
     end if;
   end process p_register_misalignment;
+
 end rtl;

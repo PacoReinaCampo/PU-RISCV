@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              Wishbone to AXI bridge                                        //
-//                                                                            //
+//              WishBone to AXI4 Bridge                                       //
 ////////////////////////////////////////////////////////////////////////////////
 
 // SPDX-License-Identifier: MIT
@@ -33,20 +33,22 @@ module riscv_wb2axi #(
   // Shared rising clock and asynchronous active-low reset.
   input  logic                      clk,
   input  logic                      rst_l,
-  // Classic Wishbone byte address, lane selects and termination.
-  input  logic [          PLEN-1:0] wb_adr_i,
-  input  logic [          XLEN-1:0] wb_dat_i,
-  input  logic [        XLEN/8-1:0] wb_sel_i,
-  input  logic                      wb_we_i,
+  // WishBone control and address.
   input  logic                      wb_cyc_i,
   input  logic                      wb_stb_i,
+  input  logic                      wb_we_i,
+  input  logic [          PLEN-1:0] wb_adr_i,
+  input  logic [        XLEN/8-1:0] wb_sel_i,
   input  logic [             3-1:0] wb_cti_i,
   input  logic [             2-1:0] wb_bte_i,
+  // WishBone data.
+  input  logic [          XLEN-1:0] wb_dat_i,
   output logic [          XLEN-1:0] wb_dat_o,
+  // WishBone termination and flow control.
   output logic                      wb_ack_o,
   output logic                      wb_err_o,
   output logic [             3-1:0] wb_rty_o,
-  // AXI write and read addresses with independent handshakes.
+  // AXI4 write address.
   output logic [  AXI_ID_WIDTH-1:0] axi4_aw_id,
   output logic [          PLEN-1:0] axi4_aw_addr,
   output logic [             8-1:0] axi4_aw_len,
@@ -60,6 +62,20 @@ module riscv_wb2axi #(
   output logic [AXI_USER_WIDTH-1:0] axi4_aw_user,
   output logic                      axi4_aw_valid,
   input  logic                      axi4_aw_ready,
+  // AXI4 write data.
+  output logic [          XLEN-1:0] axi4_w_data,
+  output logic [        XLEN/8-1:0] axi4_w_strb,
+  output logic                      axi4_w_last,
+  output logic [AXI_USER_WIDTH-1:0] axi4_w_user,
+  output logic                      axi4_w_valid,
+  input  logic                      axi4_w_ready,
+  // AXI4 write response.
+  input  logic [  AXI_ID_WIDTH-1:0] axi4_b_id,
+  input  logic [             2-1:0] axi4_b_resp,
+  input  logic [AXI_USER_WIDTH-1:0] axi4_b_user,
+  input  logic                      axi4_b_valid,
+  output logic                      axi4_b_ready,
+  // AXI4 read address.
   output logic [  AXI_ID_WIDTH-1:0] axi4_ar_id,
   output logic [          PLEN-1:0] axi4_ar_addr,
   output logic [             8-1:0] axi4_ar_len,
@@ -73,26 +89,14 @@ module riscv_wb2axi #(
   output logic [AXI_USER_WIDTH-1:0] axi4_ar_user,
   output logic                      axi4_ar_valid,
   input  logic                      axi4_ar_ready,
-  // AXI write data and per-byte write strobes.
-  output logic [          XLEN-1:0] axi4_w_data,
-  output logic [        XLEN/8-1:0] axi4_w_strb,
-  output logic                      axi4_w_last,
-  output logic [AXI_USER_WIDTH-1:0] axi4_w_user,
-  output logic                      axi4_w_valid,
-  input  logic                      axi4_w_ready,
-  // AXI read data and write completion channels.
+  // AXI4 read data.
   input  logic [  AXI_ID_WIDTH-1:0] axi4_r_id,
   input  logic [          XLEN-1:0] axi4_r_data,
   input  logic [             2-1:0] axi4_r_resp,
   input  logic                      axi4_r_last,
   input  logic [AXI_USER_WIDTH-1:0] axi4_r_user,
   input  logic                      axi4_r_valid,
-  output logic                      axi4_r_ready,
-  input  logic [  AXI_ID_WIDTH-1:0] axi4_b_id,
-  input  logic [             2-1:0] axi4_b_resp,
-  input  logic [AXI_USER_WIDTH-1:0] axi4_b_user,
-  input  logic                      axi4_b_valid,
-  output logic                      axi4_b_ready
+  output logic                      axi4_r_ready
 );
 
   //////////////////////////////////////////////////////////////////////////////

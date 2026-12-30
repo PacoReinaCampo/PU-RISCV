@@ -53,7 +53,7 @@ module pu_riscv_ram_queue_testbench #(
   // The write pointer reserves one slot for the full indication.
   localparam integer DEPTH = 8;
 
-  import pu_riscv_memory_classes_pkg::*;
+  import pu_riscv_ram_queue_classes_pkg::*;
 
   //////////////////////////////////////////////////////////////////////////////
   // Signals

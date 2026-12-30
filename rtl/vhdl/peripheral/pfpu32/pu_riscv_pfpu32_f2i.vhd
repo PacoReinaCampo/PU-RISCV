@@ -40,32 +40,32 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.pu_riscv_pfpu32_rnd.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_pfpu32_rnd_pkg.all;
 
 -- Preserve raw payloads and extend the sign on FMV.X.H and FMV.X.W.
-package pu_riscv_pfpu32_f2i is
+package pu_riscv_pfpu32_f2i_pkg is
 
   ------------------------------------------------------------------------------
   -- Functions
   ------------------------------------------------------------------------------
   -- Move the original encoding to an integer register.
-  function fp_move_integer(
+  function fp_move_integer (
     -- The format selects the bit to replicate above the payload.
     bits : fp_bits_t;
     fmt  : fp_format_t
   ) return fp_bits_t;
-end package pu_riscv_pfpu32_f2i;
+end package pu_riscv_pfpu32_f2i_pkg;
 
 -- Implement the datapath operations declared above.
-package body pu_riscv_pfpu32_f2i is
+package body pu_riscv_pfpu32_f2i_pkg is
 
   ------------------------------------------------------------------------------
   -- Functions
   ------------------------------------------------------------------------------
   -- Sign-extend narrow moves without converting NaN encodings.
-  function fp_move_integer(
+  function fp_move_integer (
     -- The source can contain any floating-point bit pattern.
     bits : fp_bits_t;
     fmt  : fp_format_t
@@ -80,4 +80,5 @@ package body pu_riscv_pfpu32_f2i is
       when others => return std_logic_vector(resize(signed(bits(31 downto 0)), 64));
     end case;
   end function fp_move_integer;
-end package body pu_riscv_pfpu32_f2i;
+
+end package body pu_riscv_pfpu32_f2i_pkg;

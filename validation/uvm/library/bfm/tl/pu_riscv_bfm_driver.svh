@@ -87,7 +87,7 @@ module pu_riscv_bfm_driver #(
   // Functions
   //////////////////////////////////////////////////////////////////////////////
   // Distinct upper halves exercise every byte lane in RV64.
-  function automatic logic [XLEN-1:0] pattern(input integer index);
+  function automatic logic [XLEN-1:0] pattern(input integer index);  // Select the address-dependent pattern.
     case (index)
       0: begin
         pattern = XLEN'(64'h0123_4567_dead_beef);
@@ -219,7 +219,7 @@ module pu_riscv_bfm_driver #(
 
 `ifdef PU_RISCV_OBSERVER
   // A methodology-specific observer owns final success after the last sample.
-  pu_riscv_bfm_observer observer (
+  pu_riscv_bfm_observer u_observer (
     .clk_i     (clk_o),
     .rst_ni    (rst_no),
     .valid_i   (valid),

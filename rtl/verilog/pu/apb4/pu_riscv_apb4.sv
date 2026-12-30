@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              Processor bus wrapper                                         //
-//              APB4 bus interface                                            //
+//              AMBA4 APB Bus Interface                                       //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -103,38 +103,41 @@ module pu_riscv_apb4 #(
   // Instruction fetch parcel width in bits.
   parameter PARCEL_SIZE = 32
 ) (
-  // Active-low reset for the bus interface.
-  input HRESETn,
-  // Clock for the processor and memory links.
-  input HCLK,
+  // Rising bus clock and asynchronous active-low reset.
+  input hclk,
+  input hresetn,
 
   // Physical memory attributes and region boundaries.
   input wire [PMA_CNT-1:0][    13:0] pma_cfg_i,
   input wire [PMA_CNT-1:0][XLEN-1:0] pma_adr_i,
 
-  // APB4 instruction
-  output              ins_PSEL,
-  output [  PLEN-1:0] ins_PADDR,
-  output [  XLEN-1:0] ins_PWDATA,
-  input  [  XLEN-1:0] ins_PRDATA,
-  output              ins_PWRITE,
-  output              ins_PENABLE,
-  output [XLEN/8-1:0] ins_PSTRB,
-  output [       2:0] ins_PPROT,
-  input               ins_PREADY,
-  input               ins_PSLVERR,
+  // Instruction APB4 selection and control.
+  output              ins_psel,
+  output              ins_penable,
+  output              ins_pwrite,
+  output [       2:0] ins_pprot,
+  // Instruction APB4 address, write data and byte strobes.
+  output [  PLEN-1:0] ins_paddr,
+  output [  XLEN-1:0] ins_pwdata,
+  output [XLEN/8-1:0] ins_pstrb,
+  // Instruction APB4 read data and response.
+  input  [  XLEN-1:0] ins_prdata,
+  input               ins_pready,
+  input               ins_pslverr,
 
-  // APB4 data
-  output              dat_PSEL,
-  output [  PLEN-1:0] dat_PADDR,
-  output [  XLEN-1:0] dat_PWDATA,
-  input  [  XLEN-1:0] dat_PRDATA,
-  output              dat_PWRITE,
-  output              dat_PENABLE,
-  output [XLEN/8-1:0] dat_PSTRB,
-  output [       2:0] dat_PPROT,
-  input               dat_PREADY,
-  input               dat_PSLVERR,
+  // Data APB4 selection and control.
+  output              dat_psel,
+  output              dat_penable,
+  output              dat_pwrite,
+  output [       2:0] dat_pprot,
+  // Data APB4 address, write data and byte strobes.
+  output [  PLEN-1:0] dat_paddr,
+  output [  XLEN-1:0] dat_pwdata,
+  output [XLEN/8-1:0] dat_pstrb,
+  // Data APB4 read data and response.
+  input  [  XLEN-1:0] dat_prdata,
+  input               dat_pready,
+  input               dat_pslverr,
 
   // External interrupt sources.
   input       ext_nmi,
@@ -271,9 +274,9 @@ module pu_riscv_apb4 #(
 
     .PC_INIT    (PC_INIT),
     .PARCEL_SIZE(PARCEL_SIZE)
-  ) core (
-    .rstn(HRESETn),
-    .clk (HCLK),
+  ) u_core (
+    .rstn(hresetn),
+    .clk (hclk),
 
     .if_stall_nxt_pc     (if_stall_nxt_pc),
     .if_nxt_pc           (if_nxt_pc),
@@ -338,8 +341,8 @@ module pu_riscv_apb4 #(
 
     .TECHNOLOGY(TECHNOLOGY)
   ) u_imem_ctrl (
-    .rst_ni(HRESETn),
-    .clk_i (HCLK),
+    .rst_ni(hresetn),
+    .clk_i (hclk),
 
     .pma_cfg_i(pma_cfg_i),
     .pma_adr_i(pma_adr_i),
@@ -397,8 +400,8 @@ module pu_riscv_apb4 #(
 
     .TECHNOLOGY(TECHNOLOGY)
   ) u_dmem_ctrl (
-    .rst_ni(HRESETn),
-    .clk_i (HCLK),
+    .rst_ni(hresetn),
+    .clk_i (hclk),
 
     .pma_cfg_i(pma_cfg_i),
     .pma_adr_i(pma_adr_i),
@@ -443,19 +446,19 @@ module pu_riscv_apb4 #(
   pu_riscv_biu2apb4 #(
     .XLEN(XLEN),
     .PLEN(PLEN)
-  ) ibiu (
-    .HRESETn(HRESETn),
-    .HCLK   (HCLK),
-    .PSEL   (ins_PSEL),
-    .PADDR  (ins_PADDR),
-    .PWDATA (ins_PWDATA),
-    .PRDATA (ins_PRDATA),
-    .PWRITE (ins_PWRITE),
-    .PENABLE(ins_PENABLE),
-    .PSTRB  (ins_PSTRB),
-    .PPROT  (ins_PPROT),
-    .PREADY (ins_PREADY),
-    .PSLVERR(ins_PSLVERR),
+  ) u_ibiu (
+    .hresetn(hresetn),
+    .hclk   (hclk),
+    .psel   (ins_psel),
+    .paddr  (ins_paddr),
+    .pwdata (ins_pwdata),
+    .prdata (ins_prdata),
+    .pwrite (ins_pwrite),
+    .penable(ins_penable),
+    .pstrb  (ins_pstrb),
+    .pprot  (ins_pprot),
+    .pready (ins_pready),
+    .pslverr(ins_pslverr),
 
     .biu_stb_i    (ibiu_stb),
     .biu_stb_ack_o(ibiu_stb_ack),
@@ -477,19 +480,19 @@ module pu_riscv_apb4 #(
   pu_riscv_biu2apb4 #(
     .XLEN(XLEN),
     .PLEN(PLEN)
-  ) dbiu (
-    .HRESETn(HRESETn),
-    .HCLK   (HCLK),
-    .PSEL   (dat_PSEL),
-    .PADDR  (dat_PADDR),
-    .PWDATA (dat_PWDATA),
-    .PRDATA (dat_PRDATA),
-    .PWRITE (dat_PWRITE),
-    .PENABLE(dat_PENABLE),
-    .PSTRB  (dat_PSTRB),
-    .PPROT  (dat_PPROT),
-    .PREADY (dat_PREADY),
-    .PSLVERR(dat_PSLVERR),
+  ) u_dbiu (
+    .hresetn(hresetn),
+    .hclk   (hclk),
+    .psel   (dat_psel),
+    .paddr  (dat_paddr),
+    .pwdata (dat_pwdata),
+    .prdata (dat_prdata),
+    .pwrite (dat_pwrite),
+    .penable(dat_penable),
+    .pstrb  (dat_pstrb),
+    .pprot  (dat_pprot),
+    .pready (dat_pready),
+    .pslverr(dat_pslverr),
 
     .biu_stb_i    (dbiu_stb),
     .biu_stb_ack_o(dbiu_stb_ack),

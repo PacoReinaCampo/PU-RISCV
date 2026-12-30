@@ -40,8 +40,8 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use work.pu_riscv_memory_procedures_pkg.all;
+  use ieee.std_logic_1164.all;
+  use work.pu_riscv_ram_queue_procedures_pkg.all;
 
 -- Exercise the queue memory without a processor or bus interface.
 entity pu_riscv_ram_queue_testbench is
@@ -69,18 +69,18 @@ architecture test of pu_riscv_ram_queue_testbench is
     );
     port (
       -- Clock, reset and component signals used by the directed scenario.
-      rst_ni         : in  std_logic;
-      clk_i          : in  std_logic;
-      clr_i          : in  std_logic;
-      ena_i          : in  std_logic;
-      we_i           : in  std_logic;
-      d_i            : in  std_logic_vector(DBITS-1 downto 0);
-      re_i           : in  std_logic;
-      q_o            : out std_logic_vector(DBITS-1 downto 0);
-      empty_o        : out std_logic;
-      full_o         : out std_logic;
-      almost_empty_o : out std_logic;
-      almost_full_o  : out std_logic
+      rst_ni         : in    std_logic;
+      clk_i          : in    std_logic;
+      clr_i          : in    std_logic;
+      ena_i          : in    std_logic;
+      we_i           : in    std_logic;
+      d_i            : in    std_logic_vector(DBITS - 1 downto 0);
+      re_i           : in    std_logic;
+      q_o            : out   std_logic_vector(DBITS - 1 downto 0);
+      empty_o        : out   std_logic;
+      full_o         : out   std_logic;
+      almost_empty_o : out   std_logic;
+      almost_full_o  : out   std_logic
     );
   end component pu_riscv_ram_queue;
 
@@ -89,21 +89,26 @@ architecture test of pu_riscv_ram_queue_testbench is
   ------------------------------------------------------------------------------
   -- Ten-nanosecond clock with requests launched at falling edges.
   signal clk : std_logic := '0';
+
   -- Active-low reset asserted through the initial rising edge.
   signal rst_n : std_logic := '0';
+
   -- Synchronous control, transfer gate and requests.
   signal clear  : std_logic := '0';
   signal enable : std_logic := '0';
   signal push   : std_logic := '0';
   signal pop    : std_logic := '0';
+
   -- Payload and current queue head.
-  signal payload : std_logic_vector(XLEN-1 downto 0) := (others => '0');
-  signal head    : std_logic_vector(XLEN-1 downto 0);
+  signal payload : std_logic_vector(XLEN - 1 downto 0) := (others => '0');
+  signal head    : std_logic_vector(XLEN - 1 downto 0);
+
   -- Occupancy indicators.
   signal empty        : std_logic;
   signal full         : std_logic;
   signal almost_empty : std_logic;
   signal almost_full  : std_logic;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
@@ -152,4 +157,5 @@ begin
     a_timeout : assert false report "Memory scenario timed out" severity failure;
     wait;
   end process p_timeout;
+
 end architecture test;

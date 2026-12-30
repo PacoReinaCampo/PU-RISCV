@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              Generic BFM slave                                             //
-//              Wishbone bus interface                                        //
+//              WishBone B4 Bus Interface                                     //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -46,18 +46,21 @@ module peripheral_bfm_slave_generic_wb #(
   parameter integer PLEN         = 64,
   parameter integer MEMORY_DEPTH = 256
 ) (
-  // Sample transfers on the rising clock edge.
+  // Rising bus clock and asynchronous active-low reset.
   input  logic                  hclk,
   input  logic                  hreset_n,
-  input  logic [    PLEN - 1:0] wb_adr_i,
-  input  logic [    XLEN - 1:0] wb_dat_i,
-  input  logic [XLEN / 8 - 1:0] wb_sel_i,
-  input  logic                  wb_we_i,
+  // WishBone control and address.
   input  logic                  wb_cyc_i,
   input  logic                  wb_stb_i,
+  input  logic                  wb_we_i,
+  input  logic [    PLEN - 1:0] wb_adr_i,
+  input  logic [XLEN / 8 - 1:0] wb_sel_i,
   input  logic [           2:0] wb_cti_i,
   input  logic [           1:0] wb_bte_i,
+  // WishBone data.
+  input  logic [    XLEN - 1:0] wb_dat_i,
   output logic [    XLEN - 1:0] wb_dat_o,
+  // WishBone termination and flow control.
   output logic                  wb_ack_o,
   output logic                  wb_err_o,
   output logic [           2:0] wb_rty_o

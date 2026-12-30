@@ -39,12 +39,11 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-
-use work.pu_riscv_vhdl_pkg.all;
-use work.peripheral_biu_vhdl_pkg.all;
-use work.vhdl_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_vhdl_pkg.all;
+  use work.peripheral_biu_vhdl_pkg.all;
+  use work.vhdl_pkg.all;
 
 -- Physical memory protection region and permission checks.
 entity pu_riscv_pmpchk is
@@ -53,24 +52,24 @@ entity pu_riscv_pmpchk is
     XLEN    : integer := 64;
     PLEN    : integer := 64;
     PMP_CNT : integer := 16
-    );
+  );
   port (
     -- From State
-    st_pmpcfg_i  : in std_logic_matrix(PMP_CNT-1 downto 0)(7 downto 0);
-    st_pmpaddr_i : in std_logic_matrix(PMP_CNT-1 downto 0)(PLEN-1 downto 0);
-    st_prv_i     : in std_logic_vector(1 downto 0);
+    st_pmpcfg_i  : in    std_logic_matrix_t(PMP_CNT - 1 downto 0)(7 downto 0);
+    st_pmpaddr_i : in    std_logic_matrix_t(PMP_CNT - 1 downto 0)(PLEN - 1 downto 0);
+    st_prv_i     : in    std_logic_vector(1 downto 0);
 
     -- Memory Access
-    instruction_i : in std_logic;       -- This is an instruction access
-    req_i : in std_logic;               -- Memory access requested
-    adr_i : in std_logic_vector(PLEN-1 downto 0);          -- Physical Memory address (i.e. after translation)
-    size_i : in std_logic_vector(2 downto 0);              -- Transfer size
-    we_i : in std_logic;                -- Read/Write enable
+    instruction_i : in    std_logic;                           -- This is an instruction access
+    req_i         : in    std_logic;                           -- Memory access requested
+    adr_i         : in    std_logic_vector(PLEN - 1 downto 0); -- Physical Memory address (i.e. after translation)
+    size_i        : in    std_logic_vector(2 downto 0);        -- Transfer size
+    we_i          : in    std_logic;                           -- Read/Write enable
 
     -- Output
     -- Access exception indication.
-    exception_o : out std_logic
-    );
+    exception_o : out   std_logic
+  );
 end pu_riscv_pmpchk;
 
 -- Derive each protection region from its address and matching mode.
@@ -83,7 +82,7 @@ architecture rtl of pu_riscv_pmpchk is
   function size2bytes (
     -- Transfer size and byte address.
     size : std_logic_vector(2 downto 0)
-    ) return integer is
+  ) return integer is
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
@@ -102,24 +101,24 @@ architecture rtl of pu_riscv_pmpchk is
       when QWORD =>
         size2bytes_return := 16;
       when others =>
-        size2bytes_return := 1;  -- Treat an idle or unknown size as a single byte.
+        size2bytes_return := 1; -- Treat an idle or unknown size as a single byte.
     end case;
     return size2bytes_return;
   end size2bytes;
 
   -- Lower and Upper bounds for NA4/NAPOT
   function napot_lb (
-    na4 : std_logic;                    -- special case na4
-    pmpddr : std_logic_vector(PLEN-1 downto 2)
-    ) return std_logic_vector is
+    na4 : std_logic; -- special case na4
+    pmpddr : std_logic_vector(PLEN - 1 downto 2)
+  ) return std_logic_vector is
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- Local iteration and comparison state.
     variable n               : integer;
     variable truth           : std_logic;
-    variable mask            : std_logic_vector(PLEN-1 downto 2);
-    variable napot_lb_return : std_logic_vector (PLEN-1 downto 2);
+    variable mask            : std_logic_vector(PLEN - 1 downto 2);
+    variable napot_lb_return : std_logic_vector(PLEN - 1 downto 2);
   begin
     -- find 'n' boundary = 2^(n+2) bytes
     n := 0;
@@ -127,18 +126,18 @@ architecture rtl of pu_riscv_pmpchk is
       truth := '1';
       for i in 0 to PLEN - 3 loop
         if (truth = '1') then
-          if (pmpddr(i+2) = '1') then
-            n := n+1;
+          if (pmpddr(i + 2) = '1') then
+            n := n + 1;
           else
             truth := '0';
           end if;
         end if;
       end loop;
-      n := n+1;
+      n := n + 1;
     end if;
 
     -- create mask
-    mask := std_logic_vector(shift_left(not to_unsigned(0, PLEN-2), n));
+    mask := std_logic_vector(shift_left(not to_unsigned(0, PLEN - 2), n));
 
     -- lower bound address
     napot_lb_return := pmpddr and mask;
@@ -147,17 +146,17 @@ architecture rtl of pu_riscv_pmpchk is
 
   -- Calculate the upper bound of a naturally aligned region.
   function napot_ub (
-    na4 : std_logic;                    -- special case na4
-    pmpddr : std_logic_vector(PLEN-1 downto 2)
-    ) return std_logic_vector is
+    na4 : std_logic; -- special case na4
+    pmpddr : std_logic_vector(PLEN - 1 downto 2)
+  ) return std_logic_vector is
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- Local iteration and comparison state.
     variable n               : integer;
     variable truth           : std_logic;
-    variable mask            : std_logic_vector(PLEN-1 downto 2);
-    variable napot_ub_return : std_logic_vector (PLEN-1 downto 2);
+    variable mask            : std_logic_vector(PLEN - 1 downto 2);
+    variable napot_ub_return : std_logic_vector(PLEN - 1 downto 2);
   begin
     -- find 'n' boundary = 2^(n+2) bytes
     n := 0;
@@ -165,18 +164,18 @@ architecture rtl of pu_riscv_pmpchk is
       truth := '1';
       for i in 0 to PLEN - 3 loop
         if (truth = '1') then
-          if (pmpddr(i+2) = '1') then
-            n := n+1;
+          if (pmpddr(i + 2) = '1') then
+            n := n + 1;
           else
             truth := '0';
           end if;
         end if;
       end loop;
-      n := n+1;
+      n := n + 1;
     end if;
 
     -- create mask and increment
-    mask := std_logic_vector(shift_left(not to_unsigned(0, PLEN-2), n));
+    mask := std_logic_vector(shift_left(not to_unsigned(0, PLEN - 2), n));
 
     -- upper bound address
     napot_ub_return := pmpddr or not mask;
@@ -186,12 +185,12 @@ architecture rtl of pu_riscv_pmpchk is
   -- Is ANY byte of 'access' in pmp range?
   function match_any (
     -- Lower and upper address bounds.
-    access_lb : std_logic_vector(PLEN-1 downto 2);
-    access_ub : std_logic_vector(PLEN-1 downto 2);
-    pmp_lb    : std_logic_vector(PLEN-1 downto 2);
-    pmp_ub    : std_logic_vector(PLEN-1 downto 2)
+    access_lb : std_logic_vector(PLEN - 1 downto 2);
+    access_ub : std_logic_vector(PLEN - 1 downto 2);
+    pmp_lb    : std_logic_vector(PLEN - 1 downto 2);
+    pmp_ub    : std_logic_vector(PLEN - 1 downto 2)
 
-    ) return std_logic is
+  ) return std_logic is
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
@@ -216,12 +215,12 @@ architecture rtl of pu_riscv_pmpchk is
   -- Are ALL bytes of 'access' in PMP range?
   function match_all (
     -- Lower and upper address bounds.
-    access_lb : std_logic_vector(PLEN-1 downto 2);
-    access_ub : std_logic_vector(PLEN-1 downto 2);
-    pmp_lb    : std_logic_vector(PLEN-1 downto 2);
-    pmp_ub    : std_logic_vector(PLEN-1 downto 2)
+    access_lb : std_logic_vector(PLEN - 1 downto 2);
+    access_ub : std_logic_vector(PLEN - 1 downto 2);
+    pmp_lb    : std_logic_vector(PLEN - 1 downto 2);
+    pmp_ub    : std_logic_vector(PLEN - 1 downto 2)
 
-    ) return std_logic is
+  ) return std_logic is
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
@@ -240,17 +239,16 @@ architecture rtl of pu_riscv_pmpchk is
   -- get highest priority (==lowest number) PMP that matches
   function highest_priority_match (
     -- Memory region comparison inputs.
-    m : std_logic_vector(PMP_CNT-1 downto 0)
-    ) return integer is
+    m : std_logic_vector(PMP_CNT - 1 downto 0)
+  ) return integer is
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- Local iteration and comparison state.
     variable highest_priority_match_return : integer;
   begin
-    highest_priority_match_return := 0;  -- default value
-
-    for n in PMP_CNT-1 downto 0 loop
+    highest_priority_match_return := 0; -- default value
+    for n in PMP_CNT - 1 downto 0 loop
       if (m(n) = '1') then
         highest_priority_match_return := n;
       end if;
@@ -262,13 +260,13 @@ architecture rtl of pu_riscv_pmpchk is
   -- Signals
   ------------------------------------------------------------------------------
   -- Bounds of the requested memory range.
-  signal access_ub         : std_logic_vector(PLEN-1 downto 0);
-  signal access_lb         : std_logic_vector(PLEN-1 downto 0);
-  signal pmp_ub            : std_logic_matrix(PMP_CNT-1 downto 0)(PLEN-1 downto 2);
-  signal pmp_lb            : std_logic_matrix(PMP_CNT-1 downto 0)(PLEN-1 downto 2);
-  signal pmp_match         : std_logic_vector(PMP_CNT-1 downto 0);
-  signal pmp_match_all     : std_logic_vector(PMP_CNT-1 downto 0);
-  signal matched_pmp       : natural range 0 to PMP_CNT-1;
+  signal access_ub         : std_logic_vector(PLEN - 1 downto 0);
+  signal access_lb         : std_logic_vector(PLEN - 1 downto 0);
+  signal pmp_ub            : std_logic_matrix_t(PMP_CNT - 1 downto 0)(PLEN - 1 downto 2);
+  signal pmp_lb            : std_logic_matrix_t(PMP_CNT - 1 downto 0)(PLEN - 1 downto 2);
+  signal pmp_match         : std_logic_vector(PMP_CNT - 1 downto 0);
+  signal pmp_match_all     : std_logic_vector(PMP_CNT - 1 downto 0);
+  signal matched_pmp       : natural range 0 to PMP_CNT - 1;
   signal matched_pmpcfg    : std_logic_vector(7 downto 0);
   signal exception_matched : std_logic;
   signal exception_pmpcfg  : std_logic;
@@ -294,12 +292,12 @@ begin
           if (i = 0) then
             pmp_lb(i) <= (others => '0');
           else
-            pmp_lb(i) <= st_pmpaddr_i(i-1)(PLEN-3 downto 0);
+            pmp_lb(i) <= st_pmpaddr_i(i - 1)(PLEN - 3 downto 0);
           end if;
         when NA4 =>
-          pmp_lb(i) <= napot_lb('1', st_pmpaddr_i(i)(PLEN-3 downto 0));
+          pmp_lb(i) <= napot_lb('1', st_pmpaddr_i(i)(PLEN - 3 downto 0));
         when NAPOT =>
-          pmp_lb(i) <= napot_lb('0', st_pmpaddr_i(i)(PLEN-3 downto 0));
+          pmp_lb(i) <= napot_lb('0', st_pmpaddr_i(i)(PLEN - 3 downto 0));
         when others =>
           pmp_lb(i) <= (others => 'X');
       end case;
@@ -310,24 +308,24 @@ begin
     begin
       case ((st_pmpcfg_i(i)(4 downto 3))) is
         when TOR =>
-          pmp_ub(i) <= std_logic_vector(unsigned(st_pmpaddr_i(i)(PLEN-3 downto 0))-1);
+          pmp_ub(i) <= std_logic_vector(unsigned(st_pmpaddr_i(i)(PLEN - 3 downto 0)) - 1);
         when NA4 =>
-          pmp_ub(i) <= napot_ub('1', st_pmpaddr_i(i)(PLEN-3 downto 0));
+          pmp_ub(i) <= napot_ub('1', st_pmpaddr_i(i)(PLEN - 3 downto 0));
         when NAPOT =>
-          pmp_ub(i) <= napot_ub('0', st_pmpaddr_i(i)(PLEN-3 downto 0));
+          pmp_ub(i) <= napot_ub('0', st_pmpaddr_i(i)(PLEN - 3 downto 0));
         when others =>
           pmp_ub(i) <= (others => 'X');
       end case;
     end process p_upper_bound;
 
     -- match-any
-    pmp_match(i) <= match_any(access_lb(PLEN-1 downto 2),
-                              access_ub(PLEN-1 downto 2),
+    pmp_match(i) <= match_any(access_lb(PLEN - 1 downto 2),
+                              access_ub(PLEN - 1 downto 2),
                               pmp_lb(i),
-                              pmp_ub(i)) and to_stdlogic(st_pmpcfg_i(i)(4 downto 3) /= OFF and (st_pmpcfg_i(i)(4 downto 3) /= TOR or st_pmpaddr_i(i)(PLEN-3 downto 0) > pmp_lb(i)));
+                              pmp_ub(i)) and to_stdlogic(st_pmpcfg_i(i)(4 downto 3) /= OFF and (st_pmpcfg_i(i)(4 downto 3) /= TOR or st_pmpaddr_i(i)(PLEN - 3 downto 0) > pmp_lb(i)));
 
-    pmp_match_all(i) <= match_all(access_lb(PLEN-1 downto 2),
-                                  access_ub(PLEN-1 downto 2),
+    pmp_match_all(i) <= match_all(access_lb(PLEN - 1 downto 2),
+                                  access_ub(PLEN - 1 downto 2),
                                   pmp_lb(i),
                                   pmp_ub(i));
   end generate gen_regions;
@@ -344,10 +342,12 @@ begin
 
   exception_o <= req_i and (exception_matched or (reduce_or(pmp_match) and exception_pmpcfg));
 
-  exception_pmpcfg <= ((to_stdlogic(st_prv_i /= PRV_M) or matched_pmpcfg(7)) and  -- pmpcfg.l set or privilege level != M-mode
-                       ((not matched_pmpcfg(0) and not we_i and not instruction_i) or  -- read-access while not allowed          -> FAIL
-                        (not matched_pmpcfg(1) and we_i) or  -- write-access while not allowed         -> FAIL
-                        (not matched_pmpcfg(2) and instruction_i)));  -- instruction read, but not instruction  -> FAIL
+  -- Apply permissions in lower privilege modes and for locked machine-mode regions.
+  -- Any denied read, write or instruction fetch raises an access fault.
+  exception_pmpcfg <= (to_stdlogic(st_prv_i /= PRV_M) or matched_pmpcfg(7)) and
+                      ((not matched_pmpcfg(0) and not we_i and not instruction_i) or
+                       (not matched_pmpcfg(1) and we_i) or
+                       (not matched_pmpcfg(2) and instruction_i));
 
   -- Prv.Lvl != M-Mode, no PMP matched, but PMPs implemented -> FAIL
   exception_matched <= to_stdlogic(st_prv_i /= PRV_M) and to_stdlogic(PMP_CNT > 0)

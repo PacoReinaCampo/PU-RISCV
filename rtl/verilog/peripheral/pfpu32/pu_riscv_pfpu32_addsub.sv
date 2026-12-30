@@ -49,9 +49,15 @@ package pu_riscv_pfpu32_addsub_pkg;
   // Align the magnitude and retain sticky information.
                                           input logic [127:0] magnitude,  // Unsigned significand to align.
                                           input integer distance);
+    ////////////////////////////////////////////////////////////////////////////
+    // Variables
+    ////////////////////////////////////////////////////////////////////////////
     // Bit zero includes all bits shifted out of range.
     logic [127:0] shifted;
     begin
+      //////////////////////////////////////////////////////////////////////////
+      // Body
+      //////////////////////////////////////////////////////////////////////////
       if (distance >= 128) begin
         shifted = {127'b0, |magnitude};
       end else if (distance > 0) begin
