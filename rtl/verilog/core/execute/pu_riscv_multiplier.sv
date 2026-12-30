@@ -43,8 +43,9 @@ import pu_riscv_verilog_pkg::*;
 // Select operand signs and stage the product for the configured multiplication latency.
 module pu_riscv_multiplier #(
   // Processor word size and associated interface widths.
-  parameter XLEN = 64,
-  parameter ILEN = 64
+  parameter XLEN         = 64,
+  parameter ILEN         = 64,
+  parameter MULT_LATENCY = 1
 ) (
   // Reset and clock inputs.
   input rstn,

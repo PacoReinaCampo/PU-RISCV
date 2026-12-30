@@ -214,8 +214,8 @@ module pu_riscv_du #(
     du_addr <= dbg_addr[DU_ADDR_SIZE-1:0];
     du_dato <= dbg_dati;
 
-    du_we_rf       <= du_we & du_sel_gprs & (dbg_addr[DU_ADDR_SIZE-1:0] == DBG_GPR);
-    du_we_frf      <= du_we & du_sel_gprs & (dbg_addr[DU_ADDR_SIZE-1:0] == DBG_FPR);
+    du_we_rf       <= du_we & du_sel_gprs & (dbg_addr[11:5] == DBG_GPR[11:5]);
+    du_we_frf      <= du_we & du_sel_gprs & (dbg_addr[11:5] == DBG_FPR[11:5]);
     du_we_internal <= du_we & du_sel_internal;
     du_we_csr      <= du_we & du_sel_csrs;
     du_we_pc       <= du_we & du_sel_gprs & (dbg_addr[DU_ADDR_SIZE-1:0] == DBG_NPC);
@@ -301,41 +301,22 @@ module pu_riscv_du #(
 
   // Select read data for the debug port.
   always @(posedge clk) begin : p_dbg_dato
-    casex (dbg_addr)
-      {
-        DBG_INTERNAL, 12'h???
-      } : begin
-        dbg_dato <= du_internal_regs;
-      end
-      {
-        DBG_GPRS, DBG_GPR
-      } : begin
-        dbg_dato <= du_dati_rf;
-      end
-      {
-        DBG_GPRS, DBG_FPR
-      } : begin
-        dbg_dato <= du_dati_frf;
-      end
-      {
-        DBG_GPRS, DBG_NPC
-      } : begin
-        dbg_dato <= bu_flush ? bu_nxt_pc : id_pc;
-      end
-      {
-        DBG_GPRS, DBG_PPC
-      } : begin
-        dbg_dato <= ex_pc;
-      end
-      {
-        DBG_CSRS, 12'h???
-      } : begin
-        dbg_dato <= st_csr_rval;
-      end
-      default: begin
-        dbg_dato <= 'h0;
-      end
-    endcase
+    // The low five bits select a register within the bank, including f0.
+    if (du_sel_internal) begin
+      dbg_dato <= du_internal_regs;
+    end else if (du_sel_csrs) begin
+      dbg_dato <= st_csr_rval;
+    end else if (du_sel_gprs && dbg_addr[11:5] == DBG_GPR[11:5]) begin
+      dbg_dato <= du_dati_rf;
+    end else if (du_sel_gprs && dbg_addr[11:5] == DBG_FPR[11:5]) begin
+      dbg_dato <= du_dati_frf;
+    end else if (du_sel_gprs && dbg_addr[11:0] == DBG_NPC) begin
+      dbg_dato <= bu_flush ? bu_nxt_pc : id_pc;
+    end else if (du_sel_gprs && dbg_addr[11:0] == DBG_PPC) begin
+      dbg_dato <= ex_pc;
+    end else begin
+      dbg_dato <= '0;
+    end
   end
 
   // Registers

@@ -56,7 +56,7 @@ begin
   ------------------------------------------------------------------------------
   -- Body
   ------------------------------------------------------------------------------
-  assert MULT_LATENCY = 1 report "VHDL multiplier latency must be one" severity failure;
+  assert MULT_LATENCY <= 3 report "Multiplier latency exceeds the hardware limit" severity failure;
   -- Connect the physical memory attributes by region index.
   gen_pma : for i in 0 to 3 generate
     cfg(i) <= pma_cfg_i((i + 1) * 14 - 1 downto i * 14);
@@ -69,7 +69,9 @@ begin
       XLEN             => XLEN,
       PLEN             => XLEN,
       PARCEL_SIZE      => 64,
-      MULT_LATENCY     => '1',
+      MULT_LATENCY     => MULT_LATENCY,
+      HAS_FPU => std_logic'val(2 + HAS_FPU),
+      HAS_MMU => std_logic'val(2 + HAS_MMU),
       IS_RV32E         => '0',
       ICACHE_SIZE      => ICACHE_SIZE,
       DCACHE_SIZE      => DCACHE_SIZE,

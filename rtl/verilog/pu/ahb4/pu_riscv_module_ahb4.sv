@@ -49,7 +49,7 @@ module pu_riscv_module_ahb4 #(
   // Privilege levels and optional processor features.
   parameter            HAS_USER  = 1,
   parameter            HAS_SUPER = 1,
-  parameter            HAS_HYPER = 1,
+  parameter            HAS_HYPER = 0,
   parameter            HAS_BPU   = 1,
   parameter            HAS_FPU   = 1,
   parameter            HAS_MMU   = 1,

@@ -196,7 +196,9 @@ module pu_riscv_id #(
   // Functions
   //////////////////////////////////////////////////////////////////////////////
   // These operations share floating-point state or perform a serialized block store.
-  function automatic fp_serial(input [31:0] insn);  // Check the complete instruction word.
+  function automatic fp_serial(
+  // Complete instruction word from the selected pipeline stage.
+                               input [31:0] insn);
     begin
       case (insn[6:2])
         OPC_LOAD_FP, OPC_STORE_FP, OPC_OP_FP, OPC_MADD, OPC_MSUB, OPC_NMSUB, OPC_NMADD: begin
@@ -312,7 +314,7 @@ module pu_riscv_id #(
   assign has_muldiv = (HAS_RVM != 0);
   assign has_amo    = (HAS_RVA != 0);
   assign has_u      = (HAS_USER != 0);
-  assign has_s      = (HAS_SUPER != 0);
+  assign has_s      = (HAS_SUPER != 0) && has_u;
   assign has_h      = 1'b0;  // No hypervisor unit in this pipeline.
 
   assign xlen64 = st_xlen == RV64I;
@@ -865,6 +867,10 @@ module pu_riscv_id #(
       id_stall = 'b0;  // flush overrules stall
     end else if (stall) begin
       id_stall = ~if_bubble;  // ignore NOPs e.g. after flush or IF-stall
+    end else if (!if_bubble && (if_instr[31:0] == MRET || if_instr[31:0] == SRET) &&
+                 (!id_bubble || !ex_bubble || !mem_bubble || !wb_bubble)) begin
+      // A memory fault is registered on the very edge that releases writeback.
+      id_stall = 1'b1;
     end else if (!if_bubble && ((fp_serial(
         if_instr[31:0]
       ) && (!id_bubble || !ex_bubble || !mem_bubble || !wb_bubble)) || (!id_bubble && fp_serial(
@@ -1242,7 +1248,7 @@ module pu_riscv_id #(
             illegal_alu_instr = 1'b0;
           end
           {
-            1'b?, SRAW
+            1'b0, SRAW
           } : begin
             illegal_alu_instr = 1'b0;
           end
@@ -1503,11 +1509,9 @@ module pu_riscv_id #(
       SSTATUS: begin
         illegal_csr_rd = ~has_s | (st_prv < PRV_S);
       end
-      SEDELEG: begin
-        illegal_csr_rd = ~has_s | (st_prv < PRV_S);
-      end
-      SIDELEG: begin
-        illegal_csr_rd = ~has_s | (st_prv < PRV_S);
+      SEDELEG, SIDELEG: begin
+        // User trap delegation requires the unimplemented N extension.
+        illegal_csr_rd = 1'b1;
       end
       SIE: begin
         illegal_csr_rd = ~has_s | (st_prv < PRV_S);
@@ -1573,7 +1577,10 @@ module pu_riscv_id #(
       MARCHID: begin
         illegal_csr_rd = (st_prv < PRV_M);
       end
-      MIMPID: begin
+      MSTATUSH, MENVCFGH: begin
+        illegal_csr_rd = st_prv != PRV_M || !xlen32;
+      end
+      MCONFIGPTR, MIMPID: begin
         illegal_csr_rd = (st_prv < PRV_M);
       end
       MHARTID: begin
@@ -1594,10 +1601,10 @@ module pu_riscv_id #(
       MIE: begin
         illegal_csr_rd = (st_prv < PRV_M);
       end
-      MTVEC: begin
+      MTVEC, MNMIVEC: begin
         illegal_csr_rd = (st_prv < PRV_M);
       end
-      MCOUNTEREN, TSELECT, TDATA1, TDATA2, 12'h7a5: begin
+      MCOUNTEREN, MCOUNTINHIBIT, TSELECT, TDATA1, TDATA2, TCONTROL: begin
         illegal_csr_rd = (st_prv < PRV_M);
       end
       MSCRATCH: begin
@@ -1763,11 +1770,9 @@ module pu_riscv_id #(
       SSTATUS: begin
         illegal_csr_wr = ~has_s | (st_prv < PRV_S);
       end
-      SEDELEG: begin
-        illegal_csr_wr = ~has_s | (st_prv < PRV_S);
-      end
-      SIDELEG: begin
-        illegal_csr_wr = ~has_s | (st_prv < PRV_S);
+      SEDELEG, SIDELEG: begin
+        // User trap delegation requires the unimplemented N extension.
+        illegal_csr_wr = 1'b1;
       end
       SIE: begin
         illegal_csr_wr = ~has_s | (st_prv < PRV_S);
@@ -1836,7 +1841,10 @@ module pu_riscv_id #(
       MARCHID: begin
         illegal_csr_wr = 1'b1;
       end
-      MIMPID: begin
+      MSTATUSH, MENVCFGH: begin
+        illegal_csr_wr = st_prv != PRV_M || !xlen32;
+      end
+      MCONFIGPTR, MIMPID: begin
         illegal_csr_wr = 1'b1;
       end
       MHARTID: begin
@@ -1863,7 +1871,7 @@ module pu_riscv_id #(
       MNMIVEC: begin
         illegal_csr_wr = (st_prv < PRV_M);
       end
-      MCOUNTEREN, TSELECT, TDATA1, TDATA2, 12'h7a5: begin
+      MCOUNTEREN, MCOUNTINHIBIT, TSELECT, TDATA1, TDATA2, TCONTROL: begin
         illegal_csr_wr = (st_prv < PRV_M);
       end
       MSCRATCH: begin

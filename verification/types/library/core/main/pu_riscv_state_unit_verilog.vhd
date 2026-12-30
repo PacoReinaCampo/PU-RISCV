@@ -127,7 +127,9 @@ architecture verilog_target of pu_riscv_state_unit_dut is
         vm_context_o : out std_logic_vector(XLEN+4 downto 0);
         fp_flags     : in  std_logic_vector(4 downto 0);
         fp_dirty     : in  std_logic;
-        fp_control   : out std_logic_vector(4 downto 0)
+        fp_control   : out std_logic_vector(4 downto 0);
+        irq_hold : out std_logic;
+        trigger_enable : out std_logic
       );
     end component pu_riscv_state;
 
@@ -229,6 +231,8 @@ begin
         vm_context_o => open,
         fp_flags     => "00000",
         fp_dirty     => '0',
-        fp_control   => open
+        fp_control   => open,
+        irq_hold => open,
+        trigger_enable => open
       );
 end architecture verilog_target;

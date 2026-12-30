@@ -53,7 +53,7 @@ entity riscv_axi2ahb is
     AXI_ID_WIDTH   : positive := 10;
     AXI_ADDR_WIDTH : positive := 64;
     AXI_DATA_WIDTH : positive := 64;
-    AXI_STRB_WIDTH : positive := 10;
+    AXI_STRB_WIDTH : positive := AXI_DATA_WIDTH / 8;
     AXI_USER_WIDTH : positive := 10;
     AHB_ADDR_WIDTH : positive := 64;
     AHB_DATA_WIDTH : positive := 64

@@ -75,7 +75,7 @@ module `PU_RISCV_AHB4_TB_NAME;
   parameter WRITEBUFFER_SIZE = 4;
   parameter HAS_U = 1;
   parameter HAS_S = 1;
-  parameter HAS_H = 1;
+  parameter HAS_H = 0;
   parameter HAS_MMU = 1;
   parameter HAS_FPU = 1;
   parameter HAS_RVA = 1;
@@ -110,7 +110,7 @@ module `PU_RISCV_AHB4_TB_NAME;
   //////////////////////////////////////////////////////////////////////////////
 
   // Limit the requested multiplier latency to four cycles.
-  localparam MULLAT = MULT_LATENCY > 4 ? 4 : MULT_LATENCY;
+  localparam MULLAT = MULT_LATENCY > 3 ? 3 : MULT_LATENCY;
 
   //////////////////////////////////////////////////////////////////////////////
   // Variables
@@ -276,7 +276,9 @@ module `PU_RISCV_AHB4_TB_NAME;
     .HAS_HYPER   (LOGIC_ZERO + HAS_H),
     .HAS_RVA     (LOGIC_ZERO + HAS_RVA),
     .HAS_RVM     (LOGIC_ZERO + HAS_RVM),
-    .MULT_LATENCY(LOGIC_ZERO + MULLAT),
+    .HAS_FPU     (LOGIC_ZERO + HAS_FPU),
+    .HAS_MMU     (LOGIC_ZERO + HAS_MMU),
+    .MULT_LATENCY(MULLAT),
 
     .PMA_CNT         (PMA_CNT),
     .ICACHE_SIZE     (ICACHE_SIZE),
@@ -428,21 +430,23 @@ module `PU_RISCV_AHB4_TB_NAME;
   //////////////////////////////////////////////////////////////////////////////
   // Front-End Server
   generate
-    // Use the CSR host path when selected.
-    if (HTIF) begin : gen_host_interface
-      // Old HTIF interface
-      pu_riscv_htif #(
-        .XLEN(XLEN)
-      ) htif_frontend (
-        .rstn             (hreset_n),
-        .clk              (hclk),
-        .host_csr_req     (host_csr_req),
-        .host_csr_ack     (host_csr_ack),
-        .host_csr_we      (host_csr_we),
-        .host_csr_tohost  (host_csr_tohost),
-        .host_csr_fromhost(host_csr_fromhost)
-      );
+    // Reject the legacy CSR transport on processors with only memory-mapped host I/O.
+    if (HTIF) begin : gen_unsupported_htif
+      initial begin : p_reject_htif
+        $fatal(1, "The DUT exposes memory-mapped tohost only. Set HTIF=0.");
+      end
     end else begin : gen_memory_mapped_io  // Otherwise observe writes to the configured MMIO addresses.
+      // Acknowledge the host store before stopping the retirement checker.
+      logic [3:0] host_drain;
+      wire        host_done = host_drain[3];
+      always @(posedge hclk or negedge hreset_n) begin : p_drain_host_store
+        if (!hreset_n) begin
+          host_drain <= '0;
+        end else begin
+          host_drain <= {host_drain[2:0], |mmio_if.observed_status};
+        end
+      end
+
 `ifdef PU_RISCV_OBSERVER
       // Retire one instruction when writeback advances without an exception.
       // Monitor the selected implementation at its writeback boundary.
@@ -467,9 +471,9 @@ module `PU_RISCV_AHB4_TB_NAME;
 `endif
 `ifdef PU_RISCV_MODULE
         // Short programs may finish before the first debug transaction.
-        .done_i     ((|mmio_if.observed_status) && dbg_ctrl.control_verified),
+        .done_i     (host_done && dbg_ctrl.control_verified),
 `else
-        .done_i     (|mmio_if.observed_status),
+        .done_i     (host_done),
 `endif
         .status_i   (mmio_if.observed_status)
       );
@@ -628,8 +632,8 @@ module `PU_RISCV_AHB4_TB_NAME;
   initial begin : p_reset_and_debug
 
 `ifdef WAVES
-    $shm_open("waves");
-    $shm_probe("AS", riscv_testbench, "AS");
+    $dumpfile("waves.vcd");
+    $dumpvars(0, dut);
     $display("INFO: Signal dump enabled ...\n");
 `endif
 

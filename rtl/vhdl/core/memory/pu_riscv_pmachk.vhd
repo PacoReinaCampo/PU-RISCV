@@ -56,8 +56,8 @@ entity pu_riscv_pmachk is
     );
   port (
     -- PMA  configuration
-    pma_cfg_i : std_logic_matrix(PMA_CNT-1 downto 0)(13 downto 0);
-    pma_adr_i : std_logic_matrix(PMA_CNT-1 downto 0)(PLEN-1 downto 0);
+    pma_cfg_i : in std_logic_matrix(PMA_CNT-1 downto 0)(13 downto 0);
+    pma_adr_i : in std_logic_matrix(PMA_CNT-1 downto 0)(PLEN-1 downto 0);
 
     -- Memory Access
     instruction_i : in std_logic;       -- This is an instruction access
@@ -164,7 +164,6 @@ architecture rtl of pu_riscv_pmachk is
     variable n               : integer;
     variable truth           : std_logic;
     variable mask            : std_logic_vector(PLEN-1 downto 2);
-    variable incr            : std_logic_vector(PLEN-1 downto 2);
     variable napot_ub_return : std_logic_vector(PLEN-1 downto 2);
   begin
     -- find 'n' boundary = 2^(n+2) bytes
@@ -183,44 +182,11 @@ architecture rtl of pu_riscv_pmachk is
       n := n+1;
     end if;
 
-    -- create mask and increment
+    -- An inclusive endpoint represents the last physical word without overflow.
     mask := std_logic_vector(shift_left(not to_unsigned(0, PLEN-2), n));
-    incr := std_logic_vector(to_unsigned(1, PLEN-2) sll n);
-
-    -- upper bound address
-    napot_ub_return := std_logic_vector(unsigned(pmaddr)+unsigned(incr)) and mask;
+    napot_ub_return := pmaddr or not mask;
     return napot_ub_return;
   end napot_ub;
-
-  -- Is ANY byte of 'access' in pma range?
-  function match_any (
-    -- Lower and upper address bounds.
-    access_lb : std_logic_vector(PLEN-1 downto 2);
-    access_ub : std_logic_vector(PLEN-1 downto 2);
-    pma_lb    : std_logic_vector(PLEN-1 downto 2);
-    pma_ub    : std_logic_vector(PLEN-1 downto 2)
-
-    ) return std_logic is
-    ----------------------------------------------------------------------------
-    -- Variables
-    ----------------------------------------------------------------------------
-    -- Accumulate the result of match_any.
-    variable match_any_return : std_logic;
-  begin
-    --    Check if ANY byte of the access lies within the PMA range
-    --  *   pma_lb <= range < pma_ub
-    --  *
-    --  *   match_none = (access_lb >= pma_ub) OR (access_ub < pma_lb)  (1)
-    --  *   match_any  = !match_none                                    (2)
-
-    if (access_lb >= pma_ub) or (access_ub < pma_lb) then
-      match_any_return := '0';
-    else
-      match_any_return := '1';
-    end if;
-
-    return match_any_return;
-  end match_any;
 
   -- Are ALL bytes of 'access' in PMA range?
   function match_all (
@@ -237,7 +203,7 @@ architecture rtl of pu_riscv_pmachk is
     -- Accumulate the result of match_all.
     variable match_all_return : std_logic;
   begin
-    if (access_lb >= pma_lb) and (access_ub < pma_ub) then
+    if (access_lb >= pma_lb) and (access_ub <= pma_ub) then
       match_all_return := '1';
     else
       match_all_return := '0';
@@ -275,13 +241,12 @@ architecture rtl of pu_riscv_pmachk is
   signal access_lb       : std_logic_vector(PLEN-1 downto 0);
   signal pma_ub          : std_logic_matrix(PMA_CNT-1 downto 0)(PLEN-1 downto 2);
   signal pma_lb          : std_logic_matrix(PMA_CNT-1 downto 0)(PLEN-1 downto 2);
-  signal pma_match       : std_logic_vector(PMA_CNT-1 downto 0);
+  signal access_valid    : std_logic;
   signal pma_match_all   : std_logic_vector(PMA_CNT-1 downto 0);
   signal matched_pma_idx : natural range 0 to PMA_CNT-1;
   signal pmacfg          : std_logic_matrix(PMA_CNT-1 downto 0)(13 downto 0);
   signal matched_pma     : std_logic_vector(13 downto 0);
 
-  -- Outputto 0);
   -- Selected exception state.
   signal exception  : std_logic;
   signal misaligned : std_logic;
@@ -315,54 +280,57 @@ begin
 
   -- Address Range Matching
   access_lb <= adr_i;
-  -- The access ends at the final byte, while each PMA upper bound is exclusive.
+  -- Reject invalid sizes and transfers that wrap past the last physical byte.
   access_ub <= std_logic_vector(unsigned(adr_i) + (size2bytes(size_i) - 1))
-               when size2bytes(size_i) > 0 else (others => 'X');
+               when size2bytes(size_i) > 0 else (others => '0');
+  access_valid <= to_stdlogic(size2bytes(size_i) > 0 and access_ub >= access_lb);
 
   -- Replicate regions across the selected range.
   gen_regions : for i in 0 to PMA_CNT - 1 generate
-    -- lower bounds
-    p_lower_bound : process (pma_adr_i, pma_ub, pmacfg)
+    -- TOR specifies the first excluded word. Other regions include their
+    -- upper word and the next TOR interval begins at its successor.
+    constant PREVIOUS_REGION : natural := (i + PMA_CNT - 1) mod PMA_CNT;
+    -- Exclude empty and disabled regions from address matching.
+    signal valid_region : std_logic;
+  begin
+    -- Calculate inclusive endpoints without losing a top-of-memory NAPOT region.
+    p_bounds : process (all)
+      -- Use word addresses for the range calculation.
+      variable region_address : std_logic_vector(PLEN-1 downto 2);
     begin
-      case ((pmacfg(i)(1 downto 0))) is
-        -- TOR after NAPOT ...
+      region_address := pma_adr_i(i)(PLEN-3 downto 0);
+      valid_region <= '1';
+      pma_lb(i) <= (others => '0');
+      pma_ub(i) <= (others => '0');
+      case pmacfg(i)(1 downto 0) is
         when TOR =>
-          if (i = 0) then
-            pma_lb(i) <= (others => '0');
-          else
-            if (pmacfg(i-1)(1 downto 0) /= TOR) then
-              pma_lb(i) <= pma_ub(i-1);
+          if region_address = (region_address'range => '0') then
+            valid_region <= '0';
+          end if;
+          pma_ub(i) <= std_logic_vector(unsigned(region_address) - 1);
+          if i > 0 then
+            if pmacfg(PREVIOUS_REGION)(1 downto 0) = NA4 or pmacfg(PREVIOUS_REGION)(1 downto 0) = NAPOT then
+              if pma_ub(PREVIOUS_REGION) = (pma_ub(PREVIOUS_REGION)'range => '1') then
+                valid_region <= '0';
+              end if;
+              pma_lb(i) <= std_logic_vector(unsigned(pma_ub(PREVIOUS_REGION)) + 1);
             else
-              pma_lb(i) <= pma_adr_i(i-1)(PLEN-2-1 downto 0);
+              pma_lb(i) <= pma_adr_i(PREVIOUS_REGION)(PLEN-3 downto 0);
             end if;
           end if;
         when NA4 =>
-          pma_lb(i) <= napot_lb('1', pma_adr_i(i)(PLEN-2-1 downto 0));
+          pma_lb(i) <= region_address;
+          pma_ub(i) <= region_address;
         when NAPOT =>
-          pma_lb(i) <= napot_lb('0', pma_adr_i(i)(PLEN-2-1 downto 0));
+          pma_lb(i) <= napot_lb('0', region_address);
+          pma_ub(i) <= napot_ub('0', region_address);
         when others =>
-          pma_lb(i) <= (others => 'X');
+          valid_region <= '0';
       end case;
-    end process p_lower_bound;
+    end process p_bounds;
 
-    -- upper bounds
-    p_upper_bound : process (pma_adr_i, pmacfg)
-    begin
-      case ((pmacfg(i)(1 downto 0))) is
-        when TOR =>
-          pma_ub(i) <= pma_adr_i(i)(PLEN-2-1 downto 0);
-        when NA4 =>
-          pma_ub(i) <= napot_ub('1', pma_adr_i(i)(PLEN-2-1 downto 0));
-        when NAPOT =>
-          pma_ub(i) <= napot_ub('0', pma_adr_i(i)(PLEN-2-1 downto 0));
-        when others =>
-          pma_ub(i) <= (others => 'X');
-      end case;
-    end process p_upper_bound;
-
-    -- match
-    pma_match(i)     <= match_any(access_lb(PLEN-1 downto 2), access_ub(PLEN-1 downto 2), pma_lb(i), pma_ub(i)) and to_stdlogic(pmacfg(i)(1 downto 0) /= OFF);
-    pma_match_all(i) <= match_all(access_lb(PLEN-1 downto 2), access_ub(PLEN-1 downto 2), pma_lb(i), pma_ub(i)) and to_stdlogic(pmacfg(i)(1 downto 0) /= OFF);
+    pma_match_all(i) <= access_valid and valid_region and
+      match_all(access_lb(PLEN-1 downto 2), access_ub(PLEN-1 downto 2), pma_lb(i), pma_ub(i));
   end generate gen_regions;
 
   matched_pma_idx <= highest_priority_match(pma_match_all);

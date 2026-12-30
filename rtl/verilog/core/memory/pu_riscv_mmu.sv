@@ -53,7 +53,7 @@ module pu_riscv_mmu #(
 
   // CPU side
   input wire            vreq_i,   // Request from CPU
-  input wire [XLEN-1:0] vadr_i,   // Virtual Memory Address
+  input wire [PLEN-1:0] vadr_i,   // Translated physical address from the page walker
   input wire [     2:0] vsize_i,
   input wire            vlock_i,
   input wire [     2:0] vprot_i,
@@ -91,6 +91,7 @@ module pu_riscv_mmu #(
   end
 
 
+  // Clearing the pipeline suppresses the forwarded request for this cycle.
   always @(posedge clk_i) begin : p_preq_o
     if (clr_i) begin
       preq_o <= 1'b0;
@@ -121,10 +122,12 @@ endmodule
 // cache also tags the privilege, access type, permissions and full SATP.
 // A/D management is software assisted. A fault never issues the final access.
 module pu_riscv_page_walk #(
+  // Size the virtual and physical addresses and select the fetch or data access policy.
   parameter XLEN        = 64,
   parameter PLEN        = 64,
   parameter INSTRUCTION = 0
 ) (
+  // The walker accepts a tagged request and issues one physical PTE read at a time.
   input  wire              clk_i,
   input  wire              rst_ni,
   input  wire              clear_i,
@@ -161,6 +164,11 @@ module pu_riscv_page_walk #(
   localparam STATE_REPLAY = 3;
   localparam STATE_FAULT = 4;
   localparam STATE_ACCESS_ERROR = 5;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Variables
+  //////////////////////////////////////////////////////////////////////////////
+  // Hold translation state and the last usable frame across memory stalls.
   logic [       2:0] phase;
   logic [       1:0] depth;
   logic [      63:0] base;
@@ -188,6 +196,7 @@ module pu_riscv_page_walk #(
   wire               hit;
   assign hit = cached && !fence_i && tag == context_i && mode == effective && saved[XLEN] == payload_i[XLEN] &&
     prior_va[XLEN-1:12] == va[XLEN-1:12];
+  // Validate the PTE encoding, user mode, access rights and dirty status before replay.
   wire invalid = !entry_i[0] || (!entry_i[1] && entry_i[2]) || |extended_pte[63:54] || |(next_base >> PLEN);
   wire readable = entry_i[1] || (tag[0] && entry_i[3]);
   wire permitted = INSTRUCTION ? entry_i[3] : saved[XLEN] ? entry_i[2] && entry_i[7] : readable;

@@ -61,7 +61,7 @@ entity pu_riscv_dext is
 
     -- CPU side
     mem_req_i     : in  std_logic;
-    mem_adr_i     : in  std_logic_vector(XLEN-1 downto 0);
+    mem_adr_i     : in  std_logic_vector(PLEN-1 downto 0);
     mem_size_i    : in  std_logic_vector(2 downto 0);
     mem_type_i    : in  std_logic_vector(2 downto 0);
     mem_lock_i    : in  std_logic;
@@ -99,7 +99,7 @@ architecture rtl of pu_riscv_dext is
   ------------------------------------------------------------------------------
   -- Request retained across bus stalls.
   signal hold_mem_req  : std_logic;
-  signal hold_mem_adr  : std_logic_vector(XLEN-1 downto 0);
+  signal hold_mem_adr  : std_logic_vector(PLEN-1 downto 0);
   signal hold_mem_d    : std_logic_vector(XLEN-1 downto 0);
   signal hold_mem_size : std_logic_vector(2 downto 0);
   signal hold_mem_type : std_logic_vector(2 downto 0);

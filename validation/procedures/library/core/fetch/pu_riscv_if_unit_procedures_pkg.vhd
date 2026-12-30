@@ -172,6 +172,7 @@ entity pu_riscv_if_unit_dut is
     if_parcel_pc         : in  std_logic_vector(XLEN-1 downto 0);
     if_parcel_valid      : in  std_logic_vector(PARCEL_SIZE/16-1 downto 0);
     if_parcel_misaligned : in  std_logic;
+    if_parcel_error : in  std_logic;
     if_parcel_page_fault : in  std_logic;
     bp_bp_predict        : in  std_logic_vector(1 downto 0);
     bu_flush             : in  std_logic;

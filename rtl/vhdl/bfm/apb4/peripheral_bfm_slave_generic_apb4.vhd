@@ -158,7 +158,7 @@ library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
--- Legacy APB ports with a high-true reset and 32 word-addressed locations.
+-- Legacy APB ports with an active-low reset and 32 word-addressed locations.
 entity peripheral_design_apb4 is
   generic (
     -- Storage geometry and interface configuration.
@@ -209,7 +209,7 @@ begin
     )
     port map (
       hclk     => pclk,
-      hreset_n => not presetn,
+      hreset_n => presetn,
       psel     => psel,
       penable  => penable,
       paddr    => address,

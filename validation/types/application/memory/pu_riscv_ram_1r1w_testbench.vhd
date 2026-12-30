@@ -174,13 +174,8 @@ begin
         end if;
       end loop;
       updated := merge_word(model.contents(item.address), item);
-      -- The SystemVerilog wrapper forwards the full input on collisions.
-      -- The subsequent read always checks the byte-merged committed value.
-      if RTL_VERILOG = 1 and item.operation /= FETCH_WORD then
-        predicted := (step, item.data);
-      else
-        predicted := (step, updated);
-      end if;
+      -- Both wrappers forward only enabled byte lanes.
+      predicted := (step, updated);
       wait until rising_edge(clk);
       wait for 1 ns;
       if model.initialized(item.address) = '1' then

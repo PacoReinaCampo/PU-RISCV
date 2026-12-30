@@ -93,6 +93,7 @@ architecture test of pu_riscv_imem_ctrl_unit_testbench is
   signal biu_adro_i    : std_logic_vector(PLEN-1 downto 0);
   signal biu_q_i       : std_logic_vector(XLEN-1 downto 0);
   signal biu_ack_i     : std_logic;
+  signal vm_context_i : std_logic_vector(XLEN+4 downto 0);
   signal biu_err_i     : std_logic;
 
   -- Sample only the component outputs.
@@ -138,7 +139,24 @@ architecture test of pu_riscv_imem_ctrl_unit_testbench is
       17 => x"0000000000000000",  -- page_fault_o
       18 => x"0000000000000003",  -- parcel_valid_o(1 downto 0)
       19 => x"0000000000000100",  -- parcel_pc_o
-      20 => x"0000000000000000"  -- parcel_valid_o
+      20 => x"0000000000000000",  -- parcel_valid_o
+      21 => x"0000000000000001",  -- biu_stb_o
+      22 => x"0000000000002000",  -- biu_adri_o
+      23 => std_logic_vector(to_unsigned(XLEN/32 + 1, 64)),  -- biu_size_o
+      24 => x"0000000000000000",  -- biu_we_o
+      25 => x"0000000000000003",  -- biu_prot_o
+      26 => x"0000000000000001",  -- page_fault_o
+      27 => x"0000000000000000",  -- err_o
+      28 => x"0000000000000003",  -- parcel_valid_o(1 downto 0)
+      29 => x"0000000000000180",  -- parcel_pc_o
+      30 => x"0000000000000000",  -- biu_stb_o
+      31 => x"0000000000000000",  -- parcel_valid_o
+      32 => x"0000000000000000",  -- biu_stb_o
+      33 => x"0000000000000000",  -- page_fault_o
+      34 => x"0000000000000001",  -- err_o
+      35 => x"0000000000000003",  -- parcel_valid_o(1 downto 0)
+      36 => x"0000000000000180",  -- parcel_pc_o
+      37 => x"0000000000000000"  -- biu_stb_o
     );
   end function expected_rv32;
 begin
@@ -182,7 +200,8 @@ begin
       biu_adro_i     => biu_adro_i,
       biu_q_i        => biu_q_i,
       biu_ack_i      => biu_ack_i,
-      biu_err_i      => biu_err_i,
+      vm_context_i => vm_context_i,
+      biu_err_i => biu_err_i,
       stall_nxt_pc_o => stall_nxt_pc_o,
       parcel_pc_o    => parcel_pc_o,
       parcel_o       => parcel_o,
@@ -215,7 +234,7 @@ begin
     -- Variables
     ----------------------------------------------------------------------------
     -- The monitor must supply exactly one value for every oracle entry.
-    variable observed : expected_array_t(1 to 20);
+    variable observed : expected_array_t(1 to 37);
     variable count    : natural                   := 0;
 
     ----------------------------------------------------------------------------
@@ -252,6 +271,7 @@ begin
       biu_q_i <= (others => '0');
       biu_ack_i <= '0';
       biu_err_i <= '0';
+      vm_context_i <= (others => '0');
       tick;
       tick;
       rst_ni <= '1';
@@ -302,6 +322,61 @@ begin
       flush_i <= '1';
       tick;
       monitor(parcel_valid_o, observed, count);
+      stall_i <= '0';
+      flush_i <= '0';
+
+      -- Enable Sv32 or Sv39 with root page 2 and a readable 32 KiB TOR region.
+      pma_cfg_i(0) <= std_logic_vector(to_unsigned(16#1E01#, 14));
+      pma_adr_i(0) <= std_logic_vector(to_unsigned(16#2000#, XLEN));
+      st_pmpcfg_i(0) <= std_logic_vector(to_unsigned(16#F#, 8));
+      st_pmpaddr_i(0) <= std_logic_vector(to_unsigned(16#2000#, XLEN));
+
+      -- A supervisor fetch must issue a PTE read, not an instruction read.
+      st_prv_i <= std_logic_vector(to_unsigned(16#1#, 2));
+      vm_context_i <= std_logic_vector(shift_left(to_unsigned(1, XLEN+5), XLEN+4) or to_unsigned(16#40#, XLEN+5));
+      nxt_pc_i <= std_logic_vector(to_unsigned(16#180#, XLEN));
+      dcflush_rdy_i <= '1';
+      tick;
+      dcflush_rdy_i <= '0';
+      wait for 1 ns;
+      monitor(biu_stb_o, observed, count);
+      monitor(biu_adri_o, observed, count);
+      monitor(biu_size_o, observed, count);
+      monitor(biu_we_o, observed, count);
+      monitor(biu_prot_o, observed, count);
+      biu_stb_ack_i <= '1';
+      tick;
+      biu_stb_ack_i <= '0';
+
+      -- An invalid root PTE produces a page fault without a final bus access.
+      biu_q_i <= (others => '0');
+      biu_ack_i <= '1';
+      tick;
+      biu_ack_i <= '0';
+      wait for 1 ns;
+      tick;
+      monitor(page_fault_o, observed, count);
+      monitor(err_o, observed, count);
+      monitor(parcel_valid_o(1 downto 0), observed, count);
+      monitor(parcel_pc_o, observed, count);
+      monitor(biu_stb_o, observed, count);
+      tick;
+      monitor(parcel_valid_o, observed, count);
+
+      -- Move the root above both protection limits. The walker must not issue a read.
+      vm_context_i <= std_logic_vector(shift_left(to_unsigned(1, XLEN+5), XLEN+4) or to_unsigned(16#200#, XLEN+5));
+      dcflush_rdy_i <= '1';
+      tick;
+      dcflush_rdy_i <= '0';
+      wait for 1 ns;
+      monitor(biu_stb_o, observed, count);
+      tick;
+      tick;
+      monitor(page_fault_o, observed, count);
+      monitor(err_o, observed, count);
+      monitor(parcel_valid_o(1 downto 0), observed, count);
+      monitor(parcel_pc_o, observed, count);
+      monitor(biu_stb_o, observed, count);
     end procedure exercise;
   begin
     exercise;

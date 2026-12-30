@@ -49,7 +49,9 @@ entity pu_riscv_program_testbench is
   generic (
     -- Processor configuration and local memory response timing.
     XLEN             : positive := 32;
-    MULT_LATENCY     : positive := 1;
+    MULT_LATENCY     : natural := 1;
+    HAS_FPU : natural range 0 to 1 := 1;
+    HAS_MMU : natural range 0 to 1 := 1;
     ICACHE_SIZE      : natural  := 4;
     DCACHE_SIZE      : natural  := 4;
     WRITEBUFFER_SIZE : natural  := 0;
@@ -223,6 +225,8 @@ begin
     generic map (
       XLEN             => XLEN,
       MULT_LATENCY     => MULT_LATENCY,
+      HAS_FPU => HAS_FPU,
+      HAS_MMU => HAS_MMU,
       ICACHE_SIZE      => ICACHE_SIZE,
       DCACHE_SIZE      => DCACHE_SIZE,
       WRITEBUFFER_SIZE => WRITEBUFFER_SIZE,
@@ -906,7 +910,9 @@ begin
     end procedure store;
   begin
     load_image(ram, HEX_FILE);
-    while not seen.done loop
+    -- The host write is visible before its response. Keep driving the bus until
+    -- the master has accepted that final response, including configured waits.
+    loop
       wait until rising_edge(hclk);
       if hresetn = '1' then
         check_writeback(retirement);
@@ -972,6 +978,7 @@ begin
         -- Accept independent AW and W handshakes and hold responses until ready.
         if axi4_dat_b_valid = '1' and axi4_dat_b_ready = '1' then
           axi4_dat_b_valid <= '0';
+          exit when seen.done;
           axi4_dat_aw_ready <= '1';
           axi4_dat_w_ready <= '1';
         end if;
@@ -1038,6 +1045,10 @@ begin
     report "Program fetches " & natural'image(seen.fetches) & " stores " & natural'image(seen.stores) &
            " tohost " & to_hstring(seen.status);
     report "* PASSED 1";
+    -- The bus acknowledges tohost before the last instruction reaches writeback.
+    for drain in 1 to 5 loop
+      wait until rising_edge(hclk);
+    end loop;
     std.env.finish;
     wait;
   end process p_memory;

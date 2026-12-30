@@ -50,7 +50,8 @@ entity pu_riscv_multiplier is
   generic (
     -- Operand and instruction widths in bits.
     XLEN : integer := 64;
-    ILEN : integer := 64
+    ILEN : integer := 64;
+    MULT_LATENCY : integer := 1
   );
   port (
     -- Active-low asynchronous control reset and rising-edge clock.
@@ -248,7 +249,7 @@ begin
     variable multiplier_a : std_logic_vector(15 downto 0);
 
   begin
-    multiplier_a := 'X' & func7 & func3 & opcode;
+    multiplier_a := '0' & func7 & func3 & opcode;
 
     if instruction_matches(multiplier_a, MULW) then
         -- RV64
@@ -270,7 +271,7 @@ begin
     variable multiplier_b : std_logic_vector(15 downto 0);
 
   begin
-    multiplier_b := 'X' & func7 & func3 & opcode;
+    multiplier_b := '0' & func7 & func3 & opcode;
 
     if instruction_matches(multiplier_b, MULW) then
         -- RV64
@@ -294,7 +295,7 @@ begin
     variable multiplier_negate : std_logic_vector(15 downto 0);
 
   begin
-    multiplier_negate := 'X' & func7 & func3 & opcode;
+    multiplier_negate := '0' & func7 & func3 & opcode;
 
     if instruction_matches(multiplier_negate, MUL) then
         mult_neg <= opa(XLEN - 1) xor opb(XLEN - 1);
@@ -415,7 +416,7 @@ begin
 
   begin
     if (rising_edge(clk)) then
-      output_register := 'X' & mul_func7 & mul_func3 & mul_opcode;
+      output_register := '0' & mul_func7 & mul_func3 & mul_opcode;
 
       if instruction_matches(output_register, MUL) then
           mul_r <= mult_r_signed_reg(XLEN - 1 downto 0);
@@ -438,7 +439,7 @@ begin
     variable generation : std_logic_vector(15 downto 0);
 
   begin
-    generation := 'X' & func7 & func3 & opcode;
+    generation := '0' & func7 & func3 & opcode;
 
     if instruction_matches(generation, MUL) then
         is_mul <= '1';

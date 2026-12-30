@@ -48,7 +48,7 @@ module riscv_axi2ahb #(
   parameter integer AXI_ID_WIDTH   = 10,
   parameter integer AXI_ADDR_WIDTH = 64,
   parameter integer AXI_DATA_WIDTH = 64,
-  parameter integer AXI_STRB_WIDTH = 10,
+  parameter integer AXI_STRB_WIDTH = AXI_DATA_WIDTH / 8,
   parameter integer AXI_USER_WIDTH = 10,
   parameter integer AHB_ADDR_WIDTH = 64,
   parameter integer AHB_DATA_WIDTH = 64
@@ -170,7 +170,7 @@ module riscv_axi2ahb #(
   logic [               2:0] src_ar_prot;
   logic [          XLEN-1:0] src_w_data;
   logic [AXI_STRB_WIDTH-1:0] src_w_strb;
-  logic [         LANES-1:0] src_aw_mask;
+  logic [AXI_STRB_WIDTH-1:0] src_aw_mask;
   logic [         LANES-1:0] src_ar_mask;
 
   // Only an aligned power-of-two group of lanes fits a single AHB transfer.
@@ -201,6 +201,7 @@ module riscv_axi2ahb #(
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
+`ifndef SYNTHESIS
   // Reject unsupported geometries during elaboration.
   initial begin : p_geometry
     if (!((XLEN == 32 || XLEN == 64) && PLEN >= LSB && AHB_DATA_WIDTH == XLEN && AHB_ADDR_WIDTH == PLEN &&
@@ -208,6 +209,7 @@ module riscv_axi2ahb #(
       $fatal(1, "Unsupported bridge geometry");
     end
   end
+`endif
   assign accept_en = rst_l && (scan_mode || bus_clk_en || clk_override);
 
   // Complete a partially accepted write even if new admissions are disabled.
@@ -328,8 +330,7 @@ module riscv_axi2ahb #(
       end else if (src_aw_full && src_w_full && !src_drain && !axi4_b_valid) begin
         if (src_aw_len != 0) begin
           src_drain <= 1'b1;
-        end else if (src_aw_bad || !src_w_last || src_aw_mask == NO_LANES ||
-                     (src_w_strb & ~{{(AXI_STRB_WIDTH - LANES) {1'b0}}, src_aw_mask}) != '0) begin
+        end else if (src_aw_bad || !src_w_last || src_aw_mask == NO_LANES || (src_w_strb & ~src_aw_mask) != '0) begin
           axi4_b_valid <= 1'b1;
           axi4_b_resp  <= 2'b10;
         end else if (src_w_strb == '0) begin

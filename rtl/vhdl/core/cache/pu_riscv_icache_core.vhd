@@ -142,7 +142,7 @@ architecture rtl of pu_riscv_icache_core is
   constant SETS : integer := (ICACHE_SIZE*1024)/ICACHE_BLOCK_SIZE/ICACHE_WAYS;          -- Number of sets TO-DO:SETS=1 doesn't work
   constant BLK_OFF_BITS : integer := integer(log2(real(ICACHE_BLOCK_SIZE)));  -- Number of BlockOffset bits
   constant IDX_BITS : integer := integer(log2(real(SETS)));      -- Number of Index-bits
-  constant TAG_BITS : integer := XLEN-IDX_BITS-BLK_OFF_BITS;      -- Number of TAG-bits
+  constant TAG_BITS : integer := PLEN-IDX_BITS-BLK_OFF_BITS;      -- Number of TAG-bits
   constant BLK_BITS : integer := 8*ICACHE_BLOCK_SIZE;      -- Total number of bits in a Block
   constant BURST_SIZE : integer := BLK_BITS/XLEN;    -- Number of transfers to load 1 Block
   constant BURST_BITS : integer := integer(log2(real(BURST_SIZE)));
@@ -383,7 +383,7 @@ begin
   padr_dly_idx <= mem_padr_dly(BLK_OFF_BITS+IDX_BITS-1 downto BLK_OFF_BITS);
 
   -- extract core_tag from physical address
-  core_tag <= mem_padr_i(XLEN-1 downto XLEN-TAG_BITS);
+  core_tag <= mem_padr_i(PLEN-1 downto PLEN-TAG_BITS);
 
   -- hold core_tag during filling. Prevents new mem_req (during fill) to mess up the 'tag' value
   p_hold_core_tag : process (clk_i)

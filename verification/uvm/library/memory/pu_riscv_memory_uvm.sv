@@ -197,9 +197,9 @@ package pu_riscv_memory_uvm_pkg;
         send_cycle(1, 0, 1, 0, 0, 1023, 1023, 0, 0);
         send_cycle(1, 0, 1, 1, 0, 1023, 1023, '1, {8{8'hA5}});
         send_cycle(1, 0, 1, 0, 0, 1023, 1023, 0, 0);
-        send_cycle(1, 0, 1, 1, 0, is_dual ? 1023 : 0, 0, 1, {8{8'h3C}});
+        send_cycle(1, 0, 1, 1, 0, 0, 0, 1, {8{8'h3C}});
         send_cycle(1, 0, 1, 0, 0, 0, 0, 0, 0);
-        send_cycle(1, 0, 1, 1, 0, is_dual ? 1023 : 0, 0, 0, 0);
+        send_cycle(1, 0, 1, 1, 0, 0, 0, 0, 0);
         send_cycle(1, 0, 1, 0, 0, 0, 0, 0, 0);
         send_cycle(1, 0, 1, 0, 0, 1023, 1023, 0, 0);
       end
@@ -352,9 +352,9 @@ package pu_riscv_memory_uvm_pkg;
 
     // Only the dual-port wrapper forwards data on same-address writes.
     function void check_ram(input memory_sample item);  // Observation from the memory monitor.
-      if (item.push && forward_data && item.write_addr == item.read_addr) begin
-        check_data(item, item.payload);
-      end else if (written[item.read_addr]) begin
+      bit collision;
+      collision = item.push && forward_data && item.write_addr == item.read_addr;
+      if (!collision && written[item.read_addr]) begin
         check_data(item, reference[item.read_addr]);
       end
       if (item.push) begin
@@ -364,6 +364,9 @@ package pu_riscv_memory_uvm_pkg;
           end
         end
         written[item.write_addr] = 1;
+        if (collision) begin
+          check_data(item, reference[item.read_addr]);
+        end
       end
     endfunction
 

@@ -287,6 +287,7 @@ begin
     -- The monitor must supply exactly one value for every oracle entry.
     variable observed : expected_array_t(1 to 19);
     variable count    : natural                   := 0;
+    variable privilege_checks : natural := 0;
 
     ----------------------------------------------------------------------------
     -- Procedures
@@ -300,6 +301,251 @@ begin
       clk <= '0';
       wait for 1 ns;
     end procedure tick;
+
+    -- The machine initial state and clock drive are shared by all cases.
+    -- Reset each source as well as the pipeline so pending events cannot leak.
+    procedure reset_privilege is
+    begin
+      rstn <= '0';
+      wb_bubble <= '1';
+      wb_exception <= (others => '0');
+      id_bubble <= '1';
+      id_stall <= '0';
+      id_instr <= (others => '0');
+      bu_flush <= '0';
+      ext_int <= (others => '0');
+      ext_sint <= '0';
+      ext_tint <= '0';
+      ext_nmi <= '0';
+      ex_csr_we <= '0';
+      du_we_csr <= '0';
+      du_stall <= '0';
+      tick;
+      rstn <= '1';
+      tick;
+      assert st_prv = "11" and st_flush = '0' and st_interrupt = '0'
+        report "Machine mode did not resume after reset" severity failure;
+    end procedure reset_privilege;
+
+    -- Commit a single execution-side CSR update at the next rising edge.
+    procedure write_csr (
+      -- Target CSR and unsigned write data.
+      constant ADDRESS : in std_logic_vector(11 downto 0);
+      constant VALUE   : in natural
+    ) is
+    begin
+      ex_csr_reg <= ADDRESS;
+      ex_csr_wval <= std_logic_vector(to_unsigned(VALUE, XLEN));
+      ex_csr_we <= '1';
+      tick;
+      ex_csr_we <= '0';
+    end procedure write_csr;
+
+    -- Compare all bits by default. A mask selects architectural fields only
+    -- when the other bits depend on XLEN or unrelated privilege settings.
+    procedure check_csr (
+      -- CSR index, expected payload, significant bits and interrupt flag.
+      constant ADDRESS : in std_logic_vector(11 downto 0);
+      constant VALUE   : in natural;
+      constant MASK    : in std_logic_vector(XLEN-1 downto 0) := (others => '1');
+      constant IRQ     : in boolean := false
+    ) is
+      -- Extend the expected payload to the architectural width.
+      variable expected : std_logic_vector(XLEN-1 downto 0) := std_logic_vector(to_unsigned(VALUE, XLEN));
+    begin
+      if IRQ then
+        expected(XLEN-1) := '1';
+      end if;
+      ex_csr_reg <= ADDRESS;
+      wait for 1 ns;
+      assert not is_x(st_csr_rval) and (st_csr_rval and MASK) = expected
+        report "CSR " & to_hstring(ADDRESS) & " expected " & to_hstring(expected) &
+               " observed " & to_hstring(st_csr_rval) & " mask " & to_hstring(MASK) severity failure;
+      privilege_checks := privilege_checks + 1;
+    end procedure check_csr;
+
+    -- Check both the privilege transition and its visible redirect.
+    procedure check_redirect (
+      -- Expected trap privilege, destination and interrupt indication.
+      constant MODE_CODE : in std_logic_vector(1 downto 0);
+      constant TARGET_PC : in natural;
+      constant INTERRUPT : in std_logic
+    ) is
+    begin
+      assert st_prv = MODE_CODE and st_flush = '1' and st_interrupt = INTERRUPT and
+             st_nxt_pc = std_logic_vector(to_unsigned(TARGET_PC, XLEN))
+        report "Incorrect privilege transition at target " & integer'image(TARGET_PC) severity failure;
+      privilege_checks := privilege_checks + 1;
+    end procedure check_redirect;
+
+    -- PRV-M03. Verify independent CY and IR inhibition and explicit updates
+    -- while both automatic increments are frozen.
+    procedure check_counter_control is
+    begin
+      reset_privilege;
+      check_csr(x"F15", 0);
+      if XLEN = 32 then
+        write_csr(x"310", 16#FFFF#);
+        check_csr(x"310", 0);
+        write_csr(x"31A", 16#FFFF#);
+        check_csr(x"31A", 0);
+      end if;
+      write_csr(x"320", 16#FFFF#);
+      check_csr(x"320", 5);
+      write_csr(x"B00", 11);
+      write_csr(x"B02", 17);
+      wb_instr <= x"0000000000000013";
+      wb_bubble <= '0';
+      tick;
+      tick;
+      check_csr(x"B00", 11);
+      check_csr(x"B02", 17);
+      wb_bubble <= '1';
+      write_csr(x"320", 4);
+      wb_bubble <= '0';
+      tick;
+      check_csr(x"B00", 12);
+      check_csr(x"B02", 17);
+      wb_bubble <= '1';
+      write_csr(x"320", 1);
+      wb_bubble <= '0';
+      tick;
+      check_csr(x"B00", 13);
+      check_csr(x"B02", 18);
+    end procedure check_counter_control;
+
+    -- PRV-A01, PRV-A03, PRV-A04 and PRV-A05. Check alias visibility,
+    -- execution privilege and the independent halted debug write address.
+    procedure check_csr_guards is
+    begin
+      reset_privilege;
+      write_csr(x"302", 16#FFFF#);
+      check_csr(x"302", 16#B3FF#);
+      write_csr(x"303", 16#222#);
+      check_csr(x"103", 0);
+      write_csr(x"300", 16#202000#);
+      assert st_tw = '1' report "TW was not stored" severity failure;
+      write_csr(x"30A", 16#80#);
+      write_csr(x"10A", 16#80#);
+      write_csr(x"003", 16#63#);
+      check_csr(x"001", 3);
+      check_csr(x"002", 3);
+      ex_csr_reg <= x"30A";
+      du_addr <= x"003";
+      du_dato <= std_logic_vector(to_unsigned(4, XLEN));
+      du_stall <= '1';
+      du_we_csr <= '1';
+      tick;
+      du_stall <= '0';
+      du_we_csr <= '0';
+      check_csr(x"003", 4);
+      check_csr(x"30A", 16#80#);
+      write_csr(x"341", 16#400#);
+      id_instr <= x"0000000030200073";
+      id_bubble <= '0';
+      tick;
+      check_redirect("00", 16#400#, '0');
+      id_bubble <= '1';
+      write_csr(x"30A", 0);
+      write_csr(x"10A", 0);
+      check_csr(x"30A", 16#80#);
+      check_csr(x"10A", 16#80#);
+      write_csr(x"320", 5);
+      check_csr(x"320", 0);
+    end procedure check_csr_guards;
+
+    -- PRV-C01 and PRV-C03. A stale decode PC, a wrong-path PC and a stalled
+    -- PC must not be captured. MEI beats MSI and MTI at the first valid PC.
+    procedure check_interrupt_boundary is
+    begin
+      reset_privilege;
+      write_csr(x"300", 16#20008#);
+      write_csr(x"304", 16#888#);
+      write_csr(x"7A5", 8);
+      ext_int(3) <= '1';
+      ext_sint <= '1';
+      ext_tint <= '1';
+      id_pc <= std_logic_vector(to_unsigned(16#304#, XLEN));
+      tick;
+      tick;
+      assert st_interrupt = '0' and st_flush = '0' report "Interrupt taken on a bubble" severity failure;
+      id_bubble <= '0';
+      bu_flush <= '1';
+      bu_nxt_pc <= std_logic_vector(to_unsigned(16#480#, XLEN));
+      tick;
+      assert st_interrupt = '0' and st_flush = '0' report "Interrupt taken on wrong path" severity failure;
+      bu_flush <= '0';
+      id_stall <= '1';
+      id_pc <= std_logic_vector(to_unsigned(16#480#, XLEN));
+      tick;
+      assert st_interrupt = '0' and st_flush = '0' report "Interrupt taken during stall" severity failure;
+      id_stall <= '0';
+      id_instr <= x"0000000030200073";
+      tick;
+      check_redirect("11", 16#1C0#, '1');
+      check_csr(x"341", 16#480#);
+      check_csr(x"342", 11, IRQ => true);
+      check_csr(x"300", 16#21880#, std_logic_vector(to_unsigned(16#21888#, XLEN)));
+      check_csr(x"7A5", 16#80#);
+    end procedure check_interrupt_boundary;
+
+    -- PRV-A06 and PRV-A07. An address trigger preempts a fetch page fault.
+    -- Machine trap entry masks MTE, and the matching return restores it.
+    procedure check_trigger_stack is
+    begin
+      reset_privilege;
+      write_csr(x"7A5", 8);
+      check_csr(x"7A5", 8);
+      wb_pc <= std_logic_vector(to_unsigned(16#644#, XLEN));
+      wb_exception <= x"1008";
+      tick;
+      wb_exception <= (others => '0');
+      check_redirect("11", 16#1C0#, '0');
+      check_csr(x"342", 3);
+      check_csr(x"7A5", 16#80#);
+      -- The trap redirect inserts a bubble before its handler reaches ID.
+      tick;
+      id_instr <= x"0000000030200073";
+      id_bubble <= '0';
+      tick;
+      check_redirect("11", 16#644#, '0');
+      check_csr(x"7A5", 8, std_logic_vector(to_unsigned(8, XLEN)));
+    end procedure check_trigger_stack;
+
+    -- PRV-C01 through PRV-C03. The earlier WB fault wins over a simultaneous
+    -- NMI and xRET. Retain the NMI until a valid instruction reaches decode.
+    procedure check_nmi_collision is
+    begin
+      reset_privilege;
+      write_csr(x"300", 16#20008#);
+      write_csr(x"302", 16#8000#);
+      wb_exception <= x"8000";
+      wb_pc <= std_logic_vector(to_unsigned(16#740#, XLEN));
+      ext_nmi <= '1';
+      id_bubble <= '0';
+      id_instr <= x"0000000030200073";
+      tick;
+      check_redirect("11", 16#1C0#, '0');
+      check_csr(x"342", 15);
+      check_csr(x"341", 16#740#);
+      check_csr(x"300", 16#21880#, std_logic_vector(to_unsigned(16#21888#, XLEN)));
+      ext_nmi <= '0';
+      wb_exception <= (others => '0');
+      id_bubble <= '1';
+      tick;
+      assert st_interrupt = '0' and st_flush = '0' report "NMI consumed an invalid PC" severity failure;
+      id_bubble <= '0';
+      id_pc <= std_logic_vector(to_unsigned(16#1C0#, XLEN));
+      id_instr <= x"0000000010200073";
+      tick;
+      check_redirect("11", 16#1FC#, '1');
+      check_csr(x"342", 0, IRQ => true);
+      check_csr(x"341", 16#1C0#);
+      check_csr(x"300", 16#21800#, std_logic_vector(to_unsigned(16#21888#, XLEN)));
+      id_instr <= x"0000000000000013";
+      tick;
+      assert st_interrupt = '0' and st_flush = '0' report "Duplicate NMI entry" severity failure;
+    end procedure check_nmi_collision;
 
     -- Apply directed transactions and capture responses after settling.
     procedure exercise is
@@ -393,7 +639,14 @@ begin
     else
       check_sequence(expected_rv64, observed, count);
     end if;
-    report "PROCEDURES state checks=" & natural'image(count);
+    check_counter_control;
+    check_csr_guards;
+    check_interrupt_boundary;
+    check_trigger_stack;
+    check_nmi_collision;
+    assert privilege_checks = 37 + 2 * boolean'pos(XLEN = 32)
+      report "Incomplete privilege state coverage " & natural'image(privilege_checks) severity failure;
+    report "PROCEDURES state checks=" & natural'image(count + privilege_checks);
     report "* PASSED 1";
     std.env.finish;
     wait;

@@ -125,7 +125,7 @@ module pu_riscv_pmachk_unit_testbench #(
   // Completion requires the full directed test, including the last comparison.
   initial begin : p_test
     run_scenarios();
-    if (samples != 15) begin
+    if (samples != 25) begin
       $fatal(1, "Incomplete pmachk sequence");
     end
     $display("TASKS pmachk checks=%0d", samples);

@@ -190,7 +190,8 @@ entity pu_riscv_dmem_ctrl_unit_dut is
     biu_adro_i       : in  std_logic_vector(PLEN-1 downto 0);
     biu_q_i          : in  std_logic_vector(XLEN-1 downto 0);
     biu_ack_i        : in  std_logic;
-    biu_err_i        : in  std_logic;
+    vm_context_i : in  std_logic_vector(XLEN+4 downto 0);
+    biu_err_i : in  std_logic;
     mem_q_o          : out std_logic_vector(XLEN-1 downto 0);
     mem_ack_o        : out std_logic;
     mem_err_o        : out std_logic;

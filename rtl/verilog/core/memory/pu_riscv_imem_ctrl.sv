@@ -501,7 +501,7 @@ module pu_riscv_imem_ctrl #(
       // Instantiate Data Cache Core
       pu_riscv_icache_core #(
         .XLEN(XLEN),
-        .PLEN(XLEN),
+        .PLEN(PLEN),
 
         .PARCEL_SIZE(PARCEL_SIZE),
 
@@ -563,29 +563,21 @@ module pu_riscv_imem_ctrl #(
       assign cache_err       = 1'b0;
     end
 
-    // Instantiate TCM block
-    if (ITCM_SIZE <= 0) begin : gen_no_tcm  // Route accesses without tightly coupled memory.
-      // No TCM
-      assign tcm_q   = 'h0;
-      assign tcm_ack = 1'b0;
-    end
+    // No local TCM exists. Keep the optional response inactive and route
+    // TCM attributes to the external interface, as for the zero-size profile.
+    assign tcm_q          = '0;
+    assign tcm_ack        = 1'b0;
+    assign ext_access_req = is_ext_access | is_tcm_access | ((ICACHE_SIZE <= 0) & is_cache_access);
 
-    // Instantiate EXT block
-    if (ICACHE_SIZE > 0) begin : gen_cached_routing
-      // Include the tightly coupled memory path.
-      if (ITCM_SIZE > 0) begin : gen_with_tcm
-        assign ext_access_req = is_ext_access;
-      end else begin : gen_without_tcm  // Disable tightly coupled memory routing.
-        assign ext_access_req = is_ext_access | is_tcm_access;
-      end
-    end else begin : gen_uncached_routing  // Forward requests directly to the external interface.
-      // Include the tightly coupled memory path.
-      if (ITCM_SIZE > 0) begin : gen_with_tcm
-        assign ext_access_req = is_ext_access | is_cache_access;
-      end else begin : gen_without_tcm  // Disable tightly coupled memory routing.
-        assign ext_access_req = is_ext_access | is_cache_access | is_tcm_access;
+`ifndef SYNTHESIS
+    // Reject a nonzero TCM configuration instead of exposing a floating memory response.
+    if (ITCM_SIZE != 0) begin : gen_unsupported_tcm
+      // Report the unsupported configuration at simulation startup.
+      initial begin : p_reject_tcm
+        $fatal(1, "ITCM_SIZE must be zero. TCM is not implemented.");
       end
     end
+`endif
 
     // Route uncached accesses to the external data interface.
     pu_riscv_dext #(
@@ -653,6 +645,7 @@ module pu_riscv_imem_ctrl #(
   endgenerate
 
   // Hookup BIU mux
+  // Arbitrate cache and uncached requests onto a single physical bus.
   pu_riscv_mux #(
     .XLEN (XLEN),
     .PLEN (PLEN),

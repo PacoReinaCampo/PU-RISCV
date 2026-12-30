@@ -73,6 +73,7 @@ task automatic run_scenarios;
   biu_q_i       = '0;
   biu_ack_i     = '0;
   biu_err_i     = '0;
+  vm_context_i  = '0;
   tick();
   tick();
   rst_ni = 1;
@@ -123,4 +124,59 @@ task automatic run_scenarios;
   flush_i = 1'b1;
   tick();
   check_value(parcel_valid_o, 1'b0);
+  stall_i = 1'b0;
+  flush_i = 1'b0;
+
+  // Enable Sv32 or Sv39 with root page 2 and a readable 32 KiB TOR region.
+  pma_cfg_i[0]    = 'h1e01;
+  pma_adr_i[0]    = 'h2000;
+  st_pmpcfg_i[0]  = 'hf;
+  st_pmpaddr_i[0] = 'h2000;
+
+  // A supervisor fetch must issue a PTE read, not an instruction read.
+  st_prv_i      = 'h1;
+  vm_context_i  = {1'b1, {XLEN - 9{1'b0}}, 13'h40};
+  nxt_pc_i      = 'h180;
+  dcflush_rdy_i = 1'b1;
+  tick();
+  dcflush_rdy_i = 1'b0;
+  #1;
+  check_value(biu_stb_o, 64'h1);
+  check_value(biu_adri_o, 64'h2000);
+  check_value(biu_size_o, (XLEN == 32 ? 2 : 3));
+  check_value(biu_we_o, 64'h0);
+  check_value(biu_prot_o, 64'h3);
+  biu_stb_ack_i = 1'b1;
+  tick();
+  biu_stb_ack_i = 1'b0;
+
+  // An invalid root PTE produces a page fault without a final bus access.
+  biu_q_i   = '0;
+  biu_ack_i = 1'b1;
+  tick();
+  biu_ack_i = 1'b0;
+  #1;
+  tick();
+  check_value(page_fault_o, 64'h1);
+  check_value(err_o, 64'h0);
+  check_value(parcel_valid_o[1:0], 64'h3);
+  check_value(parcel_pc_o, 64'h180);
+  check_value(biu_stb_o, 64'h0);
+  tick();
+  check_value(parcel_valid_o, 64'h0);
+
+  // Move the root above both protection limits. The walker must not issue a read.
+  vm_context_i  = {1'b1, {XLEN - 9{1'b0}}, 13'h200};
+  dcflush_rdy_i = 1'b1;
+  tick();
+  dcflush_rdy_i = 1'b0;
+  #1;
+  check_value(biu_stb_o, 64'h0);
+  tick();
+  tick();
+  check_value(page_fault_o, 64'h0);
+  check_value(err_o, 64'h1);
+  check_value(parcel_valid_o[1:0], 64'h3);
+  check_value(parcel_pc_o, 64'h180);
+  check_value(biu_stb_o, 64'h0);
 endtask

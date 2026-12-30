@@ -67,6 +67,7 @@ architecture vhdl_target of pu_riscv_if_unit_dut is
         if_parcel_pc         : in  std_logic_vector(XLEN-1 downto 0);
         if_parcel_valid      : in  std_logic_vector(PARCEL_SIZE/16-1 downto 0);
         if_parcel_misaligned : in  std_logic;
+        if_parcel_error : in  std_logic;
         if_parcel_page_fault : in  std_logic;
         if_instr             : out std_logic_vector(ILEN-1 downto 0);
         if_bubble            : out std_logic;
@@ -107,6 +108,7 @@ begin
         if_parcel_pc         => if_parcel_pc,
         if_parcel_valid      => if_parcel_valid,
         if_parcel_misaligned => if_parcel_misaligned,
+        if_parcel_error => '0',
         if_parcel_page_fault => if_parcel_page_fault,
         if_instr             => if_instr,
         if_bubble            => if_bubble,

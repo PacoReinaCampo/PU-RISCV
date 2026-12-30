@@ -228,7 +228,7 @@ architecture rtl of pu_riscv_imem_ctrl is
 
       -- CPU side
       vreq_i : in std_logic;                               -- Request from CPU
-      vadr_i : in std_logic_vector(XLEN - 1 downto 0);     -- Virtual Memory Address
+      vadr_i : in std_logic_vector(PLEN - 1 downto 0);     -- Translated physical address from the page walker
       vsize_i : in std_logic_vector(2 downto 0);
       vlock_i : in std_logic;
       vprot_i : in std_logic_vector(2 downto 0);
@@ -382,7 +382,7 @@ architecture rtl of pu_riscv_imem_ctrl is
 
       -- CPU side
       mem_req_i     : in  std_logic;
-      mem_adr_i     : in  std_logic_vector(XLEN - 1 downto 0);
+      mem_adr_i     : in  std_logic_vector(PLEN - 1 downto 0);
       mem_size_i    : in  std_logic_vector(2 downto 0);
       mem_type_i    : in  std_logic_vector(2 downto 0);
       mem_lock_i    : in  std_logic;
@@ -617,7 +617,6 @@ architecture rtl of pu_riscv_imem_ctrl is
   signal raw_req            : std_logic;
   signal raw_data           : std_logic_vector(2*XLEN+4 downto 0);
   signal translated_data    : std_logic_vector(2*XLEN+4 downto 0);
-  signal mmu_input          : std_logic_vector(XLEN-1 downto 0);
   signal walk_clear         : std_logic;
   signal walk_pointer       : std_logic_vector(PLEN-1 downto 0);
   signal walk_data          : std_logic_vector(XLEN-1 downto 0);
@@ -707,7 +706,6 @@ begin
   access_mode <= st_prv_i;
 
   -- Software manages the accessed and dirty bits through page faults.
-  mmu_input <= std_logic_vector(resize(unsigned(translated_address),XLEN));
   biu_adri(2) <= walk_pointer;
   walk_data <= biu_q(2);
   walk_clear <= flush_i;
@@ -825,7 +823,7 @@ begin
       clr_i  => flush_i,
 
       vreq_i  => buf_req,
-      vadr_i  => mmu_input,
+      vadr_i  => translated_address,
       vsize_i => buf_size,
       vlock_i => buf_lock,
       vprot_i => buf_prot,
@@ -967,28 +965,13 @@ begin
     cache_err <= '0';
   end generate gen_instruction_cache;
 
-  -- Instantiate TCM block
-
-  gen_no_tcm : if gen_tcm_disabled : (ITCM_SIZE <= 0) generate  -- No TCM
-    tcm_q   <= (others => '0');
-    tcm_ack <= '0';
-  end generate gen_no_tcm;
-
-  -- Instantiate EXT block
-
-  gen_external_access : if gen_with_cache : (ICACHE_SIZE > 0) generate
-
-    -- Select the cached routing implementation.
-    gen_cached_routing : if gen_cache_and_tcm : (ITCM_SIZE > 0) generate
-      ext_access_req <= is_ext_access;
-    elsif gen_cache_only : (ITCM_SIZE <= 0) generate
-      ext_access_req <= is_ext_access or is_tcm_access;
-    end generate gen_cached_routing;
-  elsif gen_tcm_only : (ITCM_SIZE > 0) generate
-    ext_access_req <= is_ext_access or is_cache_access;
-  elsif gen_direct_memory : (ICACHE_SIZE <= 0 and ITCM_SIZE <= 0) generate
-    ext_access_req <= is_ext_access or is_cache_access or is_tcm_access;
-  end generate gen_external_access;
+  -- Keep the optional response inactive until a TCM is implemented.
+  a_no_tcm : assert ITCM_SIZE = 0
+    report "ITCM_SIZE must be zero. TCM is not implemented." severity failure;
+  tcm_q <= (others => '0');
+  tcm_ack <= '0';
+  ext_access_req <= is_ext_access or is_tcm_access when ICACHE_SIZE > 0 else
+                    is_ext_access or is_tcm_access or is_cache_access;
 
   -- Connect the dext interface.
   u_dext : pu_riscv_dext

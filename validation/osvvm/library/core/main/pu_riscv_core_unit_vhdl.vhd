@@ -67,7 +67,7 @@ architecture vhdl_target of pu_riscv_core_unit_dut is
         HAS_RVM               : std_logic;
         HAS_RVC               : std_logic;
         IS_RV32E              : std_logic;
-        MULT_LATENCY          : std_logic;
+        MULT_LATENCY          : integer;
         BREAKPOINTS           : integer;
         PMA_CNT               : integer;
         PMP_CNT               : integer;
@@ -99,6 +99,7 @@ architecture vhdl_target of pu_riscv_core_unit_dut is
         if_parcel_pc         : in  std_logic_vector(XLEN-1 downto 0);
         if_parcel_valid      : in  std_logic_vector(PARCEL_SIZE/16-1 downto 0);
         if_parcel_misaligned : in  std_logic;
+        if_parcel_error      : in std_logic;
         if_parcel_page_fault : in  std_logic;
         dmem_adr             : out std_logic_vector(XLEN-1 downto 0);
         dmem_d               : out std_logic_vector(XLEN-1 downto 0);
@@ -182,6 +183,7 @@ begin
         if_parcel_pc         => if_parcel_pc,
         if_parcel_valid      => if_parcel_valid,
         if_parcel_misaligned => if_parcel_misaligned,
+        if_parcel_error      => '0',
         if_parcel_page_fault => if_parcel_page_fault,
         dmem_adr             => dmem_adr,
         dmem_d               => dmem_d,

@@ -55,7 +55,7 @@ entity pu_riscv_core is
     EXCEPTION_SIZE : integer   := 16;
     HAS_USER       : std_logic := '1';
     HAS_SUPER      : std_logic := '1';
-    HAS_HYPER      : std_logic := '1';
+    HAS_HYPER      : std_logic := '0';
     HAS_BPU        : std_logic := '1';
     HAS_FPU        : std_logic := '1';
     HAS_MMU        : std_logic := '1';
@@ -65,7 +65,7 @@ entity pu_riscv_core is
     IS_RV32E       : std_logic := '0';
 
     -- Execution latency parameters.
-    MULT_LATENCY : std_logic := '1';
+    MULT_LATENCY : integer := 1;
 
     -- Hardware breakpoint capacity.
     BREAKPOINTS : integer := 8;
@@ -90,11 +90,11 @@ entity pu_riscv_core is
     PC_INIT : std_logic_vector(63 downto 0) := X"0000000080000000";
 
     -- Initial exception and interrupt vectors.
-    MNMIVEC_DEFAULT : std_logic_vector(63 downto 0) := X"0000000000000004";
-    MTVEC_DEFAULT   : std_logic_vector(63 downto 0) := X"0000000000000040";
-    HTVEC_DEFAULT   : std_logic_vector(63 downto 0) := X"0000000000000080";
-    STVEC_DEFAULT   : std_logic_vector(63 downto 0) := X"00000000000000C0";
-    UTVEC_DEFAULT   : std_logic_vector(63 downto 0) := X"0000000000000100";
+    MNMIVEC_DEFAULT : std_logic_vector(63 downto 0) := std_logic_vector(unsigned(PC_INIT) - 4);
+    MTVEC_DEFAULT   : std_logic_vector(63 downto 0) := std_logic_vector(unsigned(PC_INIT) - 64);
+    HTVEC_DEFAULT   : std_logic_vector(63 downto 0) := std_logic_vector(unsigned(PC_INIT) - 128);
+    STVEC_DEFAULT   : std_logic_vector(63 downto 0) := std_logic_vector(unsigned(PC_INIT) - 192);
+    UTVEC_DEFAULT   : std_logic_vector(63 downto 0) := std_logic_vector(unsigned(PC_INIT) - 256);
 
     -- Manufacturer identification fields.
     JEDEC_BANK            : integer                      := 10;
@@ -317,7 +317,8 @@ architecture rtl of pu_riscv_core is
       HAS_RVC        : std_logic := '1';
       HAS_RVA        : std_logic := '1';
       HAS_RVM        : std_logic := '1';
-      MULT_LATENCY   : std_logic := '1';
+      HAS_FPU        : std_logic := '1';
+      MULT_LATENCY   : integer := 1;
 
       -- Startup addresses and processor configuration.
       PC_INIT : std_logic_vector(63 downto 0) := X"0000000080000000"
@@ -411,7 +412,10 @@ architecture rtl of pu_riscv_core is
       dmem_err     : in  std_logic                         := '0';
       fp_rm        : in  std_logic_vector(2 downto 0)      := (others => '0');
       fp_flags     : out std_logic_vector(4 downto 0);
-      fp_dirty     : out std_logic
+      fp_dirty     : out std_logic;
+      du_we_frf   : in std_logic := '0';
+      du_faddr    : in std_logic_vector(4 downto 0) := (others => '0');
+      du_frdata   : out std_logic_vector(XLEN-1 downto 0)
       );
   end component;
 
@@ -521,31 +525,31 @@ architecture rtl of pu_riscv_core is
 
       -- Register file and ISA configuration.
       IS_RV32E : std_logic := '0';
-      HAS_RVN  : std_logic := '1';
+      HAS_RVN  : std_logic := '0';
       HAS_RVC  : std_logic := '1';
       HAS_FPU  : std_logic := '1';
       HAS_MMU  : std_logic := '1';
       HAS_RVM  : std_logic := '1';
       HAS_RVA  : std_logic := '1';
       HAS_RVB  : std_logic := '1';
-      HAS_RVT  : std_logic := '1';
-      HAS_RVP  : std_logic := '1';
-      HAS_EXT  : std_logic := '1';
+      HAS_RVT  : std_logic := '0';
+      HAS_RVP  : std_logic := '0';
+      HAS_EXT  : std_logic := '0';
 
       -- Privilege and instruction set options.
       HAS_USER  : std_logic := '1';
       HAS_SUPER : std_logic := '1';
-      HAS_HYPER : std_logic := '1';
+      HAS_HYPER : std_logic := '0';
 
       -- Startup addresses and processor configuration.
       PC_INIT : std_logic_vector(63 downto 0) := X"0000000080000000";
 
       -- Initial exception and interrupt vectors.
-      MNMIVEC_DEFAULT : std_logic_vector(63 downto 0) := X"0000000000000004";
-      MTVEC_DEFAULT   : std_logic_vector(63 downto 0) := X"0000000000000040";
-      HTVEC_DEFAULT   : std_logic_vector(63 downto 0) := X"0000000000000080";
-      STVEC_DEFAULT   : std_logic_vector(63 downto 0) := X"00000000000000C0";
-      UTVEC_DEFAULT   : std_logic_vector(63 downto 0) := X"0000000000000100";
+      MNMIVEC_DEFAULT : std_logic_vector(63 downto 0) := std_logic_vector(unsigned(PC_INIT) - 4);
+      MTVEC_DEFAULT   : std_logic_vector(63 downto 0) := std_logic_vector(unsigned(PC_INIT) - 64);
+      HTVEC_DEFAULT   : std_logic_vector(63 downto 0) := std_logic_vector(unsigned(PC_INIT) - 128);
+      STVEC_DEFAULT   : std_logic_vector(63 downto 0) := std_logic_vector(unsigned(PC_INIT) - 192);
+      UTVEC_DEFAULT   : std_logic_vector(63 downto 0) := std_logic_vector(unsigned(PC_INIT) - 256);
 
       -- Manufacturer identification fields.
       JEDEC_BANK            : integer                      := 10;
@@ -614,7 +618,9 @@ architecture rtl of pu_riscv_core is
       vm_context_o  : out std_logic_vector(XLEN+4 downto 0) := (others => '0');
       fp_flags      : in  std_logic_vector(4 downto 0)      := (others => '0');
       fp_dirty      : in  std_logic                         := '0';
-      fp_control    : out std_logic_vector(4 downto 0)
+      fp_control    : out std_logic_vector(4 downto 0);
+      irq_hold : out std_logic;
+      trigger_enable : out std_logic
       );
   end component;
 
@@ -878,6 +884,7 @@ architecture rtl of pu_riscv_core is
   -- Debug
   -- Debug register file access.
   signal du_we_rf      : std_logic;
+  signal du_dati_frf : std_logic_vector(XLEN-1 downto 0);
   signal du_we_frf     : std_logic;
   signal du_we_csr     : std_logic;
   signal du_we_pc      : std_logic;
@@ -897,7 +904,14 @@ architecture rtl of pu_riscv_core is
   -- A single M-mode address-match trigger with TSELECT fixed to zero.
   signal trigger_address      : std_logic_vector(XLEN-1 downto 0);
   signal trigger_config       : std_logic_vector(XLEN-1 downto 0);
-  signal trigger_control      : std_logic_vector(XLEN-1 downto 0);
+  signal trigger_enable : std_logic;
+  signal irq_hold : std_logic;
+  signal older_busy : std_logic;
+  signal fetch_hold : std_logic;
+  signal issue_bubble : std_logic;
+  signal restart_pc : std_logic_vector(XLEN-1 downto 0);
+  signal state_instruction : std_logic_vector(ILEN-1 downto 0);
+  signal atomic_rmw : boolean;
   signal state_value          : std_logic_vector(XLEN-1 downto 0);
   signal committing_exception : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
   signal fetch_exception      : std_logic_vector(EXCEPTION_SIZE-1 downto 0);
@@ -912,20 +926,26 @@ begin
   ------------------------------------------------------------------------------
   -- An older writeback trap supersedes any speculative memory exception.
   committing_exception <= mem_exception when (or wb_exception) = '0' else (others => '0');
-  trigger_active <= st_prv_sgn = PRV_M and trigger_control(3) = '1' and trigger_config(6) = '1';
-  fetch_match <= trigger_active and trigger_config(2) = '1' and if_bubble = '0' and
-                 if_pc = trigger_address and (or fetch_exception) = '0';
+  -- Let older requests retire before changing privilege. Hold the next unissued PC.
+  older_busy <= ex_stall or wb_stall or not ex_bubble or not mem_bubble or not wb_bubble or
+                memory_request or (or id_exception) or (or ex_exception) or (or mem_exception) or (or wb_exception);
+  fetch_hold <= irq_hold and not if_bubble and not bu_flush;
+  issue_bubble <= id_bubble or (irq_hold and not older_busy);
+  restart_pc <= if_pc when id_bubble = '1' else id_pc;
+  state_instruction <= (others => '0') when id_bubble = '1' else id_instr;
+  trigger_active <= st_prv_sgn = PRV_M and trigger_enable = '1' and trigger_config(6) = '1';
+  fetch_match <= trigger_active and trigger_config(2) = '1' and if_bubble = '0' and if_pc = trigger_address;
+  -- Check integer, FP, atomic and block-zero transfers before issuing a bus request.
+  atomic_rmw <= ex_instr(6 downto 0) = "0101111" and ex_instr(31 downto 27) /= "00010" and ex_instr(31 downto 27) /= "00011";
   data_match <= trigger_active and memory_request = '1' and dmem_adr_sgn = trigger_address and
-                ((dmem_we = '1' and trigger_config(1) = '1') or (dmem_we = '0' and trigger_config(0) = '1')) and
-                (ex_instr(6 downto 0) = "0000011" or ex_instr(6 downto 0) = "0100011");
+                (((dmem_we = '1' or atomic_rmw) and trigger_config(1) = '1') or (dmem_we = '0' and trigger_config(0) = '1'));
   if_exception <= (CAUSE_BREAKPOINT => '1', others => '0') when fetch_match else fetch_exception;
   ex_exception <= (CAUSE_BREAKPOINT => '1', others => '0') when data_match else execute_exception;
   dmem_req <= '0' when data_match else memory_request;
   st_csr_rval <= state_value when du_stall = '1' else
                  (others => '0') when ex_csr_reg = TSELECT else
                  trigger_config when ex_csr_reg = TDATA1 else
-                 trigger_address when ex_csr_reg = TDATA2 else
-                 trigger_control when ex_csr_reg = X"7A5" else state_value;
+                 trigger_address when ex_csr_reg = TDATA2 else state_value;
 
   -- Suppress matching transfers before they can modify memory.
   p_address_trigger : process (clk,rstn)
@@ -933,7 +953,6 @@ begin
     if rstn = '0' then
       trigger_address <= (others => '0');
       trigger_config <= (others => '0');
-      trigger_control <= (others => '0');
     elsif rising_edge(clk) then
       if ex_csr_we = '1' and st_prv_sgn = PRV_M then
         case ex_csr_reg is
@@ -944,16 +963,15 @@ begin
               trigger_config <= (others => '0');
             end if;
           when TDATA2 => trigger_address <= ex_csr_wval;
-          when X"7A5" => trigger_control <= ex_csr_wval and std_logic_vector(to_unsigned(8,XLEN));
           when others => null;
         end case;
       end if;
     end if;
   end process p_address_trigger;
   -- Adapt each protection address to the physical address bus width.
-  g_pmp_width : for i in pmpaddr'range generate
+  gen_pmp_width : for i in pmpaddr'range generate
     st_pmpaddr(i) <= std_logic_vector(resize(unsigned(pmpaddr(i)), PLEN));
-  end generate g_pmp_width;
+  end generate gen_pmp_width;
 
   --  * Instruction Fetch
   --  *
@@ -973,7 +991,7 @@ begin
     port map (
       rstn                 => rstn,
       clk                  => clk,
-      id_stall             => id_stall,
+      id_stall             => id_stall or fetch_hold,
       if_stall_nxt_pc      => if_stall_nxt_pc,
       if_parcel            => if_parcel,
       if_parcel_pc         => if_parcel_pc,
@@ -1027,7 +1045,7 @@ begin
       if_bp_predict => if_bp_predict,
       id_bp_predict => id_bp_predict,
       if_instr      => if_instr,
-      if_bubble     => if_bubble,
+      if_bubble     => if_bubble or irq_hold,
       id_instr      => id_instr,
       id_bubble     => id_bubble,
       ex_instr      => ex_instr,
@@ -1078,6 +1096,7 @@ begin
       HAS_RVA        => HAS_RVA,
       HAS_RVM        => HAS_RVM,
       MULT_LATENCY   => MULT_LATENCY,
+      HAS_FPU => HAS_FPU,
 
       PC_INIT => PC_INIT
       )
@@ -1096,7 +1115,7 @@ begin
       bu_bp_history => bu_bp_history,
       bu_bp_btaken  => bu_bp_btaken,
       bu_bp_update  => bu_bp_update,
-      id_bubble     => id_bubble,
+      id_bubble     => issue_bubble,
       id_instr      => id_instr,
       ex_bubble     => ex_bubble,
       ex_instr      => ex_instr,
@@ -1140,7 +1159,11 @@ begin
       fp_rm           => fp_control(2 downto 0),
       fp_flags        => fp_flags,
       fp_dirty        => fp_dirty,
-      dmem_err        => dmem_err,
+      du_we_frf => du_we_frf,
+      du_faddr => du_addr(4 downto 0),
+      du_frdata => du_dati_frf,
+      -- Release the LSU on a suppressed beat without waiting for a bus response.
+      dmem_err        => dmem_err or to_stdlogic(data_match),
       du_stall        => du_stall,
       du_stall_dly    => du_stall_dly,
       du_flush        => du_flush,
@@ -1261,10 +1284,12 @@ begin
       rstn => rstn,
       clk  => clk,
 
-      id_pc     => id_pc,
-      id_bubble => id_bubble,
-      id_instr  => id_instr,
-      id_stall  => id_stall,
+      id_pc     => restart_pc,
+      id_bubble => id_bubble and if_bubble,
+      id_instr  => state_instruction,
+      id_stall  => older_busy,
+      irq_hold => irq_hold,
+      trigger_enable => trigger_enable,
 
       bu_flush  => bu_flush,
       bu_nxt_pc => bu_nxt_pc,
@@ -1413,7 +1438,7 @@ begin
       du_ie        => du_ie,
       du_dati_rf   => du_dati_rf,
       -- No floating register debug read port is exposed by this implementation.
-      du_dati_frf   => (others => '0'),
+      du_dati_frf   => du_dati_frf,
       st_csr_rval   => st_csr_rval,
       if_pc         => if_pc,
       id_pc         => id_pc,

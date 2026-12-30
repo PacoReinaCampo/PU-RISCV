@@ -67,21 +67,22 @@ package pu_riscv_vhdl_pkg is
   constant MEM_LATENCY : std_logic := '1';
   constant HAS_USER    : std_logic := '1';
   constant HAS_SUPER   : std_logic := '1';
-  constant HAS_HYPER   : std_logic := '1';
+  -- Compatibility switches only. H, N, T, P, custom EXT and RV32E are unsupported.
+  constant HAS_HYPER   : std_logic := '0';
   constant HAS_BPU     : std_logic := '1';
   constant HAS_FPU     : std_logic := '1';
   constant HAS_MMU     : std_logic := '1';
   constant HAS_RVM     : std_logic := '1';
   constant HAS_RVA     : std_logic := '1';
   constant HAS_RVC     : std_logic := '1';
-  constant HAS_RVN     : std_logic := '1';
+  constant HAS_RVN     : std_logic := '0';
   constant HAS_RVB     : std_logic := '1';
-  constant HAS_RVT     : std_logic := '1';
-  constant HAS_RVP     : std_logic := '1';
-  constant HAS_EXT     : std_logic := '1';
+  constant HAS_RVT     : std_logic := '0';
+  constant HAS_RVP     : std_logic := '0';
+  constant HAS_EXT     : std_logic := '0';
 
   -- Register file and ISA configuration.
-  constant IS_RV32E : std_logic := '1';
+  constant IS_RV32E : std_logic := '0';
 
   -- Execution latency parameters.
   constant MULT_LATENCY : integer := 1;
@@ -123,11 +124,11 @@ package pu_riscv_vhdl_pkg is
   constant AVOID_X : std_logic := '0';
 
   -- Initial exception and interrupt vectors.
-  constant MNMIVEC_DEFAULT : std_logic_vector(XLEN-1 downto 0) := X"0000000000000004";
-  constant MTVEC_DEFAULT   : std_logic_vector(XLEN-1 downto 0) := X"0000000000000040";
-  constant HTVEC_DEFAULT   : std_logic_vector(XLEN-1 downto 0) := X"0000000000000080";
-  constant STVEC_DEFAULT   : std_logic_vector(XLEN-1 downto 0) := X"00000000000000C0";
-  constant UTVEC_DEFAULT   : std_logic_vector(XLEN-1 downto 0) := X"0000000000000100";
+  constant MNMIVEC_DEFAULT : std_logic_vector(XLEN-1 downto 0) := std_logic_vector(unsigned(PC_INIT) - 4);
+  constant MTVEC_DEFAULT   : std_logic_vector(XLEN-1 downto 0) := std_logic_vector(unsigned(PC_INIT) - 64);
+  constant HTVEC_DEFAULT   : std_logic_vector(XLEN-1 downto 0) := std_logic_vector(unsigned(PC_INIT) - 128);
+  constant STVEC_DEFAULT   : std_logic_vector(XLEN-1 downto 0) := std_logic_vector(unsigned(PC_INIT) - 192);
+  constant UTVEC_DEFAULT   : std_logic_vector(XLEN-1 downto 0) := std_logic_vector(unsigned(PC_INIT) - 256);
 
   -- Manufacturer identification fields.
   constant JEDEC_BANK : integer := 10;
@@ -139,7 +140,7 @@ package pu_riscv_vhdl_pkg is
   constant HARTID : integer := 0;
 
   -- Fetch parcel width and instruction buffering.
-  constant PARCEL_SIZE : integer := 64;
+  constant PARCEL_SIZE : integer := 32;
 
   -- AHB address and data widths.
   constant HADDR_SIZE : integer := XLEN;
@@ -254,7 +255,7 @@ package pu_riscv_vhdl_pkg is
   constant SRAI  : std_logic_vector(15 downto 0) := "X010000X10100100";
   constant SRAIW : std_logic_vector(15 downto 0) := "0010000010100110";
   constant SRAX  : std_logic_vector(15 downto 0) := "X010000010101100";
-  constant SRAW  : std_logic_vector(15 downto 0) := "X010000010101110";
+  constant SRAW  : std_logic_vector(15 downto 0) := "0010000010101110";
 
   -- pseudo instructions
   constant SYSTEM : std_logic_vector(15 downto 0) := "0XXXXXXX00011100";   -- excludes RDxxx instructions
@@ -314,7 +315,7 @@ package pu_riscv_vhdl_pkg is
   -- RV32/RV64 M-Extensions instructions
   constant MUL    : std_logic_vector(15 downto 0) := "X000000100001100";
   constant MULH   : std_logic_vector(15 downto 0) := "X000000100101100";
-  constant MULW   : std_logic_vector(15 downto 0) := "X000000100001110";
+  constant MULW   : std_logic_vector(15 downto 0) := "0000000100001110";
   constant MULHSU : std_logic_vector(15 downto 0) := "X000000101001100";
   constant MULHU  : std_logic_vector(15 downto 0) := "X000000101101100";
   constant DIV    : std_logic_vector(15 downto 0) := "X000000110001100";
@@ -427,6 +428,11 @@ package pu_riscv_vhdl_pkg is
   constant MIE     : std_logic_vector(11 downto 0) := X"304";
   constant MNMIVEC : std_logic_vector(11 downto 0) := X"7C0";     -- ROALOGIC NMI Vector
   constant MTVEC      : std_logic_vector(11 downto 0) := X"305";
+  constant MSTATUSH : std_logic_vector(11 downto 0) := X"310";
+  constant MENVCFGH : std_logic_vector(11 downto 0) := X"31A";
+  constant MCOUNTINHIBIT : std_logic_vector(11 downto 0) := X"320";
+  constant MCONFIGPTR : std_logic_vector(11 downto 0) := X"F15";
+  constant TCONTROL : std_logic_vector(11 downto 0) := X"7A5";
   constant MCOUNTEREN : std_logic_vector(11 downto 0) := X"306";
   -- Machine Trap Handling
   constant MSCRATCH : std_logic_vector(11 downto 0) := X"340";
@@ -620,7 +626,7 @@ package pu_riscv_vhdl_pkg is
   constant BP_CTRL_CC_FETCH    : std_logic_vector(2 downto 0) := "000";
   constant BP_CTRL_CC_LD_ADR   : std_logic_vector(2 downto 0) := "001";
   constant BP_CTRL_CC_ST_ADR   : std_logic_vector(2 downto 0) := "010";
-  constant BP_CTRL_CC_LDST_ADR : std_logic_vector(2 downto 0) := "100";
+  constant BP_CTRL_CC_LDST_ADR : std_logic_vector(2 downto 0) := "011";
 
   -- addr         Key  Description
   ---------------------------------------------------------------------------- -

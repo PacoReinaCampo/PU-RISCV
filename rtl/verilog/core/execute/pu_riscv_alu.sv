@@ -141,11 +141,14 @@ module pu_riscv_alu #(
   // Address generation and integer bit manipulation. Shift amounts come from
   // the forwarded register or from the decoded immediate, modulo the operand width.
   bit_operation_t            bit_operation;
+  // Keep the selected bit manipulation result at the architectural width.
   logic           [XLEN-1:0] bit_result;
 
   assign bit_operation = pu_riscv_verilog_pkg::decode_bit_operation(id_instr[31:0], xlen32);
 
+  // Evaluate bit operations using the decoded register or immediate shift amount.
   always @(*) begin : p_bit_result
+    // Temporary masks, products and counters hold the intermediate bit expressions.
     logic   [  XLEN-1:0] one_hot;
     logic   [  XLEN-1:0] word_unsigned;
     logic   [2*XLEN-1:0] product;
@@ -466,7 +469,7 @@ module pu_riscv_alu #(
           alu_r <= sext32($signed(op_a32) >>> shamt32);
         end
         {
-          1'b?, SRAW
+          1'b0, SRAW
         } : begin
           alu_r <= sext32($signed(op_a32) >>> shamt32);
         end
@@ -675,7 +678,7 @@ module pu_riscv_alu #(
           alu_bubble <= id_bubble;
         end
         {
-          1'b?, SRAW
+          1'b0, SRAW
         } : begin
           alu_bubble <= id_bubble;
         end

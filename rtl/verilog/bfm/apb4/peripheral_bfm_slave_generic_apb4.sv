@@ -121,7 +121,7 @@ module peripheral_bfm_slave_generic_apb4 #(
   end
 endmodule
 
-// The original port set uses word addresses, a high-true reset and whole-word writes.
+// The original port set uses word addresses, an active-low reset and whole-word writes.
 module peripheral_design_apb4 #(
   // Address and data widths in bits.
   parameter integer PADDR_SIZE = 64,
@@ -153,7 +153,7 @@ module peripheral_design_apb4 #(
     .MEMORY_DEPTH(32)
   ) u_target (
     .hclk    (pclk),
-    .hreset_n(!presetn),
+    .hreset_n(presetn),
     .psel    (psel),
     .penable (penable),
     .paddr   (address),

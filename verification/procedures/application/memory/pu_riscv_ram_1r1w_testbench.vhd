@@ -126,7 +126,7 @@ begin
   -- Completion requires the full sequence and all response comparisons.
   p_test : process is
   begin
-    exercise_ram(true, true, RTL_VERILOG = 1, clk, rst_n, addr, read_addr, we, be, din, dout);
+    exercise_ram(true, true, false, clk, rst_n, addr, read_addr, we, be, din, dout);
     report "* PASSED 1";
     std.env.finish;
     wait;

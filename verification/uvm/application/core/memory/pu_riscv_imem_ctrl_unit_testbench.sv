@@ -140,6 +140,7 @@ module pu_riscv_imem_ctrl_unit_testbench #(
     .stall_nxt_pc_o(stall_nxt_pc_o),
     .stall_i       (stall_i),
     .flush_i       (flush_i),
+    .vm_context_i  ({(XLEN + 5) {1'b0}}),
     .parcel_pc_o   (parcel_pc_o),
     .parcel_o      (parcel_o),
     .parcel_valid_o(parcel_valid_o),

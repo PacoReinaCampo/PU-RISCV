@@ -121,8 +121,6 @@ architecture rtl of pu_riscv_du is
   ------------------------------------------------------------------------------
   -- Internal debug address selection.
   constant DBG_ADDR_INTERNAL : std_logic_vector(63 downto 0) := "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX0000XXXXXXXXXXXX";
-  constant DBG_ADDR_GPR      : std_logic_vector(63 downto 0) := "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX00010000000XXXXX";
-  constant DBG_ADDR_FPR      : std_logic_vector(63 downto 0) := "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX00010001000XXXXX";
   constant DBG_ADDR_NPC      : std_logic_vector(63 downto 0) := "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX0001001000000000";
   constant DBG_ADDR_PPC      : std_logic_vector(63 downto 0) := "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX0001001000000001";
   constant DBG_ADDR_CSRS     : std_logic_vector(63 downto 0) := "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX0010XXXXXXXXXXXX";
@@ -249,8 +247,8 @@ begin
       du_addr_sgn <= dbg_addr(DU_ADDR_SIZE-1 downto 0);
       du_dato_sgn <= dbg_dati;
 
-      du_we_rf       <= du_we and du_sel_gprs and to_stdlogic(instruction_matches(dbg_addr(DU_ADDR_SIZE-1 downto 0), DBG_GPR));
-      du_we_frf      <= du_we and du_sel_gprs and to_stdlogic(instruction_matches(dbg_addr(DU_ADDR_SIZE-1 downto 0), DBG_FPR));
+      du_we_rf       <= du_we and du_sel_gprs and to_stdlogic(dbg_addr(11 downto 5) = DBG_GPR(11 downto 5));
+      du_we_frf      <= du_we and du_sel_gprs and to_stdlogic(dbg_addr(11 downto 5) = DBG_FPR(11 downto 5));
       du_we_internal <= du_we and du_sel_internal;
       du_we_csr      <= du_we and du_sel_csrs;
       du_we_pc       <= du_we and du_sel_gprs and to_stdlogic(dbg_addr(DU_ADDR_SIZE-1 downto 0) = DBG_NPC);
@@ -315,9 +313,9 @@ begin
     if (rising_edge(clk)) then
       if instruction_matches(dbg_addr, DBG_ADDR_INTERNAL) then
           dbg_dato <= du_internal_regs;
-      elsif instruction_matches(dbg_addr, DBG_ADDR_GPR) then
+      elsif du_sel_gprs = '1' and dbg_addr(11 downto 5) = DBG_GPR(11 downto 5) then
           dbg_dato <= du_dati_rf;
-      elsif instruction_matches(dbg_addr, DBG_ADDR_FPR) then
+      elsif du_sel_gprs = '1' and dbg_addr(11 downto 5) = DBG_FPR(11 downto 5) then
           dbg_dato <= du_dati_frf;
       elsif instruction_matches(dbg_addr, DBG_ADDR_NPC) then
           if (bu_flush = '1') then

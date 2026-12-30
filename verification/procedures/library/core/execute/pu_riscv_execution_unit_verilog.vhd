@@ -126,7 +126,10 @@ architecture verilog_target of pu_riscv_execution_unit_dut is
         dmem_err : in  std_logic;
         fp_rm    : in  std_logic_vector(2 downto 0);
         fp_flags : out std_logic_vector(4 downto 0);
-        fp_dirty : out std_logic
+        fp_dirty : out std_logic;
+        du_we_frf : in std_logic;
+        du_faddr : in std_logic_vector(4 downto 0);
+        du_frdata : out std_logic_vector(XLEN-1 downto 0)
       );
     end component pu_riscv_execution;
 begin
@@ -211,6 +214,9 @@ begin
         dmem_err => '0',
         fp_rm    => "000",
         fp_flags => open,
-        fp_dirty => open
+        fp_dirty => open,
+        du_we_frf => '0',
+        du_faddr => (others => '0'),
+        du_frdata => open
       );
 end architecture verilog_target;

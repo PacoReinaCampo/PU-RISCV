@@ -56,7 +56,7 @@ entity pu_riscv_wb is
     -- Privilege levels and optional processor features.
     HAS_USER  : std_logic := '1';
     HAS_SUPER : std_logic := '1';
-    HAS_HYPER : std_logic := '1';
+    HAS_HYPER : std_logic := '0';
     HAS_BPU   : std_logic := '1';
     HAS_FPU   : std_logic := '1';
     HAS_MMU   : std_logic := '1';
@@ -66,7 +66,7 @@ entity pu_riscv_wb is
     IS_RV32E  : std_logic := '0';
 
     -- Multiplier pipeline configuration.
-    MULT_LATENCY : std_logic := '1';
+    MULT_LATENCY : integer := 1;
 
     BREAKPOINTS : integer := 8;  -- Number of hardware breakpoints
 
@@ -97,11 +97,11 @@ entity pu_riscv_wb is
     PC_INIT : std_logic_vector(63 downto 0) := X"0000000080000000";
 
     -- Initial trap vectors for each privilege level.
-    MNMIVEC_DEFAULT : std_logic_vector(63 downto 0) := X"0000000000000004";
-    MTVEC_DEFAULT   : std_logic_vector(63 downto 0) := X"0000000000000040";
-    HTVEC_DEFAULT   : std_logic_vector(63 downto 0) := X"0000000000000080";
-    STVEC_DEFAULT   : std_logic_vector(63 downto 0) := X"00000000000000C0";
-    UTVEC_DEFAULT   : std_logic_vector(63 downto 0) := X"0000000000000100";
+    MNMIVEC_DEFAULT : std_logic_vector(63 downto 0) := std_logic_vector(unsigned(PC_INIT) - 4);
+    MTVEC_DEFAULT   : std_logic_vector(63 downto 0) := std_logic_vector(unsigned(PC_INIT) - 64);
+    HTVEC_DEFAULT   : std_logic_vector(63 downto 0) := std_logic_vector(unsigned(PC_INIT) - 128);
+    STVEC_DEFAULT   : std_logic_vector(63 downto 0) := std_logic_vector(unsigned(PC_INIT) - 192);
+    UTVEC_DEFAULT   : std_logic_vector(63 downto 0) := std_logic_vector(unsigned(PC_INIT) - 256);
 
     -- Vendor identification fields.
     JEDEC_BANK            : integer                      := 10;
@@ -111,7 +111,7 @@ entity pu_riscv_wb is
     HARTID : integer := 0;
 
     -- Instruction fetch parcel width in bits.
-    PARCEL_SIZE : integer := 64
+    PARCEL_SIZE : integer := 32
   );
   port (
     -- Active-low reset for the bus interface.
@@ -187,7 +187,7 @@ architecture rtl of pu_riscv_wb is
       -- Privilege levels and optional processor features.
       HAS_USER  : std_logic := '1';
       HAS_SUPER : std_logic := '1';
-      HAS_HYPER : std_logic := '1';
+      HAS_HYPER : std_logic := '0';
       HAS_BPU   : std_logic := '1';
       HAS_FPU   : std_logic := '1';
       HAS_MMU   : std_logic := '1';
@@ -197,7 +197,7 @@ architecture rtl of pu_riscv_wb is
       IS_RV32E  : std_logic := '0';
 
       -- Multiplier pipeline configuration.
-      MULT_LATENCY : std_logic := '1';
+      MULT_LATENCY : integer := 1;
 
       -- Hardware breakpoint capacity.
       BREAKPOINTS : integer := 8;
@@ -222,11 +222,11 @@ architecture rtl of pu_riscv_wb is
       PC_INIT : std_logic_vector(63 downto 0) := X"0000000080000000";
 
       -- Initial trap vectors for each privilege level.
-      MNMIVEC_DEFAULT : std_logic_vector(63 downto 0) := X"0000000000000004";
-      MTVEC_DEFAULT   : std_logic_vector(63 downto 0) := X"0000000000000040";
-      HTVEC_DEFAULT   : std_logic_vector(63 downto 0) := X"0000000000000080";
-      STVEC_DEFAULT   : std_logic_vector(63 downto 0) := X"00000000000000C0";
-      UTVEC_DEFAULT   : std_logic_vector(63 downto 0) := X"0000000000000100";
+      MNMIVEC_DEFAULT : std_logic_vector(63 downto 0) := std_logic_vector(unsigned(PC_INIT) - 4);
+      MTVEC_DEFAULT   : std_logic_vector(63 downto 0) := std_logic_vector(unsigned(PC_INIT) - 64);
+      HTVEC_DEFAULT   : std_logic_vector(63 downto 0) := std_logic_vector(unsigned(PC_INIT) - 128);
+      STVEC_DEFAULT   : std_logic_vector(63 downto 0) := std_logic_vector(unsigned(PC_INIT) - 192);
+      UTVEC_DEFAULT   : std_logic_vector(63 downto 0) := std_logic_vector(unsigned(PC_INIT) - 256);
 
       -- Vendor identification fields.
       JEDEC_BANK            : integer                      := 10;

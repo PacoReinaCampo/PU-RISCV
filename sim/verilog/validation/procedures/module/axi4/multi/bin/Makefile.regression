@@ -60,26 +60,30 @@ SWEEP := regression
 endif
 ifneq ($(SWEEP),)
 .DEFAULT_GOAL := regression
-# Enumerate the installed physical images for the requested ISA and width.
+# Enumerate the installed physical and virtual images for the requested ISA and width.
 # A caller can instead supply TEST, TESTS or a custom HEX_FILE for a single run.
 REGRESSION_XLEN ?= $(XLEN)
 REGRESSION_MEM_LATENCY ?= 0 1 3 8
 REGRESSION_ICACHE_SIZE ?= 0 4
 REGRESSION_DCACHE_SIZE ?= 0 4
 REGRESSION_WRITEBUFFER_SIZE ?= 0
-REGRESSION_MULT_LATENCY ?= 3 2 1 $(if $(filter verilog-tasks verilog-classes verilog-uvm,$(RTL_LANG)-$(METHOD)),0)
+REGRESSION_MULT_LATENCY ?= 3 2 1 0
 REGRESSION_LOG_DIR ?= $(or $(TMPDIR),/tmp)/pu-riscv/$(RTL_LANG)/$(TREE)/$(METHOD)/$(LEVEL)/$(BUS)/$(SIM)
-IMAGES := $(basename $(notdir $(wildcard $(ROOT_DIR)/software/tests/hex/*-p-*.hex)))
+# HAS_VM=0 keeps only physical tests for bare-metal targets.
+HAS_VM ?= $(if $(filter 0,$(HAS_MMU)),0,1)
+IMAGE_MODES := p $(if $(filter 1,$(HAS_VM)),v)
+IMAGES := $(basename $(notdir $(foreach m,$(IMAGE_MODES),$(wildcard $(ROOT_DIR)/software/tests/hex/*-$(m)-*.hex))))
+IMAGES += $(basename $(notdir $(wildcard $(ROOT_DIR)/software/baremetal/conformance/rv*mi-p-*.hex)))
 enabled = $(filter 1,$(if $(filter undefined,$(origin HAS_$(1))),$(2),$(HAS_$(1))))
-family = $(if $(call enabled,RV$(1)$(2),$(4)),$(filter rv$(1)u$(3)-p-%,$(IMAGES)))
+family = $(if $(call enabled,RV$(1)$(2),$(4)),$(filter rv$(1)u$(3)-%,$(IMAGES)))
 user = $(if $(call enabled,U$(1),1),$(call family,$(1),I,i,1) $(call family,$(1),M,m,1) \
   $(call family,$(1),A,a,1) $(call family,$(1),C,c,1) $(call family,$(1),ZBA,zba,1) \
   $(call family,$(1),ZBB,zbb,1) $(call family,$(1),ZBC,zbc,1) $(call family,$(1),ZBS,zbs,1) \
-  $(call family,$(1),F,f,0) $(call family,$(1),D,d,0) $(call family,$(1),ZFH,zfh,0))
+  $(if $(call enabled,FPU,1),$(call family,$(1),F,f,1) $(call family,$(1),D,d,1) $(call family,$(1),ZFH,zfh,1)))
 supervisor = $(if $(call enabled,S$(1),1),$(filter rv$(1)si-p-%,$(IMAGES)) \
   $(if $(call enabled,RV$(1)SVNAPOT,0),$(filter rv$(1)ssvnapot-p-%,$(IMAGES))))
 machine = $(if $(call enabled,M$(1),1),$(filter rv$(1)mi-p-%,$(IMAGES)) \
-  $(if $(call enabled,RV$(1)ZICBO,0),$(filter rv$(1)mzicbo-p-%,$(IMAGES))))
+  $(if $(call enabled,RV$(1)ZICBO,1),$(filter rv$(1)mzicbo-p-%,$(IMAGES))))
 selected = $(strip $(call user,$(1)) $(call supervisor,$(1)) $(call machine,$(1)))
 requested := $(strip $(or $(TESTS),$(TEST)))
 tests := $(or $(requested),$(foreach width,$(REGRESSION_XLEN),$(call selected,$(width))))

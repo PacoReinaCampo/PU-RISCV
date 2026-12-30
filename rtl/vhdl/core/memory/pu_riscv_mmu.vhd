@@ -57,7 +57,7 @@ entity pu_riscv_mmu is
 
     -- CPU side
     vreq_i : in std_logic;                           -- Request from CPU
-    vadr_i : in std_logic_vector(XLEN-1 downto 0);   -- Virtual Memory Address
+    vadr_i : in std_logic_vector(PLEN-1 downto 0);   -- Translated physical address from the page walker
     vsize_i : in std_logic_vector(2 downto 0);
     vlock_i : in std_logic;
     vprot_i : in std_logic_vector(2 downto 0);
@@ -91,7 +91,7 @@ begin
   begin
     if (rising_edge(clk_i)) then
       if (vreq_i = '1') then
-        padr_o <= std_logic_vector(resize(unsigned(vadr_i), PLEN));
+        padr_o <= vadr_i;
       end if;
     end if;
   end process p_translate_address;

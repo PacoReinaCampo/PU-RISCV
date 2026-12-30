@@ -49,7 +49,7 @@ module pu_riscv_wb #(
   // Privilege levels and optional processor features.
   parameter            HAS_USER  = 1,
   parameter            HAS_SUPER = 1,
-  parameter            HAS_HYPER = 1,
+  parameter            HAS_HYPER = 0,
   parameter            HAS_BPU   = 1,
   parameter            HAS_FPU   = 1,
   parameter            HAS_MMU   = 1,
@@ -188,8 +188,10 @@ module pu_riscv_wb #(
 
   // Privilege and protection settings used for address checks.
   logic [        1:0]           st_prv;
+  // Propagate fetch failures and the current translation context to the memory system.
   wire                          if_parcel_error;
   wire  [   XLEN+4:0]           vm_context;
+  // Distribute machine-mode protection settings to both access paths.
   logic [PMP_CNT-1:0][     7:0] st_pmpcfg;
   logic [PMP_CNT-1:0][XLEN-1:0] st_pmpaddr;
 

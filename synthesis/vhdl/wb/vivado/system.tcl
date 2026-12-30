@@ -42,91 +42,237 @@
 ##                                                                               ##
 ###################################################################################
 
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/pkg/core/vhdl_pkg.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/pkg/core/peripheral_biu_vhdl_pkg.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/pkg/core/pu_riscv_vhdl_pkg.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/pkg/module/peripheral_wb_vhdl_pkg.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/memory/pu_riscv_ram_1r1w_generic.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/memory/pu_riscv_ram_1r1w.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/main/pu_riscv_bp.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/main/pu_riscv_du.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/execute/pu_riscv_alu.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/execute/pu_riscv_bu.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/execute/pu_riscv_divider.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/execute/pu_riscv_lsu.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/execute/pu_riscv_multiplier.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/peripheral/pfpu32/pu_riscv_pfpu32_rnd.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/peripheral/pfpu64/pu_riscv_pfpu64_rnd.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/peripheral/pfpu32/pu_riscv_pfpu32_cmp.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/peripheral/pfpu64/pu_riscv_pfpu64_cmp.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/peripheral/pfpu32/pu_riscv_pfpu32_f2i.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/peripheral/pfpu64/pu_riscv_pfpu64_f2i.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/peripheral/pfpu32/pu_riscv_pfpu32_i2f.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/peripheral/pfpu64/pu_riscv_pfpu64_i2f.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/peripheral/pfpu32/pu_riscv_pfpu32_addsub.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/peripheral/pfpu64/pu_riscv_pfpu64_addsub.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/peripheral/pfpu32/pu_riscv_pfpu32_muldiv.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/peripheral/pfpu64/pu_riscv_pfpu64_muldiv.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/peripheral/pfpu32/pu_riscv_pfpu32_top.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/peripheral/pfpu64/pu_riscv_pfpu64_top.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/execute/pu_riscv_execution.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/decode/pu_riscv_id.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/fetch/pu_riscv_if.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/main/pu_riscv_memory.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/main/pu_riscv_rf.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/main/pu_riscv_state.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/main/pu_riscv_writeback.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/main/pu_riscv_core.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/cache/pu_riscv_dext.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/memory/pu_riscv_ram_1rw_generic.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/memory/pu_riscv_ram_1rw.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/cache/pu_riscv_icache_core.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/memory/pu_riscv_ram_queue.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/memory/pu_riscv_membuf.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/memory/pu_riscv_memmisaligned.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/memory/pu_riscv_mmu.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/memory/pu_riscv_mux.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/memory/pu_riscv_pmachk.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/memory/pu_riscv_pmpchk.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/memory/pu_riscv_imem_ctrl.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/cache/pu_riscv_dcache_core.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/memory/pu_riscv_dmem_ctrl.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/module/wb/pu_riscv_biu2wb.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/module/wb/pu_riscv_wb.vhd
-
-# Use the processor module directly. The board pin map does not apply to this top.
-# Direct batch runs use the same RV32 settings as the Makefile.
-if {![llength $argv]} {
-  set argv {rtl 32 xc7z020clg484-1 200 0 0}
-}
-if {[llength $argv] != 6 || [lindex $argv 0] ne "rtl"} {
-  error "Expected rtl XLEN PART PERIOD CACHE IMPLEMENT"
-}
+# Both widths use the same Artix-7 and the dedicated JTAG port.
+if {![llength $argv]} {set argv {rtl 32 xc7a200tsbg484-1 1000 0 1}}
+if {[llength $argv] != 6} {error "Expected rtl|resume XLEN PART PERIOD CACHE IMPLEMENT"}
 lassign $argv mode width part period cache implement
-if {$implement ni {0 1}} {error "IMPLEMENT must be 0 or 1"}
+if {$mode ni {rtl resume}} {error "Use rtl or resume"}
 if {$width ni {32 64}} {error "XLEN must be 32 or 64"}
+if {$implement ni {0 1}} {error "IMPLEMENT must be 0 or 1"}
 if {![string is double -strict $period] || $period <= 0} {error "Invalid clock period"}
 if {$cache ni {0 1 2 4 8 16 32 64}} {error "Invalid cache size in KiB"}
+if {$implement && $part ne "xc7a200tsbg484-1"} {error "The JTAG profile targets xc7a200tsbg484-1"}
 set_param general.maxThreads 3
-set name pu_riscv_wb_rv$width
-synth_design -mode out_of_context -part $part -top pu_riscv_wb \
-  -generic XLEN=$width -generic PLEN=$width -generic PARCEL_SIZE=32 \
-  -generic ICACHE_SIZE=$cache -generic ICACHE_WAYS=1 -generic DCACHE_SIZE=$cache \
-  -generic WRITEBUFFER_SIZE=0
-set unresolved [get_cells -quiet -hier -filter {IS_BLACKBOX == 1}]
-if {[llength $unresolved]} {error "Unresolved cells $unresolved"}
-create_clock -period $period [get_ports hclk]
-report_utilization -hierarchical -file ${name}_hier.rpt
-report_utilization -file ${name}_area.rpt
-report_timing_summary -file ${name}_synth.rpt
-write_checkpoint -force ${name}_synth.dcp
-if {$implement} {
-  opt_design
-  place_design
-  route_design
-  report_route_status -file ${name}_route.rpt
-  report_timing_summary -file ${name}_timing.rpt
-  report_drc -file ${name}_drc.rpt
-  write_checkpoint -force ${name}_routed.dcp
+set top pu_riscv_wb
+set name ${top}_rv$width
+
+# All changes are confined to the synthesized netlist. The processor remains the top.
+proc scan_wire {net pins} {
+  set endpoints [get_pins -quiet $pins]
+  if {[llength $endpoints] != [llength $pins]} {error "Missing pin in $pins"}
+  connect_net -net $net -objects $endpoints
 }
-puts "Completed standalone synthesis of $name"
+
+proc scan_node {type id args} {
+  set cell [create_cell -reference $type $id]
+  foreach {pin net} $args {scan_wire $net $id/$pin}
+  return $cell
+}
+
+proc scan_lut {id init output inputs} {
+  set n [llength $inputs]
+  set gate [scan_node LUT$n $id O $output]
+  set_property INIT $init $gate
+  set i 0
+  foreach net $inputs {scan_wire $net $id/I$i; incr i}
+}
+
+proc scan_ff {id ce data result} {
+  set ff [scan_node FDRE $id C scan_clk CE $ce D $data Q $result R scan_low]
+  set_property INIT 1'b0 $ff
+}
+
+proc attach_scan {name clock_port reset_port} {
+  # USER1 shifts least significant bit first. A read with TDI=0 never commits.
+  set inputs [lsort -dictionary [get_property NAME [get_ports -filter {DIRECTION == IN}]]]
+  set outputs [lsort -dictionary [get_property NAME [get_ports -filter {DIRECTION == OUT}]]]
+  if {$clock_port ni $inputs || $reset_port ni $inputs} {error "Processor clock or reset missing"}
+  if {[llength $inputs]+[llength $outputs] != [llength [get_ports]]} {error "Unexpected bidirectional port"}
+  set inputs [lsearch -all -inline -not -exact $inputs $clock_port]
+  set size [expr {17+max([llength $inputs],[llength $outputs])}]
+  set nets [dict create]
+  foreach port [get_ports] {
+    set n [get_nets -quiet -of_objects $port]
+    if {[llength $n]>1} {error "Ambiguous net at $port"}
+    dict set nets [get_property NAME $port] $n
+  }
+  set clock_net [dict get $nets $clock_port]
+  if {![llength $clock_net]} {error "Missing processor clock net"}
+  reset_timing
+  foreach port [get_ports] {
+    set n [dict get $nets [get_property NAME $port]]
+    if {[llength $n]} {disconnect_net -net $n -objects $port}
+  }
+  remove_port [get_ports]
+  if {[llength [get_ports -quiet]]} {error "Unexpected external ports after scan insertion"}
+
+  # Shared scan controls. Never gate the clock with a fabric LUT.
+  foreach n {low high raw clk enable capture shift update selected tdi load pulse step} {create_net scan_$n}
+  scan_node GND scan_gnd G scan_low
+  scan_node VCC scan_vcc P scan_high
+  set tap [scan_node BSCANE2 scan_tap TCK scan_raw CAPTURE scan_capture SHIFT scan_shift UPDATE scan_update SEL scan_selected TDI scan_tdi]
+  set_property JTAG_CHAIN 1 $tap
+  scan_node BUFG scan_buffer I scan_raw O scan_clk
+  scan_node BUFGCE scan_gate I scan_raw CE scan_pulse O $clock_net
+  scan_lut scan_enable_lut 8'hA8 scan_enable {scan_selected scan_capture scan_shift}
+  for {set i 0} {$i<$size} {incr i} {
+    create_net scan_q_$i
+    create_net scan_d_$i
+  }
+  scan_wire scan_q_0 scan_tap/TDO
+
+  # Check all sixteen tag bits before updating the shadow register or stepping.
+  set tag 0x5256
+  for {set i 0} {$i<4} {incr i} {
+    create_net scan_match_$i
+    set nibble [expr {($tag >> (4*$i)) & 15}]
+    set data {}
+    for {set k 0} {$k<4} {incr k} {lappend data scan_q_[expr {4*$i+$k}]}
+    scan_lut scan_tag_$i [format "16'h%04X" [expr {1 << $nibble}]] scan_match_$i $data
+  }
+  scan_lut scan_commit 64'h8000000000000000 scan_load {scan_selected scan_update scan_match_0 scan_match_1 scan_match_2 scan_match_3}
+  scan_lut scan_step_request 4'h8 scan_step {scan_load scan_q_16}
+  scan_ff scan_pulse_reg scan_high scan_step scan_pulse
+
+  set map [open ${name}_jtag.csv w]
+  puts $map "bit,tdi,tdo"
+  for {set i 0} {$i<$size} {incr i} {
+    set next [expr {$i+1<$size ? "scan_q_[expr {$i+1}]" : "scan_tdi"}]
+    set observed scan_low
+    if {$i<16} {
+      set tx [format {tag[%d]} $i]
+      set rx $tx
+      if {($tag >> $i) & 1} {set observed scan_high}
+    } elseif {$i==16} {
+      set tx STEP
+      set rx RESERVED
+    } else {
+      set tx [lindex $inputs [expr {$i-17}]]
+      set rx [lindex $outputs [expr {$i-17}]]
+      if {$tx ne ""} {
+        set driver [dict get $nets $tx]
+        if {[llength $driver]} {scan_ff scan_input_$i scan_load scan_q_$i $driver}
+      }
+      if {$rx ne ""} {
+        set data [dict get $nets $rx]
+        if {![llength $data]} {error "Undriven output $rx"}
+        set observed $data
+      }
+    }
+    puts $map "$i,$tx,$rx"
+    # I2 selects parallel capture or the next serial bit.
+    scan_lut scan_mux_$i 8'hCA scan_d_$i [list $next $observed scan_capture]
+    scan_ff scan_shift_$i scan_enable scan_d_$i scan_q_$i
+  }
+  close $map
+  puts "USER1 chain: $size bits, [llength $inputs] inputs, [llength $outputs] outputs"
+}
+
+if {$mode eq "rtl"} {
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/pkg/core/vhdl_pkg.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/pkg/core/peripheral_biu_vhdl_pkg.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/pkg/core/pu_riscv_vhdl_pkg.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/pkg/module/peripheral_wb_vhdl_pkg.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/memory/pu_riscv_ram_1r1w_generic.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/memory/pu_riscv_ram_1r1w.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/main/pu_riscv_bp.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/main/pu_riscv_du.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/execute/pu_riscv_alu.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/execute/pu_riscv_bu.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/execute/pu_riscv_divider.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/execute/pu_riscv_lsu.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/execute/pu_riscv_multiplier.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/peripheral/pfpu32/pu_riscv_pfpu32_rnd.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/peripheral/pfpu64/pu_riscv_pfpu64_rnd.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/peripheral/pfpu32/pu_riscv_pfpu32_cmp.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/peripheral/pfpu64/pu_riscv_pfpu64_cmp.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/peripheral/pfpu32/pu_riscv_pfpu32_f2i.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/peripheral/pfpu64/pu_riscv_pfpu64_f2i.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/peripheral/pfpu32/pu_riscv_pfpu32_i2f.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/peripheral/pfpu64/pu_riscv_pfpu64_i2f.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/peripheral/pfpu32/pu_riscv_pfpu32_addsub.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/peripheral/pfpu64/pu_riscv_pfpu64_addsub.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/peripheral/pfpu32/pu_riscv_pfpu32_muldiv.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/peripheral/pfpu64/pu_riscv_pfpu64_muldiv.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/peripheral/pfpu32/pu_riscv_pfpu32_top.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/peripheral/pfpu64/pu_riscv_pfpu64_top.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/execute/pu_riscv_execution.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/decode/pu_riscv_id.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/fetch/pu_riscv_if.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/main/pu_riscv_memory.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/main/pu_riscv_rf.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/main/pu_riscv_state.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/main/pu_riscv_writeback.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/main/pu_riscv_core.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/cache/pu_riscv_dext.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/memory/pu_riscv_ram_1rw_generic.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/memory/pu_riscv_ram_1rw.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/cache/pu_riscv_icache_core.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/memory/pu_riscv_ram_queue.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/memory/pu_riscv_membuf.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/memory/pu_riscv_memmisaligned.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/memory/pu_riscv_mmu.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/memory/pu_riscv_mux.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/memory/pu_riscv_pmachk.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/memory/pu_riscv_pmpchk.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/memory/pu_riscv_imem_ctrl.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/cache/pu_riscv_dcache_core.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/core/memory/pu_riscv_dmem_ctrl.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/module/wb/pu_riscv_biu2wb.vhd
+  read_vhdl -vhdl2008 ../../../../rtl/vhdl/module/wb/pu_riscv_wb.vhd
+
+  synth_design -mode out_of_context -part $part -top pu_riscv_wb \
+    -generic XLEN=$width -generic PLEN=$width -generic PARCEL_SIZE=32 \
+    -generic ICACHE_SIZE=$cache -generic ICACHE_WAYS=1 -generic DCACHE_SIZE=$cache \
+    -generic WRITEBUFFER_SIZE=0
+  set unresolved [get_cells -quiet -hier -filter {IS_BLACKBOX == 1}]
+  if {[llength $unresolved]} {error "Unresolved cells $unresolved"}
+  create_clock -period $period [get_ports hclk]
+  report_utilization -hierarchical -file ${name}_hier.rpt
+  report_utilization -file ${name}_area.rpt
+  report_timing_summary -file ${name}_synth.rpt
+  write_checkpoint -force ${name}_synth.dcp
+} else {
+  open_checkpoint ${name}_synth.dcp
+  if {[get_property TOP [current_design]] ne $top || [get_property PART [current_design]] ne $part} {
+    error "Checkpoint top or target part mismatch"
+  }
+}
+if {!$implement} {return}
+if {[llength [get_ports -quiet -regexp {dbg_dati\[[0-9]+\]}]] != $width} {
+  error "Unexpected processor width"
+}
+attach_scan $name hclk hresetn
+
+# Relink the edited netlist in full-device mode without changing the CPU top.
+# Vivado requires the EDIF file name to match the design unit.
+set scratch [file join [pwd] .Xil ${name}_scan_[pid]]
+file mkdir $scratch
+set edif [file join $scratch $top.edf]
+write_edif -force $edif
+close_project
+read_edif $edif
+link_design -mode default -top $top -part $part
+file delete $edif
+file delete $scratch
+if {[get_property IS_BLOCK [current_design]] || [llength [get_ports -quiet]]} {
+  error "Expected a full-device design with only dedicated JTAG pins"
+}
+read_xdc system.xdc
+if {[llength [get_clocks -quiet jtag_tck]] != 1} {error "JTAG clock missing"}
+opt_design -directive RuntimeOptimized
+place_design -directive RuntimeOptimized
+route_design -directive RuntimeOptimized
+report_utilization -file ${name}_implemented.rpt
+report_timing_summary -file ${name}_timing.rpt
+report_drc -file ${name}_drc.rpt
+report_route_status -file ${name}_route.rpt
+report_clocks -file ${name}_clocks.rpt
+write_checkpoint -force ${name}_routed.dcp
+foreach delay {min max} {
+  set worst [get_timing_paths -delay_type $delay -max_paths 1]
+  if {![llength $worst] || [get_property SLACK $worst] < 0} {error "Failed $delay timing"}
+}
+if {[llength [get_cells -quiet -filter {REF_NAME == BSCANE2}]] != 1} {error "USER1 TAP missing"}
+write_bitstream -force ${name}.bit
+puts "Completed $name with JTAG USER1 on $part"

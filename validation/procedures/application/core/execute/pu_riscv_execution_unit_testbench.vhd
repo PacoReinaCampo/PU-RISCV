@@ -65,7 +65,7 @@ architecture test of pu_riscv_execution_unit_testbench is
   constant HAS_RVC        : std_logic                     := '1';
   constant HAS_RVA        : std_logic                     := '1';
   constant HAS_RVM        : std_logic                     := '1';
-  constant MULT_LATENCY   : std_logic                     := '1';
+  constant MULT_LATENCY   : integer := 1;
   constant PC_INIT        : std_logic_vector(63 downto 0) := x"0000000080000000";
 
   ------------------------------------------------------------------------------

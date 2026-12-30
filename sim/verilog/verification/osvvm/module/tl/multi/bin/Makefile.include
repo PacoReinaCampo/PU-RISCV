@@ -61,7 +61,8 @@ DCACHE_SIZE ?= 4
 WRITEBUFFER_SIZE ?= 4
 MULT_LATENCY ?= 1
 TEST ?= rv$(XLEN)ui-p-simple
-HEX_FILE ?= $(ROOT_DIR)/software/tests/hex/$(TEST).hex
+BAREMETAL := $(ROOT_DIR)/software/baremetal/conformance
+HEX_FILE ?= $(or $(wildcard $(BAREMETAL)/$(TEST).hex),$(ROOT_DIR)/software/tests/hex/$(TEST).hex)
 ifeq ($(filter $(SIM),msim vivado iverilog ghdl verilator),)
 $(error Unknown SIM=$(SIM))
 endif
@@ -366,6 +367,16 @@ HOST_ADDR := $(if $(wildcard $(IMAGE_DUMP)),$(shell awk '$$NF == "<tohost>" && $
 HOST_ADDR := $(or $(HOST_ADDR),80001000)
 PROG_PATH := $(if $(filter core,$(MODE)),core/main,$(MODE)/$(BUS))
 PROG_LIB := $(LIB)/$(PROG_PATH)
+ifneq ($(filter 1 yes true,$(HTIF)),)
+$(error HTIF is unavailable on the processor. Use memory-mapped tohost)
+endif
+ifneq ($(and $(SV_METHOD),$(filter 1 yes true,$(WAVES))),)
+DEFINES += WAVES
+WAVE_FILE ?= $(CURDIR)/waves.vcd
+endif
+HAS_FPU ?= 1
+HAS_MMU ?= 1
+PARAMETERS += HAS_FPU=$(HAS_FPU) HAS_MMU=$(HAS_MMU)
 PARAMETERS += MEM_LATENCY=$(MEM_LATENCY) MULT_LATENCY=$(MULT_LATENCY)
 ifeq ($(MODE),core)
 RTL_TOP := pu_riscv_core
@@ -395,7 +406,7 @@ TB_VLOG := $(PROG_LIB)/$(TB_TOP).sv
 else
 TB_TOP := pu_riscv_$(if $(filter module,$(MODE)),module_)testbench_$(BUS)
 TB_VLOG := $(addprefix $(BUS_DIR)/,pu_riscv_memory_model_$(BUS).sv pu_riscv_mmio_if_$(BUS).sv \
-           pu_riscv_testbench_$(BUS).sv pu_riscv_dbg_bfm.sv pu_riscv_htif.sv)
+           pu_riscv_testbench_$(BUS).sv pu_riscv_dbg_bfm.sv)
 ifeq ($(MODE),module)
 DEFINES += PU_RISCV_MODULE
 ifeq ($(METHOD),tasks)
@@ -583,6 +594,219 @@ run: private VLOG := $(subst $(CORE_SOURCE),$(notdir $(CORE_SOURCE)),$(VLOG))
 endif
 
 # Machine-readable source list for the corresponding simulator project file.
+# Optional differential checking. Instrument only the disposable simulation copy.
+ifeq ($(SPIKE),1)
+ifeq ($(IMAGE),)
+$(error SPIKE=1 requires a program image)
+endif
+SPIKE_BIN ?= $(or $(shell command -v spike),/opt/riscv/sim/bin/spike)
+SPIKE_ISA ?= rv$(XLEN)imafdc_zicsr_zifencei_zba_zbb_zbc_zbs_zfh_zicboz
+SPIKE_LIMIT ?= 1000000
+SPIKE_CORE := $(RTL_DIR)/core/main/pu_riscv_core.$(EXT)
+SPIKE_EXEC := $(RTL_DIR)/core/execute/pu_riscv_execution.$(EXT)
+trace_sources = $(subst $(SPIKE_EXEC),$(notdir $(SPIKE_EXEC)),$(subst $(SPIKE_CORE),$(notdir $(SPIKE_CORE)),$(1)))
+run: private VHDL := $(call trace_sources,$(if $(VHDL_METHOD),$(PROBE_VHDL),$(VHDL)))
+run: private VLOG := $(call trace_sources,$(VLOG))
+define TRACE_CORE
+from pathlib import Path
+import sys
+src = Path(sys.argv[1])
+dst = Path(src.name)
+text = (dst if dst.exists() else src).read_text()
+if src.suffix == ".sv":
+    mark = "\nendmodule"
+    tap = """
+  integer trace_fd;
+  reg control_ex;
+  reg control_mem;
+  reg control_wb;
+  reg held_wb;
+  // Branches and fences have no execution result and may set the WB bubble bit.
+  always @(posedge clk) begin : p_control_trace
+    held_wb <= wb_stall;
+    if (!rstn) begin
+      control_ex <= 0;
+      control_mem <= 0;
+      control_wb <= 0;
+    end else begin
+      if (!ex_stall)
+        control_ex <= !id_bubble && (id_instr[6:0] == 7'h63 || id_instr[6:0] == 7'h0f || id_instr[6:0] == 7'h73);
+      if (!wb_stall) begin
+        control_mem <= control_ex && !ex_stall && !(|wb_exception);
+        control_wb <= control_mem && !(|wb_exception);
+      end
+    end
+  end
+  initial begin : p_open_trace
+    trace_fd = $$fopen("dut.trace", "w");
+    if (!trace_fd) $$fatal(1, "Cannot open the retirement trace");
+  end
+  always @(posedge clk) begin : p_trace
+    if (rstn && !held_wb && (|wb_exception))
+      $$fdisplay(trace_fd, "trap %h %h", wb_pc, wb_exception);
+    if (rstn && (!wb_bubble || control_wb) && !held_wb && !(|wb_exception))
+      $$fdisplay(trace_fd, "%h %h %h %h %h", wb_pc, wb_instr[31:0], wb_we[0], wb_dst, wb_r);
+  end
+"""
+    assert text.count(mark) == 1
+    text = text.replace(mark, tap + mark)
+else:
+    mark = "\nbegin\n"
+    tap = """
+  p_trace : process (clk)
+    file trace_file : std.textio.text open write_mode is "dut.trace";
+    variable record_line : std.textio.line;
+    variable held_wb : std_logic := '0';
+    variable control_valid : std_logic_vector(2 downto 0) := (others => '0');
+  begin
+    if rising_edge(clk) and rstn = '1' and held_wb = '0' and (or wb_exception) = '1' then
+      std.textio.write(record_line, string'("trap ") & to_hstring(wb_pc) & " " & to_hstring(wb_exception));
+      std.textio.writeline(trace_file, record_line);
+    end if;
+    if rising_edge(clk) and rstn = '1' and (wb_bubble = '0' or control_valid(2) = '1') and held_wb = '0' and (or wb_exception) = '0' then
+      std.textio.write(record_line, to_hstring(wb_pc) & " " & to_hstring(wb_instr(31 downto 0)) &
+        " " & to_hstring(std_logic_vector'(0 => wb_we)) & " " & to_hstring(wb_dst) & " " & to_hstring(wb_r));
+      std.textio.writeline(trace_file, record_line);
+    end if;
+    if rising_edge(clk) then
+      held_wb := wb_stall;
+      if rstn = '0' then
+        control_valid := (others => '0');
+      else
+        if wb_stall = '0' then
+          control_valid(2) := control_valid(1) and not (or wb_exception);
+          control_valid(1) := control_valid(0) and not ex_stall and not (or wb_exception);
+        end if;
+        if ex_stall = '0' then
+          control_valid(0) := '0';
+          case id_instr(6 downto 0) is
+            when "1100011" | "0001111" | "1110011" => control_valid(0) := not id_bubble;
+            when others => null;
+          end case;
+        end if;
+      end if;
+    end if;
+  end process p_trace;
+"""
+    assert text.count(mark) == 1
+    text = text.replace(mark, mark + tap)
+dst.write_text(text)
+fp = src.parent.parent / "execute" / ("pu_riscv_execution" + src.suffix)
+text = fp.read_text()
+if src.suffix == ".sv":
+    tap = """
+  integer fpr_fd;
+  initial begin : p_open_fpr
+    fpr_fd = $$fopen("fpr.trace", "w");
+    if (!fpr_fd) $$fatal(1, "Cannot open the floating-point trace");
+  end
+  always @(posedge clk) begin : p_trace_fpr
+    if (rstn && !du_we_frf && fp_dirty && (fp_load || !fp_integer))
+      $$fdisplay(fpr_fd, "%h %h %h", ex_pc, ex_instr[11:7], fp_load ? fp_load_data : fp_result[63:0]);
+  end
+"""
+    text = text.replace("\nendmodule", tap + "\nendmodule")
+else:
+    tap = """
+  p_trace_fpr : process (clk)
+    file trace_file : std.textio.text open write_mode is "fpr.trace";
+    variable record_line : std.textio.line;
+    variable payload : std_logic_vector(63 downto 0);
+  begin
+    if rising_edge(clk) and rstn = '1' and du_we_frf = '0' and fp_dirty = '1' and (fp_load = '1' or fp_integer = '0') then
+      if fp_load = '1' then
+        payload := fp_load_data;
+      else
+        payload := fp_result(63 downto 0);
+      end if;
+      std.textio.write(record_line, to_hstring(ex_pc) & " " & to_hstring(ex_instr(11 downto 7)) & " " & to_hstring(payload));
+      std.textio.writeline(trace_file, record_line);
+    end if;
+  end process p_trace_fpr;
+"""
+    text = text.replace("\nbegin\n", "\nbegin\n" + tap)
+Path(fp.name).write_text(text)
+endef
+export TRACE_CORE
+# Rebuild an executable from the exact selected HEX, preserving every section address.
+define CHECK_ISA
+import pathlib, re, shutil, subprocess as sp, sys
+width, host, simulator, isa, limit = sys.argv[1:]
+def tool(name):
+    name = "riscv64-unknown-elf-" + name
+    return shutil.which(name) or "/opt/riscv/gdb/bin/" + name
+sp.run([tool("objcopy"), "-I", "ihex", "-O", "elf"+width+"-littleriscv", "-B", "riscv",
+        "--add-symbol", "tohost=0x"+host+",global", "--add-symbol", "fromhost="+hex(int(host,16)+64)+",global",
+        "test.hex", "image.o"], check=True)
+info = sp.check_output([tool("readelf"), "-SW", "image.o"], text=True)
+sections = ["--section-start="+name+"=0x"+addr for name, addr in re.findall(r"(\.sec\d+)\s+PROGBITS\s+(\w+)", info)]
+if not sections:
+    raise SystemExit("Empty reference image")
+sp.run([tool("ld"), "-melf"+width+"lriscv", "-N", "--entry=0x80000000", *sections, "image.o", "-o", "image.elf"], check=True)
+with open("spike.log","w") as stream:
+    run = sp.run([simulator, "-l", "-m64", "--isa="+isa, "--instructions="+limit, "--log-commits", "image.elf"],
+                 stdout=stream, stderr=sp.STDOUT, timeout=120)
+if run.returncode:
+    raise SystemExit("Spike failed: "+pathlib.Path("spike.log").read_text()[-500:])
+dut = iter(open("dut.trace"))
+fpr = iter(open("fpr.trace"))
+seen = writes = fp_writes = 0
+traps = 0
+causes = {name: n for n,name in enumerate(("instruction_address_misaligned","instruction_access_fault",
+    "illegal_instruction","breakpoint","load_address_misaligned","load_access_fault","store_address_misaligned",
+    "store_access_fault","user_ecall","supervisor_ecall","virtual_supervisor_ecall","machine_ecall",
+    "instruction_page_fault","load_page_fault","reserved","store_page_fault"))}
+for line in open("spike.log"):
+    trap = re.search(r"exception trap_(\w+), epc (0x\w+)",line)
+    if trap and (seen or int(trap[2],16)==0x80000000):
+        data = next(dut, "").split()
+        if (len(data)!=3 or data[0]!="trap" or int(data[1],16)!=int(trap[2],16)
+                or trap[1] not in causes or int(data[2],16)!=(1<<causes[trap[1]])):
+            raise SystemExit("Spike trap mismatch: %s vs DUT %s"%(line.strip(),data))
+        traps += 1
+        continue
+    match = re.match(r"core\s+0:\s+\d\s+(0x\w+) \((0x\w+)\)(.*)",line)
+    if not match:
+        continue
+    pc, insn, effects = match.groups()
+    if not seen and int(pc,16) != 0x80000000:
+        continue
+    host_store = re.search(r"mem (0x\w+) (0x\w+)", effects)
+    end = host_store and int(host_store[1],16)==int(host,16) and int(host_store[2],16)!=0
+    data = next(dut, None)
+    if end and int(host_store[2],16)!=1:
+        raise SystemExit("Spike reported a software failure")
+    if data is None:
+        raise SystemExit("Truncated DUT trace before "+pc)
+    a, b, we, rd, value = data.split()
+    dest = re.search(r"\bx(\d+)\s+(0x\w+)", effects)
+    expected = (int(dest[1]), int(dest[2],16)) if dest else None
+    actual = (int(rd,16), int(value,16)) if int(we,16) and int(rd,16) else None
+    # The DUT emits expanded instructions at WB for compressed encodings.
+    if int(a,16)!=int(pc,16) or (int(insn,16)&3==3 and int(b,16)!=int(insn,16)) or actual!=expected:
+        raise SystemExit("Spike mismatch at index %d: %s vs DUT %s"%(seen,line.strip(),data.strip()))
+    fp = re.search(r"\bf(\d+)\s+(0x\w+)", effects)
+    if fp:
+        observed = next(fpr, "").split()
+        if [int(v,16) for v in observed] != [int(pc,16), int(fp[1]), int(fp[2],16)]:
+            raise SystemExit("Spike FP mismatch at %s: %s vs DUT %s"%(pc,fp[0],observed))
+        fp_writes += 1
+    seen += 1
+    writes += int(expected is not None)
+    if end:
+        break
+else:
+    raise SystemExit("Spike never completed the selected image")
+if not seen or next(fpr, None) is not None:
+    raise SystemExit("Empty trace or unexpected floating-point write")
+print("SPIKE PASS retirements=%d integer_writes=%d fp_writes=%d traps=%d"%(seen,writes,fp_writes,traps))
+endef
+export CHECK_ISA
+PREPARE_TRACE := python3 -c "$$TRACE_CORE" "$(SPIKE_CORE)"
+COMPARE_TRACE := python3 -c "$$CHECK_ISA" $(XLEN) $(HOST_ADDR) "$(SPIKE_BIN)" "$(SPIKE_ISA)" "$(SPIKE_LIMIT)"
+endif
+
+
 sources:
 	@$(foreach p,$(DEFINES),echo "define $(p)";)
 	$(foreach p,$(INC_DIR),echo "incdir $(p)";)
@@ -602,6 +826,7 @@ endif
 	cd "$$dir"
 	$(if $(IMAGE),cp "$(IMAGE)" test.hex)
 	$(PREPARE_PROBE)
+	$(PREPARE_TRACE)
 ifneq ($(OSVVM),)
 	cat $(OSVVM) | sha256sum | grep -q "^$(OSVVM_SHA256) " || { echo "OSVVM source digest mismatch in $(OSVVM_SRC)" >&2; exit 1; }
 endif
@@ -620,5 +845,7 @@ ifeq ($(METHOD),uvm)
 	grep -Eq 'UVM_ERROR *: *0([[:space:]]|$$)' result.log
 	grep -Eq 'UVM_FATAL *: *0([[:space:]]|$$)' result.log
 endif
+	$(if $(WAVE_FILE),cp waves.vcd "$(abspath $(WAVE_FILE))")
+	$(COMPARE_TRACE)
 	$(if $(LOG),mkdir -p "$(abspath $(dir $(LOG)))"; cp result.log "$(abspath $(LOG))")
 endif

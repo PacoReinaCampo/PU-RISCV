@@ -56,31 +56,31 @@ entity pu_riscv_state is
 
     -- Register file and ISA configuration.
     IS_RV32E : std_logic := '0';
-    HAS_RVN  : std_logic := '1';
+    HAS_RVN  : std_logic := '0';
     HAS_RVC  : std_logic := '1';
     HAS_FPU  : std_logic := '1';
     HAS_MMU  : std_logic := '1';
     HAS_RVM  : std_logic := '1';
     HAS_RVA  : std_logic := '1';
     HAS_RVB  : std_logic := '1';
-    HAS_RVT  : std_logic := '1';
-    HAS_RVP  : std_logic := '1';
-    HAS_EXT  : std_logic := '1';
+    HAS_RVT  : std_logic := '0';
+    HAS_RVP  : std_logic := '0';
+    HAS_EXT  : std_logic := '0';
 
     -- Privilege and instruction set options.
     HAS_USER  : std_logic := '1';
     HAS_SUPER : std_logic := '1';
-    HAS_HYPER : std_logic := '1';
+    HAS_HYPER : std_logic := '0';
 
     -- Startup addresses and processor configuration.
     PC_INIT : std_logic_vector(63 downto 0) := X"0000000080000000";
 
     -- Initial exception and interrupt vectors.
-    MNMIVEC_DEFAULT : std_logic_vector(63 downto 0) := X"0000000000000004";
-    MTVEC_DEFAULT   : std_logic_vector(63 downto 0) := X"0000000000000040";
-    HTVEC_DEFAULT   : std_logic_vector(63 downto 0) := X"0000000000000080";
-    STVEC_DEFAULT   : std_logic_vector(63 downto 0) := X"00000000000000C0";
-    UTVEC_DEFAULT   : std_logic_vector(63 downto 0) := X"0000000000000100";
+    MNMIVEC_DEFAULT : std_logic_vector(63 downto 0) := std_logic_vector(unsigned(PC_INIT) - 4);
+    MTVEC_DEFAULT   : std_logic_vector(63 downto 0) := std_logic_vector(unsigned(PC_INIT) - 64);
+    HTVEC_DEFAULT   : std_logic_vector(63 downto 0) := std_logic_vector(unsigned(PC_INIT) - 128);
+    STVEC_DEFAULT   : std_logic_vector(63 downto 0) := std_logic_vector(unsigned(PC_INIT) - 192);
+    UTVEC_DEFAULT   : std_logic_vector(63 downto 0) := std_logic_vector(unsigned(PC_INIT) - 256);
 
     -- Manufacturer identification fields.
     JEDEC_BANK            : integer                      := 10;
@@ -149,7 +149,9 @@ entity pu_riscv_state is
     vm_context_o  : out std_logic_vector(XLEN+4 downto 0) := (others => '0');
     fp_flags      : in  std_logic_vector(4 downto 0)      := (others => '0');
     fp_dirty      : in  std_logic                         := '0';
-    fp_control    : out std_logic_vector(4 downto 0)
+    fp_control    : out std_logic_vector(4 downto 0);
+    irq_hold : out std_logic;
+    trigger_enable : out std_logic
     );
 end pu_riscv_state;
 
@@ -278,8 +280,10 @@ architecture rtl of pu_riscv_state is
   -- interrupt pending
   signal csr_mip : std_logic_vector(11 downto 0);
   -- Machine protection and Translation
-  signal csr_pmpcfg  : std_logic_matrix(PMP_CNT-1 downto 0)(7 downto 0);
-  signal csr_pmpaddr : std_logic_matrix(PMP_CNT-1 downto 0)(PLEN-1 downto 0);
+  -- Keep absent CSR lanes addressable and tied low for reduced PMP_CNT.
+  signal csr_pmpcfg : std_logic_matrix(15 downto 0)(7 downto 0);
+  signal csr_pmpaddr : std_logic_matrix(15 downto 0)(PLEN-1 downto 0);
+  signal packed_pmpcfg : std_logic_vector(127 downto 0);
 
   -- Machine counters/Timers
 
@@ -312,13 +316,20 @@ architecture rtl of pu_riscv_state is
   signal has_ext_s  : std_logic;
 
   signal mstatus_s : std_logic_vector(127 downto 0);  -- mstatus_s is special (can be larger than 32bits)
-  signal uxl_wval : std_logic_vector(1 downto 0);   -- u/sxl are taken from bits 35:32
-  signal sxl_wval : std_logic_vector(1 downto 0);   -- and can only have limited values
 
   signal soft_seip : std_logic;  -- software supervisor-external-interrupt
   signal soft_ueip : std_logic;         -- software user-external-interrupt
 
   signal take_interrupt : std_logic;
+  signal nmi_sample : std_logic;
+  signal nmi_pending : std_logic;
+  signal nmi_request : std_logic;
+  signal take_nmi : std_logic;
+  signal entry_ready : std_logic;
+  signal trigger_mte : std_logic;
+  signal trigger_mpte : std_logic;
+  signal csr_mcountinhibit : std_logic_vector(2 downto 0);
+  signal write_address : std_logic_vector(11 downto 0);
 
   -- Pending interrupt arbitration.
   signal st_int          : std_logic_vector(11 downto 0);
@@ -340,19 +351,23 @@ architecture rtl of pu_riscv_state is
     exception : std_logic_vector(EXCEPTION_SIZE-1 downto 0)
     ) return std_logic_vector is
     ----------------------------------------------------------------------------
-    -- Variables
+    -- Types
     ----------------------------------------------------------------------------
-    -- Accumulate the result of get_trap_cause.
-    variable get_trap_cause_return : std_logic_vector(3 downto 0);
-  begin
-    get_trap_cause_return := "0000";
+    -- Fetch address triggers precede fetch faults. Check data alignment before translation.
+    type cause_order_t is array (natural range <>) of natural;
 
-    for n in 0 to EXCEPTION_SIZE - 1 loop
-      if (exception(n) = '1') then
-        get_trap_cause_return := std_logic_vector(to_unsigned(n, 4));
+    ----------------------------------------------------------------------------
+    -- Constants
+    ----------------------------------------------------------------------------
+    -- Search the implemented causes in descending architectural priority.
+    constant CAUSE_ORDER : cause_order_t := (3, 12, 1, 2, 0, 8, 9, 10, 11, 4, 6, 13, 15, 5, 7);
+  begin
+    for i in CAUSE_ORDER'range loop
+      if exception(CAUSE_ORDER(i)) = '1' then
+        return std_logic_vector(to_unsigned(CAUSE_ORDER(i), 4));
       end if;
     end loop;
-    return get_trap_cause_return;
+    return "0000";
   end get_trap_cause;
 
 begin
@@ -386,8 +401,8 @@ begin
   -- Mux address/data for Debug-Unit access
   csr_raddr <= du_addr
                when du_stall = '1' else ex_csr_reg;
-  csr_wval <= du_dato
-              when du_stall = '1' else ex_csr_wval;
+  write_address <= du_addr when du_we_csr = '1' else ex_csr_reg;
+  csr_wval <= du_dato when du_we_csr = '1' else ex_csr_wval;
 
   -- Priviliged Control Registers
 
@@ -397,9 +412,12 @@ begin
 
   -- Read
   -- Read csr.
-  p_read_csr : process (m_cbze, s_cbze, csr_fcsr, rtc_ticks, csr_raddr, csr_fcsr_flags, csr_fcsr_rm, csr_marchid, csr_mcause, csr_mcounteren, csr_mcycle, csr_medeleg, csr_mepc, csr_mhartid, csr_mideleg, csr_mie, csr_mimpid, csr_minstret, csr_mip, csr_misa_base, csr_misa_extensions, csr_mnmivec, csr_mscratch, csr_mtval, csr_mtvec, csr_mvendorid, csr_pmpaddr, csr_pmpcfg, csr_satp, csr_scause, csr_scounteren, csr_sedeleg, csr_sepc, csr_sscratch, csr_stval, csr_stvec, csr_ucause, csr_uepc, csr_uscratch, csr_utval, csr_utvec, has_fpu_s, has_mmu_s, has_n, has_s, is_rv128, is_rv32, mstatus_s)
+  p_read_csr : process (all)
   begin
     case (csr_raddr) is
+      when MSTATUSH | MENVCFGH | MCONFIGPTR => st_csr_rval <= (others => '0');
+      when MCOUNTINHIBIT => st_csr_rval <= (XLEN-1 downto 3 => '0') & csr_mcountinhibit;
+      when TCONTROL => st_csr_rval <= (XLEN-1 downto 8 => '0') & trigger_mpte & "000" & trigger_mte & "000";
       -- User
       when USTATUS =>
         st_csr_rval <= (mstatus_s(127) & mstatus_s(XLEN-2 downto 0)) and (XLEN-1 downto 0 => '1');
@@ -505,14 +523,14 @@ begin
           st_csr_rval <= (others => '0');
         end if;
       when SEDELEG =>
-        if (has_s = '1') then
+        if (has_n = '1') then
           st_csr_rval <= csr_sedeleg;
         else
           st_csr_rval <= (others => '0');
         end if;
       when SIDELEG =>
-        if (has_s = '1') then
-          st_csr_rval <= csr_mideleg and (XLEN-1 downto 0 => '1');
+        if (has_n = '1') then
+          st_csr_rval <= csr_mideleg and std_logic_vector(to_unsigned(16#111#, XLEN));
         else
           st_csr_rval <= (others => '0');
         end if;
@@ -601,23 +619,24 @@ begin
         st_csr_rval <= csr_mtval;
       when MIP =>
         st_csr_rval <= (XLEN-1 downto 12 => '0') & csr_mip;
+      -- Configuration CSRs are spaced by four bytes, even on RV64.
       when PMPCFG0 =>
-        st_csr_rval <= (XLEN-1 downto 8 => '0') & csr_pmpcfg(00);
+        st_csr_rval <= packed_pmpcfg(XLEN-1 downto 0);
       when PMPCFG1 =>
-        if (is_rv32 = '1') then
-          st_csr_rval <= (XLEN-1 downto 8 => '0') & csr_pmpcfg(04);
+        if is_rv32 = '1' then
+          st_csr_rval <= std_logic_vector(resize(unsigned(packed_pmpcfg(63 downto 32)), XLEN));
         else
           st_csr_rval <= (others => '0');
         end if;
       when PMPCFG2 =>
-        if (is_rv128 = '1') then
-          st_csr_rval <= (XLEN-1 downto 8 => '0') & csr_pmpcfg(08);
+        if is_rv128 = '0' then
+          st_csr_rval <= std_logic_vector(resize(unsigned(packed_pmpcfg(127 downto 64)), XLEN));
         else
           st_csr_rval <= (others => '0');
         end if;
       when PMPCFG3 =>
-        if (is_rv32 = '1') then
-          st_csr_rval <= (XLEN-1 downto 8 => '0') & csr_pmpcfg(12);
+        if is_rv32 = '1' then
+          st_csr_rval <= std_logic_vector(resize(unsigned(packed_pmpcfg(127 downto 96)), XLEN));
         else
           st_csr_rval <= (others => '0');
         end if;
@@ -705,8 +724,9 @@ begin
   csr_mstatus_sd <= reduce_and(csr_mstatus_fs) or reduce_and(csr_mstatus_xs);
 
   -- Pass a snapshot of the translation control fields to the memory system.
-  vm_context_o <= csr_satp & csr_mstatus_mprv & csr_mstatus_mpp & csr_mstatus_sum & csr_mstatus_mxr
-                  when has_mmu_s = '1' else (others => '0');
+  -- PMP still consumes the effective privilege in a system without address translation.
+  vm_context_o(XLEN+4 downto 5) <= csr_satp when has_mmu_s = '1' else (others => '0');
+  vm_context_o(4 downto 0) <= csr_mstatus_mprv & csr_mstatus_mpp & csr_mstatus_sum & csr_mstatus_mxr;
 
   -- Preserve the independent rounding mode, exception flags and environment controls.
   fp_control(4) <= to_stdlogic(st_prv_sgn = PRV_M or
@@ -727,14 +747,26 @@ begin
         csr_fcsr_flags <= csr_fcsr_flags or fp_flags;
       end if;
       if ex_csr_we = '1' or du_we_csr = '1' then
-        case csr_raddr is
-          when FFLAGS => csr_fcsr_flags <= csr_wval(4 downto 0);
-          when FRM => csr_fcsr_rm <= csr_wval(2 downto 0);
-          when FCSR =>
-            csr_fcsr_flags <= csr_wval(4 downto 0);
-            csr_fcsr_rm <= csr_wval(7 downto 5);
-          when x"30A" => m_cbze <= csr_wval(7);
-          when x"10A" => s_cbze <= csr_wval(7);
+        case write_address is
+          when FFLAGS | FRM | FCSR =>
+            if has_fpu_s = '1' then
+              if write_address /= FRM then
+                csr_fcsr_flags <= csr_wval(4 downto 0);
+              end if;
+              if write_address = FRM then
+                csr_fcsr_rm <= csr_wval(2 downto 0);
+              elsif write_address = FCSR then
+                csr_fcsr_rm <= csr_wval(7 downto 5);
+              end if;
+            end if;
+          when x"30A" =>
+            if du_we_csr = '1' or st_prv_sgn = PRV_M then
+              m_cbze <= csr_wval(7);
+            end if;
+          when x"10A" =>
+            if has_s = '1' and (du_we_csr = '1' or st_prv_sgn >= PRV_S) then
+              s_cbze <= csr_wval(7);
+            end if;
           when others => null;
         end case;
       end if;
@@ -743,22 +775,6 @@ begin
   st_tvm <= csr_mstatus_tvm;
   st_tw  <= csr_mstatus_tw;
   st_tsr <= csr_mstatus_tsr;
-
-  -- Choose the legal privilege widths for the configured register size.
-  gen_privilege_width : if gen_rv128 : (XLEN = 128) generate
-    sxl_wval <= csr_wval(35 downto 34)
-                when reduce_or(csr_wval(35 downto 34)) = '1' else csr_mstatus_sxl;
-    uxl_wval <= csr_wval(33 downto 32)
-                when reduce_or(csr_wval(33 downto 32)) = '1' else csr_mstatus_uxl;
-  elsif gen_rv64 : (XLEN = 64) generate
-    sxl_wval <= csr_wval(35 downto 34)
-                when csr_wval(35 downto 34) = RV32I or csr_wval(35 downto 34) = RV64I else csr_mstatus_sxl;
-    uxl_wval <= csr_wval(33 downto 32)
-                when csr_wval(33 downto 32) = RV32I or csr_wval(33 downto 32) = RV64I else csr_mstatus_uxl;
-  elsif gen_default_width : (XLEN /= 32 and XLEN /= 64) generate
-    sxl_wval <= "00";
-    uxl_wval <= "00";
-  end generate gen_privilege_width;
 
   -- Resolve xlen.
   p_resolve_xlen : process (csr_misa_base, csr_mstatus_sxl, csr_mstatus_uxl, has_s, has_u, st_prv_sgn)
@@ -785,6 +801,8 @@ begin
   p_privilege_control : process (clk, rstn, csr_misa_base, has_ext_s, has_s, has_u)
   begin
     if (rstn = '0') then
+      trigger_mte <= '0';
+      trigger_mpte <= '0';
       st_prv_sgn <= PRV_M;              -- start in machine mode
       st_nxt_pc  <= PC_INIT(XLEN-1 downto 0);
       st_flush   <= '1';
@@ -823,8 +841,12 @@ begin
       csr_mstatus_uie  <= '0';
     elsif (rising_edge(clk)) then
       st_flush <= '0';
+      if (du_we_csr = '1' or (ex_csr_we = '1' and st_prv_sgn = PRV_M)) and write_address = TCONTROL then
+        trigger_mte <= csr_wval(3);
+        trigger_mpte <= csr_wval(7);
+      end if;
       if has_fpu_s = '1' and (fp_dirty = '1' or ((ex_csr_we = '1' or du_we_csr = '1') and
-          (csr_raddr = FRM or csr_raddr = FFLAGS or csr_raddr = FCSR))) then
+          (write_address = FRM or write_address = FFLAGS or write_address = FCSR))) then
         csr_mstatus_fs <= "11";
       end if;
       -- write from EX, Machine Mode
@@ -849,7 +871,7 @@ begin
           csr_mstatus_tsr <= '0';
         end if;
 
-        if (has_s = '1') then
+        if (has_u = '1') then
           csr_mstatus_tw <= csr_wval(21);
         else
           csr_mstatus_tw <= '0';
@@ -873,7 +895,7 @@ begin
           csr_mstatus_sum <= '0';
         end if;
 
-        if (has_s = '1') then
+        if (has_u = '1') then
           csr_mstatus_mprv <= csr_wval(17);
         else
           csr_mstatus_mprv <= '0';
@@ -961,14 +983,104 @@ begin
           end if;
 
           csr_mstatus_sie <= csr_wval(1);
-          csr_mstatus_uie <= csr_wval(0);
+          csr_mstatus_uie <= has_n and csr_wval(0);
         end if;
       end if;
-      -- MRET,HRET,SRET,URET
-      if id_bubble = '0' and bu_flush = '0' and du_stall = '0' and ((id_instr = MRET and st_prv_sgn = PRV_M) or (id_instr = SRET and (st_prv_sgn = PRV_M or (st_prv_sgn = PRV_S and csr_mstatus_tsr = '0')))) then
+      -- push privilege stack
+      if take_nmi = '1' then
+        -- NMI always at Machine-mode
+        trigger_mpte <= trigger_mte;
+        trigger_mte <= '0';
+        st_prv_sgn <= PRV_M;
+        st_nxt_pc        <= csr_mnmivec;
+        st_flush         <= '1';
+        -- store current state
+        csr_mstatus_mpie <= csr_mstatus_mie;
+        csr_mstatus_mie  <= '0';
+        csr_mstatus_mpp  <= st_prv_sgn;
+      elsif (take_interrupt = '1') then
+        st_flush <= not du_stall and not du_flush;
+
+        -- Check if interrupts are delegated
+        if (has_n = '1' and st_prv_sgn = PRV_U and (st_int and csr_mideleg(11 downto 0) and X"111") = X"111") then
+          st_prv_sgn <= PRV_U;
+          st_nxt_pc  <= std_logic_vector(unsigned(csr_utvec and not std_logic_vector(to_unsigned(3, XLEN))) + unsigned(csr_utvec_we));
+
+          if (csr_utvec(0) = '1') then
+            csr_utvec_we <= (XLEN-1 downto 4 => '0') & std_logic_vector(unsigned(interrupt_cause) sll 2);
+          else
+            csr_utvec_we <= (others => '0');
+          end if;
+
+          csr_mstatus_upie <= csr_mstatus_uie;
+          csr_mstatus_uie  <= '0';
+        elsif (has_s = '1' and (st_prv_sgn = PRV_U or st_prv_sgn = PRV_S) and csr_mideleg(to_integer(unsigned(interrupt_cause))) = '1') then
+          st_prv_sgn <= PRV_S;
+          st_nxt_pc <= csr_stvec and not std_logic_vector(to_unsigned(3, XLEN));
+          if csr_stvec(0) = '1' then
+            st_nxt_pc <= std_logic_vector(unsigned(csr_stvec(XLEN-1 downto 2)) + resize(unsigned(interrupt_cause), XLEN-2)) & "00";
+          end if;
+
+          csr_mstatus_spie <= csr_mstatus_sie;
+          csr_mstatus_sie  <= '0';
+          csr_mstatus_spp  <= st_prv_sgn(0);
+        else                            --
+--        else if (has_h && st_prv_sgn >= PRV_H && (st_int & csr_mideleg & 12'h777) ) begin
+--          st_prv_sgn    <= PRV_H;
+--          st_nxt_pc <= csr_htvec;
+--
+--          csr_mstatus_hpie <= csr_mstatus_hie;
+--          csr_mstatus_hie  <= 1'b0;
+--          csr_mstatus_hpp  <= st_prv_sgn;
+--        end
+          trigger_mpte <= trigger_mte;
+          trigger_mte <= '0';
+          st_prv_sgn <= PRV_M;
+          st_nxt_pc <= csr_mtvec and not std_logic_vector(to_unsigned(3, XLEN));
+          if csr_mtvec(0) = '1' then
+            st_nxt_pc <= std_logic_vector(unsigned(csr_mtvec(XLEN-1 downto 2)) + resize(unsigned(interrupt_cause), XLEN-2)) & "00";
+          end if;
+
+          csr_mstatus_mpie <= csr_mstatus_mie;
+          csr_mstatus_mie  <= '0';
+          csr_mstatus_mpp  <= st_prv_sgn;
+        end if;
+      elsif (reduce_or(wb_exception and not du_ie(15 downto 0)) = '1') then
+        st_flush <= '1';
+        if (has_n = '1' and st_prv_sgn = PRV_U and reduce_or(wb_exception and csr_medeleg(EXCEPTION_SIZE-1 downto 0)) = '1') then
+          st_prv_sgn       <= PRV_U;
+          st_nxt_pc        <= csr_utvec;
+          csr_mstatus_upie <= csr_mstatus_uie;
+          csr_mstatus_uie  <= '0';
+        elsif (has_s = '1' and (st_prv_sgn = PRV_U or st_prv_sgn = PRV_S) and csr_medeleg(to_integer(unsigned(trap_cause))) = '1') then
+          st_prv_sgn       <= PRV_S;
+          st_nxt_pc        <= csr_stvec(XLEN-1 downto 2) & "00";
+          csr_mstatus_spie <= csr_mstatus_sie;
+          csr_mstatus_sie  <= '0';
+          csr_mstatus_spp  <= st_prv_sgn(0);
+        else
+--        else if (has_h && st_prv_sgn >= PRV_H && |(wb_exception & csr_medeleg)) begin
+--          st_prv_sgn <= PRV_H;
+--          st_nxt_pc  <= csr_htvec;
+--
+--          csr_mstatus_hpie <= csr_mstatus_hie;
+--          csr_mstatus_hie  <= 1'b0;
+--          csr_mstatus_hpp  <= st_prv_sgn;
+--        end
+
+          trigger_mpte <= trigger_mte;
+          trigger_mte <= '0';
+          st_prv_sgn <= PRV_M;
+          st_nxt_pc        <= csr_mtvec and not std_logic_vector(to_unsigned(3, XLEN));
+          csr_mstatus_mpie <= csr_mstatus_mie;
+          csr_mstatus_mie  <= '0';
+          csr_mstatus_mpp  <= st_prv_sgn;
+        end if;
+      elsif entry_ready = '1' and ((id_instr = MRET and st_prv_sgn = PRV_M) or (has_s = '1' and id_instr = SRET and (st_prv_sgn = PRV_M or (st_prv_sgn = PRV_S and csr_mstatus_tsr = '0')))) then
         case (id_instr) is
           -- pop privilege stack
           when MRET =>
+            trigger_mte <= trigger_mpte;
             -- set privilege level
             st_prv_sgn       <= csr_mstatus_mpp;
             if csr_mstatus_mpp /= PRV_M then csr_mstatus_mprv <= '0'; end if;
@@ -1017,91 +1129,6 @@ begin
             null;
         end case;
       end if;
-      -- push privilege stack
-      if (ext_nmi = '1') then
-        -- NMI always at Machine-mode
-        st_prv_sgn       <= PRV_M;
-        st_nxt_pc        <= csr_mnmivec;
-        st_flush         <= '1';
-        -- store current state
-        csr_mstatus_mpie <= csr_mstatus_mie;
-        csr_mstatus_mie  <= '0';
-        csr_mstatus_mpp  <= st_prv_sgn;
-      elsif (take_interrupt = '1') then
-        st_flush <= not du_stall and not du_flush;
-
-        -- Check if interrupts are delegated
-        if (has_n = '1' and st_prv_sgn = PRV_U and (st_int and csr_mideleg(11 downto 0) and X"111") = X"111") then
-          st_prv_sgn <= PRV_U;
-          st_nxt_pc  <= std_logic_vector(unsigned(csr_utvec and not std_logic_vector(to_unsigned(3, XLEN))) + unsigned(csr_utvec_we));
-
-          if (csr_utvec(0) = '1') then
-            csr_utvec_we <= (XLEN-1 downto 4 => '0') & std_logic_vector(unsigned(interrupt_cause) sll 2);
-          else
-            csr_utvec_we <= (others => '0');
-          end if;
-
-          csr_mstatus_upie <= csr_mstatus_uie;
-          csr_mstatus_uie  <= '0';
-        elsif (has_s = '1' and (st_prv_sgn = PRV_U or st_prv_sgn = PRV_S) and csr_mideleg(to_integer(unsigned(interrupt_cause))) = '1') then
-          st_prv_sgn <= PRV_S;
-          st_nxt_pc <= csr_stvec and not std_logic_vector(to_unsigned(3, XLEN));
-          if csr_stvec(0) = '1' then
-            st_nxt_pc <= std_logic_vector(unsigned(csr_stvec(XLEN-1 downto 2)) + resize(unsigned(interrupt_cause), XLEN-2)) & "00";
-          end if;
-
-          csr_mstatus_spie <= csr_mstatus_sie;
-          csr_mstatus_sie  <= '0';
-          csr_mstatus_spp  <= st_prv_sgn(0);
-        else                            --
---        else if (has_h && st_prv_sgn >= PRV_H && (st_int & csr_mideleg & 12'h777) ) begin
---          st_prv_sgn    <= PRV_H;
---          st_nxt_pc <= csr_htvec;
---
---          csr_mstatus_hpie <= csr_mstatus_hie;
---          csr_mstatus_hie  <= 1'b0;
---          csr_mstatus_hpp  <= st_prv_sgn;
---        end
-          st_prv_sgn <= PRV_M;
-          st_nxt_pc <= csr_mtvec and not std_logic_vector(to_unsigned(3, XLEN));
-          if csr_mtvec(0) = '1' then
-            st_nxt_pc <= std_logic_vector(unsigned(csr_mtvec(XLEN-1 downto 2)) + resize(unsigned(interrupt_cause), XLEN-2)) & "00";
-          end if;
-
-          csr_mstatus_mpie <= csr_mstatus_mie;
-          csr_mstatus_mie  <= '0';
-          csr_mstatus_mpp  <= st_prv_sgn;
-        end if;
-      elsif (reduce_or(wb_exception and not du_ie(15 downto 0)) = '1') then
-        st_flush <= '1';
-        if (has_n = '1' and st_prv_sgn = PRV_U and reduce_or(wb_exception and csr_medeleg(EXCEPTION_SIZE-1 downto 0)) = '1') then
-          st_prv_sgn       <= PRV_U;
-          st_nxt_pc        <= csr_utvec;
-          csr_mstatus_upie <= csr_mstatus_uie;
-          csr_mstatus_uie  <= '0';
-        elsif (has_s = '1' and (st_prv_sgn = PRV_U or st_prv_sgn = PRV_S) and csr_medeleg(to_integer(unsigned(trap_cause))) = '1') then
-          st_prv_sgn       <= PRV_S;
-          st_nxt_pc        <= csr_stvec(XLEN-1 downto 2) & "00";
-          csr_mstatus_spie <= csr_mstatus_sie;
-          csr_mstatus_sie  <= '0';
-          csr_mstatus_spp  <= st_prv_sgn(0);
-        else
---        else if (has_h && st_prv_sgn >= PRV_H && |(wb_exception & csr_medeleg)) begin
---          st_prv_sgn <= PRV_H;
---          st_nxt_pc  <= csr_htvec;
---
---          csr_mstatus_hpie <= csr_mstatus_hie;
---          csr_mstatus_hie  <= 1'b0;
---          csr_mstatus_hpp  <= st_prv_sgn;
---        end
-
-          st_prv_sgn       <= PRV_M;
-          st_nxt_pc        <= csr_mtvec and not std_logic_vector(to_unsigned(3, XLEN));
-          csr_mstatus_mpie <= csr_mstatus_mie;
-          csr_mstatus_mie  <= '0';
-          csr_mstatus_mpp  <= st_prv_sgn;
-        end if;
-      end if;
     end if;
   end process p_privilege_control;
 
@@ -1117,6 +1144,18 @@ begin
     end if;
   end process p_timebase;
 
+  -- Only the cycle and retirement counters have writable inhibit bits.
+  p_count_inhibit : process (clk, rstn)
+  begin
+    if rstn = '0' then
+      csr_mcountinhibit <= (others => '0');
+    elsif rising_edge(clk) then
+      if (du_we_csr = '1' or (ex_csr_we = '1' and st_prv_sgn = PRV_M)) and write_address = MCOUNTINHIBIT then
+        csr_mcountinhibit <= csr_wval(2 downto 0) and "101";
+      end if;
+    end if;
+  end process p_count_inhibit;
+
   -- mcycle, minstret
   gen_counter_width : if gen_word_counters : (XLEN = 32) generate
     -- On the rising edge of clk, update split counters.
@@ -1126,12 +1165,12 @@ begin
         csr_mcycle   <= (others => '0');
         csr_minstret <= (others => '0');
       elsif (rising_edge(clk)) then
-        -- cycle always counts (thread active time)
+        -- Explicit writes have priority over automatic counting.
         if ((ex_csr_we = '1' and ex_csr_reg = MCYCLE and st_prv_sgn = PRV_M) or (du_we_csr = '1' and du_addr = MCYCLE)) then
           csr_mcycle(31 downto 0) <= csr_wval(31 downto 0);
         elsif ((ex_csr_we = '1' and ex_csr_reg = MCYCLEH and st_prv_sgn = PRV_M) or (du_we_csr = '1' and du_addr = MCYCLEH)) then
           csr_mcycle(63 downto 32) <= csr_wval(31 downto 0);
-        else
+        elsif csr_mcountinhibit(0) = '0' then
           csr_mcycle <= std_logic_vector(unsigned(csr_mcycle)+1);
         end if;
         -- instruction retire counter
@@ -1139,7 +1178,7 @@ begin
           csr_minstret(31 downto 0) <= csr_wval(31 downto 0);
         elsif ((ex_csr_we = '1' and ex_csr_reg = MINSTRETH and st_prv_sgn = PRV_M) or (du_we_csr = '1' and du_addr = MINSTRETH)) then
           csr_minstret(63 downto 32) <= csr_wval(31 downto 0);
-        elsif (wb_bubble = '0' and reduce_or(wb_exception) = '0') then
+        elsif csr_mcountinhibit(2) = '0' and wb_bubble = '0' and reduce_or(wb_exception) = '0' then
           csr_minstret <= std_logic_vector(unsigned(csr_minstret)+1);
         end if;
       end if;
@@ -1151,16 +1190,16 @@ begin
         csr_mcycle   <= (others => '0');
         csr_minstret <= (others => '0');
       elsif (rising_edge(clk)) then
-        -- cycle always counts (thread active time)
+        -- Explicit writes have priority over automatic counting.
         if ((ex_csr_we = '1' and ex_csr_reg = MCYCLE and st_prv_sgn = PRV_M) or (du_we_csr = '1' and du_addr = MCYCLE)) then
           csr_mcycle <= csr_wval(63 downto 0);
-        else
+        elsif csr_mcountinhibit(0) = '0' then
           csr_mcycle <= std_logic_vector(unsigned(csr_mcycle)+1);
         end if;
         -- instruction retire counter
         if ((ex_csr_we = '1' and ex_csr_reg = MINSTRET and st_prv_sgn = PRV_M) or (du_we_csr = '1' and du_addr = MINSTRET)) then
           csr_minstret <= csr_wval(63 downto 0);
-        elsif (wb_bubble = '0' and reduce_or(wb_exception) = '0') then
+        elsif csr_mcountinhibit(2) = '0' and wb_bubble = '0' and reduce_or(wb_exception) = '0' then
           csr_minstret <= std_logic_vector(unsigned(csr_minstret)+1);
         end if;
       end if;
@@ -1208,10 +1247,12 @@ begin
   st_mcounteren <= csr_mcounteren;
 
   -- medeleg, mideleg
-  gen_delegation : if gen_limited_modes : ((HAS_HYPER and HAS_SUPER and HAS_USER) = '0') generate
-  -- csr_medeleg <= (others => '0');
-  -- csr_mideleg <= (others => '0');
-  elsif gen_delegated_modes : ((HAS_HYPER or HAS_SUPER or HAS_USER) = '1') generate  -- medeleg
+  -- Read both delegation CSRs as zero when no lower privilege mode exists.
+  gen_delegation : if gen_machine_only : HAS_HYPER = '0' and HAS_SUPER = '0' and HAS_USER = '0' generate
+    csr_medeleg <= (others => '0');
+    csr_mideleg <= (others => '0');
+  -- Keep writable delegation state when a lower privilege mode exists.
+  else gen_lower_modes : generate
     -- On the rising edge of clk, delegate exceptions.
     p_delegate_exceptions : process (clk, rstn)
     begin
@@ -1219,7 +1260,7 @@ begin
         csr_medeleg <= (others => '0');
       elsif (rising_edge(clk)) then
         if ((ex_csr_we = '1' and ex_csr_reg = MEDELEG and st_prv_sgn = PRV_M) or (du_we_csr = '1' and du_addr = MEDELEG)) then
-          csr_medeleg <= csr_wval and (XLEN-1 downto 0 => '1');
+          csr_medeleg <= csr_wval and std_logic_vector(to_unsigned(16#B3FF#, XLEN));
         end if;
       end if;
     end process p_delegate_exceptions;
@@ -1348,12 +1389,16 @@ begin
 --    end
       elsif (has_s = '1') then
         if ((ex_csr_we = '1' and ex_csr_reg = SIE and st_prv_sgn >= PRV_S) or (du_we_csr = '1' and du_addr = SIE)) then
-          csr_mie(SEI) <= csr_wval(SEI);
-          csr_mie(UEI) <= csr_wval(UEI) and has_n;
-          csr_mie(STI) <= csr_wval(STI);
-          csr_mie(UTI) <= csr_wval(UTI) and has_n;
-          csr_mie(SSI) <= csr_wval(SSI);
-          csr_mie(USI) <= csr_wval(USI) and has_n;
+          -- SIE is a masked view of MIE. Hidden bits retain their M-mode values.
+          if csr_mideleg(SEI) = '1' then
+            csr_mie(SEI) <= csr_wval(SEI);
+          end if;
+          if csr_mideleg(STI) = '1' then
+            csr_mie(STI) <= csr_wval(STI);
+          end if;
+          if csr_mideleg(SSI) = '1' then
+            csr_mie(SSI) <= csr_wval(SSI);
+          end if;
         end if;
       elsif (has_n = '1') then
         if ((ex_csr_we = '1' and ex_csr_reg = UIE) or (du_we_csr = '1' and du_addr = UIE)) then
@@ -1396,6 +1441,26 @@ begin
     end loop;
   end process p_interrupt_enable;
 
+  -- One trap per sampled rising edge. Hold a request across debug stalls and flushes.
+  nmi_request <= nmi_pending or (ext_nmi and not nmi_sample);
+  -- Accept the next unissued PC only after all older instructions drain.
+  entry_ready <= not id_stall and not id_bubble and not bu_flush and not st_flush and
+                 not du_stall and not du_flush and not reduce_or(wb_exception);
+  take_nmi <= nmi_request and entry_ready;
+  trigger_enable <= trigger_mte;
+
+  -- Retain a rising NMI request while debug logic blocks trap entry.
+  p_nmi_request : process (clk, rstn)
+  begin
+    if rstn = '0' then
+      nmi_sample <= '0';
+      nmi_pending <= '0';
+    elsif rising_edge(clk) then
+      nmi_sample <= ext_nmi;
+      nmi_pending <= nmi_request and not take_nmi;
+    end if;
+  end process p_nmi_request;
+
   -- Resolve simultaneous eligible interrupts in architectural priority order.
   p_select_interrupt_cause : process (all)
 
@@ -1413,7 +1478,8 @@ begin
     if pending_irq(7) = '1' then interrupt_cause <= std_logic_vector(to_unsigned(7, 4)); end if;
     if pending_irq(3) = '1' then interrupt_cause <= std_logic_vector(to_unsigned(3, 4)); end if;
     if pending_irq(11) = '1' then interrupt_cause <= std_logic_vector(to_unsigned(11, 4)); end if;
-    take_interrupt <= reduce_or(pending_irq) and not reduce_or(wb_exception) and not du_stall and not du_flush;
+    irq_hold <= (nmi_request or reduce_or(pending_irq)) and not du_stall and not du_flush and not st_flush;
+    take_interrupt <= reduce_or(pending_irq) and not nmi_request and entry_ready;
   end process p_select_interrupt_cause;
 
   -- for Debug Unit
@@ -1487,7 +1553,7 @@ begin
       st_interrupt <= '0';
 
       -- priority external interrupts, software interrupts, timer interrupts, traps
-      if (ext_nmi = '1') then  -- TO-DO: doesn't this cause a deadlock? Need to hold of NMI once handled
+      if take_nmi = '1' then
         -- NMI always at Machine Level
         st_interrupt <= '1';
 
@@ -1573,212 +1639,79 @@ begin
     end if;
   end process p_take_trap;
 
-  -- Physical Memory Protection & Translation registers
-  gen_pmp_wide : if (XLEN > 64) generate  -- RV128
-    -- Replicate PMP wide entries across the selected range.
-    gen_pmp_wide_entries : for idx in 0 to 15 generate
-      -- Select the PMP wide config implementation.
-      gen_pmp_wide_config : if gen_wide_present : (idx < PMP_CNT) generate
-        -- On the rising edge of clk, update PMP configuration wide.
-        p_pmp_configuration_wide : process (clk, rstn)
-        begin
-          if (rstn = '0') then
-            csr_pmpcfg(idx) <= (others => '0');
-          elsif (rising_edge(clk)) then
-            if ((ex_csr_we = '1' and ex_csr_reg = PMPCFG0 and st_prv_sgn = PRV_M) or (du_we_csr = '1' and du_addr = PMPCFG0)) then
-              if (csr_pmpcfg(idx)(7) = '0') then
-                csr_pmpcfg(idx) <= csr_wval(idx*8+7 downto idx*8) and PMPCFG_MASK;
-              end if;
-            end if;
-          end if;
-        end process p_pmp_configuration_wide;
-      elsif gen_wide_absent : (idx >= PMP_CNT) generate
-        csr_pmpcfg(idx) <= (others => '0');
-      end generate gen_pmp_wide_config;
-    end generate gen_pmp_wide_entries;
-  end generate gen_pmp_wide;
-  -- next idx
+  -- Each entry has one driver at every XLEN. RV64 leaves the odd CSRs unused.
+  gen_pmp_entry : for idx in 0 to 15 generate
+    packed_pmpcfg(8*idx+7 downto 8*idx) <= csr_pmpcfg(idx);
+    -- Store each active PMP entry with its independent address lock.
+    gen_present : if gen_implemented : idx < PMP_CNT generate
+      --------------------------------------------------------------------------
+      -- Constants
+      --------------------------------------------------------------------------
+      -- Select the byte, configuration CSR and address CSR for this physical region.
+      constant LANE : natural := idx mod (XLEN / 8);
+      constant BANK : natural := (idx / (XLEN / 8)) * (XLEN / 32);
+      constant CFG_CSR : std_logic_vector(11 downto 0) := std_logic_vector(unsigned(PMPCFG0) + BANK);
+      constant ADDR_CSR : std_logic_vector(11 downto 0) := std_logic_vector(unsigned(PMPADDR0) + idx);
+      constant ADDR_BITS : positive := minimum(54, XLEN);
 
-  -- pmpaddr not defined for RV128 yet
-  gen_pmp_double : if (XLEN > 32) generate  -- RV64
-    -- Replicate PMP double low across the selected range.
-    gen_pmp_double_low : for idx in 0 to 7 generate
-      -- On the rising edge of clk, update PMP configuration low.
-      p_pmp_configuration_low : process (clk, rstn)
+      --------------------------------------------------------------------------
+      -- Signals
+      --------------------------------------------------------------------------
+      -- A locked successor protects this lower bound as well.
+      signal tor_locked : std_logic;
+    begin
+      -- A locked TOR region freezes its predecessor's address as a lower bound.
+      -- Check the next entry for a locked TOR upper bound.
+      gen_neighbor : if gen_next_entry : idx < 15 generate
+        tor_locked <= csr_pmpcfg(idx+1)(7) when csr_pmpcfg(idx+1)(4 downto 3) = TOR else '0';
+      -- The last entry cannot be locked by a successor.
+      else gen_last_entry : generate
+        tor_locked <= '0';
+      end generate gen_neighbor;
+
+      -- Suppress the reserved write-only permission independently in each byte.
+      p_pmp_config : process (clk, rstn)
+        ------------------------------------------------------------------------
+        -- Variables
+        ------------------------------------------------------------------------
+        -- Mask reserved permissions before updating the selected byte.
+        variable write_byte : std_logic_vector(7 downto 0);
       begin
-        if (rstn = '0') then
+        if rstn = '0' then
           csr_pmpcfg(idx) <= (others => '0');
-        elsif (rising_edge(clk)) then
-          if ((ex_csr_we = '1' and ex_csr_reg = PMPCFG0 and st_prv_sgn = PRV_M) or (du_we_csr = '1' and du_addr = PMPCFG0)) then
-            if (idx < PMP_CNT and csr_pmpcfg(idx)(7) = '0') then
-              csr_pmpcfg(idx) <= csr_wval(idx*8+7 downto idx*8) and PMPCFG_MASK;
-            end if;
+        elsif rising_edge(clk) then
+          if csr_pmpcfg(idx)(7) = '0' and
+            ((ex_csr_we = '1' and ex_csr_reg = CFG_CSR and st_prv_sgn = PRV_M) or
+             (du_we_csr = '1' and du_addr = CFG_CSR)) then
+            write_byte := csr_wval(LANE*8+7 downto LANE*8) and PMPCFG_MASK;
+            write_byte(1) := write_byte(1) and write_byte(0);
+            csr_pmpcfg(idx) <= write_byte;
           end if;
         end if;
-      end process p_pmp_configuration_low;
-    end generate gen_pmp_double_low;
-    -- next idx
+      end process p_pmp_config;
 
-    gen_pmp_double_high : for idx in 8 to 15 generate
-      -- On the rising edge of clk, update PMP configuration high.
-      p_pmp_configuration_high : process (clk, rstn)
+      -- Retain every locked bound until reset.
+      p_pmp_address : process (clk, rstn)
       begin
-        if (rstn = '0') then
-          csr_pmpcfg(idx) <= (others => '0');
-        elsif (rising_edge(clk)) then
-          if ((ex_csr_we = '1' and ex_csr_reg = PMPCFG2 and st_prv_sgn = PRV_M) or (du_we_csr = '1' and du_addr = PMPCFG2)) then
-            if (idx < PMP_CNT and csr_pmpcfg(idx)(7) = '0') then
-              csr_pmpcfg(idx) <= csr_wval((idx-8)*8+7 downto (idx-8)*8) and PMPCFG_MASK;
-            end if;
+        if rstn = '0' then
+          csr_pmpaddr(idx) <= (others => '0');
+        elsif rising_edge(clk) then
+          if csr_pmpcfg(idx)(7) = '0' and tor_locked = '0' and
+            ((ex_csr_we = '1' and ex_csr_reg = ADDR_CSR and st_prv_sgn = PRV_M) or
+             (du_we_csr = '1' and du_addr = ADDR_CSR)) then
+            csr_pmpaddr(idx) <= std_logic_vector(resize(unsigned(csr_wval(ADDR_BITS-1 downto 0)), PLEN));
           end if;
         end if;
-      end process p_pmp_configuration_high;
-    end generate gen_pmp_double_high;
-    -- next idx
+      end process p_pmp_address;
+    -- Unimplemented entries read as zero and have no storage.
+    else gen_unimplemented : generate
+      csr_pmpcfg(idx) <= (others => '0');
+      csr_pmpaddr(idx) <= (others => '0');
+    end generate gen_present;
+  end generate gen_pmp_entry;
 
-    gen_pmp_double_entries : for idx in 0 to 15 generate
-      -- Select the PMP double address implementation.
-      gen_pmp_double_address : if gen_double_present : (idx < PMP_CNT) generate
-        -- Select the PMP double boundary implementation.
-        gen_pmp_double_boundary : if gen_double_last : (idx = 15) generate
-          -- On the rising edge of clk, update PMP last address wide.
-          p_pmp_last_address_wide : process (clk, rstn)
-          begin
-            if (rstn = '0') then
-              csr_pmpaddr(idx) <= (others => '0');
-            elsif (rising_edge(clk)) then
-              if ((ex_csr_we = '1' and ex_csr_reg = std_logic_vector(unsigned(PMPADDR0)+to_unsigned(idx, 12)) and st_prv_sgn = PRV_M and csr_pmpcfg(idx)(7) = '0') or (du_we_csr = '1' and du_addr = std_logic_vector(unsigned(PMPADDR0)+to_unsigned(idx, 12)))) then
-                csr_pmpaddr(idx) <= ((XLEN-1 downto 54 => '0') & csr_wval(53 downto 0));
-              end if;
-            end if;
-          end process p_pmp_last_address_wide;
-        elsif gen_double_other : (idx /= 15) generate
-          -- On the rising edge of clk, update PMP address wide.
-          p_pmp_address_wide : process (clk, rstn)
-          begin
-            if (rstn = '0') then
-              csr_pmpaddr(idx) <= (others => '0');
-            elsif (rising_edge(clk)) then
-              if ((ex_csr_we = '1' and ex_csr_reg = std_logic_vector(unsigned(PMPADDR0)+to_unsigned(idx, 12)) and st_prv_sgn = PRV_M and csr_pmpcfg(idx)(7) = '0' and not (csr_pmpcfg(idx+1)(4 downto 3) = TOR and csr_pmpcfg(idx+1)(7) = '1')) or (du_we_csr = '1' and du_addr = std_logic_vector(unsigned(PMPADDR0)+to_unsigned(idx, 12)))) then
-                csr_pmpaddr(idx) <= ((XLEN-1 downto 54 => '0') & csr_wval(53 downto 0));
-              end if;
-            end if;
-          end process p_pmp_address_wide;
-        end generate gen_pmp_double_boundary;
-      elsif gen_double_absent : (idx >= PMP_CNT) generate
-        csr_pmpaddr(idx) <= (others => '0');
-      end generate gen_pmp_double_address;
-    end generate gen_pmp_double_entries;
-  end generate gen_pmp_double;  -- next idx
-  gen_pmp_word : if (XLEN <= 32) generate
-    -- RV32
-    -- Replicate PMP word bank 0 across the selected range.
-    gen_pmp_word_bank_0 : for idx in 0 to 3 generate
-      -- On the rising edge of clk, update PMP configuration bank 0.
-      p_pmp_configuration_bank_0 : process (clk, rstn)
-      begin
-        if (rstn = '0') then
-          csr_pmpcfg(idx) <= (others => '0');
-        elsif (rising_edge(clk)) then
-          if ((ex_csr_we = '1' and ex_csr_reg = PMPCFG0 and st_prv_sgn = PRV_M) or (du_we_csr = '1' and du_addr = PMPCFG0)) then
-            if (idx < PMP_CNT and csr_pmpcfg(idx)(7) = '0') then
-              csr_pmpcfg(idx) <= csr_wval(idx*8+7 downto idx*8) and PMPCFG_MASK;
-            end if;
-          end if;
-        end if;
-      end process p_pmp_configuration_bank_0;
-    end generate gen_pmp_word_bank_0;
-    -- next idx
-
-    gen_pmp_word_bank_1 : for idx in 4 to 8 - 1 generate
-      -- On the rising edge of clk, update PMP configuration bank 1.
-      p_pmp_configuration_bank_1 : process (clk, rstn)
-      begin
-        if (rstn = '0') then
-          csr_pmpcfg(idx) <= (others => '0');
-        elsif (rising_edge(clk)) then
-          if ((ex_csr_we = '1' and ex_csr_reg = PMPCFG1 and st_prv_sgn = PRV_M) or (du_we_csr = '1' and du_addr = PMPCFG1)) then
-            if (idx < PMP_CNT and csr_pmpcfg(idx)(7) = '0') then
-              csr_pmpcfg(idx) <= csr_wval((idx-4)*8+7 downto (idx-4)*8) and PMPCFG_MASK;
-            end if;
-          end if;
-        end if;
-      end process p_pmp_configuration_bank_1;
-    end generate gen_pmp_word_bank_1;
-    -- next idx
-
-    gen_pmp_word_bank_2 : for idx in 8 to 12 - 1 generate
-      -- On the rising edge of clk, update PMP configuration bank 2.
-      p_pmp_configuration_bank_2 : process (clk, rstn)
-      begin
-        if (rstn = '0') then
-          csr_pmpcfg(idx) <= (others => '0');
-        elsif (rising_edge(clk)) then
-          if ((ex_csr_we = '1' and ex_csr_reg = PMPCFG2 and st_prv_sgn = PRV_M) or (du_we_csr = '1' and du_addr = PMPCFG2)) then
-            if (idx < PMP_CNT and csr_pmpcfg(idx)(7) = '0') then
-              csr_pmpcfg(idx) <= csr_wval((idx-8)*8+7 downto (idx-8)*8) and PMPCFG_MASK;
-            end if;
-          end if;
-        end if;
-      end process p_pmp_configuration_bank_2;
-    end generate gen_pmp_word_bank_2;
-    -- next idx
-
-    gen_pmp_word_bank_3 : for idx in 12 to 15 generate
-      -- On the rising edge of clk, update PMP configuration bank 3.
-      p_pmp_configuration_bank_3 : process (clk, rstn)
-      begin
-        if (rstn = '0') then
-          csr_pmpcfg(idx) <= (others => '0');
-        elsif (rising_edge(clk)) then
-          if ((ex_csr_we = '1' and ex_csr_reg = PMPCFG3 and st_prv_sgn = PRV_M) or (du_we_csr = '1' and du_addr = PMPCFG3)) then
-            if (idx < PMP_CNT and csr_pmpcfg(idx)(7) = '0') then
-              csr_pmpcfg(idx) <= csr_wval((idx-12)*8+7 downto (idx-12)*8) and PMPCFG_MASK;
-            end if;
-          end if;
-        end if;
-      end process p_pmp_configuration_bank_3;
-    end generate gen_pmp_word_bank_3;
-    -- next idx
-
-    gen_pmp_word_entries : for idx in 0 to 15 generate
-      -- Select the PMP word address implementation.
-      gen_pmp_word_address : if gen_word_present : (idx < PMP_CNT) generate
-        -- Select the PMP word boundary implementation.
-        gen_pmp_word_boundary : if gen_word_last : (idx = 15) generate
-          -- On the rising edge of clk, update PMP last address word.
-          p_pmp_last_address_word : process (clk, rstn)
-          begin
-            if (rstn = '0') then
-              csr_pmpaddr(idx) <= (others => '0');
-            elsif (rising_edge(clk)) then
-              if ((ex_csr_we = '1' and ex_csr_reg = std_logic_vector(unsigned(PMPADDR0)+to_unsigned(idx, 12)) and st_prv_sgn = PRV_M and csr_pmpcfg(idx)(7) = '0') or (du_we_csr = '1' and du_addr = std_logic_vector(unsigned(PMPADDR0)+to_unsigned(idx, 12)))) then
-                csr_pmpaddr(idx) <= std_logic_vector(resize(unsigned(csr_wval), PLEN));
-              end if;
-            end if;
-          end process p_pmp_last_address_word;
-        elsif gen_word_other : (idx /= 15) generate
-          -- On the rising edge of clk, update PMP address word.
-          p_pmp_address_word : process (clk, rstn)
-          begin
-            if (rstn = '0') then
-              csr_pmpaddr(idx) <= (others => '0');
-            elsif (rising_edge(clk)) then
-              if ((ex_csr_we = '1' and ex_csr_reg = std_logic_vector(unsigned(PMPADDR0)+to_unsigned(idx, 12)) and st_prv_sgn = PRV_M and csr_pmpcfg(idx)(7) = '0' and not (csr_pmpcfg(idx+1)(4 downto 3) = TOR and csr_pmpcfg(idx+1)(7) = '1')) or (du_we_csr = '1' and du_addr = std_logic_vector(unsigned(PMPADDR0)+to_unsigned(idx, 12)))) then
-                csr_pmpaddr(idx) <= std_logic_vector(resize(unsigned(csr_wval), PLEN));
-              end if;
-            end if;
-          end process p_pmp_address_word;
-        end generate gen_pmp_word_boundary;
-      elsif gen_word_fallback : (idx < PMP_CNT) generate
-        csr_pmpaddr(idx) <= (others => '0');
-      end generate gen_pmp_word_address;
-    end generate gen_pmp_word_entries;
-  end generate gen_pmp_word;
-  -- next idx
-
-  st_pmpcfg  <= csr_pmpcfg;
-  st_pmpaddr <= csr_pmpaddr;
+  st_pmpcfg  <= csr_pmpcfg(PMP_CNT-1 downto 0);
+  st_pmpaddr <= csr_pmpaddr(PMP_CNT-1 downto 0);
 
   ------------------------------------------------------------------------------
   -- Supervisor Registers

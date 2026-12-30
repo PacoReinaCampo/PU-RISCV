@@ -332,7 +332,7 @@ begin
   has_muldiv <= to_stdlogic(HAS_RVM /= '0');
   has_amo    <= to_stdlogic(HAS_RVA /= '0');
   has_u      <= to_stdlogic(HAS_USER /= '0');
-  has_s      <= to_stdlogic(HAS_SUPER /= '0');
+  has_s      <= to_stdlogic(HAS_SUPER /= '0') and has_u;
   has_h      <= '0';  -- No hypervisor unit in this pipeline.
 
   xlen64 <= to_stdlogic(st_xlen = RV64I);
@@ -801,6 +801,10 @@ begin
       id_stall_sgn <= '0';
     elsif (stall = '1') then  -- ignore NOPs e.g. after flush or IF-stall
       id_stall_sgn <= not if_bubble;
+    elsif if_bubble = '0' and (if_instr(31 downto 0) = MRET(31 downto 0) or if_instr(31 downto 0) = SRET(31 downto 0)) and
+          (id_bubble_sgn = '0' or ex_bubble = '0' or mem_bubble = '0' or wb_bubble = '0') then
+      -- Wait for the registered fault response before allowing a privilege return.
+      id_stall_sgn <= '1';
     elsif if_bubble = '0' and
           ((fp_serial(if_instr(31 downto 0)) and (id_bubble_sgn = '0' or ex_bubble = '0' or mem_bubble = '0' or wb_bubble = '0')) or
            (id_bubble_sgn = '0' and fp_serial(id_instr_sgn(31 downto 0))) or
@@ -1152,7 +1156,7 @@ begin
   end process p_check_multiply_divide;
 
   -- Check CSR accesses
-  p_check_csr_read : process (has_fpu_s, has_s, has_u, if_instr, st_mcounteren, st_prv, st_scounteren, st_tvm, xlen32)
+  p_check_csr_read : process (all)
   begin
     case ((if_instr(31 downto 20))) is
       -- User
@@ -1202,10 +1206,9 @@ begin
       -- Supervisor
       when SSTATUS =>
         illegal_csr_rd <= not has_s or to_stdlogic(st_prv < PRV_S);
-      when SEDELEG =>
-        illegal_csr_rd <= not has_s or to_stdlogic(st_prv < PRV_S);
-      when SIDELEG =>
-        illegal_csr_rd <= not has_s or to_stdlogic(st_prv < PRV_S);
+      when SEDELEG | SIDELEG =>
+        -- User trap delegation requires the unimplemented N extension.
+        illegal_csr_rd <= '1';
       when SIE =>
         illegal_csr_rd <= not has_s or to_stdlogic(st_prv < PRV_S);
       when STVEC | SCOUNTEREN =>
@@ -1240,7 +1243,9 @@ begin
         illegal_csr_rd <= to_stdlogic(st_prv < PRV_M);
       when MARCHID =>
         illegal_csr_rd <= to_stdlogic(st_prv < PRV_M);
-      when MIMPID =>
+      when MSTATUSH | MENVCFGH =>
+        illegal_csr_rd <= to_stdlogic(st_prv /= PRV_M) or not xlen32;
+      when MCONFIGPTR | MIMPID =>
         illegal_csr_rd <= to_stdlogic(st_prv < PRV_M);
       when MHARTID =>
         illegal_csr_rd <= to_stdlogic(st_prv < PRV_M);
@@ -1254,9 +1259,9 @@ begin
         illegal_csr_rd <= to_stdlogic(st_prv < PRV_M);
       when MIE =>
         illegal_csr_rd <= to_stdlogic(st_prv < PRV_M);
-      when MTVEC =>
+      when MTVEC | MNMIVEC =>
         illegal_csr_rd <= to_stdlogic(st_prv < PRV_M);
-      when MCOUNTEREN | TSELECT | TDATA1 | TDATA2 | x"7A5" =>
+      when MCOUNTEREN | MCOUNTINHIBIT | TSELECT | TDATA1 | TDATA2 | TCONTROL =>
         illegal_csr_rd <= to_stdlogic(st_prv < PRV_M);
       when MSCRATCH =>
         illegal_csr_rd <= to_stdlogic(st_prv < PRV_M);
@@ -1323,7 +1328,7 @@ begin
   end process p_check_csr_read;
 
   -- Check csr write.
-  p_check_csr_write : process (has_fpu_s, has_s, has_u, if_instr, st_prv, st_tvm)
+  p_check_csr_write : process (all)
   begin
     case ((if_instr(31 downto 20))) is
       when USTATUS =>
@@ -1366,10 +1371,9 @@ begin
       -- Supervisor
       when SSTATUS =>
         illegal_csr_wr <= not has_s or to_stdlogic(st_prv < PRV_S);
-      when SEDELEG =>
-        illegal_csr_wr <= not has_s or to_stdlogic(st_prv < PRV_S);
-      when SIDELEG =>
-        illegal_csr_wr <= not has_s or to_stdlogic(st_prv < PRV_S);
+      when SEDELEG | SIDELEG =>
+        -- User trap delegation requires the unimplemented N extension.
+        illegal_csr_wr <= '1';
       when SIE =>
         illegal_csr_wr <= not has_s or to_stdlogic(st_prv < PRV_S);
       when STVEC =>
@@ -1406,7 +1410,9 @@ begin
         illegal_csr_wr <= '1';
       when MARCHID =>
         illegal_csr_wr <= '1';
-      when MIMPID =>
+      when MSTATUSH | MENVCFGH =>
+        illegal_csr_wr <= to_stdlogic(st_prv /= PRV_M) or not xlen32;
+      when MCONFIGPTR | MIMPID =>
         illegal_csr_wr <= '1';
       when MHARTID =>
         illegal_csr_wr <= '1';
@@ -1424,7 +1430,7 @@ begin
         illegal_csr_wr <= to_stdlogic(st_prv < PRV_M);
       when MNMIVEC =>
         illegal_csr_wr <= to_stdlogic(st_prv < PRV_M);
-      when MCOUNTEREN | TSELECT | TDATA1 | TDATA2 | x"7A5" =>
+      when MCOUNTEREN | MCOUNTINHIBIT | TSELECT | TDATA1 | TDATA2 | TCONTROL =>
         illegal_csr_wr <= to_stdlogic(st_prv < PRV_M);
       when MSCRATCH =>
         illegal_csr_wr <= to_stdlogic(st_prv < PRV_M);

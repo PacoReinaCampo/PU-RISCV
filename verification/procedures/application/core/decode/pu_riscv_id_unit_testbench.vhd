@@ -264,6 +264,7 @@ begin
     -- The monitor must supply exactly one value for every oracle entry.
     variable observed : expected_array_t(1 to 23);
     variable count    : natural                   := 0;
+    variable privilege_checks : natural := 0;
 
     ----------------------------------------------------------------------------
     -- Procedures
@@ -277,6 +278,127 @@ begin
       clk <= '0';
       wait for 1 ns;
     end procedure tick;
+
+    -- Present one instruction in an otherwise empty pipeline. Check the
+    -- exception vector and the independent execution-enable signal together.
+    procedure check_instruction (
+      -- Instruction encoding, current privilege and expected legality.
+      constant ENCODING  : in std_logic_vector(31 downto 0);
+      constant PRIVILEGE : in std_logic_vector(1 downto 0);
+      constant ILLEGAL   : in boolean
+    ) is
+      -- Expected exception vector for this decode.
+      variable expected_exception : std_logic_vector(EXCEPTION_SIZE-1 downto 0) := (others => '0');
+    begin
+      if ILLEGAL then
+        expected_exception(2) := '1';
+      end if;
+      st_prv <= PRIVILEGE;
+      if_instr <= std_logic_vector(resize(unsigned(ENCODING), ILEN));
+      if_bubble <= '0';
+      wait for 1 ns;
+      assert id_stall = '0'
+        report "Unexpected decode stall for " & to_hstring(ENCODING) severity failure;
+      tick;
+      assert id_exception = expected_exception and id_bubble = expected_exception(2)
+        report "Privilege decode mismatch for " & to_hstring(ENCODING) &
+               " at privilege " & to_hstring(PRIVILEGE) & " exception=" & to_hstring(id_exception) severity failure;
+      if_bubble <= '1';
+      tick;
+      assert id_exception = x"0000" and id_bubble = '1'
+        report "Stale exception after " & to_hstring(ENCODING) severity failure;
+      privilege_checks := privilege_checks + 1;
+    end procedure check_instruction;
+
+    -- PRV-A02, PRV-A03, PRV-A05 and PRV-M03. Use literal encodings so that
+    -- incorrect constants in the RTL package cannot affect the reference.
+    procedure check_privileged_decode is
+    begin
+      bu_flush <= '0';
+      -- With no N extension, even machine mode must reject both aliases.
+      check_instruction(x"102020F3", "11", true);
+      check_instruction(x"103020F3", "11", true);
+      check_instruction(x"102090F3", "01", true);
+      check_instruction(x"103090F3", "01", true);
+
+      -- MSTATUSH and MENVCFGH exist only in RV32. MCONFIGPTR is read-only.
+      check_instruction(x"310020F3", "11", XLEN /= 32);
+      check_instruction(x"310090F3", "11", XLEN /= 32);
+      check_instruction(x"31A020F3", "11", XLEN /= 32);
+      check_instruction(x"31A090F3", "11", XLEN /= 32);
+      check_instruction(x"310020F3", "01", true);
+      check_instruction(x"31A020F3", "01", true);
+      check_instruction(x"F15020F3", "11", false);
+      check_instruction(x"F15090F3", "11", true);
+      check_instruction(x"F15020F3", "01", true);
+      check_instruction(x"320020F3", "11", false);
+      check_instruction(x"320090F3", "11", false);
+      check_instruction(x"320090F3", "01", true);
+      check_instruction(x"320020F3", "00", true);
+
+      -- TW, TSR and TVM apply to lower modes, never to machine mode.
+      check_instruction(x"10500073", "01", false);
+      check_instruction(x"10200073", "01", false);
+      check_instruction(x"12000073", "01", false);
+      st_tw <= '1';
+      st_tsr <= '1';
+      st_tvm <= '1';
+      check_instruction(x"10500073", "01", true);
+      check_instruction(x"10200073", "01", true);
+      check_instruction(x"12000073", "01", true);
+      check_instruction(x"180020F3", "01", true);
+      check_instruction(x"10500073", "11", false);
+      check_instruction(x"10200073", "11", false);
+      check_instruction(x"12000073", "11", false);
+      check_instruction(x"30200073", "01", true);
+      check_instruction(x"10200073", "00", true);
+      check_instruction(x"30200073", "11", false);
+      st_tw <= '0';
+      st_tsr <= '0';
+      st_tvm <= '0';
+    end procedure check_privileged_decode;
+
+    -- PRV-C02. Advance a store through ID, EX, MEM and WB while holding xRET
+    -- at fetch. It cannot change privilege until the store can no longer fault.
+    procedure check_return_drain (
+      -- Return instruction and current privilege.
+      constant ENCODING  : in std_logic_vector(31 downto 0);
+      constant PRIVILEGE : in std_logic_vector(1 downto 0)
+    ) is
+      -- Older store used to occupy a pipeline stage.
+      constant STORE_WORD : std_logic_vector(ILEN-1 downto 0) := x"0000000000102023";
+    begin
+      st_prv <= PRIVILEGE;
+      if_instr <= STORE_WORD;
+      if_bubble <= '0';
+      tick;
+      assert id_instr = STORE_WORD and id_bubble = '0'
+        report "Setup store did not enter ID" severity failure;
+      if_instr <= std_logic_vector(resize(unsigned(ENCODING), ILEN));
+      ex_instr <= STORE_WORD;
+      mem_instr <= STORE_WORD;
+      wb_instr <= STORE_WORD;
+      for stage in 0 to 3 loop
+        wait for 1 ns;
+        assert id_stall = '1'
+          report "Premature xRET with store at stage " & integer'image(stage) severity failure;
+        tick;
+        assert id_bubble = '1' and id_exception = x"0000"
+          report "xRET escaped serialization" severity failure;
+        case stage is
+          when 0 => ex_bubble <= '0';
+          when 1 =>
+            ex_bubble <= '1';
+            mem_bubble <= '0';
+          when 2 =>
+            mem_bubble <= '1';
+            wb_bubble <= '0';
+          when others => wb_bubble <= '1';
+        end case;
+        privilege_checks := privilege_checks + 1;
+      end loop;
+      check_instruction(ENCODING, PRIVILEGE, false);
+    end procedure check_return_drain;
 
     -- Apply directed transactions and capture responses after settling.
     procedure exercise is
@@ -376,7 +498,11 @@ begin
     else
       check_sequence(expected_rv64, observed, count);
     end if;
-    report "PROCEDURES id checks=" & natural'image(count);
+    check_privileged_decode;
+    check_return_drain(x"30200073", "11");
+    check_return_drain(x"10200073", "01");
+    assert privilege_checks = 40 report "Incomplete privilege decode coverage" severity failure;
+    report "PROCEDURES id checks=" & natural'image(count + privilege_checks);
     report "* PASSED 1";
     std.env.finish;
     wait;

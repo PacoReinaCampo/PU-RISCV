@@ -151,7 +151,7 @@ module pu_riscv_execution_unit_testbench #(
     .HAS_RVC       (LOGIC_ZERO + HAS_RVC),
     .HAS_RVA       (LOGIC_ZERO + HAS_RVA),
     .HAS_RVM       (LOGIC_ZERO + HAS_RVM),
-    .MULT_LATENCY  (LOGIC_ZERO + MULT_LATENCY),
+    .MULT_LATENCY  (MULT_LATENCY),
 `ifdef PU_RISCV_VHDL
     .PC_INIT       (64'(PC_INIT))
 `else
@@ -162,6 +162,9 @@ module pu_riscv_execution_unit_testbench #(
     .fp_rm          (3'b000),
     .fp_flags       (),
     .fp_dirty       (),
+    .du_we_frf      (1'b0),
+    .du_faddr       (5'b0),
+    .du_frdata      (),
     .rstn           (rstn),
     .clk            (clk),
     .wb_stall       (wb_stall),

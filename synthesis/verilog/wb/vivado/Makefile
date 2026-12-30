@@ -42,23 +42,26 @@
 ##                                                                               ##
 ###################################################################################
 
-all: synthesize
-
-# Independent processor synthesis. PERIOD is in ns and CACHE is in KiB per cache.
+# An ordinary build produces the JTAG bitstream. The rtl target stops at synthesis.
+.PHONY: all synthesize rtl bitstream implement clean
+all: bitstream
+synthesize: bitstream
 XLEN ?= 32
-# Use the larger device for the standalone RV64 core.
-PART ?= $(if $(filter 64,$(XLEN)),xc7a200tsbg484-1,xc7z020clg484-1)
-PERIOD ?= 200
+PART ?= xc7a200tsbg484-1
+PERIOD ?= 1000
 CACHE ?= 0
-IMPLEMENT ?= 0
+rtl: IMPLEMENT ?= 0
+bitstream: IMPLEMENT := 1
 
-.PHONY: all synthesize rtl clean
-synthesize: rtl
-
-rtl:
-	vivado -nojournal -log rtl_rv$(XLEN).log -mode batch -source system.tcl \
+rtl bitstream:
+	vivado -nojournal -log $@_rv$(XLEN).log -mode batch -source system.tcl \
 	  -tclargs rtl $(XLEN) $(PART) $(PERIOD) $(CACHE) $(IMPLEMENT)
 
+# Explicitly resume from the matching local synthesis checkpoint.
+implement:
+	vivado -nojournal -log implement_rv$(XLEN).log -mode batch -source system.tcl \
+	  -tclargs resume $(XLEN) $(PART) $(PERIOD) $(CACHE) 1
+
 clean:
-	rm -f pu_riscv_wb_rv*_*.rpt pu_riscv_wb_rv*_*.dcp
-	rm -rf *.vcd .Xil usage_statistics_webtalk.* *.log *.bit *.edif
+	rm -f pu_riscv_wb_rv*_*.rpt pu_riscv_wb_rv*_*.dcp pu_riscv_wb_rv*_jtag.csv pu_riscv_wb_rv*.bit
+	rm -rf *.vcd .Xil usage_statistics_webtalk.* *.log *.edif

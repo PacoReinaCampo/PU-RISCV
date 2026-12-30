@@ -76,6 +76,7 @@ architecture test of pu_riscv_if_unit_testbench is
   signal if_parcel_pc         : std_logic_vector(XLEN-1 downto 0);
   signal if_parcel_valid      : std_logic_vector(PARCEL_SIZE/16-1 downto 0);
   signal if_parcel_misaligned : std_logic;
+  signal if_parcel_error : std_logic;
   signal if_parcel_page_fault : std_logic;
   signal bp_bp_predict        : std_logic_vector(1 downto 0);
   signal bu_flush             : std_logic;
@@ -117,7 +118,22 @@ architecture test of pu_riscv_if_unit_testbench is
       14 => x"0000000000000000",  -- if_exception
       15 => x"0000000000000001",  -- if_stall
       16 => x"0000000000500093",  -- if_instr
-      17 => x"0000000000000001"  -- if_bubble
+      17 => x"0000000000000001",  -- if_bubble
+      18 => x"0000000000000002",  -- if_exception
+      19 => x"0000000000003004",  -- if_pc
+      20 => x"0000000000000000",  -- if_bubble
+      21 => x"0000000000000013",  -- if_instr
+      22 => x"0000000000000000",  -- if_flush
+      23 => x"0000000000000002",  -- if_exception
+      24 => x"0000000000003004",  -- if_pc
+      25 => x"0000000000000000",  -- if_exception
+      26 => x"0000000000000001",  -- if_bubble
+      27 => x"0000000000000001",  -- if_bubble
+      28 => x"0000000000000002",  -- if_exception
+      29 => x"0000000000003FFE",  -- if_pc
+      30 => x"0000000000000000",  -- if_bubble
+      31 => x"0000000000200013",  -- if_instr
+      32 => x"0000000000000000"  -- if_exception
     );
   end function expected_rv32;
 begin
@@ -145,6 +161,7 @@ begin
       if_parcel_pc         => if_parcel_pc,
       if_parcel_valid      => if_parcel_valid,
       if_parcel_misaligned => if_parcel_misaligned,
+      if_parcel_error => if_parcel_error,
       if_parcel_page_fault => if_parcel_page_fault,
       bp_bp_predict        => bp_bp_predict,
       bu_flush             => bu_flush,
@@ -177,7 +194,7 @@ begin
     -- Variables
     ----------------------------------------------------------------------------
     -- The monitor must supply exactly one value for every oracle entry.
-    variable observed : expected_array_t(1 to 17);
+    variable observed : expected_array_t(1 to 32);
     variable count    : natural                   := 0;
 
     ----------------------------------------------------------------------------
@@ -205,6 +222,7 @@ begin
       if_parcel_valid <= (others => '0');
       if_parcel_misaligned <= '0';
       if_parcel_page_fault <= '0';
+      if_parcel_error <= '0';
       bp_bp_predict <= (others => '0');
       bu_flush <= '0';
       st_flush <= '0';
@@ -261,6 +279,58 @@ begin
       id_stall <= '0';
       tick;
       monitor(if_bubble, observed, count);
+
+      -- A fault on the first halfword suppresses the instruction and redirect.
+      if_parcel_pc <= std_logic_vector(to_unsigned(16#3004#, XLEN));
+      if_parcel <= std_logic_vector(to_unsigned(16#6F#, PARCEL_SIZE));
+      if_parcel_valid <= std_logic_vector(to_unsigned(16#3#, PARCEL_SIZE/16));
+      if_parcel_error <= '1';
+      tick;
+      if_parcel_valid <= (others => '0');
+      if_parcel_error <= '0';
+      tick;
+      monitor(if_exception, observed, count);
+      monitor(if_pc, observed, count);
+      monitor(if_bubble, observed, count);
+      monitor(if_instr, observed, count);
+      monitor(if_flush, observed, count);
+
+      -- Hold the trap under backpressure. A redirect discards the queued error.
+      id_stall <= '1';
+      tick;
+      monitor(if_exception, observed, count);
+      monitor(if_pc, observed, count);
+      id_stall <= '0';
+      st_flush <= '1';
+      st_nxt_pc <= std_logic_vector(to_unsigned(16#3FFE#, XLEN));
+      tick;
+      monitor(if_exception, observed, count);
+      monitor(if_bubble, observed, count);
+
+      -- Only the upper halfword of a page-crossing instruction faults.
+      st_flush <= '0';
+      if_parcel_pc <= std_logic_vector(to_unsigned(16#3FFC#, XLEN));
+      if_parcel <= std_logic_vector(to_unsigned(16#930001#, PARCEL_SIZE));
+      if_parcel_valid <= std_logic_vector(to_unsigned(16#3#, PARCEL_SIZE/16));
+      tick;
+      if_parcel_pc <= std_logic_vector(to_unsigned(16#4000#, XLEN));
+      if_parcel <= std_logic_vector(to_unsigned(16#50#, PARCEL_SIZE));
+      if_parcel_error <= '1';
+      tick;
+      monitor(if_bubble, observed, count);
+      if_parcel_error <= '0';
+      if_parcel_valid <= (others => '0');
+      tick;
+      monitor(if_exception, observed, count);
+      monitor(if_pc, observed, count);
+      monitor(if_bubble, observed, count);
+      monitor(if_instr, observed, count);
+
+      -- The offset marker identifies the second halfword without changing EPC.
+      st_flush <= '1';
+      st_nxt_pc <= std_logic_vector(to_unsigned(16#4100#, XLEN));
+      tick;
+      monitor(if_exception, observed, count);
     end procedure exercise;
   begin
     exercise;

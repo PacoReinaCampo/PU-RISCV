@@ -54,7 +54,7 @@ package pu_riscv_memory_procedures_pkg is
     constant DUAL_PORT : in boolean;
     -- The dual-port wrapper forwards the bytes of a colliding write.
     constant BYPASS : in boolean;
-    -- SystemVerilog forwards the entire write bus during a collision.
+    -- Reserve full-word forwarding for targets without byte-lane bypass.
     constant FULL_BYPASS : in boolean;
     -- Clock and reset used by this instance.
     signal clk   : in  std_logic;
@@ -135,7 +135,7 @@ package body pu_riscv_memory_procedures_pkg is
     constant DUAL_PORT : in boolean;
     -- The dual-port wrapper forwards the bytes of a colliding write.
     constant BYPASS : in boolean;
-    -- SystemVerilog forwards the entire write bus during a collision.
+    -- Reserve full-word forwarding for targets without byte-lane bypass.
     constant FULL_BYPASS : in boolean;
     -- Clock and reset used by this instance.
     signal clk   : in  std_logic;
@@ -360,7 +360,7 @@ package body pu_riscv_memory_procedures_pkg is
         a_drained : assert empty = '1' and almost_empty = '1' report "FIFO did not drain" severity failure;
       else
         -- A valid head must remain visible.
-        a_head : assert empty = '0' report "Missing FIFO head" severity failure;
+        a_head : assert empty = '0' and almost_empty = '0' report "Missing FIFO head" severity failure;
         check_word("FIFO response " & natural'image(checks+1), EXPECTED, head);
       end if;
       if OCCUPANCY = 3 then
@@ -368,7 +368,7 @@ package body pu_riscv_memory_procedures_pkg is
         a_saturated : assert full = '1' and almost_full = '1' report "Missing FIFO full indication" severity failure;
       else
         -- Remaining capacity keeps the full flag inactive.
-        a_space : assert full = '0' report "Premature FIFO full indication" severity failure;
+        a_space : assert full = '0' and almost_full = '0' report "Premature FIFO full indication" severity failure;
       end if;
       checks := checks + 1;
     end procedure expect_queue;
@@ -387,6 +387,9 @@ package body pu_riscv_memory_procedures_pkg is
     expect_queue(2, FIRST_WORD);
     drive_queue('0', '1', '1', '0', THIRD_WORD);
     expect_queue(3, FIRST_WORD);
+    -- Reject overflow without displacing any queued word.
+    drive_queue('0', '1', '1', '0', ZERO_WORD);
+    expect_queue(3, FIRST_WORD);
     drive_queue('0', '0', '0', '1', ZERO_WORD);
     expect_queue(3, FIRST_WORD);
     drive_queue('0', '1', '0', '1', ZERO_WORD);
@@ -397,12 +400,15 @@ package body pu_riscv_memory_procedures_pkg is
     expect_queue(1, FIRST_WORD);
     drive_queue('0', '1', '0', '1', ZERO_WORD);
     expect_queue(0, ZERO_WORD);
-    drive_queue('0', '1', '1', '0', SECOND_WORD);
+    -- A rejected empty pop must not cancel the simultaneous push.
+    drive_queue('0', '1', '0', '1', ZERO_WORD);
+    expect_queue(0, ZERO_WORD);
+    drive_queue('0', '1', '1', '1', SECOND_WORD);
     expect_queue(1, SECOND_WORD);
     drive_queue('1', '0', '1', '0', THIRD_WORD);
     expect_queue(0, ZERO_WORD);
     -- Require every planned check before completion.
-    a_complete : assert checks = 12 report "Incomplete FIFO scenario" severity failure;
+    a_complete : assert checks = 14 report "Incomplete FIFO scenario" severity failure;
     report "PROCEDURES FIFO responses " & natural'image(checks);
   end procedure exercise_queue;
 end package body pu_riscv_memory_procedures_pkg;

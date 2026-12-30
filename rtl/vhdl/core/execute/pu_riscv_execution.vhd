@@ -54,7 +54,8 @@ entity pu_riscv_execution is
     HAS_RVC        : std_logic := '1';
     HAS_RVA        : std_logic := '1';
     HAS_RVM        : std_logic := '1';
-    MULT_LATENCY   : std_logic := '1';
+    HAS_FPU        : std_logic := '1';
+      MULT_LATENCY   : integer := 1;
 
     -- Startup addresses and processor configuration.
     PC_INIT : std_logic_vector(63 downto 0) := X"0000000080000000"
@@ -148,7 +149,10 @@ entity pu_riscv_execution is
     dmem_err     : in  std_logic                         := '0';
     fp_rm        : in  std_logic_vector(2 downto 0)      := (others => '0');
     fp_flags     : out std_logic_vector(4 downto 0);
-    fp_dirty     : out std_logic
+    fp_dirty     : out std_logic;
+      du_we_frf   : in std_logic := '0';
+      du_faddr    : in std_logic_vector(4 downto 0) := (others => '0');
+      du_frdata   : out std_logic_vector(XLEN-1 downto 0)
     );
 end pu_riscv_execution;
 
@@ -314,7 +318,8 @@ architecture rtl of pu_riscv_execution is
     generic (
       -- Processor word size and interface dimensions.
       XLEN : integer := 64;
-      ILEN : integer := 64
+      ILEN : integer := 64;
+      MULT_LATENCY : integer := 1
       );
     port (
       -- Reset and clock connections.
@@ -435,63 +440,83 @@ begin
   ------------------------------------------------------------------------------
   -- Body
   ------------------------------------------------------------------------------
-  fp_issue <= '1' when ex_stall_sgn = '0' and id_bubble = '0' and
-              (id_instr(6 downto 0) = "1010011" or id_instr(6 downto 0) = "1000011" or
-               id_instr(6 downto 0) = "1000111" or id_instr(6 downto 0) = "1001011" or
-               id_instr(6 downto 0) = "1001111") else '0';
+  -- Instantiate the arithmetic unit and architectural register file only for a floating-point core.
+  gen_floating : if gen_with_fpu : HAS_FPU = '1' generate
+    du_frdata <= fp_registers(to_integer(unsigned(du_faddr)))(XLEN-1 downto 0)
+                 when not is_x(du_faddr) else (others => '0');
+    fp_issue <= '1' when ex_stall_sgn = '0' and id_bubble = '0' and
+                (id_instr(6 downto 0) = "1010011" or id_instr(6 downto 0) = "1000011" or
+                 id_instr(6 downto 0) = "1000111" or id_instr(6 downto 0) = "1001011" or
+                 id_instr(6 downto 0) = "1001111") else '0';
 
-  -- Guard the asynchronous register reads until their addresses are valid.
-  fp_a <= fp_registers(to_integer(unsigned(id_instr(19 downto 15))))
-          when fp_issue = '1' and not is_x(id_instr(19 downto 15)) else (others => '0');
-  fp_b <= fp_registers(to_integer(unsigned(id_instr(24 downto 20))))
-          when fp_issue = '1' and not is_x(id_instr(24 downto 20)) else (others => '0');
-  fp_c <= fp_registers(to_integer(unsigned(id_instr(31 downto 27))))
-          when fp_issue = '1' and not is_x(id_instr(31 downto 27)) else (others => '0');
+    -- Guard the asynchronous register reads until their addresses are valid.
+    fp_a <= fp_registers(to_integer(unsigned(id_instr(19 downto 15))))
+            when fp_issue = '1' and not is_x(id_instr(19 downto 15)) else (others => '0');
+    fp_b <= fp_registers(to_integer(unsigned(id_instr(24 downto 20))))
+            when fp_issue = '1' and not is_x(id_instr(24 downto 20)) else (others => '0');
+    fp_c <= fp_registers(to_integer(unsigned(id_instr(31 downto 27))))
+            when fp_issue = '1' and not is_x(id_instr(31 downto 27)) else (others => '0');
 
-  -- Keep the architectural floating-point register file outside the arithmetic unit.
-  u_pfpu : entity work.pu_riscv_pfpu64_top
-    port map (
-      clk       => clk,
-      rstn      => rstn,
-      issue_i   => fp_issue,
-      insn_i    => id_instr(31 downto 0),
-      rfa_i     => fp_a,
-      rfb_i     => fp_b,
-      rfc_i     => fp_c,
-      integer_i => std_logic_vector(resize(unsigned(opa), 64)),
-      frm_i     => fp_rm,
-      busy_o    => fp_busy,
-      result_o  => fp_result
-    );
+    -- Keep the architectural floating-point register file outside the arithmetic unit.
+    u_pfpu : entity work.pu_riscv_pfpu64_top
+      port map (
+        clk       => clk,
+        rstn      => rstn,
+        issue_i   => fp_issue,
+        insn_i    => id_instr(31 downto 0),
+        rfa_i     => fp_a,
+        rfb_i     => fp_b,
+        rfc_i     => fp_c,
+        integer_i => std_logic_vector(resize(unsigned(opa), 64)),
+        frm_i     => fp_rm,
+        busy_o    => fp_busy,
+        result_o  => fp_result
+      );
 
-  fp_store_data <= fp_registers(to_integer(unsigned(id_instr(24 downto 20))))
-                   when not is_x(id_instr(24 downto 20)) and id_bubble = '0' and id_instr(6 downto 0) = "0100111" else (others => '0');
-  fp_integer <= '1' when ex_instr(6 downto 0) = "1010011" and (ex_instr(31 downto 27) = "10100" or
-                ex_instr(31 downto 27) = "11000" or ex_instr(31 downto 27) = "11100") else '0';
-  fp_load <= '1' when lsu_bubble = '0' and ex_instr(6 downto 0) = "0000111" else '0';
-  fp_flags <= fp_result(68 downto 64) when fp_valid = '1' else "00000";
-  fp_dirty <= '1' when ex_stall_sgn = '0' and (ex_exception_sgn or mem_exception or wb_exception) = (EXCEPTION_SIZE-1 downto 0 => '0')
-              and (fp_load = '1' or (fp_valid = '1' and (fp_integer = '0' or fp_flags /= "00000"))) else '0';
+    fp_store_data <= fp_registers(to_integer(unsigned(id_instr(24 downto 20))))
+                     when not is_x(id_instr(24 downto 20)) and id_bubble = '0' and id_instr(6 downto 0) = "0100111" else (others => '0');
+    fp_integer <= '1' when ex_instr(6 downto 0) = "1010011" and (ex_instr(31 downto 27) = "10100" or
+                  ex_instr(31 downto 27) = "11000" or ex_instr(31 downto 27) = "11100") else '0';
+    fp_load <= '1' when lsu_bubble = '0' and ex_instr(6 downto 0) = "0000111" else '0';
+    fp_flags <= fp_result(68 downto 64) when fp_valid = '1' else "00000";
+    fp_dirty <= '1' when ex_stall_sgn = '0' and (ex_exception_sgn or mem_exception or wb_exception) = (EXCEPTION_SIZE-1 downto 0 => '0')
+                and (fp_load = '1' or (fp_valid = '1' and (fp_integer = '0' or fp_flags /= "00000"))) else '0';
 
-  -- The decode interlock drains older instructions before any floating-point update.
-  p_floating_execute : process (clk, rstn)
-  begin
-    if rstn = '0' then
-      fp_valid <= '0';
-      fp_registers <= (others => (others => '0'));
-    elsif rising_edge(clk) then
-      if ex_stall_sgn = '0' then
-        fp_valid <= fp_issue;
-        if fp_dirty = '1' and (fp_load = '1' or fp_integer = '0') then
-          if fp_load = '1' then
-            fp_registers(to_integer(unsigned(ex_instr(11 downto 7)))) <= fp_load_data;
-          else
-            fp_registers(to_integer(unsigned(ex_instr(11 downto 7)))) <= fp_result(63 downto 0);
+    -- The decode interlock drains older instructions before any floating-point update.
+    p_floating_execute : process (clk, rstn)
+    begin
+      if rstn = '0' then
+        fp_valid <= '0';
+        fp_registers <= (others => (others => '0'));
+      elsif rising_edge(clk) then
+        if du_we_frf = '1' then
+          fp_registers(to_integer(unsigned(du_faddr))) <= (others => '1');
+          fp_registers(to_integer(unsigned(du_faddr)))(XLEN-1 downto 0) <= du_dato;
+        elsif ex_stall_sgn = '0' then
+          fp_valid <= fp_issue;
+          if fp_dirty = '1' and (fp_load = '1' or fp_integer = '0') then
+            if fp_load = '1' then
+              fp_registers(to_integer(unsigned(ex_instr(11 downto 7)))) <= fp_load_data;
+            else
+              fp_registers(to_integer(unsigned(ex_instr(11 downto 7)))) <= fp_result(63 downto 0);
+            end if;
           end if;
         end if;
       end if;
-    end if;
-  end process p_floating_execute;
+    end process p_floating_execute;
+
+  -- Disable all observable floating-point side effects without an FPU.
+  else gen_without_fpu : generate
+    fp_store_data <= (others => '0');
+    fp_result <= (others => '0');
+    fp_busy <= '0';
+    fp_valid <= '0';
+    fp_integer <= '0';
+    fp_load <= '0';
+    fp_flags <= (others => '0');
+    fp_dirty <= '0';
+    du_frdata <= (others => '0');
+  end generate gen_floating;
 
   -- Program Counter
   p_pipeline_pc : process (clk, rstn)
@@ -702,7 +727,8 @@ begin
     u_multiplier : pu_riscv_multiplier
       generic map (
         XLEN => XLEN,
-        ILEN => ILEN
+        ILEN => ILEN,
+        MULT_LATENCY => MULT_LATENCY
         )
       port map (
         rstn       => rstn,

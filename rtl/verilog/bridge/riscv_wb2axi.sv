@@ -99,7 +99,6 @@ module riscv_wb2axi #(
   // Constants
   //////////////////////////////////////////////////////////////////////////////
   // Only physical byte lanes require strobes.
-  localparam integer AXI_STRB_WIDTH = XLEN / 8;
   // Lane geometry for a naturally aligned, single-beat command.
   localparam integer LANES = XLEN / 8;
   localparam integer LSB = 2 + XLEN / 64;
@@ -162,12 +161,14 @@ module riscv_wb2axi #(
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
+`ifndef SYNTHESIS
   // Reject unsupported geometries during elaboration.
   initial begin : p_geometry
     if (!((XLEN == 32 || XLEN == 64) && PLEN >= LSB)) begin
       $fatal(1, "Unsupported bridge geometry");
     end
   end
+`endif
   assign accept_en = rst_l;
 
   // CTI and BTE are informational on this non-pipelined Classic port.
@@ -253,7 +254,7 @@ module riscv_wb2axi #(
   assign axi4_aw_valid  = cmd_valid && cmd_write && !dst_aw_sent;
 
   assign axi4_w_data  = cmd_wdata;
-  assign axi4_w_strb  = {{(AXI_STRB_WIDTH - LANES) {1'b0}}, cmd_mask};
+  assign axi4_w_strb  = cmd_mask;
   assign axi4_w_last  = 1'b1;
   assign axi4_w_user  = '0;
   assign axi4_w_valid = cmd_valid && cmd_write && !dst_w_sent;

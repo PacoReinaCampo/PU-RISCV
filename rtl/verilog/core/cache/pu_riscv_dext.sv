@@ -51,7 +51,7 @@ module pu_riscv_dext #(
 
   // CPU side
   input  wire             mem_req_i,
-  input  wire [XLEN -1:0] mem_adr_i,
+  input  wire [PLEN -1:0] mem_adr_i,
   input  wire [      2:0] mem_size_i,
   input  wire [      2:0] mem_type_i,
   input  wire             mem_lock_i,
@@ -86,7 +86,7 @@ module pu_riscv_dext #(
 
   // Retain the request while the bus is occupied.
   logic                   hold_mem_req;
-  logic [XLEN       -1:0] hold_mem_adr;
+  logic [PLEN       -1:0] hold_mem_adr;
   logic [XLEN       -1:0] hold_mem_d;
   logic [            2:0] hold_mem_size;
   logic [            2:0] hold_mem_type;

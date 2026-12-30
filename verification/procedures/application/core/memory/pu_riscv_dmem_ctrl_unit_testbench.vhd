@@ -94,6 +94,7 @@ architecture test of pu_riscv_dmem_ctrl_unit_testbench is
   signal biu_adro_i    : std_logic_vector(PLEN-1 downto 0);
   signal biu_q_i       : std_logic_vector(XLEN-1 downto 0);
   signal biu_ack_i     : std_logic;
+  signal vm_context_i : std_logic_vector(XLEN+4 downto 0);
   signal biu_err_i     : std_logic;
 
   -- Sample only the component outputs.
@@ -136,7 +137,22 @@ architecture test of pu_riscv_dmem_ctrl_unit_testbench is
       15 => x"0000000000000000",  -- biu_stb_o
       16 => x"0000000000000001",  -- mem_err_o
       17 => x"0000000000000000",  -- mem_page_fault_o
-      18 => x"0000000000000000"  -- biu_stb_o
+      18 => x"0000000000000000",  -- biu_stb_o
+      19 => x"0000000000000001",  -- biu_stb_o
+      20 => x"0000000000002000",  -- biu_adri_o
+      21 => std_logic_vector(to_unsigned(XLEN/32 + 1, 64)),  -- biu_size_o
+      22 => x"0000000000000000",  -- biu_we_o
+      23 => x"0000000000000003",  -- biu_prot_o
+      24 => x"0000000000000001",  -- mem_page_fault_o
+      25 => x"0000000000000000",  -- mem_err_o
+      26 => x"0000000000000000",  -- mem_ack_o
+      27 => x"0000000000000000",  -- biu_stb_o
+      28 => x"0000000000000000",  -- mem_page_fault_o
+      29 => x"0000000000000000",  -- biu_stb_o
+      30 => x"0000000000000000",  -- mem_page_fault_o
+      31 => x"0000000000000001",  -- mem_err_o
+      32 => x"0000000000000000",  -- mem_ack_o
+      33 => x"0000000000000000"  -- biu_stb_o
     );
   end function expected_rv32;
 begin
@@ -181,7 +197,8 @@ begin
       biu_adro_i       => biu_adro_i,
       biu_q_i          => biu_q_i,
       biu_ack_i        => biu_ack_i,
-      biu_err_i        => biu_err_i,
+      vm_context_i => vm_context_i,
+      biu_err_i => biu_err_i,
       mem_q_o          => mem_q_o,
       mem_ack_o        => mem_ack_o,
       mem_err_o        => mem_err_o,
@@ -213,7 +230,7 @@ begin
     -- Variables
     ----------------------------------------------------------------------------
     -- The monitor must supply exactly one value for every oracle entry.
-    variable observed : expected_array_t(1 to 18);
+    variable observed : expected_array_t(1 to 33);
     variable count    : natural                   := 0;
 
     ----------------------------------------------------------------------------
@@ -252,6 +269,7 @@ begin
       biu_q_i <= (others => '0');
       biu_ack_i <= '0';
       biu_err_i <= '0';
+      vm_context_i <= (others => '0');
       tick;
       tick;
       rst_ni <= '1';
@@ -304,6 +322,57 @@ begin
       tick;
       monitor(mem_err_o, observed, count);
       monitor(mem_page_fault_o, observed, count);
+      monitor(biu_stb_o, observed, count);
+      mem_req_i <= '0';
+      tick;
+
+      -- Enable Sv32 or Sv39 with root page 2 and a readable 32 KiB TOR region.
+      pma_cfg_i(0) <= std_logic_vector(to_unsigned(16#1E01#, 14));
+      pma_adr_i(0) <= std_logic_vector(to_unsigned(16#2000#, XLEN));
+      st_pmpcfg_i(0) <= std_logic_vector(to_unsigned(16#F#, 8));
+      st_pmpaddr_i(0) <= std_logic_vector(to_unsigned(16#2000#, XLEN));
+
+      -- MPRV with MPP=S must translate a data request made in machine mode.
+      st_prv_i <= std_logic_vector(to_unsigned(16#3#, 2));
+      vm_context_i <= std_logic_vector(shift_left(to_unsigned(1, XLEN+5), XLEN+4) or to_unsigned(16#54#, XLEN+5));
+      mem_adr_i <= std_logic_vector(to_unsigned(16#180#, XLEN));
+      mem_req_i <= '1';
+      tick;
+      mem_req_i <= '0';
+      wait for 1 ns;
+      monitor(biu_stb_o, observed, count);
+      monitor(biu_adri_o, observed, count);
+      monitor(biu_size_o, observed, count);
+      monitor(biu_we_o, observed, count);
+      monitor(biu_prot_o, observed, count);
+      biu_stb_ack_i <= '1';
+      tick;
+      biu_stb_ack_i <= '0';
+
+      -- An invalid root PTE produces a page fault without a final bus access.
+      biu_q_i <= (others => '0');
+      biu_ack_i <= '1';
+      tick;
+      biu_ack_i <= '0';
+      wait for 1 ns;
+      monitor(mem_page_fault_o, observed, count);
+      monitor(mem_err_o, observed, count);
+      monitor(mem_ack_o, observed, count);
+      monitor(biu_stb_o, observed, count);
+      tick;
+      monitor(mem_page_fault_o, observed, count);
+
+      -- Move the root above both protection limits. The walker must not issue a read.
+      vm_context_i <= std_logic_vector(shift_left(to_unsigned(1, XLEN+5), XLEN+4) or to_unsigned(16#214#, XLEN+5));
+      mem_req_i <= '1';
+      tick;
+      mem_req_i <= '0';
+      wait for 1 ns;
+      monitor(biu_stb_o, observed, count);
+      tick;
+      monitor(mem_page_fault_o, observed, count);
+      monitor(mem_err_o, observed, count);
+      monitor(mem_ack_o, observed, count);
       monitor(biu_stb_o, observed, count);
     end procedure exercise;
   begin

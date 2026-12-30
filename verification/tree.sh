@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run each verification's own tree, starting with the deepest directories.
+# Run each local tree, starting with the deepest directories.
 set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"

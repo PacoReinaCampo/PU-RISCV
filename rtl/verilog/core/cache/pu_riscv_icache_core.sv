@@ -107,7 +107,7 @@ module pu_riscv_icache_core #(
   localparam SETS = (ICACHE_SIZE * 1024) / ICACHE_BLOCK_SIZE / ICACHE_WAYS;  // Number of sets TO-DO:SETS=1 doesn't work
   localparam BLK_OFF_BITS = $clog2(ICACHE_BLOCK_SIZE);  // Number of BlockOffset bits
   localparam IDX_BITS = $clog2(SETS);  // Number of Index-bits
-  localparam TAG_BITS = XLEN - IDX_BITS - BLK_OFF_BITS;  // Number of TAG-bits
+  localparam TAG_BITS = PLEN - IDX_BITS - BLK_OFF_BITS;  // Number of TAG-bits
   localparam BLK_BITS = 8 * ICACHE_BLOCK_SIZE;  // Total number of bits in a Block
   localparam BURST_SIZE = BLK_BITS / XLEN;  // Number of transfers to load 1 Block
   localparam BURST_BITS = $clog2(BURST_SIZE);
@@ -145,7 +145,7 @@ module pu_riscv_icache_core #(
         size2be = 'hf << adr_lsbs;
       end
       DWORD: begin
-        size2be = 'hff << adr_lsbs;
+        size2be = (XLEN / 8)'(8'hff) << adr_lsbs;
       end
       default: begin
       end
@@ -230,8 +230,8 @@ module pu_riscv_icache_core #(
   logic [ICACHE_WAYS           -1:0][BLK_BITS-1:0] dat_out;
 
   // Data selection across the cache ways.
-  logic [ICACHE_WAYS           -1:0][BLK_BITS-1:0] way_q_mux;
-  logic [ICACHE_WAYS           -1:0]               way_hit;
+  logic [              BLK_BITS-1:0] way_q_mux;
+  logic [ICACHE_WAYS           -1:0] way_hit;
 
   // Word offset within a cache line.
   logic [DAT_OFF_BITS          -1:0] dat_offset;
@@ -327,7 +327,7 @@ module pu_riscv_icache_core #(
   assign padr_dly_idx = mem_padr_dly[BLK_OFF_BITS+:IDX_BITS];
 
   // extract core_tag from physical address
-  assign core_tag = mem_padr_i[XLEN-1-:TAG_BITS];
+  assign core_tag = mem_padr_i[PLEN-1-:TAG_BITS];
 
   // hold core_tag during filling. Prevents new mem_req (during fill) to mess up the 'tag' value
   always @(posedge clk_i) begin : p_core_tag_hold
@@ -422,10 +422,10 @@ module pu_riscv_icache_core #(
   always @(*) begin : p_mem_q_o
     case (memfsm_state)
       WAIT4BIUCMD0: begin
-        mem_q_o = biu_q_i >> (parcel_offset * 16);
+        mem_q_o = PARCEL_SIZE'(biu_q_i >> (parcel_offset * 16));
       end
       default: begin
-        mem_q_o = cache_q >> (parcel_offset * 16);
+        mem_q_o = PARCEL_SIZE'(cache_q >> (parcel_offset * 16));
       end
     endcase
   end
@@ -510,21 +510,23 @@ module pu_riscv_icache_core #(
         .dout_o(dat_out[way])
       );
 
-      // assign way_q; Build MUX (AND/OR) structure
-      if (way == 0) begin : gen_first_way
-        assign way_q_mux[way] = dat_out[way] & {BLK_BITS{way_hit[way]}};
-      end else begin : gen_remaining_ways  // Combine this way with the preceding selection.
-        assign way_q_mux[way] = (dat_out[way] & {BLK_BITS{way_hit[way]}}) | way_q_mux[way-1];
-      end
     end
   endgenerate
 
+  // Reduce the selected data ways without a packed-vector feedback path.
+  always @(*) begin : p_select_way
+    way_q_mux = '0;
+    for (integer index = 0; index < ICACHE_WAYS; index++) begin
+      way_q_mux = way_q_mux | (dat_out[index] & {BLK_BITS{way_hit[index]}});
+    end
+  end
+
   // get requested data (XLEN-size) from way_q_mux(BLK_BITS-size)
   assign in_biubuffer = mem_preq_dly ?
-    (biu_adri_hold[PLEN-1:BLK_OFF_BITS] == mem_padr_dly[PLEN-1:BLK_OFF_BITS]) & (biu_buffer_valid >> dat_offset) :
-    (biu_adri_hold[PLEN-1:BLK_OFF_BITS] == mem_padr_i[PLEN-1:BLK_OFF_BITS]) & (biu_buffer_valid >> dat_offset);
+    (biu_adri_hold[PLEN-1:BLK_OFF_BITS] == mem_padr_dly[PLEN-1:BLK_OFF_BITS]) & biu_buffer_valid[dat_offset] :
+    (biu_adri_hold[PLEN-1:BLK_OFF_BITS] == mem_padr_i[PLEN-1:BLK_OFF_BITS]) & biu_buffer_valid[dat_offset];
 
-  assign cache_q = (in_biubuffer ? biu_buffer : way_q_mux[ICACHE_WAYS-1]) >> (dat_offset * XLEN);
+  assign cache_q = XLEN'((in_biubuffer ? biu_buffer : way_q_mux) >> (dat_offset * XLEN));
 
   //////////////////////////////////////////////////////////////////////////////
   // END TAG and Data memory
@@ -539,7 +541,7 @@ module pu_riscv_icache_core #(
     if (!rst_ni) begin
       way_random <= 'h0;
     end else if (!filling) begin
-      way_random <= {way_random, way_random[19] ~^ way_random[16]};
+      way_random <= {way_random[18:0], way_random[19] ~^ way_random[16]};
     end
   end
 
@@ -714,6 +716,9 @@ module pu_riscv_icache_core #(
                 biufsm_state <= WAIT4BIU;
               end
             end
+            default: begin
+              biufsm_state <= IDLE;
+            end
           endcase
         end
 
@@ -729,6 +734,9 @@ module pu_riscv_icache_core #(
             // write complete
             biufsm_state <= IDLE;  // TO-DO: detect if another BURST request is pending, skip IDLE
           end
+        end
+        default: begin
+          biufsm_state <= IDLE;
         end
       endcase
     end
@@ -775,12 +783,18 @@ module pu_riscv_icache_core #(
           WRITE_WAY: begin
             burst_cnt <= {BURST_BITS{1'b1}};
           end
+          default: begin
+            burst_cnt <= '0;
+          end
         endcase
       end
       BURST: begin
         if (biu_ack_i) begin
           burst_cnt <= burst_cnt - 1;
         end
+      end
+      // Keep the loaded count until the bus accepts the request.
+      default: begin
       end
     endcase
   end
@@ -798,11 +812,15 @@ module pu_riscv_icache_core #(
         case (biucmd)
           NOP: begin
             biu_stb_o  = 1'b0;
-            biu_adri_o = 'hx;
+            biu_adri_o = 'x;
           end
           READ_WAY: begin
             biu_stb_o  = 1'b1;
             biu_adri_o = {mem_padr_dly[PLEN-1 : BURST_LSB], {BURST_LSB{1'b0}}};
+          end
+          default: begin
+            biu_stb_o  = 1'b0;
+            biu_adri_o = '0;
           end
         endcase
       end
@@ -813,11 +831,11 @@ module pu_riscv_icache_core #(
       end
       BURST: begin
         biu_stb_o  = 1'b0;
-        biu_adri_o = 'hx;  // don't care
+        biu_adri_o = 'x;  // don't care
       end
       default: begin
         biu_stb_o  = 1'b0;
-        biu_adri_o = 'hx;  // don't care
+        biu_adri_o = 'x;  // don't care
       end
     endcase
   end

@@ -106,7 +106,17 @@ architecture test of pu_riscv_pmachk_unit_testbench is
       12 => x"0000000000002801",  -- pma_o
       13 => x"0000000000000001",  -- is_tcm_access_o
       14 => x"0000000000000000",  -- is_ext_access_o
-      15 => x"0000000000003861"  -- pma_o
+      15 => x"0000000000003861", -- pma_o
+      16 => x"0000000000000000", -- full-space low word
+      17 => x"0000000000000000", -- full-space high word
+      18 => x"0000000000000001", -- cacheable access
+      19 => x"0000000000000001", -- wrapping access
+      20 => x"0000000000000000", -- high NA4
+      21 => x"0000000000000001", -- below high NA4
+      22 => x"0000000000000001", -- empty TOR
+      23 => x"0000000000000001", -- last word of NAPOT
+      24 => x"0000000000000001", -- first word of adjacent TOR
+      25 => x"0000000000000001"  -- beyond adjacent TOR
     );
   end function expected_rv32;
 begin
@@ -156,7 +166,7 @@ begin
     -- Variables
     ----------------------------------------------------------------------------
     -- The monitor must supply exactly one value for every oracle entry.
-    variable observed : expected_array_t(1 to 15);
+    variable observed : expected_array_t(1 to 25);
     variable count    : natural                   := 0;
 
     ----------------------------------------------------------------------------
@@ -223,6 +233,48 @@ begin
       monitor(is_tcm_access_o, observed, count);
       monitor(is_ext_access_o, observed, count);
       monitor(pma_o, observed, count);
+      -- The last byte is valid. A wider transfer there would wrap to zero.
+      pma_cfg_i(0) <= std_logic_vector(to_unsigned(16#1903#, 14));
+      pma_adr_i(0) <= std_logic_vector(shift_right(not to_unsigned(0, XLEN), 3));
+      adr_i <= (others => '0');
+      wait for 1 ns;
+      monitor(exception_o, observed, count);
+      adr_i <= (1 downto 0 => '0', others => '1');
+      wait for 1 ns;
+      monitor(exception_o, observed, count);
+      monitor(is_cache_access_o, observed, count);
+      adr_i <= (others => '1');
+      wait for 1 ns;
+      monitor(exception_o, observed, count);
+
+      -- A four-byte naturally aligned range may end at the last byte.
+      pma_cfg_i(0) <= std_logic_vector(to_unsigned(16#1902#, 14));
+      pma_adr_i(0) <= std_logic_vector(shift_right(not to_unsigned(0, XLEN), 2));
+      adr_i <= (1 downto 0 => '0', others => '1');
+      wait for 1 ns;
+      monitor(exception_o, observed, count);
+      adr_i <= (2 downto 0 => '0', others => '1');
+      wait for 1 ns;
+      monitor(exception_o, observed, count);
+
+      -- Empty TOR followed by adjacent NAPOT and TOR regions.
+      pma_cfg_i(0) <= std_logic_vector(to_unsigned(16#1901#, 14));
+      pma_adr_i(0) <= (others => '0');
+      adr_i <= (others => '0');
+      wait for 1 ns;
+      monitor(exception_o, observed, count);
+      pma_cfg_i(0) <= std_logic_vector(to_unsigned(16#1903#, 14));
+      pma_cfg_i(1) <= std_logic_vector(to_unsigned(16#2801#, 14));
+      pma_adr_i(1) <= std_logic_vector(to_unsigned(4, XLEN));
+      adr_i <= std_logic_vector(to_unsigned(4, PLEN));
+      wait for 1 ns;
+      monitor(is_cache_access_o, observed, count);
+      adr_i <= std_logic_vector(to_unsigned(8, PLEN));
+      wait for 1 ns;
+      monitor(is_ext_access_o, observed, count);
+      adr_i <= std_logic_vector(to_unsigned(16, PLEN));
+      wait for 1 ns;
+      monitor(exception_o, observed, count);
     end procedure exercise;
   begin
     exercise;

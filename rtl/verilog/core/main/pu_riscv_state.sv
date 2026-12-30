@@ -51,21 +51,21 @@ module pu_riscv_state #(
 
   // Register file and ISA configuration.
   parameter IS_RV32E = 0,
-  parameter HAS_RVN  = 1,
+  parameter HAS_RVN  = 0,
   parameter HAS_RVC  = 1,
   parameter HAS_FPU  = 1,
   parameter HAS_MMU  = 1,
   parameter HAS_RVM  = 1,
   parameter HAS_RVA  = 1,
   parameter HAS_RVB  = 1,
-  parameter HAS_RVT  = 1,
-  parameter HAS_RVP  = 1,
-  parameter HAS_EXT  = 1,
+  parameter HAS_RVT  = 0,
+  parameter HAS_RVP  = 0,
+  parameter HAS_EXT  = 0,
 
   // Privilege levels available to software.
   parameter HAS_USER  = 1,
   parameter HAS_SUPER = 1,
-  parameter HAS_HYPER = 1,
+  parameter HAS_HYPER = 0,
 
   // Reset values for interrupt and trap vectors.
   parameter MNMIVEC_DEFAULT = PC_INIT - 'h004,
@@ -139,7 +139,9 @@ module pu_riscv_state #(
   output wire [XLEN+4:0] vm_context_o,
   input       [     4:0] fp_flags,
   input                  fp_dirty,
-  output      [     4:0] fp_control
+  output      [     4:0] fp_control,
+  output wire            irq_hold,
+  output wire            trigger_enable
 );
 
   //////////////////////////////////////////////////////////////////////////////
@@ -188,10 +190,8 @@ module pu_riscv_state #(
   // Hypervisor
   // Hypervisor Trap Setup
   logic [XLEN-1:0] csr_htvec;  // trap handler base address
-  logic [XLEN-1:0] csr_hedeleg;  // trap delegation register
 
   // Hypervisor trap handler
-  logic [XLEN-1:0] csr_hscratch;  // scratch register
   logic [XLEN-1:0] csr_hepc;  // exception program counter
   logic [XLEN-1:0] csr_hcause;  // trap cause
   logic [XLEN-1:0] csr_htval;  // bad address
@@ -259,8 +259,10 @@ module pu_riscv_state #(
   logic [11 : 0] csr_mip;  // interrupt pending
 
   // Machine protection and Translation
-  logic [PMP_CNT-1:0][     7:0] csr_pmpcfg;
-  logic [PMP_CNT-1:0][XLEN-1:0] csr_pmpaddr;
+  // Reserve every CSR slot so a reduced PMP_CNT still reads zeros in absent lanes.
+  wire [ 15:0][     7:0] csr_pmpcfg;
+  wire [ 15:0][XLEN-1:0] csr_pmpaddr;
+  wire [127:0]           packed_pmpcfg = csr_pmpcfg;
 
   // Machine counters/Timers
 
@@ -293,13 +295,27 @@ module pu_riscv_state #(
   logic has_ext;
 
   logic [127:0] mstatus;  // mstatus is special (can be larger than 32bits)
-  logic [  1:0] uxl_wval;  // u/sxl are taken from bits 35:32
-  logic [  1:0] sxl_wval;  // and can only have limited values
 
   logic soft_seip;  // software supervisor-external-interrupt
   logic soft_ueip;  // software user-external-interrupt
 
   logic take_interrupt;
+  logic nmi_sample;
+  logic nmi_pending;
+  // Preserve rising edges blocked by debug until the core can take the NMI.
+  wire  nmi_request = nmi_pending || (ext_nmi && !nmi_sample);
+  // The core supplies the next unissued PC and inhibits entry until older work drains.
+  wire  entry_ready;
+  assign entry_ready = !id_stall && !id_bubble && !bu_flush && !st_flush && !du_stall && !du_flush && !(|wb_exception);
+  // Dispatch a retained non-maskable request at the next clean boundary.
+  wire         take_nmi = nmi_request && entry_ready;
+  // The machine trap stack saves the trigger gate independently of MIE.
+  logic        trigger_mte;
+  logic        trigger_mpte;
+  // CY and IR suspend automatic counter updates independently.
+  logic [ 2:0] csr_mcountinhibit;
+  // Debug writes select their own address even if the CSR read port is busy.
+  wire  [11:0] write_address = du_we_csr ? du_addr : ex_csr_reg;
 
   // Pending interrupt and privilege information.
   logic [11:0] st_int;
@@ -313,15 +329,17 @@ module pu_riscv_state #(
   genvar idx;  // a-z are used by 'misa'
 
   // Environment controls authorize block zero in less privileged modes.
-  logic        m_cbze;
-  logic        s_cbze;
+  logic m_cbze;
+  logic s_cbze;
   // Explicit floating-point CSR writes mark the floating-point state dirty.
-  wire         fp_csr_we = (ex_csr_we || du_we_csr) && (csr_raddr == FFLAGS || csr_raddr == FRM || csr_raddr == FCSR);
+  wire  fp_csr_we;
+  assign fp_csr_we = has_fpu && (ex_csr_we || du_we_csr) &&
+    (write_address == FFLAGS || write_address == FRM || write_address == FCSR);
   // Global interrupt enable is determined by the target privilege, not the source.
-  wire         machine_enabled = st_prv < PRV_M || (st_prv == PRV_M && csr_mstatus_mie);
-  wire         supervisor_enabled = st_prv < PRV_S || (st_prv == PRV_S && csr_mstatus_sie);
+  wire        machine_enabled = st_prv < PRV_M || (st_prv == PRV_M && csr_mstatus_mie);
+  wire        supervisor_enabled = st_prv < PRV_S || (st_prv == PRV_S && csr_mstatus_sie);
   // Suppress interrupts intercepted by the debug unit.
-  wire  [11:0] pending_irq = st_int & ~du_ie[27:16];
+  wire [11:0] pending_irq = st_int & ~du_ie[27:16];
   //////////////////////////////////////////////////////////////////////////////
   // Functions
   //////////////////////////////////////////////////////////////////////////////
@@ -330,14 +348,40 @@ module pu_riscv_state #(
   function [3:0] get_trap_cause;
     // Candidates for trap selection.
     input [EXCEPTION_SIZE-1:0] exception;
-    // Local index for the current search.
-    integer n;
-
-    get_trap_cause = 0;
-
-    for (n = 0; n < EXCEPTION_SIZE; n = n + 1) begin
-      if (exception[n]) begin
-        get_trap_cause = n;
+    // Fetch address triggers precede fetch faults. Data alignment is checked before translation.
+    begin
+      if (exception[3]) begin
+        get_trap_cause = 4'd3;
+      end else if (exception[12]) begin
+        get_trap_cause = 4'd12;
+      end else if (exception[1]) begin
+        get_trap_cause = 4'd1;
+      end else if (exception[2]) begin
+        get_trap_cause = 4'd2;
+      end else if (exception[0]) begin
+        get_trap_cause = 4'd0;
+      end else if (exception[8]) begin
+        get_trap_cause = 4'd8;
+      end else if (exception[9]) begin
+        get_trap_cause = 4'd9;
+      end else if (exception[10]) begin
+        get_trap_cause = 4'd10;
+      end else if (exception[11]) begin
+        get_trap_cause = 4'd11;
+      end else if (exception[4]) begin
+        get_trap_cause = 4'd4;
+      end else if (exception[6]) begin
+        get_trap_cause = 4'd6;
+      end else if (exception[13]) begin
+        get_trap_cause = 4'd13;
+      end else if (exception[15]) begin
+        get_trap_cause = 4'd15;
+      end else if (exception[5]) begin
+        get_trap_cause = 4'd5;
+      end else if (exception[7]) begin
+        get_trap_cause = 4'd7;
+      end else begin
+        get_trap_cause = 4'd0;
       end
     end
   endfunction
@@ -362,22 +406,32 @@ module pu_riscv_state #(
         csr_fcsr_flags <= csr_fcsr_flags | fp_flags;
       end
       if (ex_csr_we || du_we_csr) begin
-        case (csr_raddr)
+        case (write_address)
           FFLAGS: begin
-            csr_fcsr_flags <= csr_wval[4:0];
+            if (has_fpu) begin
+              csr_fcsr_flags <= csr_wval[4:0];
+            end
           end
           FRM: begin
-            csr_fcsr_rm <= csr_wval[2:0];
+            if (has_fpu) begin
+              csr_fcsr_rm <= csr_wval[2:0];
+            end
           end
           FCSR: begin
-            csr_fcsr_flags <= csr_wval[4:0];
-            csr_fcsr_rm    <= csr_wval[7:5];
+            if (has_fpu) begin
+              csr_fcsr_flags <= csr_wval[4:0];
+              csr_fcsr_rm    <= csr_wval[7:5];
+            end
           end
           12'h30a: begin
-            m_cbze <= csr_wval[7];
+            if (du_we_csr || st_prv == PRV_M) begin
+              m_cbze <= csr_wval[7];
+            end
           end
           12'h10a: begin
-            s_cbze <= csr_wval[7];
+            if (has_s && (du_we_csr || st_prv >= PRV_S)) begin
+              s_cbze <= csr_wval[7];
+            end
           end
           default: begin
           end
@@ -425,7 +479,7 @@ module pu_riscv_state #(
 
   // Mux address/data for Debug-Unit access
   assign csr_raddr = du_stall ? du_addr : ex_csr_reg;
-  assign csr_wval  = du_stall ? du_dato : ex_csr_wval;
+  assign csr_wval  = du_we_csr ? du_dato : ex_csr_wval;
 
   // Priviliged Control Registers
 
@@ -461,6 +515,15 @@ module pu_riscv_state #(
   // Select the value read from the addressed CSR.
   always @(*) begin : p_st_csr_rval
     case (csr_raddr)
+      MSTATUSH, MENVCFGH, MCONFIGPTR: begin
+        st_csr_rval = '0;
+      end
+      MCOUNTINHIBIT: begin
+        st_csr_rval = XLEN'(csr_mcountinhibit);
+      end
+      TCONTROL: begin
+        st_csr_rval = XLEN'({trigger_mpte, 3'b000, trigger_mte, 3'b000});
+      end
       // User
       USTATUS: begin
         st_csr_rval = {mstatus[127], mstatus[XLEN-2:0]} & 'h11;
@@ -535,10 +598,10 @@ module pu_riscv_state #(
         st_csr_rval = has_s ? csr_mie & csr_mideleg & 12'h222 : 'h0;
       end
       SEDELEG: begin
-        st_csr_rval = has_s ? csr_sedeleg : 'h0;
+        st_csr_rval = has_n ? csr_sedeleg : 'h0;
       end
       SIDELEG: begin
-        st_csr_rval = has_s ? csr_mideleg & 12'h111 : 'h0;
+        st_csr_rval = has_n ? csr_mideleg & 12'h111 : 'h0;
       end
       SSCRATCH: begin
         st_csr_rval = has_s ? csr_sscratch : 'h0;
@@ -570,13 +633,13 @@ module pu_riscv_state #(
         st_csr_rval = has_h ? csr_mie & 12'h777 : 'h0;
       end
       HEDELEG: begin
-        st_csr_rval = has_h ? csr_hedeleg : 'h0;
+        st_csr_rval = '0;  // Hypervisor delegation is unsupported.
       end
       HIDELEG: begin
         st_csr_rval = has_h ? csr_mideleg & 12'h333 : 'h0;
       end
       HSCRATCH: begin
-        st_csr_rval = has_h ? csr_hscratch : 'h0;
+        st_csr_rval = '0;  // Hypervisor scratch is unsupported.
       end
       HEPC: begin
         st_csr_rval = has_h ? csr_hepc : 'h0;
@@ -644,17 +707,18 @@ module pu_riscv_state #(
       MIP: begin
         st_csr_rval = csr_mip;
       end
+      // Configuration CSRs are spaced by four bytes, even on RV64.
       PMPCFG0: begin
-        st_csr_rval = csr_pmpcfg[00];
+        st_csr_rval = packed_pmpcfg[XLEN-1:0];
       end
       PMPCFG1: begin
-        st_csr_rval = is_rv32 ? csr_pmpcfg[04] : 'h0;
+        st_csr_rval = is_rv32 ? XLEN'(packed_pmpcfg[63:32]) : '0;
       end
       PMPCFG2: begin
-        st_csr_rval = ~is_rv128 ? csr_pmpcfg[08] : 'h0;
+        st_csr_rval = is_rv128 ? '0 : XLEN'(packed_pmpcfg[127:64]);
       end
       PMPCFG3: begin
-        st_csr_rval = is_rv32 ? csr_pmpcfg[12] : 'h0;
+        st_csr_rval = is_rv32 ? XLEN'(packed_pmpcfg[127:96]) : '0;
       end
       PMPADDR0: begin
         st_csr_rval = csr_pmpaddr[00];
@@ -777,23 +841,6 @@ module pu_riscv_state #(
   assign st_tw  = csr_mstatus_tw;
   assign st_tsr = csr_mstatus_tsr;
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Generate
-  //////////////////////////////////////////////////////////////////////////////
-  generate
-    // Select privilege width fields for RV128.
-    if (XLEN == 128) begin : gen_rv128_width
-      assign sxl_wval = |csr_wval[35:34] ? csr_wval[35:34] : csr_mstatus_sxl;
-      assign uxl_wval = |csr_wval[33:32] ? csr_wval[33:32] : csr_mstatus_uxl;
-    end else if (XLEN == 64) begin : gen_rv64_width  // Set RV64 privilege widths.
-      assign sxl_wval = csr_wval[35:34] == RV32I || csr_wval[35:34] == RV64I ? csr_wval[35:34] : csr_mstatus_sxl;
-      assign uxl_wval = csr_wval[33:32] == RV32I || csr_wval[33:32] == RV64I ? csr_wval[33:32] : csr_mstatus_uxl;
-    end else begin : gen_rv32_width  // Select privilege width fields for RV32.
-      assign sxl_wval = 2'b00;
-      assign uxl_wval = 2'b00;
-    end
-  endgenerate
-
   // Derive the effective integer register width.
   always @(*) begin : p_st_xlen
     case (st_prv)
@@ -812,9 +859,11 @@ module pu_riscv_state #(
   // Track the active privilege level.
   always @(posedge clk, negedge rstn) begin : p_st_prv
     if (!rstn) begin
-      st_prv    <= PRV_M;  // start in machine mode
-      st_nxt_pc <= PC_INIT;
-      st_flush  <= 1'b1;
+      trigger_mte  <= 1'b0;
+      trigger_mpte <= 1'b0;
+      st_prv       <= PRV_M;  // start in machine mode
+      st_nxt_pc    <= PC_INIT;
+      st_flush     <= 1'b1;
 
       // csr_mstatus_vm   <= VM_MBARE;
       csr_mstatus_sxl  <= has_s ? csr_misa_base : 2'b00;
@@ -841,6 +890,10 @@ module pu_riscv_state #(
       csr_mstatus_uie  <= 1'b0;
     end else begin
       st_flush <= 1'b0;
+      if ((du_we_csr || (ex_csr_we && st_prv == PRV_M)) && write_address == TCONTROL) begin
+        trigger_mte  <= csr_wval[3];
+        trigger_mpte <= csr_wval[7];
+      end
 
       if (has_fpu && (fp_dirty || fp_csr_we)) begin
         csr_mstatus_fs <= 2'b11;
@@ -851,7 +904,7 @@ module pu_riscv_state #(
         csr_mstatus_sxl  <= has_s && XLEN > 32 ? csr_misa_base : 2'b00;
         csr_mstatus_uxl  <= has_u && XLEN > 32 ? csr_misa_base : 2'b00;
         csr_mstatus_tsr  <= has_s ? csr_wval[22] : 1'b0;
-        csr_mstatus_tw   <= has_s ? csr_wval[21] : 1'b0;
+        csr_mstatus_tw   <= has_u ? csr_wval[21] : 1'b0;
         csr_mstatus_tvm  <= has_s ? csr_wval[20] : 1'b0;
         csr_mstatus_mxr  <= has_s ? csr_wval[19] : 1'b0;
         csr_mstatus_sum  <= has_s ? csr_wval[18] : 1'b0;
@@ -888,19 +941,100 @@ module pu_riscv_state #(
           csr_mstatus_spie <= csr_wval[5];
           csr_mstatus_upie <= has_n ? csr_wval[4] : 1'b0;
           csr_mstatus_sie  <= csr_wval[1];
-          csr_mstatus_uie  <= csr_wval[0];
+          csr_mstatus_uie  <= has_n & csr_wval[0];
         end
       end
 
-      // MRET,HRET,SRET,URET
-      if (!id_bubble && !bu_flush && !du_stall &&
-          ((id_instr == MRET && st_prv == PRV_M) ||
-           (id_instr == SRET && (st_prv == PRV_M || (st_prv == PRV_S && !st_tsr))))) begin
+      // push privilege stack
+      if (take_nmi) begin
+        // NMI always at Machine-mode
+        trigger_mpte <= trigger_mte;
+        trigger_mte  <= 1'b0;
+        st_prv       <= PRV_M;
+        st_nxt_pc    <= csr_mnmivec;
+        st_flush     <= 1'b1;
+
+        // store current state
+        csr_mstatus_mpie <= csr_mstatus_mie;
+        csr_mstatus_mie  <= 1'b0;
+        csr_mstatus_mpp  <= st_prv;
+      end else if (take_interrupt) begin
+        st_flush <= ~du_stall & ~du_flush;
+
+        // Check if interrupts are delegated
+        if (has_n && st_prv == PRV_U && (st_int & csr_mideleg & 12'h111)) begin
+          st_prv    <= PRV_U;
+          st_nxt_pc <= csr_utvec & ~'h3 + (csr_utvec[0] ? interrupt_cause << 2 : 0);
+
+          csr_mstatus_upie <= csr_mstatus_uie;
+          csr_mstatus_uie  <= 1'b0;
+        end else if (has_s && st_prv <= PRV_S && csr_mideleg[interrupt_cause]) begin
+          st_prv    <= PRV_S;
+          st_nxt_pc <= (csr_stvec & ~'h3) + (csr_stvec[0] ? {interrupt_cause, 2'b00} : 0);
+
+          csr_mstatus_spie <= csr_mstatus_sie;
+          csr_mstatus_sie  <= 1'b0;
+          csr_mstatus_spp  <= st_prv[0];
+        end else if (has_h && st_prv >= PRV_H && (st_int & csr_mideleg & 12'h777)) begin
+          st_prv    <= PRV_H;
+          st_nxt_pc <= csr_htvec;
+
+          csr_mstatus_hpie <= csr_mstatus_hie;
+          csr_mstatus_hie  <= 1'b0;
+          csr_mstatus_hpp  <= st_prv;
+        end else begin
+          trigger_mpte <= trigger_mte;
+          trigger_mte  <= 1'b0;
+          st_prv       <= PRV_M;
+          st_nxt_pc    <= (csr_mtvec & ~'h3) + (csr_mtvec[0] ? {interrupt_cause, 2'b00} : 0);
+
+          csr_mstatus_mpie <= csr_mstatus_mie;
+          csr_mstatus_mie  <= 1'b0;
+          csr_mstatus_mpp  <= st_prv;
+        end
+      end else if (|(wb_exception & ~du_ie[15:0])) begin
+        st_flush <= 1'b1;
+
+        if (has_n && st_prv == PRV_U && |(wb_exception & csr_medeleg)) begin
+          st_prv    <= PRV_U;
+          st_nxt_pc <= csr_utvec;
+
+          csr_mstatus_upie <= csr_mstatus_uie;
+          csr_mstatus_uie  <= 1'b0;
+        end else if (has_s && st_prv <= PRV_S && csr_medeleg[trap_cause]) begin
+          st_prv    <= PRV_S;
+          st_nxt_pc <= csr_stvec & ~'h3;
+
+          csr_mstatus_spie <= csr_mstatus_sie;
+          csr_mstatus_sie  <= 1'b0;
+          csr_mstatus_spp  <= st_prv[0];
+
+        end else if (has_h && st_prv >= PRV_H && |(wb_exception & csr_medeleg)) begin
+          st_prv    <= PRV_H;
+          st_nxt_pc <= csr_htvec;
+
+          csr_mstatus_hpie <= csr_mstatus_hie;
+          csr_mstatus_hie  <= 1'b0;
+          csr_mstatus_hpp  <= st_prv;
+        end else begin
+          trigger_mpte <= trigger_mte;
+          trigger_mte  <= 1'b0;
+          st_prv       <= PRV_M;
+          st_nxt_pc    <= csr_mtvec & ~'h3;
+
+          csr_mstatus_mpie <= csr_mstatus_mie;
+          csr_mstatus_mie  <= 1'b0;
+          csr_mstatus_mpp  <= st_prv;
+        end
+      end else
+        if (entry_ready && ((id_instr == MRET && st_prv == PRV_M) ||
+                            (has_s && id_instr == SRET && (st_prv == PRV_M || (st_prv == PRV_S && !st_tsr))))) begin
         case (id_instr)
           // pop privilege stack
           MRET: begin
+            trigger_mte <= trigger_mpte;
             // set privilege level
-            st_prv <= csr_mstatus_mpp;
+            st_prv      <= csr_mstatus_mpp;
             if (csr_mstatus_mpp != PRV_M) begin
               csr_mstatus_mprv <= 1'b0;
             end
@@ -947,83 +1081,15 @@ module pu_riscv_state #(
           end
         endcase
       end
+    end
+  end
 
-      // push privilege stack
-      if (ext_nmi) begin
-        // NMI always at Machine-mode
-        st_prv    <= PRV_M;
-        st_nxt_pc <= csr_mnmivec;
-        st_flush  <= 1'b1;
-
-        // store current state
-        csr_mstatus_mpie <= csr_mstatus_mie;
-        csr_mstatus_mie  <= 1'b0;
-        csr_mstatus_mpp  <= st_prv;
-      end else if (take_interrupt) begin
-        st_flush <= ~du_stall & ~du_flush;
-
-        // Check if interrupts are delegated
-        if (has_n && st_prv == PRV_U && (st_int & csr_mideleg & 12'h111)) begin
-          st_prv    <= PRV_U;
-          st_nxt_pc <= csr_utvec & ~'h3 + (csr_utvec[0] ? interrupt_cause << 2 : 0);
-
-          csr_mstatus_upie <= csr_mstatus_uie;
-          csr_mstatus_uie  <= 1'b0;
-        end else if (has_s && st_prv <= PRV_S && csr_mideleg[interrupt_cause]) begin
-          st_prv    <= PRV_S;
-          st_nxt_pc <= (csr_stvec & ~'h3) + (csr_stvec[0] ? {interrupt_cause, 2'b00} : 0);
-
-          csr_mstatus_spie <= csr_mstatus_sie;
-          csr_mstatus_sie  <= 1'b0;
-          csr_mstatus_spp  <= st_prv[0];
-        end else if (has_h && st_prv >= PRV_H && (st_int & csr_mideleg & 12'h777)) begin
-          st_prv    <= PRV_H;
-          st_nxt_pc <= csr_htvec;
-
-          csr_mstatus_hpie <= csr_mstatus_hie;
-          csr_mstatus_hie  <= 1'b0;
-          csr_mstatus_hpp  <= st_prv;
-        end else begin
-          st_prv    <= PRV_M;
-          st_nxt_pc <= (csr_mtvec & ~'h3) + (csr_mtvec[0] ? {interrupt_cause, 2'b00} : 0);
-
-          csr_mstatus_mpie <= csr_mstatus_mie;
-          csr_mstatus_mie  <= 1'b0;
-          csr_mstatus_mpp  <= st_prv;
-        end
-      end else if (|(wb_exception & ~du_ie[15:0])) begin
-        st_flush <= 1'b1;
-
-        if (has_n && st_prv == PRV_U && |(wb_exception & csr_medeleg)) begin
-          st_prv    <= PRV_U;
-          st_nxt_pc <= csr_utvec;
-
-          csr_mstatus_upie <= csr_mstatus_uie;
-          csr_mstatus_uie  <= 1'b0;
-        end else if (has_s && st_prv <= PRV_S && csr_medeleg[trap_cause]) begin
-          st_prv    <= PRV_S;
-          st_nxt_pc <= csr_stvec & ~'h3;
-
-          csr_mstatus_spie <= csr_mstatus_sie;
-          csr_mstatus_sie  <= 1'b0;
-          csr_mstatus_spp  <= st_prv[0];
-
-        end else if (has_h && st_prv >= PRV_H && |(wb_exception & csr_medeleg)) begin
-          st_prv    <= PRV_H;
-          st_nxt_pc <= csr_htvec;
-
-          csr_mstatus_hpie <= csr_mstatus_hie;
-          csr_mstatus_hie  <= 1'b0;
-          csr_mstatus_hpp  <= st_prv;
-        end else begin
-          st_prv    <= PRV_M;
-          st_nxt_pc <= csr_mtvec & ~'h3;
-
-          csr_mstatus_mpie <= csr_mstatus_mie;
-          csr_mstatus_mie  <= 1'b0;
-          csr_mstatus_mpp  <= st_prv;
-        end
-      end
+  // Only the implemented cycle and retirement counters have writable inhibit bits.
+  always @(posedge clk or negedge rstn) begin : p_count_inhibit
+    if (!rstn) begin
+      csr_mcountinhibit <= '0;
+    end else if ((du_we_csr || (ex_csr_we && st_prv == PRV_M)) && write_address == MCOUNTINHIBIT) begin
+      csr_mcountinhibit <= csr_wval[2:0] & 3'b101;
     end
   end
 
@@ -1037,13 +1103,13 @@ module pu_riscv_state #(
           csr_mcycle   <= 'h0;
           csr_minstret <= 'h0;
         end else begin
-          // cycle always counts (thread active time)
+          // Explicit writes have priority over automatic counting.
           if ((ex_csr_we && ex_csr_reg == MCYCLE && st_prv == PRV_M) || (du_we_csr && du_addr == MCYCLE)) begin
             csr_mcycle[31:0] <= csr_wval;
           end else
             if ((ex_csr_we && ex_csr_reg == MCYCLEH && st_prv == PRV_M) || (du_we_csr && du_addr == MCYCLEH)) begin
             csr_mcycle[63:32] <= csr_wval;
-          end else begin
+          end else if (!csr_mcountinhibit[0]) begin
             csr_mcycle <= csr_mcycle + 'h1;
           end
 
@@ -1053,7 +1119,7 @@ module pu_riscv_state #(
           end else
             if ((ex_csr_we && ex_csr_reg == MINSTRETH && st_prv == PRV_M) || (du_we_csr && du_addr == MINSTRETH)) begin
             csr_minstret[63:32] <= csr_wval;
-          end else if (!wb_bubble && !(|wb_exception)) begin
+          end else if (!csr_mcountinhibit[2] && !wb_bubble && !(|wb_exception)) begin
             csr_minstret <= csr_minstret + 'h1;
           end
         end
@@ -1064,17 +1130,17 @@ module pu_riscv_state #(
           csr_mcycle   <= 'h0;
           csr_minstret <= 'h0;
         end else begin
-          // cycle always counts (thread active time)
+          // Explicit writes have priority over automatic counting.
           if ((ex_csr_we && ex_csr_reg == MCYCLE && st_prv == PRV_M) || (du_we_csr && du_addr == MCYCLE)) begin
             csr_mcycle <= csr_wval[63:0];
-          end else begin
+          end else if (!csr_mcountinhibit[0]) begin
             csr_mcycle <= csr_mcycle + 'h1;
           end
 
           // instruction retire counter
           if ((ex_csr_we && ex_csr_reg == MINSTRET && st_prv == PRV_M) || (du_we_csr && du_addr == MINSTRET)) begin
             csr_minstret <= csr_wval[63:0];
-          end else if (!wb_bubble && !(|wb_exception)) begin
+          end else if (!csr_mcountinhibit[2] && !wb_bubble && !(|wb_exception)) begin
             csr_minstret <= csr_minstret + 'h1;
           end
         end
@@ -1124,7 +1190,7 @@ module pu_riscv_state #(
         if (!rstn) begin
           csr_medeleg <= 'h0;
         end else if ((ex_csr_we && ex_csr_reg == MEDELEG && st_prv == PRV_M) || (du_we_csr && du_addr == MEDELEG)) begin
-          csr_medeleg <= csr_wval & {EXCEPTION_SIZE{1'b1}};
+          csr_medeleg <= csr_wval & XLEN'(16'hb3ff);
         end
       end
 
@@ -1240,12 +1306,16 @@ module pu_riscv_state #(
       end
     end else if (has_s) begin
       if ((ex_csr_we && ex_csr_reg == SIE && st_prv >= PRV_S) || (du_we_csr && du_addr == SIE)) begin
-        csr_mie[SEI] <= csr_wval[SEI];
-        csr_mie[UEI] <= csr_wval[UEI] & has_n;
-        csr_mie[STI] <= csr_wval[STI];
-        csr_mie[UTI] <= csr_wval[UTI] & has_n;
-        csr_mie[SSI] <= csr_wval[SSI];
-        csr_mie[USI] <= csr_wval[USI] & has_n;
+        // SIE is a masked view of MIE. Hidden bits retain their M-mode values.
+        if (csr_mideleg[SEI]) begin
+          csr_mie[SEI] <= csr_wval[SEI];
+        end
+        if (csr_mideleg[STI]) begin
+          csr_mie[STI] <= csr_wval[STI];
+        end
+        if (csr_mideleg[SSI]) begin
+          csr_mie[SSI] <= csr_wval[SSI];
+        end
       end
     end else if (has_n) begin
       if ((ex_csr_we && ex_csr_reg == UIE) || (du_we_csr && du_addr == UIE)) begin
@@ -1291,7 +1361,20 @@ module pu_riscv_state #(
       interrupt_cause = 4'd11;
     end
   end
-  assign take_interrupt = |pending_irq && !(|wb_exception) && !du_stall && !du_flush;
+  // One trap per sampled rising edge. Hold a request across debug stalls and flushes.
+  always @(posedge clk, negedge rstn) begin : p_nmi_request
+    if (!rstn) begin
+      nmi_sample  <= 1'b0;
+      nmi_pending <= 1'b0;
+    end else begin
+      nmi_sample  <= ext_nmi;
+      nmi_pending <= nmi_request && !take_nmi;
+    end
+  end
+
+  assign irq_hold       = (nmi_request || |pending_irq) && !du_stall && !du_flush && !st_flush;
+  assign take_interrupt = |pending_irq && !nmi_request && entry_ready;
+  assign trigger_enable = trigger_mte;
 
   // for Debug Unit
   assign du_exceptions = {{16 - $bits(st_int) {1'b0}}, st_int, {16 - $bits(wb_exception) {1'b0}}, wb_exception} & du_ie;
@@ -1369,7 +1452,7 @@ module pu_riscv_state #(
       st_interrupt <= 1'b0;
 
       // priority external interrupts, software interrupts, timer interrupts, traps
-      if (ext_nmi) begin  // TO-DO: doesn't this cause a deadlock? Need to hold of NMI once handled
+      if (take_nmi) begin
         // NMI always at Machine Level
         st_interrupt <= 1'b1;
         csr_mepc     <= bu_flush ? bu_nxt_pc : id_pc;
@@ -1443,180 +1526,64 @@ module pu_riscv_state #(
     end
   end
 
-  // Physical Memory Protection & Translation registers
+  // Each protection entry has a single driver for every supported XLEN.
   generate
-    // Pack the protection configuration into a single RV128 register.
-    if (XLEN > 64) begin : gen_rv128_pmp  // RV128
-      // Pack protection fields into the first configuration register.
-      for (idx = 0; idx < 16; idx = idx + 1) begin : gen_pmpcfg0
-        // Only implemented regions support writable configuration bits.
-        if (idx < PMP_CNT) begin : gen_config_present
-          always @(posedge clk, negedge rstn) begin : p_csr_pmpcfg
-            if (!rstn) begin
-              csr_pmpcfg[idx] <= 'h0;
-            end else
-              if ((ex_csr_we && ex_csr_reg == PMPCFG0 && st_prv == PRV_M) || (du_we_csr && du_addr == PMPCFG0)) begin
-              if (!csr_pmpcfg[idx][7]) begin
-                csr_pmpcfg[idx] <= csr_wval[idx*8+:8] & PMPCFG_MASK;
-              end
-            end
-          end
-        end else begin : gen_config_absent
-          assign csr_pmpcfg[idx] = 'h0;
-        end
-      end  // next idx
+    // Generate zero readback for any unused architectural slots.
+    for (idx = 0; idx < 16; idx = idx + 1) begin : gen_pmp_entry
+      // Only implemented entries allocate configuration and address registers.
+      if (idx < PMP_CNT) begin : gen_present
+        // RV32 uses four consecutive CSRs. RV64 uses only PMPCFG0 and PMPCFG2.
+        localparam integer LANE = idx % (XLEN / 8);
+        localparam integer BANK = (idx / (XLEN / 8)) * (XLEN / 32);
+        localparam [11:0] CFG_CSR = 12'(PMPCFG0 + BANK);
+        localparam [11:0] ADDR_CSR = 12'(PMPADDR0 + idx);
+        localparam integer ADDR_BITS = (XLEN == 32) ? 32 : 54;
 
-      // pmpaddr not defined for RV128 yet
-    end else if (XLEN > 32) begin : gen_rv64_pmp  // RV64
-      // Pack protection fields into the first configuration register.
-      for (idx = 0; idx < 8; idx = idx + 1) begin : gen_pmpcfg0
-        // Update unlocked memory protection fields.
-        always @(posedge clk, negedge rstn) begin : p_csr_pmpcfg
+        // Keep each byte and its address in an independently writable register pair.
+        logic [     7:0] cfg;
+        logic [XLEN-1:0] addr;
+        // Apply the writable mask to the selected byte before enforcing the WARL rule.
+        wire  [     7:0] write_byte = csr_wval[LANE*8+:8] & PMPCFG_MASK;
+        wire             tor_locked;
+
+        // A locked TOR region freezes the lower bound stored in its predecessor.
+        if (idx < 15) begin : gen_neighbor
+          assign tor_locked = csr_pmpcfg[idx+1][7] && (csr_pmpcfg[idx+1][4:3] == TOR);
+        end else begin : gen_last  // No successor can lock the final bound.
+          assign tor_locked = 1'b0;
+        end
+
+        // The base PMP profile forbids write permission without read permission.
+        always @(posedge clk, negedge rstn) begin : p_pmp_config
           if (!rstn) begin
-            csr_pmpcfg[idx] <= 'h0;
-          end else
-            if ((ex_csr_we && ex_csr_reg == PMPCFG0 && st_prv == PRV_M) || (du_we_csr && du_addr == PMPCFG0)) begin
-            if (idx < PMP_CNT && !csr_pmpcfg[idx][7]) begin
-              csr_pmpcfg[idx] <= csr_wval[0+idx*8+:8] & PMPCFG_MASK;
-            end
+            cfg <= '0;
+          end else if (!cfg[7] && ((ex_csr_we && ex_csr_reg == CFG_CSR && st_prv == PRV_M) ||
+                                   (du_we_csr && du_addr == CFG_CSR))) begin
+            cfg <= {write_byte[7:2], write_byte[1] & write_byte[0], write_byte[0]};
           end
         end
-      end  // next idx
 
-      for (idx = 8; idx < 16; idx = idx + 1) begin : gen_pmpcfg2
-        // Update unlocked memory protection fields.
-        always @(posedge clk, negedge rstn) begin : p_csr_pmpcfg
+        // Retain every locked bound until reset.
+        always @(posedge clk, negedge rstn) begin : p_pmp_address
           if (!rstn) begin
-            csr_pmpcfg[idx] <= 'h0;
-          end else
-            if ((ex_csr_we && ex_csr_reg == PMPCFG2 && st_prv == PRV_M) || (du_we_csr && du_addr == PMPCFG2)) begin
-            if (idx < PMP_CNT && !csr_pmpcfg[idx][7]) begin
-              csr_pmpcfg[idx] <= csr_wval[(idx-8)*8+:8] & PMPCFG_MASK;
-            end
+            addr <= '0;
+          end else if (!cfg[7] && !tor_locked && ((ex_csr_we && ex_csr_reg == ADDR_CSR && st_prv == PRV_M) ||
+                                                  (du_we_csr && du_addr == ADDR_CSR))) begin
+            addr <= XLEN'(csr_wval[ADDR_BITS-1:0]);
           end
         end
-      end  // next idx
 
-      for (idx = 0; idx < 16; idx = idx + 1) begin : gen_pmpaddr
-        // Implement the address register for each configured region.
-        if (idx < PMP_CNT) begin : gen_address_present
-          // The last protection register has no following entry.
-          if (idx == 15) begin : gen_last_address
-            // Update the address bound for this protection entry.
-            always @(posedge clk, negedge rstn) begin : p_csr_pmpaddr
-              if (!rstn) begin
-                csr_pmpaddr[idx] <= 'h0;
-              end else if ((ex_csr_we && ex_csr_reg == (PMPADDR0 + idx) && st_prv == PRV_M && !csr_pmpcfg[idx][7]) ||
-                           (du_we_csr && du_addr == (PMPADDR0 + idx))) begin
-                csr_pmpaddr[idx] <= {10'h0, csr_wval[53:0]};
-              end
-            end
-          end else begin : gen_adjacent_address  // Check the neighboring protection entry when updating this bound.
-            // Update the address bound for this protection entry.
-            always @(posedge clk, negedge rstn) begin : p_csr_pmpaddr
-              if (!rstn) begin
-                csr_pmpaddr[idx] <= 'h0;
-              end else if ((ex_csr_we && ex_csr_reg == (PMPADDR0 + idx) && st_prv == PRV_M && !csr_pmpcfg[idx][7] &&
-                            !(csr_pmpcfg[idx+1][4:3] == TOR && csr_pmpcfg[idx+1][7])) ||
-                           (du_we_csr && du_addr == (PMPADDR0 + idx))) begin
-                csr_pmpaddr[idx] <= {10'h0, csr_wval[53:0]};
-              end
-            end
-          end
-        end else begin : gen_address_absent  // Tie off unimplemented protection entries.
-          assign csr_pmpaddr[idx] = 'h0;
-        end
-      end  // next idx
-    end else begin : gen_rv32_pmp  // RV32
-      // Pack protection fields into the first configuration register.
-      for (idx = 0; idx < 4; idx = idx + 1) begin : gen_pmpcfg0
-        // Update unlocked memory protection fields.
-        always @(posedge clk, negedge rstn) begin : p_csr_pmpcfg
-          if (!rstn) begin
-            csr_pmpcfg[idx] <= 'h0;
-          end else
-            if ((ex_csr_we && ex_csr_reg == PMPCFG0 && st_prv == PRV_M) || (du_we_csr && du_addr == PMPCFG0)) begin
-            if (idx < PMP_CNT && !csr_pmpcfg[idx][7]) begin
-              csr_pmpcfg[idx] <= csr_wval[idx*8+:8] & PMPCFG_MASK;
-            end
-          end
-        end
-      end  // next idx
-
-      for (idx = 4; idx < 8; idx = idx + 1) begin : gen_pmpcfg1
-        always @(posedge clk, negedge rstn) begin : p_csr_pmpcfg
-          if (!rstn) begin
-            csr_pmpcfg[idx] <= 'h0;
-          end else
-            if ((ex_csr_we && ex_csr_reg == PMPCFG1 && st_prv == PRV_M) || (du_we_csr && du_addr == PMPCFG1)) begin
-            if (idx < PMP_CNT && !csr_pmpcfg[idx][7]) begin
-              csr_pmpcfg[idx] <= csr_wval[(idx-4)*8+:8] & PMPCFG_MASK;
-            end
-          end
-        end
-      end  // next idx
-
-      for (idx = 8; idx < 12; idx = idx + 1) begin : gen_pmpcfg2
-        always @(posedge clk, negedge rstn) begin : p_csr_pmpcfg
-          if (!rstn) begin
-            csr_pmpcfg[idx] <= 'h0;
-          end else
-            if ((ex_csr_we && ex_csr_reg == PMPCFG2 && st_prv == PRV_M) || (du_we_csr && du_addr == PMPCFG2)) begin
-            if (idx < PMP_CNT && !csr_pmpcfg[idx][7]) begin
-              csr_pmpcfg[idx] <= csr_wval[(idx-8)*8+:8] & PMPCFG_MASK;
-            end
-          end
-        end
-      end  // next idx
-
-      for (idx = 12; idx < 16; idx = idx + 1) begin : gen_pmpcfg3
-        always @(posedge clk, negedge rstn) begin : p_csr_pmpcfg
-          if (!rstn) begin
-            csr_pmpcfg[idx] <= 'h0;
-          end else
-            if ((ex_csr_we && ex_csr_reg == PMPCFG3 && st_prv == PRV_M) || (du_we_csr && du_addr == PMPCFG3)) begin
-            if (idx < PMP_CNT && !csr_pmpcfg[idx][7]) begin
-              csr_pmpcfg[idx] <= csr_wval[(idx-12)*8+:8] & PMPCFG_MASK;
-            end
-          end
-        end
-      end  // next idx
-
-      for (idx = 0; idx < 16; idx = idx + 1) begin : gen_pmpaddr
-        // Implement the address register for each configured region.
-        if (idx < PMP_CNT) begin : gen_address_present
-          // The last protection register has no following entry.
-          if (idx == 15) begin : gen_last_address
-            // Update the address bound for this protection entry.
-            always @(posedge clk, negedge rstn) begin : p_csr_pmpaddr
-              if (!rstn) begin
-                csr_pmpaddr[idx] <= 'h0;
-              end else if ((ex_csr_we && ex_csr_reg == (PMPADDR0 + idx) && st_prv == PRV_M && !csr_pmpcfg[idx][7]) ||
-                           (du_we_csr && du_addr == (PMPADDR0 + idx))) begin
-                csr_pmpaddr[idx] <= csr_wval;
-              end
-            end
-          end else begin : gen_adjacent_address  // Check the neighboring protection entry when updating this bound.
-            // Update the address bound for this protection entry.
-            always @(posedge clk, negedge rstn) begin : p_csr_pmpaddr
-              if (!rstn) begin
-                csr_pmpaddr[idx] <= 'h0;
-              end else if ((ex_csr_we && ex_csr_reg == (PMPADDR0 + idx) && st_prv == PRV_M && !csr_pmpcfg[idx][7] &&
-                            !(csr_pmpcfg[idx+1][4:3] == TOR && csr_pmpcfg[idx+1][7])) ||
-                           (du_we_csr && du_addr == (PMPADDR0 + idx))) begin
-                csr_pmpaddr[idx] <= csr_wval;
-              end
-            end
-          end
-        end else begin : gen_address_absent  // Tie off unimplemented protection entries.
-          assign csr_pmpaddr[idx] = 'h0;
-        end
-      end  // next idx
+        assign csr_pmpcfg[idx]  = cfg;
+        assign csr_pmpaddr[idx] = addr;
+      end else begin : gen_absent  // Unimplemented slots always read as zero.
+        assign csr_pmpcfg[idx]  = '0;
+        assign csr_pmpaddr[idx] = '0;
+      end
     end
   endgenerate
 
-  assign st_pmpcfg  = csr_pmpcfg;
-  assign st_pmpaddr = csr_pmpaddr;
+  assign st_pmpcfg  = csr_pmpcfg[PMP_CNT-1:0];
+  assign st_pmpaddr = csr_pmpaddr[PMP_CNT-1:0];
 
   //////////////////////////////////////////////////////////////////////////////
   // Supervisor Registers

@@ -48,7 +48,7 @@ module riscv_ahb2axi #(
   parameter integer AXI_ID_WIDTH   = 10,
   parameter integer AXI_ADDR_WIDTH = 64,
   parameter integer AXI_DATA_WIDTH = 64,
-  parameter integer AXI_STRB_WIDTH = 10,
+  parameter integer AXI_STRB_WIDTH = AXI_DATA_WIDTH / 8,
   parameter integer AXI_USER_WIDTH = 10,
   parameter integer AHB_ADDR_WIDTH = 64,
   parameter integer AHB_DATA_WIDTH = 64
@@ -197,6 +197,7 @@ module riscv_ahb2axi #(
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
+`ifndef SYNTHESIS
   // Reject unsupported geometries during elaboration.
   initial begin : p_geometry
     if (!((XLEN == 32 || XLEN == 64) && PLEN >= LSB && AHB_DATA_WIDTH == XLEN && AHB_ADDR_WIDTH == PLEN &&
@@ -204,6 +205,7 @@ module riscv_ahb2axi #(
       $fatal(1, "Unsupported bridge geometry");
     end
   end
+`endif
   assign accept_en = rst_l && (scan_mode || bus_clk_en);
 
   // AHB-Lite terminates an ERROR with a low-ready cycle and a high-ready cycle.
@@ -301,7 +303,7 @@ module riscv_ahb2axi #(
   assign axi4_aw_valid  = cmd_valid && cmd_write && !dst_aw_sent;
 
   assign axi4_w_data  = cmd_wdata;
-  assign axi4_w_strb  = {{(AXI_STRB_WIDTH - LANES) {1'b0}}, cmd_mask};
+  assign axi4_w_strb  = cmd_mask;
   assign axi4_w_last  = 1'b1;
   assign axi4_w_user  = '0;
   assign axi4_w_valid = cmd_valid && cmd_write && !dst_w_sent;

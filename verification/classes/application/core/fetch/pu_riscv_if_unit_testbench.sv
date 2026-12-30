@@ -116,6 +116,7 @@ module pu_riscv_if_unit_testbench #(
     .if_stall_nxt_pc     (if_stall_nxt_pc),
     .if_parcel           (if_parcel),
     .if_parcel_pc        (if_parcel_pc),
+    .if_parcel_error     (1'b0),
     .if_parcel_valid     (if_parcel_valid),
     .if_parcel_misaligned(if_parcel_misaligned),
     .if_parcel_page_fault(if_parcel_page_fault),

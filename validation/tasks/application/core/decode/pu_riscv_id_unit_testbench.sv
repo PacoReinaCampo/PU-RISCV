@@ -200,7 +200,7 @@ module pu_riscv_id_unit_testbench #(
   // Completion requires the full directed test, including the last comparison.
   initial begin : p_test
     run_scenarios();
-    if (samples != 23) begin
+    if (samples != 23 + 3 * (2 * 15 + 14) + 2 * 10) begin
       $fatal(1, "Incomplete id sequence");
     end
     $display("TASKS id checks=%0d", samples);

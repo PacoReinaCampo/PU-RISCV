@@ -140,6 +140,7 @@ module pu_riscv_dmem_ctrl_unit_testbench #(
     .clk_i           (clk_i),
     .pma_cfg_i       (pma_cfg_i),
     .pma_adr_i       (pma_adr_i),
+    .vm_context_i    ({(XLEN + 5) {1'b0}}),
     .mem_req_i       (mem_req_i),
     .mem_adr_i       (mem_adr_i),
     .mem_size_i      (mem_size_i),

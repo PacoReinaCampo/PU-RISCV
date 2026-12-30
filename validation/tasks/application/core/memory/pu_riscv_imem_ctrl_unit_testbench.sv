@@ -91,6 +91,8 @@ module pu_riscv_imem_ctrl_unit_testbench #(
   logic                         biu_ack_i;
   logic                         biu_err_i;
 
+  logic [XLEN+4:0] vm_context_i;
+
   // Observe only the DUT response pins.
   wire                      stall_nxt_pc_o;
   wire [          XLEN-1:0] parcel_pc_o;
@@ -137,6 +139,7 @@ module pu_riscv_imem_ctrl_unit_testbench #(
     .stall_nxt_pc_o(stall_nxt_pc_o),
     .stall_i       (stall_i),
     .flush_i       (flush_i),
+    .vm_context_i  (vm_context_i),
     .parcel_pc_o   (parcel_pc_o),
     .parcel_o      (parcel_o),
     .parcel_valid_o(parcel_valid_o),
@@ -190,7 +193,7 @@ module pu_riscv_imem_ctrl_unit_testbench #(
   // Completion requires the full directed test, including the last comparison.
   initial begin : p_test
     run_scenarios();
-    if (samples != 20) begin
+    if (samples != 37) begin
       $fatal(1, "Incomplete imem_ctrl sequence");
     end
     $display("TASKS imem_ctrl checks=%0d", samples);

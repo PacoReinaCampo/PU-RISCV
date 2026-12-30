@@ -57,6 +57,9 @@ task automatic check_queue(input integer count,  // Occupied entries after the s
   if (empty_o !== (count == 0) || full_o !== (count == DEPTH - 1)) begin
     $fatal(1, "Queue count %0d, empty=%b full=%b", count, empty_o, full_o);
   end
+  if (almost_empty_o !== (count == 0) || almost_full_o !== (count >= 4)) begin
+    $fatal(1, "Queue count %0d, almost_empty=%b almost_full=%b", count, almost_empty_o, almost_full_o);
+  end
   if (count > 0 && q_o !== DBITS'(head)) begin
     $fatal(1, "Queue head %h expected %0d", q_o, head);
   end

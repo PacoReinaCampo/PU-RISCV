@@ -144,6 +144,11 @@ module pu_riscv_ram_queue_testbench #(
       $fatal(1, "Unexpected high watermarks");
     end
 
+    // A full queue rejects an extra write without disturbing its contents.
+    d_i = '1;
+    tick();
+    check_queue(DEPTH - 1, 1);
+
     // A disabled pop must leave the entire queue unchanged.
     we_i  = 0;
     re_i  = 1;
@@ -157,15 +162,21 @@ module pu_riscv_ram_queue_testbench #(
       check_queue(DEPTH - 1 - index, index + 1);
     end
 
-    re_i = 0;
+    // Underflow must leave an empty FIFO. If a simultaneous push arrives,
+    // the unavailable read cannot consume the new element.
+    tick();
+    check_queue(0, 0);
     we_i = 1;
     d_i  = 42;
     tick();
     check_queue(1, 42);
+    d_i = 43;
+    tick();
+    check_queue(1, 43);
     clr_i = 1;
     tick();
     check_queue(0, 0);
-    if (checks != 2 * DEPTH + 2) begin
+    if (checks != 2 * DEPTH + 5) begin
       $fatal(1, "Incomplete queue test");
     end
     $display("TASKS pu_riscv_ram_queue checks=%0d", checks);

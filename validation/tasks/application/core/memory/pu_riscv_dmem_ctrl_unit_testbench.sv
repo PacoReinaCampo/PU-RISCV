@@ -92,6 +92,8 @@ module pu_riscv_dmem_ctrl_unit_testbench #(
   logic                         biu_ack_i;
   logic                         biu_err_i;
 
+  logic [XLEN+4:0] vm_context_i;
+
   // Observe only the DUT response pins.
   wire [XLEN-1:0] mem_q_o;
   wire            mem_ack_o;
@@ -132,6 +134,7 @@ module pu_riscv_dmem_ctrl_unit_testbench #(
     .clk_i           (clk_i),
     .pma_cfg_i       (pma_cfg_i),
     .pma_adr_i       (pma_adr_i),
+    .vm_context_i    (vm_context_i),
     .mem_req_i       (mem_req_i),
     .mem_adr_i       (mem_adr_i),
     .mem_size_i      (mem_size_i),
@@ -190,7 +193,7 @@ module pu_riscv_dmem_ctrl_unit_testbench #(
   // Completion requires the full directed test, including the last comparison.
   initial begin : p_test
     run_scenarios();
-    if (samples != 18) begin
+    if (samples != 33) begin
       $fatal(1, "Incomplete dmem_ctrl sequence");
     end
     $display("TASKS dmem_ctrl checks=%0d", samples);

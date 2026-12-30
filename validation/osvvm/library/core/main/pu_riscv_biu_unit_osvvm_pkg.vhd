@@ -246,7 +246,7 @@ entity pu_riscv_biu_unit_dut is
     HAS_RVA               : std_logic;
     HAS_RVC               : std_logic;
     IS_RV32E              : std_logic;
-    MULT_LATENCY          : std_logic;
+    MULT_LATENCY          : integer;
     BREAKPOINTS           : integer;
     PMA_CNT               : integer;
     PMP_CNT               : integer;

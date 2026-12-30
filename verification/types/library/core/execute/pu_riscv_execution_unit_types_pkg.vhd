@@ -205,7 +205,7 @@ entity pu_riscv_execution_unit_dut is
     HAS_RVC        : std_logic;
     HAS_RVA        : std_logic;
     HAS_RVM        : std_logic;
-    MULT_LATENCY   : std_logic;
+    MULT_LATENCY   : integer;
     PC_INIT        : std_logic_vector(63 downto 0)
   );
   port (

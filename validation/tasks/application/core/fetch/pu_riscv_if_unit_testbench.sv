@@ -74,6 +74,8 @@ module pu_riscv_if_unit_testbench #(
   logic [          XLEN-1:0] bu_nxt_pc;
   logic [          XLEN-1:0] st_nxt_pc;
 
+  logic if_parcel_error;
+
   // Observe only the DUT response pins.
   wire [          ILEN-1:0] if_instr;
   wire                      if_bubble;
@@ -108,6 +110,7 @@ module pu_riscv_if_unit_testbench #(
     .if_stall_nxt_pc     (if_stall_nxt_pc),
     .if_parcel           (if_parcel),
     .if_parcel_pc        (if_parcel_pc),
+    .if_parcel_error     (if_parcel_error),
     .if_parcel_valid     (if_parcel_valid),
     .if_parcel_misaligned(if_parcel_misaligned),
     .if_parcel_page_fault(if_parcel_page_fault),
@@ -153,7 +156,7 @@ module pu_riscv_if_unit_testbench #(
   // Completion requires the full directed test, including the last comparison.
   initial begin : p_test
     run_scenarios();
-    if (samples != 17) begin
+    if (samples != 32) begin
       $fatal(1, "Incomplete if sequence");
     end
     $display("TASKS if checks=%0d", samples);

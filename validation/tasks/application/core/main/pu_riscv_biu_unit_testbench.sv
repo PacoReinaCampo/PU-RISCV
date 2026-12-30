@@ -185,7 +185,7 @@ module pu_riscv_biu_unit_testbench #(
     .HAS_RVA              (LOGIC_ZERO + HAS_RVA),
     .HAS_RVC              (LOGIC_ZERO + HAS_RVC),
     .IS_RV32E             (LOGIC_ZERO + IS_RV32E),
-    .MULT_LATENCY         (LOGIC_ZERO + MULT_LATENCY),
+    .MULT_LATENCY         (MULT_LATENCY),
     .BREAKPOINTS          (BREAKPOINTS),
     .PMA_CNT              (PMA_CNT),
     .PMP_CNT              (PMP_CNT),

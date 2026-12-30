@@ -54,4 +54,10 @@ package peripheral_axi4_vhdl_pkg is
   constant AXI_ADDR_WIDTH : integer := 64;
   constant AXI_DATA_WIDTH : integer := 64;
 
+  -- Keep slave and address decoding failures distinct on both response channels.
+  constant AXI_RESPONSE_OKAY         : std_logic_vector(1 downto 0) := "00";
+  constant AXI_RESPONSE_EXOKAY       : std_logic_vector(1 downto 0) := "01";
+  constant AXI_RESPONSE_SLAVE_ERROR  : std_logic_vector(1 downto 0) := "10";
+  constant AXI_RESPONSE_DECODE_ERROR : std_logic_vector(1 downto 0) := "11";
+
 end peripheral_axi4_vhdl_pkg;

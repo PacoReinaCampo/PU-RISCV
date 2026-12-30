@@ -70,162 +70,61 @@ module pu_riscv_ram_queue #(
   // Constants
   //////////////////////////////////////////////////////////////////////////////
 
-  // Occupancy limits for the queue status flags.
-  localparam EMPTY_THRESHOLD = 1;
-  localparam FULL_THRESHOLD = DEPTH - 2;
-  localparam ALMOST_EMPTY_THRESHOLD_CHECK = ALMOST_EMPTY_THRESHOLD <= 0 ? EMPTY_THRESHOLD : ALMOST_EMPTY_THRESHOLD + 1;
-  localparam ALMOST_FULL_THRESHOLD_CHECK = ALMOST_FULL_THRESHOLD >= DEPTH ? FULL_THRESHOLD : ALMOST_FULL_THRESHOLD - 2;
+  // Reserve one slot as required by the existing queue interface.
+  localparam integer CAPACITY = DEPTH - 1;
+  localparam integer COUNT_BITS = $clog2(DEPTH);
+  // Clamp the high-water threshold to the reachable occupancy range.
+  localparam integer MIN_MARK = ALMOST_FULL_THRESHOLD < 1 ? 1 : ALMOST_FULL_THRESHOLD;
+  localparam integer HIGH_MARK = ALMOST_FULL_THRESHOLD > CAPACITY ? CAPACITY : MIN_MARK;
+  localparam integer LOW_MARK = ALMOST_EMPTY_THRESHOLD < 0 ? 0 : ALMOST_EMPTY_THRESHOLD;
 
   //////////////////////////////////////////////////////////////////////////////
   // Variables
   //////////////////////////////////////////////////////////////////////////////
-
-  // Storage for the pending queue entries.
-  logic [DBITS        -1:0] queue_data [DEPTH];
-  logic [$clog2(DEPTH)-1:0] queue_xadr;
-  logic [$clog2(DEPTH)-1:0] queue_wadr;
+  // The head is always at slot zero. Size the count for the last usable slot.
+  logic [     DBITS-1:0] queue_data[0:CAPACITY-1];
+  logic [COUNT_BITS-1:0] occupancy;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
-
-  // Write Address
-  always @(posedge clk_i, negedge rst_ni) begin : p_queue_wadr
+  // Reject underflow before considering the push. At full capacity a
+  // simultaneous pop frees exactly one slot for the replacement.
+  always @(posedge clk_i or negedge rst_ni) begin : p_queue
     if (!rst_ni) begin
-      queue_wadr <= 'h0;
-    end else if (clr_i) begin
-      queue_wadr <= 'h0;
-    end else if (ena_i) begin
-      case ({
-        we_i, re_i
-      })
-        2'b01: begin
-          queue_wadr <= queue_wadr - 1;
-        end
-        2'b10: begin
-          queue_wadr <= queue_wadr + 1;
-        end
-        default: begin
-        end
-      endcase
-    end
-  end
-
-  assign queue_xadr = ~|queue_wadr ? DEPTH - 1 : queue_wadr - 1;
-
-  // One driver per stage. A replacement wins over the shift on a simultaneous transfer.
-  always @(posedge clk_i or negedge rst_ni) begin : p_queue_data
-    if (!rst_ni) begin
-      for (integer slot = 0; slot < DEPTH; slot = slot + 1) begin
+      occupancy <= '0;
+      for (integer slot = 0; slot < CAPACITY; slot++) begin
         queue_data[slot] <= '0;
       end
     end else if (clr_i) begin
-      for (integer slot = 0; slot < DEPTH; slot = slot + 1) begin
+      occupancy <= '0;
+      for (integer slot = 0; slot < CAPACITY; slot++) begin
         queue_data[slot] <= '0;
       end
     end else if (ena_i) begin
-      if (re_i) begin
-        for (integer slot = 0; slot < DEPTH - 1; slot = slot + 1) begin
+      if (re_i && !empty_o) begin
+        for (integer slot = 0; slot < CAPACITY - 1; slot++) begin
           queue_data[slot] <= queue_data[slot+1];
         end
-        queue_data[DEPTH-1] <= '0;
+        queue_data[CAPACITY-1] <= '0;
+        if (we_i) begin
+          queue_data[occupancy-1'b1] <= d_i;
+        end else begin
+          occupancy <= occupancy - 1'b1;
+        end
+      end else if (we_i && !full_o) begin
+        queue_data[occupancy] <= d_i;
+        occupancy             <= occupancy + 1'b1;
       end
-      if (we_i) begin
-        queue_data[re_i?queue_xadr : queue_wadr] <= d_i;
-      end
     end
   end
 
-  // Queue Almost Empty
-  always @(posedge clk_i, negedge rst_ni) begin : p_almost_empty_o
-    if (!rst_ni) begin
-      almost_empty_o <= 1'b1;
-    end else if (clr_i) begin
-      almost_empty_o <= 1'b1;
-    end else if (ena_i) begin
-      case ({
-        we_i, re_i
-      })
-        2'b01: begin
-          almost_empty_o <= (queue_wadr <= ALMOST_EMPTY_THRESHOLD_CHECK);
-        end
-        2'b10: begin
-          almost_empty_o <= ~(queue_wadr > ALMOST_EMPTY_THRESHOLD_CHECK);
-        end
-        default: begin
-        end
-      endcase
-    end
-  end
-
-  // Queue Empty
-  always @(posedge clk_i, negedge rst_ni) begin : p_empty_o
-    if (!rst_ni) begin
-      empty_o <= 1'b1;
-    end else if (clr_i) begin
-      empty_o <= 1'b1;
-    end else if (ena_i) begin
-      case ({
-        we_i, re_i
-      })
-        2'b01: begin
-          empty_o <= (queue_wadr == EMPTY_THRESHOLD);
-        end
-        2'b10: begin
-          empty_o <= 1'b0;
-        end
-        default: begin
-        end
-      endcase
-    end
-  end
-
-  // Queue Almost Full
-  always @(posedge clk_i, negedge rst_ni) begin : p_almost_full_o
-    if (!rst_ni) begin
-      almost_full_o <= 1'b0;
-    end else if (clr_i) begin
-      almost_full_o <= 1'b0;
-    end else if (ena_i) begin
-      case ({
-        we_i, re_i
-      })
-        2'b01: begin
-          almost_full_o <= ~(queue_wadr < ALMOST_FULL_THRESHOLD_CHECK);
-        end
-        2'b10: begin
-          almost_full_o <= (queue_wadr >= ALMOST_FULL_THRESHOLD_CHECK);
-        end
-        default: begin
-        end
-      endcase
-    end
-  end
-
-  // Queue Full
-  always @(posedge clk_i, negedge rst_ni) begin : p_full_o
-    if (!rst_ni) begin
-      full_o <= 1'b0;
-    end else if (clr_i) begin
-      full_o <= 1'b0;
-    end else if (ena_i) begin
-      case ({
-        we_i, re_i
-      })
-        2'b01: begin
-          full_o <= 1'b0;
-        end
-        2'b10: begin
-          full_o <= (queue_wadr == FULL_THRESHOLD);
-        end
-        default: begin
-        end
-      endcase
-    end
-  end
-
-  // Queue output data
-  assign q_o = queue_data[0];
+  // Watermarks are functions of the stored count, independent of direction.
+  assign empty_o        = occupancy == '0;
+  assign full_o         = occupancy == COUNT_BITS'(CAPACITY);
+  assign almost_empty_o = 32'(occupancy) <= LOW_MARK;
+  assign almost_full_o  = occupancy >= COUNT_BITS'(HIGH_MARK);
+  assign q_o            = queue_data[0];
 
 `ifdef rl_ram_queue_WARNINGS
   // Report attempted reads from an empty queue or writes to a full queue.

@@ -55,6 +55,8 @@ architecture mixed of pu_riscv_program_dut is
       PLEN             : integer;
       PARCEL_SIZE      : integer;
       MULT_LATENCY     : integer;
+      HAS_FPU : integer;
+      HAS_MMU : integer;
       IS_RV32E         : integer;
       ICACHE_SIZE      : integer;
       DCACHE_SIZE      : integer;
@@ -180,6 +182,8 @@ architecture mixed of pu_riscv_program_dut is
       PLEN             : integer;
       PARCEL_SIZE      : integer;
       MULT_LATENCY     : integer;
+      HAS_FPU : integer;
+      HAS_MMU : integer;
       IS_RV32E         : integer;
       ICACHE_SIZE      : integer;
       DCACHE_SIZE      : integer;
@@ -311,6 +315,8 @@ begin
         PLEN             => XLEN,
         PARCEL_SIZE      => 32,
         MULT_LATENCY     => MULT_LATENCY,
+      HAS_FPU => HAS_FPU,
+      HAS_MMU => HAS_MMU,
         IS_RV32E         => 0,
         ICACHE_SIZE      => ICACHE_SIZE,
         DCACHE_SIZE      => DCACHE_SIZE,
@@ -438,6 +444,8 @@ begin
         PLEN             => XLEN,
         PARCEL_SIZE      => 32,
         MULT_LATENCY     => MULT_LATENCY,
+      HAS_FPU => HAS_FPU,
+      HAS_MMU => HAS_MMU,
         IS_RV32E         => 0,
         ICACHE_SIZE      => ICACHE_SIZE,
         DCACHE_SIZE      => DCACHE_SIZE,

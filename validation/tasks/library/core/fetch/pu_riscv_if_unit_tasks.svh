@@ -70,6 +70,7 @@ task automatic run_scenarios;
   du_flush             = '0;
   bu_nxt_pc            = '0;
   st_nxt_pc            = '0;
+  if_parcel_error      = '0;
   tick();
   tick();
   rstn = 1;
@@ -120,4 +121,56 @@ task automatic run_scenarios;
   id_stall = 0;
   tick();
   check_value(if_bubble, 1);
+
+  // A fault on the first halfword suppresses the instruction and redirect.
+  if_parcel_pc    = 'h3004;
+  if_parcel       = 'h6f;
+  if_parcel_valid = 'h3;
+  if_parcel_error = 1'b1;
+  tick();
+  if_parcel_valid = '0;
+  if_parcel_error = 1'b0;
+  tick();
+  check_value(if_exception, 64'h2);
+  check_value(if_pc, 64'h3004);
+  check_value(if_bubble, 64'h0);
+  check_value(if_instr, 64'h13);
+  check_value(if_flush, 64'h0);
+
+  // Hold the trap under backpressure. A redirect discards the queued error.
+  id_stall = 1'b1;
+  tick();
+  check_value(if_exception, 64'h2);
+  check_value(if_pc, 64'h3004);
+  id_stall  = 1'b0;
+  st_flush  = 1'b1;
+  st_nxt_pc = 'h3ffe;
+  tick();
+  check_value(if_exception, 64'h0);
+  check_value(if_bubble, 64'h1);
+
+  // Only the upper halfword of a page-crossing instruction faults.
+  st_flush        = 1'b0;
+  if_parcel_pc    = 'h3ffc;
+  if_parcel       = 'h930001;
+  if_parcel_valid = 'h3;
+  tick();
+  if_parcel_pc    = 'h4000;
+  if_parcel       = 'h50;
+  if_parcel_error = 1'b1;
+  tick();
+  check_value(if_bubble, 64'h1);
+  if_parcel_error = 1'b0;
+  if_parcel_valid = '0;
+  tick();
+  check_value(if_exception, 64'h2);
+  check_value(if_pc, 64'h3ffe);
+  check_value(if_bubble, 64'h0);
+  check_value(if_instr, 64'h200013);
+
+  // The offset marker identifies the second halfword without changing EPC.
+  st_flush  = 1'b1;
+  st_nxt_pc = 'h4100;
+  tick();
+  check_value(if_exception, 64'h0);
 endtask

@@ -193,13 +193,9 @@ begin
       lanes := (others => '0');
       lanes(lane) := '1';
       update_word := not low_word;
-      -- Only selected lanes persist even when the bypass returns the full input.
+      -- Only selected lanes are forwarded or committed.
       low_word(8*lane+7 downto 8*lane) := update_word(8*lane+7 downto 8*lane);
-      if RTL_VERILOG = 1 then
-        predict(model, update_word);
-      else
-        predict(model, low_word);
-      end if;
+      predict(model, low_word);
       request(0, '1', lanes, update_word);
       observe(model, COLLISION, dout);
       predict(model, low_word);

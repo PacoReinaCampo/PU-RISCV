@@ -350,7 +350,7 @@ entity pu_riscv_program_dut is
   generic (
     -- Match the word width and implementation parameters to the selected DUT.
     XLEN             : positive := 32;
-    MULT_LATENCY     : positive := 1;
+    MULT_LATENCY     : natural := 1;
     ICACHE_SIZE      : natural  := 4;
     DCACHE_SIZE      : natural  := 4;
     WRITEBUFFER_SIZE : natural  := 0;

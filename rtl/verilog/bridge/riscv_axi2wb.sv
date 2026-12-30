@@ -172,12 +172,14 @@ module riscv_axi2wb #(
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
+`ifndef SYNTHESIS
   // Reject unsupported geometries during elaboration.
   initial begin : p_geometry
     if (!((XLEN == 32 || XLEN == 64) && PLEN >= LSB)) begin
       $fatal(1, "Unsupported bridge geometry");
     end
   end
+`endif
   assign accept_en = rst_l;
 
   // Complete a partially accepted write even if new admissions are disabled.
@@ -298,8 +300,7 @@ module riscv_axi2wb #(
       end else if (src_aw_full && src_w_full && !src_drain && !axi4_b_valid) begin
         if (src_aw_len != 0) begin
           src_drain <= 1'b1;
-        end else if (src_aw_bad || !src_w_last || src_aw_mask == NO_LANES ||
-                     (src_w_strb & ~{{(AXI_STRB_WIDTH - LANES) {1'b0}}, src_aw_mask}) != '0) begin
+        end else if (src_aw_bad || !src_w_last || src_aw_mask == NO_LANES || (src_w_strb & ~src_aw_mask) != '0) begin
           axi4_b_valid <= 1'b1;
           axi4_b_resp  <= 2'b10;
         end else if (src_w_strb == '0) begin

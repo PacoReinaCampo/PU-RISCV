@@ -47,7 +47,7 @@ module pu_riscv_core #(
   parameter [XLEN-1:0] PC_INIT        = 'h200,
   parameter            HAS_USER       = 1,
   parameter            HAS_SUPER      = 1,
-  parameter            HAS_HYPER      = 1,
+  parameter            HAS_HYPER      = 0,
   parameter            HAS_BPU        = 1,
   parameter            HAS_FPU        = 1,
   parameter            HAS_MMU        = 1,
@@ -276,7 +276,7 @@ module pu_riscv_core #(
   logic [XLEN           -1:0] du_dati_frf;
 
   // No floating register debug read port is exposed by this implementation.
-  assign du_dati_frf = '0;
+
 
   //////////////////////////////////////////////////////////////////////////////
   // Generate
@@ -303,32 +303,43 @@ module pu_riscv_core #(
   // precedes fetch retirement and suppresses matching data bus side effects.
   logic [          XLEN-1:0] trigger_address;
   logic [          XLEN-1:0] trigger_config;
-  logic [          XLEN-1:0] trigger_control;
+  // Machine trigger enable and interrupt drain request from the CSR unit.
+  wire                       trigger_enable;
+  wire                       irq_hold;
   // Observe requests and exceptions before applying debug trigger overrides.
   wire  [          XLEN-1:0] state_value;
   wire  [EXCEPTION_SIZE-1:0] fetch_exception;
   wire  [EXCEPTION_SIZE-1:0] execute_exception;
   wire                       memory_request;
-  wire                       trigger_active = st_prv == 3 && trigger_control[3] && trigger_config[6];
-  wire                       fetch_match;
-  assign
-    fetch_match = trigger_active && trigger_config[2] && !if_bubble && if_pc == trigger_address && !(|fetch_exception);
-  // Match the selected load or store access at its effective address.
+  // Stop accepting new work while older instructions and their memory responses retire.
+  // A bubble never supplies its stale PC. Use the held fetch slot once ID is empty.
+  wire                       older_busy;
+  assign older_busy = ex_stall || wb_stall || !ex_bubble || !mem_bubble || !wb_bubble || memory_request ||
+    (|id_exception) || (|ex_exception) || (|mem_exception) || (|wb_exception);
+  // Freeze fetch during a request and discard only unissued operations.
+  wire            fetch_hold = irq_hold && !if_bubble && !bu_flush;
+  wire            issue_bubble = id_bubble || (irq_hold && !older_busy);
+  wire [XLEN-1:0] restart_pc = id_bubble ? if_pc : id_pc;
+  wire            trigger_active = st_prv == 2'b11 && trigger_enable && trigger_config[6];
+  wire            fetch_match;
+  assign fetch_match = trigger_active && trigger_config[2] && !if_bubble && if_pc == trigger_address;
+  // The LSU issues integer, FP, atomic and block-zero beats on this same path.
+  // Test both directions before the read phase of a read-modify-write AMO.
+  wire atomic_rmw = ex_instr[6:0] == 7'h2f && ex_instr[31:27] != 5'b00010 && ex_instr[31:27] != 5'b00011;
   wire data_match;
   assign data_match = trigger_active && memory_request && dmem_adr == trigger_address &&
-    (dmem_we ? trigger_config[1] : trigger_config[0]) && (ex_instr[6:0] == 7'h03 || ex_instr[6:0] == 7'h23);
+    ((dmem_we || atomic_rmw) && trigger_config[1] || !dmem_we && trigger_config[0]);
   assign if_exception = fetch_match ? EXCEPTION_SIZE'(8) : fetch_exception;
   assign ex_exception = data_match ? EXCEPTION_SIZE'(8) : execute_exception;
   assign dmem_req = memory_request && !data_match;
-  assign st_csr_rval = du_stall ? state_value : ex_csr_reg == 12'h7a0 ? '0 : ex_csr_reg == 12'h7a1 ? trigger_config :
-    ex_csr_reg == 12'h7a2 ? trigger_address : ex_csr_reg == 12'h7a5 ? trigger_control : state_value;
+  assign st_csr_rval = du_stall ? state_value : ex_csr_reg == 12'h7a0 ? '0 :
+    ex_csr_reg == 12'h7a1 ? trigger_config : ex_csr_reg == 12'h7a2 ? trigger_address : state_value;
 
   // Update address-trigger configuration on machine-mode CSR writes.
   always @(posedge clk or negedge rstn) begin : p_address_trigger
     if (!rstn) begin
       trigger_address <= '0;
       trigger_config  <= '0;
-      trigger_control <= '0;
     end else if (ex_csr_we && st_prv == 3) begin
       case (ex_csr_reg)
         12'h7a1: begin
@@ -337,9 +348,6 @@ module pu_riscv_core #(
         end
         12'h7a2: begin
           trigger_address <= ex_csr_wval;
-        end
-        12'h7a5: begin
-          trigger_control <= ex_csr_wval & 'h8;
         end
         default: begin
         end
@@ -355,6 +363,7 @@ module pu_riscv_core #(
   //////////////////////////////////////////////////////////////////////////////
   // Instances
   //////////////////////////////////////////////////////////////////////////////
+  // Transfer parcel faults and fetch data into instruction decode.
   pu_riscv_if #(
     .XLEN(XLEN),
     .ILEN(ILEN),
@@ -365,7 +374,7 @@ module pu_riscv_core #(
   ) u_if_unit (
     .rstn                (rstn),
     .clk                 (clk),
-    .id_stall            (id_stall),
+    .id_stall            (id_stall || fetch_hold),
     .if_stall_nxt_pc     (if_stall_nxt_pc),
     .if_parcel           (if_parcel),
     .if_parcel_pc        (if_parcel_pc),
@@ -418,7 +427,7 @@ module pu_riscv_core #(
     .if_bp_predict(if_bp_predict),
     .id_bp_predict(id_bp_predict),
     .if_instr     (if_instr),
-    .if_bubble    (if_bubble),
+    .if_bubble    (if_bubble || irq_hold),
     .id_instr     (id_instr),
     .id_bubble    (id_bubble),
     .ex_instr     (ex_instr),
@@ -471,6 +480,7 @@ module pu_riscv_core #(
     .HAS_RVM(HAS_RVM),
 
     .MULT_LATENCY(MULT_LATENCY),
+    .HAS_FPU     (HAS_FPU),
 
     .PC_INIT(PC_INIT)
 
@@ -478,7 +488,11 @@ module pu_riscv_core #(
     .fp_rm        (fp_control[2:0]),
     .fp_flags     (fp_flags),
     .fp_dirty     (fp_dirty),
-    .dmem_err     (dmem_err),
+    .du_we_frf    (du_we_frf),
+    .du_faddr     (du_addr[4:0]),
+    .du_frdata    (du_dati_frf),
+    // Cancel a serialized operation locally. No response will arrive for a suppressed beat.
+    .dmem_err     (dmem_err || data_match),
     .rstn         (rstn),
     .clk          (clk),
     .wb_stall     (wb_stall),
@@ -493,7 +507,7 @@ module pu_riscv_core #(
     .bu_bp_history(bu_bp_history),
     .bu_bp_btaken (bu_bp_btaken),
     .bu_bp_update (bu_bp_update),
-    .id_bubble    (id_bubble),
+    .id_bubble    (issue_bubble),
     .id_instr     (id_instr),
     .ex_bubble    (ex_bubble),
     .ex_instr     (ex_instr),
@@ -634,50 +648,52 @@ module pu_riscv_core #(
     .PMP_CNT(PMP_CNT),
     .HARTID (HARTID)
   ) u_cpu_state (
-    .vm_context_o (vm_context_o),
-    .rstn         (rstn),
-    .clk          (clk),
-    .id_pc        (id_pc),
-    .id_bubble    (id_bubble),
-    .id_instr     (id_instr),
-    .id_stall     (id_stall),
-    .bu_flush     (bu_flush),
-    .bu_nxt_pc    (bu_nxt_pc),
-    .st_flush     (st_flush),
-    .st_nxt_pc    (st_nxt_pc),
-    .wb_pc        (wb_pc),
-    .wb_bubble    (wb_bubble | wb_stall),
-    .wb_instr     (wb_instr),
-    .wb_exception (wb_exception),
-    .wb_badaddr   (wb_badaddr),
-    .st_interrupt (st_interrupt),
-    .st_prv       (st_prv),
-    .st_xlen      (st_xlen),
-    .st_tvm       (st_tvm),
-    .st_tw        (st_tw),
-    .st_tsr       (st_tsr),
-    .st_mcounteren(st_mcounteren),
-    .st_scounteren(st_scounteren),
-    .st_pmpcfg    (st_pmpcfg),
-    .st_pmpaddr   (st_pmpaddr),
-    .ext_int      (ext_int),
-    .ext_tint     (ext_tint),
-    .ext_sint     (ext_sint),
-    .ext_nmi      (ext_nmi),
-    .ex_csr_reg   (ex_csr_reg),
-    .ex_csr_we    (ex_csr_we),
-    .ex_csr_wval  (ex_csr_wval),
-    .st_csr_rval  (state_value),
-    .du_stall     (du_stall),
-    .du_flush     (du_flush),
-    .du_we_csr    (du_we_csr),
-    .du_dato      (du_dato),
-    .du_addr      (du_addr),
-    .du_ie        (du_ie),
-    .fp_control   (fp_control),
-    .fp_flags     (fp_flags),
-    .fp_dirty     (fp_dirty),
-    .du_exceptions(du_exceptions)
+    .vm_context_o  (vm_context_o),
+    .rstn          (rstn),
+    .clk           (clk),
+    .id_pc         (restart_pc),
+    .id_bubble     (id_bubble && if_bubble),
+    .id_instr      (id_bubble ? '0 : id_instr),
+    .id_stall      (older_busy),
+    .irq_hold      (irq_hold),
+    .trigger_enable(trigger_enable),
+    .bu_flush      (bu_flush),
+    .bu_nxt_pc     (bu_nxt_pc),
+    .st_flush      (st_flush),
+    .st_nxt_pc     (st_nxt_pc),
+    .wb_pc         (wb_pc),
+    .wb_bubble     (wb_bubble | wb_stall),
+    .wb_instr      (wb_instr),
+    .wb_exception  (wb_exception),
+    .wb_badaddr    (wb_badaddr),
+    .st_interrupt  (st_interrupt),
+    .st_prv        (st_prv),
+    .st_xlen       (st_xlen),
+    .st_tvm        (st_tvm),
+    .st_tw         (st_tw),
+    .st_tsr        (st_tsr),
+    .st_mcounteren (st_mcounteren),
+    .st_scounteren (st_scounteren),
+    .st_pmpcfg     (st_pmpcfg),
+    .st_pmpaddr    (st_pmpaddr),
+    .ext_int       (ext_int),
+    .ext_tint      (ext_tint),
+    .ext_sint      (ext_sint),
+    .ext_nmi       (ext_nmi),
+    .ex_csr_reg    (ex_csr_reg),
+    .ex_csr_we     (ex_csr_we),
+    .ex_csr_wval   (ex_csr_wval),
+    .st_csr_rval   (state_value),
+    .du_stall      (du_stall),
+    .du_flush      (du_flush),
+    .du_we_csr     (du_we_csr),
+    .du_dato       (du_dato),
+    .du_addr       (du_addr),
+    .du_ie         (du_ie),
+    .fp_control    (fp_control),
+    .fp_flags      (fp_flags),
+    .fp_dirty      (fp_dirty),
+    .du_exceptions (du_exceptions)
   );
 
   // Integer Register File

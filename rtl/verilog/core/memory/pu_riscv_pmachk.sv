@@ -147,7 +147,6 @@ module pu_riscv_pmachk #(
     integer            i;
     bit                true;
     logic   [PLEN-1:2] mask;
-    logic   [PLEN-1:2] incr;
 
     // find 'n' boundary = 2^(n+2) bytes
     n = 0;
@@ -165,29 +164,9 @@ module pu_riscv_pmachk #(
       n = n + 1;
     end
 
-    // create mask and increment
-    mask = {$bits(mask) {1'b1}} << n;
-    incr = 1'h1 << n;
-
-    // upper bound address
-    napot_ub = (pmaddr + incr) & mask;
-  endfunction
-
-  // Is ANY byte of 'access' in pma range?
-  function automatic match_any;
-    // Lower bound and region configuration.
-    input [PLEN-1:2] access_lb;
-    input [PLEN-1:2] access_ub;
-    input [PLEN-1:2] pma_lb;
-    input [PLEN-1:2] pma_ub;
-
-    // Check if ANY byte of the access lies within the PMA range
-    //   pma_lb <= range < pma_ub
-    //
-    //   match_none = (access_lb >= pma_ub) OR (access_ub < pma_lb)  (1)
-    //   match_any  = !match_none                                    (2)
-
-    match_any = (access_lb >= pma_ub) || (access_ub < pma_lb) ? 1'b0 : 1'b1;
+    // Use the last covered word. An exclusive bound cannot represent 2**PLEN.
+    mask     = {$bits(mask) {1'b1}} << n;
+    napot_ub = pmaddr | ~mask;
   endfunction
 
   // Are ALL bytes of 'access' in PMA range?
@@ -198,7 +177,7 @@ module pu_riscv_pmachk #(
     input [PLEN-1:2] pma_lb;
     input [PLEN-1:2] pma_ub;
 
-    match_all = (access_lb >= pma_lb) && (access_ub < pma_ub) ? 1'b1 : 1'b0;
+    match_all = (access_lb >= pma_lb) && (access_ub <= pma_ub) ? 1'b1 : 1'b0;
   endfunction
 
   // get highest priority (==lowest number) PMP that matches
@@ -230,7 +209,7 @@ module pu_riscv_pmachk #(
   logic   [PLEN   -1:0] access_lb;
   logic   [PLEN   -1:2] pma_ub          [PMA_CNT];
   logic   [PLEN   -1:2] pma_lb          [PMA_CNT];
-  logic   [PMA_CNT-1:0] pma_match;
+  logic                 access_valid;
   logic   [PMA_CNT-1:0] pma_match_all;
   integer               matched_pma_idx;
   logic   [       13:0] pmacfg          [PMA_CNT];
@@ -253,7 +232,7 @@ module pu_riscv_pmachk #(
       assign pmacfg[i][10]    = pma_cfg_i[i][13:12] == MEM_TYPE_EMPTY ? 1'b0 : pma_cfg_i[i][10];
       assign pmacfg[i][9]     = pma_cfg_i[i][13:12] == MEM_TYPE_EMPTY ? 1'b0 : pma_cfg_i[i][9];
       assign pmacfg[i][8]     = pma_cfg_i[i][13:12] == MEM_TYPE_MAIN ? pma_cfg_i[i][8] : 1'b0;
-      assign pmacfg[i][7]     = pma_cfg_i[i][7] & pmacfg[i][8];
+      assign pmacfg[i][7]     = (pma_cfg_i[i][13:12] == MEM_TYPE_MAIN) & pma_cfg_i[i][7] & pma_cfg_i[i][8];
       assign pmacfg[i][6]     = pma_cfg_i[i][13:12] == MEM_TYPE_IO ? pma_cfg_i[i][6] : 1'b1;
       assign pmacfg[i][5]     = pma_cfg_i[i][13:12] == MEM_TYPE_IO ? pma_cfg_i[i][5] : 1'b1;
       assign pmacfg[i][4]     = pma_cfg_i[i][4];
@@ -262,8 +241,10 @@ module pu_riscv_pmachk #(
   endgenerate
 
   // Address Range Matching
-  assign access_lb = adr_i;
-  assign access_ub = adr_i + size2bytes(size_i) - 1;
+  assign access_lb    = adr_i;
+  assign access_ub    = adr_i + PLEN'(size2bytes(size_i)) - 1'b1;
+  // A transfer cannot wrap from the last physical byte to address zero.
+  assign access_valid = (size2bytes(size_i) > 0) && (access_ub >= access_lb);
 
   generate
     // Compute the address range for each attribute region.
@@ -274,51 +255,54 @@ module pu_riscv_pmachk #(
       // Keep every generated index in range, including the first TOR region.
       localparam PREVIOUS_REGION = (i == 0) ? 0 : i - 1;
 
-      // Select the lower bound from the predecessor region or the current address mask.
+      // Convert TOR to an inclusive endpoint and preserve its exclusive
+      // start after a naturally aligned region. An empty interval cannot match.
+      wire [PLEN-1:2] region_address = pma_adr_i[i][PLEN-3:0];
+      wire [PLEN-1:2] previous_address = pma_adr_i[PREVIOUS_REGION][PLEN-3:0];
+      wire [     1:0] previous_mode = pmacfg[PREVIOUS_REGION][1:0];
+      wire            after_natural = (i != 0) && (previous_mode == NA4 || previous_mode == NAPOT);
+      wire            valid_tor = (region_address != '0) && !(after_natural && (&pma_ub[PREVIOUS_REGION]));
+
+      // The lower bound of TOR comes from the preceding encoded region.
       always @(*) begin : p_pma_lb
         case (pmacfg[i][1:0])
-          // TOR after NAPOT ...
           TOR: begin
-            pma_lb[i] = (i == 0) ? {PLEN - 2{1'b0}} :
-              pmacfg[PREVIOUS_REGION][1:0] != TOR ? pma_ub[PREVIOUS_REGION] : pma_adr_i[PREVIOUS_REGION][PLEN-2-1:0];
+            pma_lb[i] = (i == 0) ? '0 : after_natural ? pma_ub[PREVIOUS_REGION] + 1'b1 : previous_address;
           end
           NA4: begin
-            pma_lb[i] = napot_lb(1'b1, pma_adr_i[i]);
+            pma_lb[i] = region_address;
           end
           NAPOT: begin
-            pma_lb[i] = napot_lb(1'b0, pma_adr_i[i]);
+            pma_lb[i] = napot_lb(1'b0, region_address);
           end
           default: begin
-            pma_lb[i] = {$bits(pma_lb[i]) {1'bx}};
+            pma_lb[i] = '0;
           end
         endcase
       end
 
-      // upper bounds
+      // A TOR exclusive upper bound becomes an inclusive word address.
       always @(*) begin : p_pma_ub
         case (pmacfg[i][1:0])
           TOR: begin
-            pma_ub[i] = pma_adr_i[i][PLEN-2-1:0];
+            pma_ub[i] = region_address - 1'b1;
           end
           NA4: begin
-            pma_ub[i] = napot_ub(1'b1, pma_adr_i[i]);
+            pma_ub[i] = region_address;
           end
           NAPOT: begin
-            pma_ub[i] = napot_ub(1'b0, pma_adr_i[i]);
+            pma_ub[i] = napot_ub(1'b0, region_address);
           end
           default: begin
-            pma_ub[i] = {$bits(pma_ub[i]) {1'bx}};
+            pma_ub[i] = '0;
           end
         endcase
       end
 
-      // match
-      assign pma_match[i] = match_any(
+      assign
+        pma_match_all[i] = access_valid && pmacfg[i][1:0] != OFF && (pmacfg[i][1:0] != TOR || valid_tor) && match_all(
         access_lb[PLEN-1:2], access_ub[PLEN-1:2], pma_lb[i], pma_ub[i]
-      ) & (pmacfg[i][1:0] != OFF);
-      assign pma_match_all[i] = match_all(
-        access_lb[PLEN-1:2], access_ub[PLEN-1:2], pma_lb[i], pma_ub[i]
-      ) & (pmacfg[i][1:0] != OFF);
+      );
     end
   endgenerate
 

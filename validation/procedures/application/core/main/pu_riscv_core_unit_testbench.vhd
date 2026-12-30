@@ -74,7 +74,7 @@ architecture test of pu_riscv_core_unit_testbench is
   constant HAS_RVM               : std_logic                     := '1';
   constant HAS_RVC               : std_logic                     := '1';
   constant IS_RV32E              : std_logic                     := '1';
-  constant MULT_LATENCY          : std_logic                     := '1';
+  constant MULT_LATENCY          : integer := 1;
   constant BREAKPOINTS           : integer                       := 8;
   constant PMA_CNT               : integer                       := 4;
   constant PMP_CNT               : integer                       := 16;
@@ -285,6 +285,33 @@ begin
       wait for 1 ns;
     end procedure tick;
 
+    -- Test the two register banks through the real request and acknowledge pins.
+    procedure debug_register(
+      -- Select the bank and data for a readback check or write request.
+      constant ADDRESS : natural;
+      constant WRITING : std_logic;
+      constant DATA    : natural
+    ) is
+    begin
+      dbg_addr <= std_logic_vector(to_unsigned(ADDRESS, PLEN));
+      dbg_dati <= std_logic_vector(to_unsigned(DATA, XLEN));
+      dbg_we <= WRITING;
+      dbg_strb <= '1';
+      for cycle in 1 to 8 loop
+        tick;
+        exit when dbg_ack = '1';
+      end loop;
+      assert dbg_ack = '1' report "Debug timeout" severity failure;
+      if WRITING = '0' then
+        assert dbg_dato = std_logic_vector(to_unsigned(DATA, XLEN))
+          report "Debug readback mismatch at " & integer'image(ADDRESS) & " data " & to_hstring(dbg_dato) severity failure;
+      end if;
+      dbg_strb <= '0';
+      dbg_we <= '0';
+      tick;
+      assert dbg_ack = '0' report "Debug acknowledgement did not release" severity failure;
+    end procedure debug_register;
+
     -- Apply directed transactions and capture responses after settling.
     procedure exercise is
     begin
@@ -368,6 +395,23 @@ begin
       monitor(dmem_size, observed, count);
       monitor(dmem_we, observed, count);
       monitor(dmem_d, observed, count);
+      -- Fill both register banks before testing that their addresses do not alias.
+      rstn <= '0';
+      tick;
+      rstn <= '1';
+      dbg_stall <= '1';
+      tick;
+      for index in 0 to 31 loop
+        debug_register(4096 + index, '1', 128 + index);
+        debug_register(4352 + index, '1', 384 + index);
+      end loop;
+      debug_register(4096, '0', 0);
+      debug_register(4352, '0', 384);
+      for index in 1 to 31 loop
+        debug_register(4096 + index, '0', 128 + index);
+        debug_register(4352 + index, '0', 384 + index);
+      end loop;
+      report "DEBUG GPR/FPR readback passed for all 32 indices";
     end procedure exercise;
   begin
     exercise;

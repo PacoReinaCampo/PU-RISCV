@@ -78,7 +78,7 @@ entity pu_riscv_dmem_ctrl is
     -- Configuration
     -- Physical memory attribute configuration.
     pma_cfg_i : std_logic_matrix(PMA_CNT-1 downto 0)(13 downto 0);
-    pma_adr_i : std_logic_matrix(PMA_CNT-1 downto 0)(XLEN-1 downto 0);
+    pma_adr_i : std_logic_matrix(PMA_CNT-1 downto 0)(PLEN-1 downto 0);
 
     -- CPU side
     mem_req_i        : in  std_logic;
@@ -223,7 +223,7 @@ architecture rtl of pu_riscv_dmem_ctrl is
 
       -- CPU side
       vreq_i : in std_logic;                           -- Request from CPU
-      vadr_i : in std_logic_vector(XLEN-1 downto 0);   -- Virtual Memory Address
+      vadr_i : in std_logic_vector(PLEN-1 downto 0);   -- Translated physical address from the page walker
       vsize_i : in std_logic_vector(2 downto 0);
       vlock_i : in std_logic;
       vprot_i : in std_logic_vector(2 downto 0);
@@ -374,7 +374,7 @@ architecture rtl of pu_riscv_dmem_ctrl is
 
       -- CPU side
       mem_req_i     : in  std_logic;
-      mem_adr_i     : in  std_logic_vector(XLEN-1 downto 0);
+      mem_adr_i     : in  std_logic_vector(PLEN-1 downto 0);
       mem_size_i    : in  std_logic_vector(2 downto 0);
       mem_type_i    : in  std_logic_vector(2 downto 0);
       mem_lock_i    : in  std_logic;
@@ -500,7 +500,7 @@ architecture rtl of pu_riscv_dmem_ctrl is
   signal ext_cancel      : std_logic;
   signal ext_request     : std_logic;
   signal request_valid   : std_logic;
-  signal request_address : std_logic_vector(XLEN-1 downto 0);
+  signal request_address : std_logic_vector(PLEN-1 downto 0);
   signal request_size    : std_logic_vector(2 downto 0);
   signal request_lock    : std_logic;
   signal request_prot    : std_logic_vector(2 downto 0);
@@ -582,7 +582,6 @@ architecture rtl of pu_riscv_dmem_ctrl is
   signal raw_req            : std_logic;
   signal raw_data           : std_logic_vector(2*XLEN+4 downto 0);
   signal translated_data    : std_logic_vector(2*XLEN+4 downto 0);
-  signal mmu_input          : std_logic_vector(XLEN-1 downto 0);
   signal walk_clear         : std_logic;
   signal walk_pointer       : std_logic_vector(PLEN-1 downto 0);
   signal walk_data          : std_logic_vector(XLEN-1 downto 0);
@@ -665,7 +664,6 @@ begin
   access_mode <= vm_context_i(3 downto 2) when vm_context_i(4) = '1' else st_prv_i;
 
   -- Software manages the accessed and dirty bits through page faults.
-  mmu_input <= std_logic_vector(resize(unsigned(translated_address),XLEN));
   biu_adri(2) <= walk_pointer;
   walk_data <= biu_q(2);
   walk_clear <= mem_misaligned or mem_err;
@@ -791,7 +789,7 @@ begin
             (psize = HWORD or psize = WORD or (XLEN = 64 and psize = DWORD)));
   pass_request <= not misaligned and not split_probe and not exception;
   request_valid <= split_issue when split_active = '1' else buf_req;
-  request_address <= std_logic_vector(resize(split_address, XLEN)) when split_active = '1' else mmu_input;
+  request_address <= std_logic_vector(split_address) when split_active = '1' else translated_address;
   request_size <= BYTE when split_active = '1' else buf_size;
   request_lock <= '0' when split_active = '1' else buf_lock;
   request_prot <= split_prot when split_active = '1' else buf_prot;
@@ -1019,28 +1017,13 @@ begin
     dcflush_rdy_o <= '1';
   end generate gen_data_cache;
 
-  -- Instantiate TCM block
-  --   * TO-DO: speculative read (vmadr)
-  --   *       needs write buffer (clear write when not qualified)
-
-  gen_no_tcm : if (DTCM_SIZE <= 0) generate  -- No TCM
-    tcm_q   <= (others => '0');
-    tcm_ack <= '0';
-  end generate gen_no_tcm;
-
-  -- Instantiate EXT block
-  gen_cached_path : if gen_cache_enabled : (DCACHE_SIZE > 0) generate
-    -- Select the TCM path implementation.
-    gen_tcm_path : if gen_cache_and_tcm : (DTCM_SIZE > 0) generate
-      ext_access_req <= is_ext_access;
-    elsif gen_cache_only : (DTCM_SIZE <= 0) generate
-      ext_access_req <= is_ext_access or is_tcm_access;
-    end generate gen_tcm_path;
-  elsif gen_tcm_only : (DTCM_SIZE > 0) generate
-    ext_access_req <= is_ext_access or is_cache_access;
-  elsif gen_direct_memory : (DCACHE_SIZE <= 0 and DTCM_SIZE <= 0) generate
-    ext_access_req <= is_ext_access or is_cache_access or is_tcm_access;
-  end generate gen_cached_path;
+  -- Keep the optional response inactive until a TCM is implemented.
+  a_no_tcm : assert DTCM_SIZE = 0
+    report "DTCM_SIZE must be zero. TCM is not implemented." severity failure;
+  tcm_q <= (others => '0');
+  tcm_ack <= '0';
+  ext_access_req <= is_ext_access or is_tcm_access when DCACHE_SIZE > 0 else
+                    is_ext_access or is_tcm_access or is_cache_access;
 
   -- A translation fault never advances to the registered physical request.
   -- Only upstream faults can cancel that request. Feeding the external

@@ -47,6 +47,7 @@ module pu_riscv_execution #(
   parameter HAS_RVC        = 1,
   parameter HAS_RVA        = 1,
   parameter HAS_RVM        = 1,
+  parameter HAS_FPU        = 1,
   parameter MULT_LATENCY   = 1,
 
   // Initial program counter and trap vector addresses.
@@ -139,7 +140,10 @@ module pu_riscv_execution #(
   input             dmem_err,
   input  [     2:0] fp_rm,
   output [     4:0] fp_flags,
-  output            fp_dirty
+  output            fp_dirty,
+  input             du_we_frf,
+  input  [     4:0] du_faddr,
+  output [XLEN-1:0] du_frdata
 );
 
   //////////////////////////////////////////////////////////////////////////////
@@ -147,7 +151,7 @@ module pu_riscv_execution #(
   //////////////////////////////////////////////////////////////////////////////
 
   // The RISC-V register file is always FLEN=64, independent of XLEN.
-  logic [63:0] fp_registers                                  [0:31];
+
   // The five exception flags accompany the 64-bit register payload.
   wire  [68:0] fp_result;
   wire         fp_busy;
@@ -155,7 +159,7 @@ module pu_riscv_execution #(
   logic        fp_valid;
   // Couple the split load and store payloads to the floating-point register bank.
   wire  [63:0] fp_load_data;
-  wire  [63:0] fp_store_data = fp_registers[id_instr[24:20]];
+  wire  [63:0] fp_store_data;
   wire         fp_issue;
   assign fp_issue = !id_bubble && (id_instr[6:0] == 7'h53 || id_instr[6:0] == 7'h43 || id_instr[6:0] == 7'h47 ||
                                    id_instr[6:0] == 7'h4b || id_instr[6:0] == 7'h4f);
@@ -266,40 +270,61 @@ module pu_riscv_execution #(
   //////////////////////////////////////////////////////////////////////////////
   // Instances
   //////////////////////////////////////////////////////////////////////////////
-  // The PFPU accepts an operation only when ID advances. During restoring
-  // division or square root, keep EX stable and feed bubbles to memory.
-  pu_riscv_pfpu64_top u_floating (
-    .clk          (clk),
-    .rstn         (rstn),
-    .issue_i      (fp_issue && !ex_stall),
-    .instruction_i(id_instr[31:0]),
-    .a_i          (fp_registers[id_instr[19:15]]),
-    .b_i          (fp_registers[id_instr[24:20]]),
-    .c_i          (fp_registers[id_instr[31:27]]),
-    .integer_i    ({{64 - XLEN{1'b0}}, op_a}),
-    .frm_i        (fp_rm),
-    .busy_o       (fp_busy),
-    .result_o     (fp_result)
-  );
+  generate
+    // Allocate the arithmetic and register datapath only when requested.
+    if (HAS_FPU) begin : gen_floating
+      // Each floating-point register holds the full boxed operand at either XLEN.
+      logic [63:0] fp_registers[0:31];
+      assign fp_store_data = fp_registers[id_instr[24:20]];
+      assign du_frdata     = fp_registers[du_faddr][XLEN-1:0];
+      // The PFPU accepts an operation only when ID advances. During restoring
+      // division or square root, keep EX stable and feed bubbles to memory.
+      pu_riscv_pfpu64_top u_floating (
+        .clk          (clk),
+        .rstn         (rstn),
+        .issue_i      (fp_issue && !ex_stall),
+        .instruction_i(id_instr[31:0]),
+        .a_i          (fp_registers[id_instr[19:15]]),
+        .b_i          (fp_registers[id_instr[24:20]]),
+        .c_i          (fp_registers[id_instr[31:27]]),
+        .integer_i    ({{64 - XLEN{1'b0}}, op_a}),
+        .frm_i        (fp_rm),
+        .busy_o       (fp_busy),
+        .result_o     (fp_result)
+      );
 
-  // Suppress the CSR sideband when the instruction stalls or is discarded.
-  assign fp_flags = fp_valid && fp_dirty ? fp_result[68:64] : 5'b0;
-  assign fp_dirty = !ex_stall && !(|ex_exception || |mem_exception || |wb_exception) &&
-    (fp_load || (fp_valid && (!fp_integer || |fp_result[68:64])));
-  // Write the destination register only after exception checks and memory completion.
-  always @(posedge clk or negedge rstn) begin : p_floating_execute
-    if (!rstn) begin
-      fp_valid <= 1'b0;
-      for (integer slot = 0; slot < 32; slot = slot + 1) begin
-        fp_registers[slot] <= '0;
+      // Suppress the CSR sideband when the instruction stalls or is discarded.
+      assign fp_flags = fp_valid && fp_dirty ? fp_result[68:64] : 5'b0;
+      assign fp_dirty = !ex_stall && !(|ex_exception || |mem_exception || |wb_exception) &&
+        (fp_load || (fp_valid && (!fp_integer || |fp_result[68:64])));
+      // Write the destination register only after exception checks and memory completion.
+      always @(posedge clk or negedge rstn) begin : p_floating_execute
+        if (!rstn) begin
+          fp_valid <= 1'b0;
+          for (integer slot = 0; slot < 32; slot = slot + 1) begin
+            fp_registers[slot] <= '0;
+          end
+        end else if (du_we_frf) begin
+          // An RV32 debug write supplies a NaN-boxed single-precision value.
+          fp_registers[du_faddr] <= {{(64 - XLEN) {1'b1}}, du_dato};
+        end else if (!ex_stall) begin
+          fp_valid <= fp_issue;
+          if (fp_dirty && (fp_load || !fp_integer)) begin
+            fp_registers[ex_instr[11:7]] <= fp_load ? fp_load_data : fp_result[63:0];
+          end
+        end
       end
-    end else if (!ex_stall) begin
-      fp_valid <= fp_issue;
-      if (fp_dirty && (fp_load || !fp_integer)) begin
-        fp_registers[ex_instr[11:7]] <= fp_load ? fp_load_data : fp_result[63:0];
-      end
+
+    end else begin : gen_no_floating  // No FP result, stall or CSR side effect.
+      assign fp_store_data = '0;
+      assign fp_result     = '0;
+      assign fp_busy       = 1'b0;
+      assign fp_valid      = 1'b0;
+      assign fp_flags      = '0;
+      assign fp_dirty      = 1'b0;
+      assign du_frdata     = '0;
     end
-  end
+  endgenerate
 
   // Execution Units
 
@@ -408,8 +433,9 @@ module pu_riscv_execution #(
     if (HAS_RVM) begin : gen_multiply_divide
       // Compute the multiply result when the M extension is enabled.
       pu_riscv_multiplier #(
-        .XLEN(XLEN),
-        .ILEN(ILEN)
+        .XLEN        (XLEN),
+        .ILEN        (ILEN),
+        .MULT_LATENCY(MULT_LATENCY)
       ) u_multiplier (
         .rstn      (rstn),
         .clk       (clk),

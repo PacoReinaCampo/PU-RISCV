@@ -149,25 +149,27 @@ module pu_riscv_ram_1r1w_testbench #(
 
     // A masked write changes only byte zero. An empty mask changes nothing.
     waddr_i = '0;
+    raddr_i = '0;
     we_i    = 1;
     be_i    = 1;
     din_i   = LAST;
     tick();
-    we_i    = 0;
-    raddr_i = '0;
+    check_word(MERGED);
+    we_i = 0;
     tick();
     check_word(MERGED);
     we_i  = 1;
     be_i  = '0;
     din_i = '0;
     tick();
+    check_word(MERGED);
     we_i = 0;
     tick();
     check_word(MERGED);
     raddr_i = '1;
     tick();
     check_word(FIRST);
-    if (checks != 7) begin
+    if (checks != 9) begin
       $fatal(1, "Incomplete RAM test");
     end
     $display("TASKS pu_riscv_ram_1r1w checks=%0d", checks);

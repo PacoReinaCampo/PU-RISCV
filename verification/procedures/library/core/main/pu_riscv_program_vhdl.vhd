@@ -56,7 +56,7 @@ begin
   ------------------------------------------------------------------------------
   -- Body
   ------------------------------------------------------------------------------
-  assert MULT_LATENCY = 1 report "VHDL multiplier latency must be one" severity failure;
+  assert MULT_LATENCY <= 3 report "Multiplier latency exceeds the hardware limit" severity failure;
   -- One zero-extended instruction is presented for each four-byte PC step.
   parcel <= x"00000000" & if_parcel;
   valid <= if_parcel_valid & if_parcel_valid;
@@ -67,7 +67,7 @@ begin
       XLEN          => XLEN,
       PLEN          => XLEN,
       PARCEL_SIZE   => 64,
-      MULT_LATENCY  => '1',
+      MULT_LATENCY  => MULT_LATENCY,
       IS_RV32E      => '0',
       MTVEC_DEFAULT => x"0000000080000004",
       ILEN          => 64
@@ -83,6 +83,7 @@ begin
       if_parcel_pc         => if_parcel_pc,
       if_parcel_valid      => valid,
       if_parcel_misaligned => if_parcel_misaligned,
+      if_parcel_error      => '0',
       if_parcel_page_fault => if_parcel_page_fault,
       dmem_adr             => dmem_adr,
       dmem_d               => dmem_d,

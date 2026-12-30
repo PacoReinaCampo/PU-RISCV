@@ -191,11 +191,11 @@ module pu_riscv_divider #(
       div_bubble <= 1'b1;
       div_stall  <= 1'b0;
 
-      div_r <= 'hx;
+      div_r <= 'x;
 
-      pa_p  <= 'hx;
-      pa_a  <= 'hx;
-      b     <= 'hx;
+      pa_p  <= 'x;
+      pa_a  <= 'x;
+      b     <= 'x;
       neg_q <= 1'bx;
       neg_s <= 1'bx;
     end else begin
@@ -253,7 +253,7 @@ module pu_riscv_divider #(
                   neg_s <= op_a32[31];
 
                   pa_p <= 'h0;
-                  pa_a <= {abs(sext32(op_a32)), {XLEN - 32{1'b0}}};
+                  pa_a <= abs(sext32(op_a32)) << (XLEN - 32);
                   b    <= abs(sext32(op_b32));
                 end
               end
@@ -341,7 +341,7 @@ module pu_riscv_divider #(
                   neg_s <= op_a32[31];
 
                   pa_p <= 'h0;
-                  pa_a <= {abs(sext32(op_a32)), {XLEN - 32{1'b0}}};
+                  pa_a <= abs(sext32(op_a32)) << (XLEN - 32);
                   b    <= abs(sext32(op_b32));
                 end
               end
@@ -418,30 +418,35 @@ module pu_riscv_divider #(
               div_r <= neg_q ? twos(pa_a) : pa_a;
             end
             DIVW: begin
-              div_r <= sext32(neg_q ? twos(pa_a) : pa_a);
+              div_r <= sext32(32'(neg_q ? twos(pa_a) : pa_a));
             end
             DIVU: begin
               div_r <= pa_a;
             end
             DIVUW: begin
-              div_r <= sext32(pa_a);
+              div_r <= sext32(pa_a[31:0]);
             end
             REM: begin
               div_r <= neg_s ? twos(pa_p) : pa_p;
             end
             REMW: begin
-              div_r <= sext32(neg_s ? twos(pa_p) : pa_p);
+              div_r <= sext32(32'(neg_s ? twos(pa_p) : pa_p));
             end
             REMU: begin
               div_r <= pa_p;
             end
             REMUW: begin
-              div_r <= sext32(pa_p);
+              div_r <= sext32(pa_p[31:0]);
             end
             default: begin
-              div_r <= 'hx;
+              div_r <= 'x;
             end
           endcase
+        end
+        default: begin
+          // Recover from an invalid state without retiring a spurious result.
+          state     <= ST_CHK;
+          div_stall <= 1'b0;
         end
       endcase
     end

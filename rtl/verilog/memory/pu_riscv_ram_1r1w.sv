@@ -65,10 +65,10 @@ module pu_riscv_ram_1r1w #(
   //////////////////////////////////////////////////////////////////////////////
 
   // Detect concurrent read and write access to one location.
-  logic             contention;
-  logic             contention_reg;
-  logic [DBITS-1:0] mem_dout;
-  logic [DBITS-1:0] din_dly;
+  logic                   contention;
+  logic [(DBITS+7)/8-1:0] bypass_mask;
+  logic [      DBITS-1:0] mem_dout;
+  logic [      DBITS-1:0] din_dly;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
@@ -94,7 +94,7 @@ module pu_riscv_ram_1r1w #(
         .be_i   (be_i),
 
         .raddr_i(raddr_i),
-        .re_i   (~contention),
+        .re_i   (re_i && !(contention && (&be_i))),
         .dout_o (mem_dout)
       );
     end else
@@ -114,7 +114,7 @@ module pu_riscv_ram_1r1w #(
         .be_i   (be_i),
 
         .raddr_i(raddr_i),
-        .re_i   (~contention),
+        .re_i   (re_i && !(contention && (&be_i))),
         .dout_o (mem_dout)
       );
     end else begin : gen_generic_memory  // Use the portable RAM implementation.
@@ -145,15 +145,20 @@ module pu_riscv_ram_1r1w #(
     end
   endgenerate
 
-  // TO-DO: Handle 'be' ... requires partial old, partial new data
+  // The synchronous RAM returns the old word. Forward only enabled lanes
+  // on a read/write collision, including any short final byte.
+  assign contention = we_i && re_i && (raddr_i == waddr_i);
 
-  // now ... write-first; we'll still need some bypass logic
-  assign contention = we_i && (raddr_i == waddr_i) ? re_i : 1'b0;  // prevent 'x' from propagating from eASIC memories
-
-  always @(posedge clk_i) begin : p_contention_reg
-    contention_reg <= contention;
-    din_dly        <= din_i;
+  // Register the enabled write lanes alongside the synchronous read response.
+  always @(posedge clk_i) begin : p_detect_contention
+    bypass_mask <= contention ? be_i : '0;
+    din_dly     <= din_i;
   end
 
-  assign dout_o = contention_reg ? din_dly : mem_dout;
+  generate
+    // Forward written bytes only, retaining the array response on every other lane.
+    for (genvar bit_index = 0; bit_index < DBITS; bit_index++) begin : gen_bypass_bit
+      assign dout_o[bit_index] = bypass_mask[bit_index/8] ? din_dly[bit_index] : mem_dout[bit_index];
+    end
+  endgenerate
 endmodule

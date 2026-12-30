@@ -74,7 +74,7 @@ architecture test of pu_riscv_core_unit_testbench is
   constant HAS_RVM               : std_logic                     := '1';
   constant HAS_RVC               : std_logic                     := '1';
   constant IS_RV32E              : std_logic                     := '1';
-  constant MULT_LATENCY          : std_logic                     := '1';
+  constant MULT_LATENCY          : integer := 1;
   constant BREAKPOINTS           : integer                       := 8;
   constant PMA_CNT               : integer                       := 4;
   constant PMP_CNT               : integer                       := 16;

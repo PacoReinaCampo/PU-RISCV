@@ -141,9 +141,16 @@ module pu_riscv_state_unit_testbench #(
   wire [    31:0] du_exceptions;
 
   // Mirror the floating-point commit and control paths at the CSR boundary.
-  logic [4:0] fp_flags = 5'b0;
-  logic       fp_dirty = 1'b0;
-  wire  [4:0] fp_control;
+  logic [     4:0] fp_flags = 5'b0;
+  logic            fp_dirty = 1'b0;
+  // Block-zero authorization, floating-point enable and rounding mode.
+  wire  [     4:0] fp_control;
+  // Privilege and memory controls consumed by the data path.
+  wire  [XLEN+4:0] vm_context;
+  // Drain outstanding operations before an asynchronous redirect.
+  wire             irq_hold;
+  // Gate address matching during a machine trap.
+  wire             trigger_enable;
 
   // Count successful comparisons in execution order.
   integer samples;
@@ -194,50 +201,52 @@ module pu_riscv_state_unit_testbench #(
     .PMP_CNT              (PMP_CNT),
     .HARTID               (HARTID)
   ) u_dut (
-    .vm_context_o (),
-    .fp_flags     (fp_flags),
-    .fp_dirty     (fp_dirty),
-    .fp_control   (fp_control),
-    .rstn         (rstn),
-    .clk          (clk),
-    .id_pc        (id_pc),
-    .id_bubble    (id_bubble),
-    .id_instr     (id_instr),
-    .id_stall     (id_stall),
-    .bu_flush     (bu_flush),
-    .bu_nxt_pc    (bu_nxt_pc),
-    .st_flush     (st_flush),
-    .st_nxt_pc    (st_nxt_pc),
-    .wb_pc        (wb_pc),
-    .wb_bubble    (wb_bubble),
-    .wb_instr     (wb_instr),
-    .wb_exception (wb_exception),
-    .wb_badaddr   (wb_badaddr),
-    .st_interrupt (st_interrupt),
-    .st_prv       (st_prv),
-    .st_xlen      (st_xlen),
-    .st_tvm       (st_tvm),
-    .st_tw        (st_tw),
-    .st_tsr       (st_tsr),
-    .st_mcounteren(st_mcounteren),
-    .st_scounteren(st_scounteren),
-    .st_pmpcfg    (st_pmpcfg),
-    .st_pmpaddr   (st_pmpaddr),
-    .ext_int      (ext_int),
-    .ext_tint     (ext_tint),
-    .ext_sint     (ext_sint),
-    .ext_nmi      (ext_nmi),
-    .ex_csr_reg   (ex_csr_reg),
-    .ex_csr_we    (ex_csr_we),
-    .ex_csr_wval  (ex_csr_wval),
-    .st_csr_rval  (st_csr_rval),
-    .du_stall     (du_stall),
-    .du_flush     (du_flush),
-    .du_we_csr    (du_we_csr),
-    .du_dato      (du_dato),
-    .du_addr      (du_addr),
-    .du_ie        (du_ie),
-    .du_exceptions(du_exceptions)
+    .vm_context_o  (vm_context),
+    .irq_hold      (irq_hold),
+    .trigger_enable(trigger_enable),
+    .fp_flags      (fp_flags),
+    .fp_dirty      (fp_dirty),
+    .fp_control    (fp_control),
+    .rstn          (rstn),
+    .clk           (clk),
+    .id_pc         (id_pc),
+    .id_bubble     (id_bubble),
+    .id_instr      (id_instr),
+    .id_stall      (id_stall),
+    .bu_flush      (bu_flush),
+    .bu_nxt_pc     (bu_nxt_pc),
+    .st_flush      (st_flush),
+    .st_nxt_pc     (st_nxt_pc),
+    .wb_pc         (wb_pc),
+    .wb_bubble     (wb_bubble),
+    .wb_instr      (wb_instr),
+    .wb_exception  (wb_exception),
+    .wb_badaddr    (wb_badaddr),
+    .st_interrupt  (st_interrupt),
+    .st_prv        (st_prv),
+    .st_xlen       (st_xlen),
+    .st_tvm        (st_tvm),
+    .st_tw         (st_tw),
+    .st_tsr        (st_tsr),
+    .st_mcounteren (st_mcounteren),
+    .st_scounteren (st_scounteren),
+    .st_pmpcfg     (st_pmpcfg),
+    .st_pmpaddr    (st_pmpaddr),
+    .ext_int       (ext_int),
+    .ext_tint      (ext_tint),
+    .ext_sint      (ext_sint),
+    .ext_nmi       (ext_nmi),
+    .ex_csr_reg    (ex_csr_reg),
+    .ex_csr_we     (ex_csr_we),
+    .ex_csr_wval   (ex_csr_wval),
+    .st_csr_rval   (st_csr_rval),
+    .du_stall      (du_stall),
+    .du_flush      (du_flush),
+    .du_we_csr     (du_we_csr),
+    .du_dato       (du_dato),
+    .du_addr       (du_addr),
+    .du_ie         (du_ie),
+    .du_exceptions (du_exceptions)
   );
 
   //////////////////////////////////////////////////////////////////////////////
@@ -266,7 +275,7 @@ module pu_riscv_state_unit_testbench #(
   // Completion requires the full directed test, including the last comparison.
   initial begin : p_test
     run_scenarios();
-    if (samples != 30 + 2 * (PMP_CNT - 1)) begin
+    if (samples != 30 + 2 * (PMP_CNT - 1) + 112 + ((XLEN == 32) ? 2 : 0)) begin
       $fatal(1, "Incomplete state sequence");
     end
     $display("TASKS state checks=%0d", samples);

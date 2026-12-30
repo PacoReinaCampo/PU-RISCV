@@ -108,4 +108,48 @@ task automatic run_scenarios;
   check_value(is_tcm_access_o, 1'b1);
   check_value(is_ext_access_o, 1'b0);
   check_value(pma_o, 14'h3861);
+
+  // NAPOT spans the entire physical address space. A request may end at
+  // its last byte, but it may not cross that byte and wrap to address zero.
+  pma_cfg_i[0] = 14'h1903;
+  pma_adr_i[0] = {XLEN{1'b1}} >> 3;
+  adr_i        = '0;
+  #1;
+  check_value(exception_o, 1'b0);
+  adr_i = {PLEN{1'b1}} - 3;
+  #1;
+  check_value(exception_o, 1'b0);
+  check_value(is_cache_access_o, 1'b1);
+  adr_i = '1;
+  #1;
+  check_value(exception_o, 1'b1);
+
+  // A final-word NA4 range must include only the last four bytes.
+  pma_cfg_i[0] = 14'h1902;
+  pma_adr_i[0] = {XLEN{1'b1}} >> 2;
+  adr_i        = {PLEN{1'b1}} - 3;
+  #1;
+  check_value(exception_o, 1'b0);
+  adr_i = {PLEN{1'b1}} - 7;
+  #1;
+  check_value(exception_o, 1'b1);
+
+  // TOR with a zero endpoint is empty. Follow 8-byte NAPOT by TOR at 8.
+  pma_cfg_i[0] = 14'h1901;
+  pma_adr_i[0] = '0;
+  adr_i        = '0;
+  #1;
+  check_value(exception_o, 1'b1);
+  pma_cfg_i[0] = 14'h1903;
+  pma_cfg_i[1] = 14'h2801;
+  pma_adr_i[1] = 'h4;
+  adr_i        = 'h4;
+  #1;
+  check_value(is_cache_access_o, 1'b1);
+  adr_i = 'h8;
+  #1;
+  check_value(is_ext_access_o, 1'b1);
+  adr_i = 'h10;
+  #1;
+  check_value(exception_o, 1'b1);
 endtask

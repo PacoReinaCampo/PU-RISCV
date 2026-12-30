@@ -106,6 +106,8 @@ module pu_riscv_dcache_core #(
   localparam SET_BITS = $clog2(SETS);
   // Only the high physical bits participate in a tag match.
   localparam TAG_BITS = PLEN - LINE_BITS - SET_BITS;
+  // Pack all replacement pointers so reset is a single register assignment.
+  localparam integer WAY_BITS = DCACHE_WAYS > 1 ? $clog2(DCACHE_WAYS) : 1;
   // Separate command acceptance from the completion of a refill or a write.
   localparam STATE_IDLE = 2'b00;
   localparam STATE_REQUEST = 2'b01;
@@ -115,11 +117,11 @@ module pu_riscv_dcache_core #(
   // Signals
   //////////////////////////////////////////////////////////////////////////////
   // Tags, replacement pointers and lines are indexed by physical set.
-  logic   [TAG_BITS-1:0] tags  [           0:DCACHE_WAYS-1] [0:SETS-1];
-  logic   [    SETS-1:0] valid [           0:DCACHE_WAYS-1];
+  logic [TAG_BITS-1:0]               tags   [           0:DCACHE_WAYS-1] [0:SETS-1];
+  logic [    SETS-1:0]               valid  [           0:DCACHE_WAYS-1];
   // Keep a single word address for RAM inference across ways and sets.
-  logic   [    XLEN-1:0] lines [0:DCACHE_WAYS*SETS*WORDS-1];
-  integer                victim[                  0:SETS-1];
+  logic [    XLEN-1:0]               lines  [0:DCACHE_WAYS*SETS*WORDS-1];
+  logic [    SETS-1:0][WAY_BITS-1:0] victim;
 
   // Payload captured one cycle before PMA qualifies the address.
   logic [         2:0] saved_size;
@@ -132,8 +134,8 @@ module pu_riscv_dcache_core #(
   // Hold the request across refill beats and extract the physical lookup fields.
   wire  [    PLEN-1:0] address = pending ? pending_address : mem_padr_i;
   wire  [TAG_BITS-1:0] tag = address[PLEN-1:LINE_BITS+SET_BITS];
-  wire  [        31:0] set_index = (address >> LINE_BITS) % SETS;
-  wire  [        31:0] word_index = address[LINE_BITS-1:LANE_BITS];
+  wire  [        31:0] set_index = 32'((address >> LINE_BITS) % PLEN'(SETS));
+  wire  [        31:0] word_index = 32'(address[LINE_BITS-1:LANE_BITS]);
 
   // Only a fully received line may become valid.
   logic   [     1:0] state;
@@ -149,8 +151,8 @@ module pu_riscv_dcache_core #(
   integer            beat_count;
   integer            hit_way;
   // Select the pending refill set and the word returned on the current beat.
-  wire    [    31:0] transfer_set = (transfer_address >> LINE_BITS) % SETS;
-  wire    [    31:0] beat = biu_adro_i[LINE_BITS-1:LANE_BITS];
+  wire    [    31:0] transfer_set = 32'((transfer_address >> LINE_BITS) % PLEN'(SETS));
+  wire    [    31:0] beat = 32'(biu_adro_i[LINE_BITS-1:LANE_BITS]);
   wire               lookup = state == STATE_IDLE && (pending || mem_preq_i);
   wire               read_hit = lookup && !saved_we && hit_way >= 0;
   wire               critical = transfer_address[PLEN-1:LANE_BITS] == biu_adro_i[PLEN-1:LANE_BITS];
@@ -195,9 +197,7 @@ module pu_riscv_dcache_core #(
       for (integer way = 0; way < DCACHE_WAYS; way = way + 1) begin
         valid[way] <= '0;
       end
-      for (integer idx = 0; idx < SETS; idx = idx + 1) begin
-        victim[idx] <= 0;
-      end
+      victim <= '0;
     end else begin
       if (mem_vreq_i) begin
         saved_size <= mem_size_i;
@@ -235,7 +235,7 @@ module pu_riscv_dcache_core #(
               if (saved_we) begin
                 transfer_way <= hit_way;
               end else begin
-                transfer_way                        <= victim[set_index];
+                transfer_way                        <= 32'(victim[set_index]);
                 valid[victim[set_index]][set_index] <= 1'b0;
               end
             end
@@ -255,9 +255,9 @@ module pu_riscv_dcache_core #(
             if (transfer_write) begin
               if (transfer_way >= 0) begin
                 for (integer lane = 0; lane < XLEN / 8; lane = lane + 1) begin
-                  if ((lane >> transfer_size) == (transfer_address[LANE_BITS-1:0] >> transfer_size)) begin
-                    lines[(transfer_way*SETS+transfer_set)*WORDS+transfer_address[LINE_BITS-1:LANE_BITS]][lane*8+:8] <=
-                      transfer_data[lane*8+:8];
+                  if ((lane >> transfer_size) == (32'(transfer_address[LANE_BITS-1:0]) >> transfer_size)) begin
+                    lines[(transfer_way*SETS+transfer_set)*WORDS+32'(transfer_address[LINE_BITS-1:LANE_BITS])][
+                      lane*8+:8] <= transfer_data[lane*8+:8];
                   end
                 end
               end
@@ -270,7 +270,7 @@ module pu_riscv_dcache_core #(
               if (beat_count == WORDS - 1) begin
                 tags[transfer_way][transfer_set]  <= transfer_address[PLEN-1:LINE_BITS+SET_BITS];
                 valid[transfer_way][transfer_set] <= 1'b1;
-                victim[transfer_set]              <= (transfer_way + 1) % DCACHE_WAYS;
+                victim[transfer_set]              <= WAY_BITS'((transfer_way + 1) % DCACHE_WAYS);
                 state                             <= STATE_IDLE;
               end else begin
                 beat_count <= beat_count + 1;

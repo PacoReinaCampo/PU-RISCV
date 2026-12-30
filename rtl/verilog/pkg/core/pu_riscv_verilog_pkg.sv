@@ -57,21 +57,22 @@ package pu_riscv_verilog_pkg;
   localparam MEM_LATENCY = 1;
   localparam HAS_USER = 1;
   localparam HAS_SUPER = 1;
-  localparam HAS_HYPER = 1;
+  // Compatibility switches only. H, N, T, P, custom EXT and RV32E are unsupported.
+  localparam HAS_HYPER = 0;
   localparam HAS_BPU = 1;
   localparam HAS_FPU = 1;
   localparam HAS_MMU = 1;
   localparam HAS_RVM = 1;
   localparam HAS_RVA = 1;
   localparam HAS_RVC = 1;
-  localparam HAS_RVN = 1;
+  localparam HAS_RVN = 0;
   localparam HAS_RVB = 1;
-  localparam HAS_RVT = 1;
-  localparam HAS_RVP = 1;
-  localparam HAS_EXT = 1;
+  localparam HAS_RVT = 0;
+  localparam HAS_RVP = 0;
+  localparam HAS_EXT = 0;
 
   // Register file and ISA configuration.
-  localparam IS_RV32E = 1;
+  localparam IS_RV32E = 0;
 
   // Execution latency and optional arithmetic extensions.
   localparam MULT_LATENCY = 1;
@@ -411,6 +412,11 @@ package pu_riscv_verilog_pkg;
   localparam MIE = 'h304;
   localparam MNMIVEC = 'h7C0;  // NMI Vector
   localparam MTVEC = 'h305;
+  localparam MSTATUSH = 12'h310;
+  localparam MENVCFGH = 12'h31A;
+  localparam MCOUNTINHIBIT = 12'h320;
+  localparam MCONFIGPTR = 12'hF15;
+  localparam TCONTROL = 12'h7A5;
   localparam MCOUNTEREN = 'h306;
 
   // Machine Trap Handling
@@ -674,9 +680,13 @@ package pu_riscv_verilog_pkg;
   //////////////////////////////////////////////////////////////////////////////
   // Functions
   //////////////////////////////////////////////////////////////////////////////
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
   // Match all fixed fields, including rs2 for unary operations.
   // RV32 rejects a sixth immediate shift bit. Word forms require RV64.
   function automatic bit_operation_t decode_bit_operation(
+    // Inspect the encoded instruction before expansion into ALU controls.
     input logic [31:0] insn,
     // Reject RV64-only operations when decoding an RV32 instruction.
     input logic rv32);

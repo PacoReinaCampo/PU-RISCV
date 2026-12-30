@@ -555,7 +555,7 @@ module pu_riscv_dmem_ctrl #(
       // Instantiate Data Cache Core
       pu_riscv_dcache_core #(
         .XLEN(XLEN),
-        .PLEN(XLEN),
+        .PLEN(PLEN),
 
         .DCACHE_SIZE       (DCACHE_SIZE),
         .DCACHE_BLOCK_SIZE (DCACHE_BLOCK_SIZE),
@@ -617,32 +617,21 @@ module pu_riscv_dmem_ctrl #(
       assign dcflush_rdy_o   = 1'b1;
     end
 
-    // Instantiate TCM block
-    // TO-DO: speculative read (vmadr)
-    //        needs write buffer (clear write when not qualified)
+    // No local TCM exists. Keep the optional response inactive and route
+    // TCM attributes to the external interface, as for the zero-size profile.
+    assign tcm_q          = '0;
+    assign tcm_ack        = 1'b0;
+    assign ext_access_req = is_ext_access | is_tcm_access | ((DCACHE_SIZE <= 0) & is_cache_access);
 
-    if (DTCM_SIZE <= 0) begin : gen_no_tcm  // Route accesses without tightly coupled memory.
-      // No TCM
-      assign tcm_q   = 'h0;
-      assign tcm_ack = 1'b0;
-    end
-
-    // Instantiate EXT block
-    if (DCACHE_SIZE > 0) begin : gen_cached_routing
-      // Include the tightly coupled memory path.
-      if (DTCM_SIZE > 0) begin : gen_with_tcm
-        assign ext_access_req = is_ext_access;
-      end else begin : gen_without_tcm  // Disable tightly coupled memory routing.
-        assign ext_access_req = is_ext_access | is_tcm_access;
-      end
-    end else begin : gen_uncached_routing  // Forward requests directly to the external interface.
-      // Include the tightly coupled memory path.
-      if (DTCM_SIZE > 0) begin : gen_with_tcm
-        assign ext_access_req = is_ext_access | is_cache_access;
-      end else begin : gen_without_tcm  // Disable tightly coupled memory routing.
-        assign ext_access_req = is_ext_access | is_cache_access | is_tcm_access;
+`ifndef SYNTHESIS
+    // Reject a nonzero TCM configuration instead of exposing a floating memory response.
+    if (DTCM_SIZE != 0) begin : gen_unsupported_tcm
+      // Report the unsupported configuration at simulation startup.
+      initial begin : p_reject_tcm
+        $fatal(1, "DTCM_SIZE must be zero. TCM is not implemented.");
       end
     end
+`endif
 
     // A translation fault never advances to the registered physical request.
     // Only upstream faults can cancel that request. Feeding the external
@@ -691,6 +680,7 @@ module pu_riscv_dmem_ctrl #(
   endgenerate
 
   // Hookup BIU mux
+  // Arbitrate cache and uncached requests onto a single physical bus.
   pu_riscv_mux #(
     .XLEN (XLEN),
     .PLEN (PLEN),

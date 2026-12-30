@@ -95,22 +95,15 @@ architecture rtl of pu_riscv_ram_queue is
   ------------------------------------------------------------------------------
   -- Functions
   ------------------------------------------------------------------------------
-  -- Test the pre-transfer count against the low watermark.
-  function empty_limit return natural is
+  -- Bound the high watermark to the usable storage depth.
+  function full_limit return positive is
   begin
-    if ALMOST_EMPTY_THRESHOLD <= 0 then
+    if ALMOST_FULL_THRESHOLD > CAPACITY then
+      return CAPACITY;
+    elsif ALMOST_FULL_THRESHOLD < 1 then
       return 1;
     end if;
-    return ALMOST_EMPTY_THRESHOLD + 1;
-  end function empty_limit;
-
-  -- The threshold compares the occupancy before the requested transfer.
-  function full_limit return integer is
-  begin
-    if ALMOST_FULL_THRESHOLD >= DEPTH then
-      return DEPTH - 2;
-    end if;
-    return ALMOST_FULL_THRESHOLD - 2;
+    return ALMOST_FULL_THRESHOLD;
   end function full_limit;
 begin
   ------------------------------------------------------------------------------
@@ -122,14 +115,10 @@ begin
     if rst_ni = '0' then
       occupancy <= 0;
       queue_data <= (others => (others => '0'));
-      almost_empty_o <= '1';
-      almost_full_o <= '0';
     elsif rising_edge(clk_i) then
       if clr_i = '1' then
         occupancy <= 0;
         queue_data <= (others => (others => '0'));
-        almost_empty_o <= '1';
-        almost_full_o <= '0';
       elsif ena_i = '1' then
         if re_i = '1' and occupancy > 0 then
           for index in 0 to CAPACITY - 2 loop
@@ -140,14 +129,10 @@ begin
             queue_data(occupancy - 1) <= d_i;
           else
             occupancy <= occupancy - 1;
-            almost_empty_o <= to_stdlogic(occupancy <= empty_limit);
-            almost_full_o <= to_stdlogic(occupancy >= full_limit);
           end if;
-        elsif re_i = '0' and we_i = '1' and occupancy < CAPACITY then
+        elsif we_i = '1' and occupancy < CAPACITY then
           queue_data(occupancy) <= d_i;
           occupancy <= occupancy + 1;
-          almost_empty_o <= to_stdlogic(occupancy <= empty_limit);
-          almost_full_o <= to_stdlogic(occupancy >= full_limit);
         end if;
       end if;
     end if;
@@ -156,5 +141,8 @@ begin
   -- Derive the exact boundary flags from the same registered occupancy.
   drive_empty : empty_o <= to_stdlogic(occupancy = 0);
   drive_full : full_o <= to_stdlogic(occupancy = CAPACITY);
+  -- A rejected pop at empty does not suppress a simultaneous enqueue.
+  drive_almost_empty : almost_empty_o <= to_stdlogic(occupancy = 0 or occupancy <= ALMOST_EMPTY_THRESHOLD);
+  drive_almost_full : almost_full_o <= to_stdlogic(occupancy >= full_limit);
   drive_head : q_o <= queue_data(0);
 end architecture rtl;

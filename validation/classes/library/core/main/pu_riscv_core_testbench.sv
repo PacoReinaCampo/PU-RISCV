@@ -120,6 +120,8 @@ module pu_riscv_core_testbench #(
   integer        reads;
   integer        stores;
   logic   [31:0] status;
+  logic   [ 1:0] host_drain;
+  wire           host_done = host_drain[1];
 
   //////////////////////////////////////////////////////////////////////////////
   // Functions
@@ -294,7 +296,7 @@ module pu_riscv_core_testbench #(
 `endif
     .IS_RV32E     (LOGIC_ZERO + 0),
     .PARCEL_SIZE  (FETCH_BITS),
-    .MULT_LATENCY (LOGIC_ZERO + MULT_LATENCY)
+    .MULT_LATENCY (MULT_LATENCY)
   ) dut (
 `ifdef PU_RISCV_XSIM_TAPS
     .mon_vm_satp         (mon_vm_satp),
@@ -316,6 +318,7 @@ module pu_riscv_core_testbench #(
     .if_flush            (flush),
     .if_parcel           (parcel),
     .if_parcel_pc        (parcel_pc),
+    .if_parcel_error     (1'b0),
     .if_parcel_valid     (parcel_valid),
     .if_parcel_misaligned(1'b0),
     .if_parcel_page_fault(1'b0),
@@ -462,7 +465,7 @@ module pu_riscv_core_testbench #(
     .clk_i   (clk),
     .rst_ni  (rst_n),
     // The completion sample terminates the trace before any further retirement.
-    .valid_i (retiring && !(|status)),
+    .valid_i (retiring && !(host_done)),
 `ifdef PU_RISCV_VHDL
     .pc_i    (mon_wb_pc),
     .instr_i (mon_wb_instr),
@@ -470,7 +473,7 @@ module pu_riscv_core_testbench #(
     .pc_i    (64'(dut.wb_pc)),
     .instr_i (dut.wb_instr[31:0]),
 `endif
-    .done_i  (|status),
+    .done_i  (host_done),
     .status_i(status)
   );
 `endif
@@ -483,7 +486,7 @@ module pu_riscv_core_testbench #(
     logic [31:0] image_word;
     logic [63:0] raw_pc;
     logic [31:0] raw_instruction;
-    if (rst_n && !(|status)) begin
+    if (rst_n && !(host_done)) begin
       if (observer.valid_i !== retiring || (^retiring) === 1'bx) begin
         $fatal(1, "* FAILED: missing or unexpected retirement at cycle %0d", cycles);
       end
@@ -514,6 +517,15 @@ module pu_riscv_core_testbench #(
   end
 `endif
 
+  // The memory response precedes writeback. Keep the final store observable.
+  always @(posedge clk or negedge rst_n) begin : p_drain_host_store
+    if (!rst_n) begin
+      host_drain <= '0;
+    end else begin
+      host_drain <= {host_drain[0], |status};
+    end
+  end
+
   // Bound execution and require a real retirement before host completion.
   always @(posedge clk) begin : p_monitor
     if (!rst_n) begin
@@ -528,7 +540,7 @@ module pu_riscv_core_testbench #(
         retired <= retired + 1;
       end
 `ifndef PU_RISCV_OBSERVER
-      if (|status) begin
+      if (host_done) begin
         $display("CORE retired=%0d reads=%0d stores=%0d cycles=%0d", retired, reads, stores, cycles);
         $display("* PASSED 1");
         $finish;
