@@ -48,6 +48,8 @@ class peripheral_uvm_sequence_item extends uvm_sequence_item;
   //////////////////////////////////////////////////////////////////////////////
   // Simulation cycle relative to reset release.
   longint unsigned cycle;
+  // Preserve the clock number and the issue lane on the analysis port.
+  bit secondary;
   logic valid;
   logic [63:0] pc;
   logic [31:0] instr;

@@ -42,8 +42,8 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../../../rtl/verilog/pkg/core/peripheral_biu_verilog_pkg.sv
-../../../../../../../../../rtl/verilog/pkg/core/pu_riscv_verilog_pkg.sv
-../../../../../../../../../rtl/verilog/core/memory/pu_riscv_memmisaligned.sv
+../../../../../../../../../model/verilog/pkg/core/peripheral_biu_verilog_pkg.sv
+../../../../../../../../../model/verilog/pkg/core/pu_riscv_verilog_pkg.sv
+../../../../../../../../../model/verilog/core/memory/pu_riscv_memmisaligned.sv
 +incdir+../../../../../../../../../validation/tasks/library/core/memory
 ../../../../../../../../../validation/tasks/application/core/memory/pu_riscv_memmisaligned_unit_testbench.sv

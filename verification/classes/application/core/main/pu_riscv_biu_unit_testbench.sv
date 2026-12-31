@@ -338,7 +338,7 @@ module pu_riscv_biu_unit_testbench #(
 
   // Start one bounded scenario for the selected component.
   initial begin : p_run_scenario
-    environment = new(XLEN, 25, 25);
+    environment = new(XLEN, 33, 33);
     if (environment == null) begin
       $fatal(1, "* FAILED: biu environment unavailable");
     end

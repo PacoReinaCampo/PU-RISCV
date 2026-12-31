@@ -132,18 +132,20 @@ architecture mixed of pu_riscv_program_dut is
   component pu_riscv_module_tl is
     generic (
       -- Match the word width and implementation parameters to the selected DUT.
-      XLEN             : integer;
-      PLEN             : integer;
-      PARCEL_SIZE      : integer;
-      MULT_LATENCY     : integer;
-      HAS_FPU          : integer;
-      HAS_MMU          : integer;
-      IS_RV32E         : integer;
-      ICACHE_SIZE      : integer;
-      DCACHE_SIZE      : integer;
-      ICACHE_WAYS      : integer;
-      WRITEBUFFER_SIZE : integer;
-      MTVEC_DEFAULT    : std_logic_vector(XLEN - 1 downto 0)
+      XLEN              : integer;
+      PLEN              : integer;
+      PARCEL_SIZE       : integer;
+      MULT_LATENCY      : integer;
+      HAS_FPU           : integer;
+      HAS_MMU           : integer;
+      IS_RV32E          : integer;
+      ICACHE_SIZE       : integer;
+      DCACHE_SIZE       : integer;
+      ICACHE_BLOCK_SIZE : integer;
+      DCACHE_BLOCK_SIZE : integer;
+      ICACHE_WAYS       : integer;
+      WRITEBUFFER_SIZE  : integer;
+      MTVEC_DEFAULT     : std_logic_vector(XLEN - 1 downto 0)
     );
     port (
       -- Rising bus clock and asynchronous active-low reset.
@@ -298,18 +300,21 @@ begin
     -- Connect the selected RTL implementation to the test interface.
     u_dut : pu_riscv_module_tl
       generic map (
-        XLEN             => XLEN,
-        PLEN             => XLEN,
-        PARCEL_SIZE      => 32,
-        MULT_LATENCY     => MULT_LATENCY,
-        HAS_FPU          => HAS_FPU,
-        HAS_MMU          => HAS_MMU,
-        IS_RV32E         => 0,
-        ICACHE_SIZE      => ICACHE_SIZE,
-        DCACHE_SIZE      => DCACHE_SIZE,
-        ICACHE_WAYS      => 1,
-        WRITEBUFFER_SIZE => WRITEBUFFER_SIZE,
-        MTVEC_DEFAULT    => std_logic_vector(resize(unsigned'(x"80000004"), XLEN))
+        XLEN         => XLEN,
+        PLEN         => XLEN,
+        PARCEL_SIZE  => 32,
+        MULT_LATENCY => MULT_LATENCY,
+        HAS_FPU      => HAS_FPU,
+        HAS_MMU      => HAS_MMU,
+        IS_RV32E     => 0,
+        ICACHE_SIZE  => ICACHE_SIZE,
+        DCACHE_SIZE  => DCACHE_SIZE,
+        -- Match the line size used by the direct processor and VHDL wrappers.
+        ICACHE_BLOCK_SIZE => 64,
+        DCACHE_BLOCK_SIZE => 64,
+        ICACHE_WAYS       => 1,
+        WRITEBUFFER_SIZE  => WRITEBUFFER_SIZE,
+        MTVEC_DEFAULT     => std_logic_vector(resize(unsigned'(x"80000004"), XLEN))
       )
       port map (
         hresetn          => hresetn,

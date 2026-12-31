@@ -43,13 +43,13 @@
 ###################################################################################
 
 +define+PU_RISCV_VHDL
-../../../../../../../rtl/vhdl/pkg/core/vhdl_pkg.vhd
-../../../../../../../rtl/vhdl/pkg/core/peripheral_biu_vhdl_pkg.vhd
-../../../../../../../rtl/vhdl/pkg/core/pu_riscv_vhdl_pkg.vhd
-../../../../../../../rtl/vhdl/pkg/module/peripheral_axi4_vhdl_pkg.vhd
-../../../../../../../rtl/vhdl/module/axi4/pu_riscv_biu2axi4.vhd
-../../../../../../../rtl/vhdl/bfm/axi4/peripheral_bfm_slave_generic_axi4.vhd
-../../../../../../../rtl/vhdl/bfm/axi4/peripheral_bfm_slave_axi4.vhd
+../../../../../../../model/vhdl/pkg/core/vhdl_pkg.vhd
+../../../../../../../model/vhdl/pkg/core/peripheral_biu_vhdl_pkg.vhd
+../../../../../../../model/vhdl/pkg/core/pu_riscv_vhdl_pkg.vhd
+../../../../../../../model/vhdl/pkg/module/peripheral_axi4_vhdl_pkg.vhd
+../../../../../../../model/vhdl/module/axi4/pu_riscv_biu2axi4.vhd
+../../../../../../../model/vhdl/bfm/axi4/peripheral_bfm_slave_generic_axi4.vhd
+../../../../../../../model/vhdl/bfm/axi4/peripheral_bfm_slave_axi4.vhd
 ../../../../../../../validation/osvvm/library/bfm/axi4/pu_riscv_bfm_pkg.vhd
 ../../../../../../../validation/osvvm/library/bfm/axi4/peripheral_model_pkg.vhd
 ../../../../../../../validation/osvvm/application/bfm/axi4/peripheral_testbench.vhd

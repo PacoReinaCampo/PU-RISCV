@@ -43,8 +43,8 @@
 ###################################################################################
 
 +incdir+../../../../../../../validation/classes/library/core/decode
-../../../../../../../rtl/verilog/pkg/core/peripheral_biu_verilog_pkg.sv
-../../../../../../../rtl/verilog/pkg/core/pu_riscv_verilog_pkg.sv
-../../../../../../../rtl/verilog/core/decode/pu_riscv_id.sv
+../../../../../../../model/verilog/pkg/core/peripheral_biu_verilog_pkg.sv
+../../../../../../../model/verilog/pkg/core/pu_riscv_verilog_pkg.sv
+../../../../../../../model/verilog/core/decode/pu_riscv_id.sv
 ../../../../../../../validation/classes/library/core/decode/pu_riscv_id_unit_classes.sv
 ../../../../../../../validation/classes/application/core/decode/pu_riscv_id_unit_testbench.sv

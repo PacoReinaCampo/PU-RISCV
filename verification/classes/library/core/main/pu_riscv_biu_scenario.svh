@@ -44,8 +44,10 @@
 ////////////////////////////////////////////////////////////////////////////////
 // Directed classes transactions for the biu interface.
 task automatic run_component_scenario;
-  bit store_seen;  // Record whether the model has observed a store.
-  bit data_pending;
+  bit     store_seen;  // Record whether the model has observed a store.
+  bit     data_pending;
+  integer wait_cycles;
+  wait_cycles  = 0;
   store_seen   = 0;
   data_pending = 0;
   // Route the low 4 KiB to writable I/O and fetch from executable memory.
@@ -78,6 +80,15 @@ task automatic run_component_scenario;
   check_value(dbg_bp, 0);
   check_value(dbg_dato, 0);
 
+  // Stretch the address phase, including the native AHB bridge in VHDL.
+  ibiu_stb_ack = 1'b0;
+  repeat (2) begin
+    tick();
+    check_value(ibiu_adri, PC_INIT);
+    check_value({ibiu_stb, ibiu_we, ibiu_size, ibiu_type, ibiu_lock, ibiu_prot, dbiu_stb},
+                (XLEN == 64) ? 13'b1_0_011_100_0_110_0 : 13'b1_0_010_110_0_110_0);
+  end
+
   // Accept the request and withhold the response to check for duplicate reads.
   ibiu_stb_ack = 1'b1;
   tick();
@@ -92,14 +103,34 @@ task automatic run_component_scenario;
   ibiu_stb_ack = 1;
   dbiu_stb_ack = 1;
   ibiu_ack     = 1;
-  for (int beat = 0; beat < ICACHE_BLOCK_SIZE / (XLEN / 8); beat++) begin
-    ibiu_adro = PC_INIT + beat * (XLEN / 8);
-    ibiu_q    = beat == 0 ? 64'h0000_0013_1000_2023 : 64'h0000_0013_0000_0013;
+  // The number of line beats depends on XLEN, but the store crosses the same
+  // pipeline. Require the store within one depth and reject late duplicates
+  // during a second depth, without inventing any extra instruction beats.
+  for (int beat = 0; beat < ICACHE_BLOCK_SIZE / (XLEN / 8) + 24; beat++) begin
+    if (beat < ICACHE_BLOCK_SIZE / (XLEN / 8)) begin
+      ibiu_adro = PC_INIT + beat * (XLEN / 8);
+      ibiu_q    = beat == 0 ? 64'h0000_0013_1000_2023 : 64'h0000_0013_0000_0013;
+    end else begin
+      ibiu_ack     = 1'b0;
+      ibiu_stb_ack = 1'b0;
+    end
     tick();
     if ((^dbiu_stb) === 1'bx) begin
       $fatal(1, "* FAILED: unknown BIU request qualifier");
     end
-    if (dbiu_stb) begin
+    // Delay the first write acceptance by two cycles, keeping instruction
+    // responses independent of the stretched data address phase.
+    if (wait_cycles != 0 && wait_cycles < 3 && !dbiu_stb) begin
+      $fatal(1, "* FAILED: store vanished before the BIU accepted it");
+    end
+    if (dbiu_stb && wait_cycles < 2) begin
+      dbiu_stb_ack = 1'b0;
+      wait_cycles  = wait_cycles + 1;
+      check_value(dbiu_adri, 12'h100);
+      check_value({dbiu_we, dbiu_size, dbiu_type, dbiu_prot, dbiu_lock}, 11'b1_010_000_011_0);
+    end else if (dbiu_stb) begin
+      dbiu_stb_ack = 1'b1;
+      wait_cycles  = 3;
       if (store_seen) begin
         $fatal(1, "* FAILED: repeated BIU word write");
       end
@@ -113,19 +144,30 @@ task automatic run_component_scenario;
     end
     // Native BIU carries the payload with the request, AHB one cycle later.
 `ifndef PU_RISCV_VHDL
-    data_pending = dbiu_stb;
+    data_pending = dbiu_stb && dbiu_stb_ack;
 `endif
     if (data_pending) begin
       check_value(dbiu_d, 0);
     end
 `ifdef PU_RISCV_VHDL
-    data_pending = dbiu_stb;
+    data_pending = dbiu_stb && dbiu_stb_ack;
 `else
     data_pending = 0;
 `endif
+`ifndef PU_RISCV_VHDL
+    // Accept native write data and complete the request one cycle later.
+    dbiu_ack   = dbiu_d_ack;
+    dbiu_d_ack = dbiu_stb && dbiu_stb_ack;
+    if (dbiu_stb) begin
+      dbiu_adro = dbiu_adri;
+    end
+`endif
+    if (beat + 1 == ICACHE_BLOCK_SIZE / (XLEN / 8) + 12 && (!store_seen || data_pending)) begin
+      $fatal(1, "* FAILED: missing BIU word write");
+    end
   end
-  if (!store_seen || data_pending) begin
-    $fatal(1, "* FAILED: missing BIU word write");
+  if (dbiu_stb !== 1'b0 || dbiu_d_ack !== 1'b0 || dbiu_ack !== 1'b0) begin
+    $fatal(1, "* FAILED: incomplete BIU write response");
   end
   ibiu_ack = 0;
 endtask

@@ -47,10 +47,10 @@
 +define+UVM_NO_DPI
 +incdir+../../../../../../../validation/uvm/library/bfm/wb
 +incdir+../../../../../../../validation/uvm/src
-../../../../../../../rtl/verilog/pkg/module/peripheral_wb_verilog_pkg.sv
-../../../../../../../rtl/verilog/pkg/core/peripheral_biu_verilog_pkg.sv
-../../../../../../../rtl/verilog/pkg/core/pu_riscv_verilog_pkg.sv
-../../../../../../../rtl/verilog/module/wb/pu_riscv_biu2wb.sv
+../../../../../../../model/verilog/pkg/module/peripheral_wb_verilog_pkg.sv
+../../../../../../../model/verilog/pkg/core/peripheral_biu_verilog_pkg.sv
+../../../../../../../model/verilog/pkg/core/pu_riscv_verilog_pkg.sv
+../../../../../../../model/verilog/module/wb/pu_riscv_biu2wb.sv
 ../../../../../../../validation/uvm/library/bfm/wb/pu_riscv_memory_model_wb.sv
 ../../../../../../../validation/uvm/library/bfm/wb/peripheral_bfm_testbench_wb.sv
 ../../../../../../../validation/uvm/application/bfm/wb/peripheral_testbench.sv

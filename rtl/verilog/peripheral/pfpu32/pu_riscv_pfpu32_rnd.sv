@@ -65,6 +65,12 @@ package pu_riscv_pfpu32_rnd_pkg;
   // Unrounded values and pre-encoded special results share the EX register.
   typedef struct packed {
     // Only rounded results consume sign and scale. Direct results occupy the low bits.
+    // The aligned addend travels independently until the carry chain.
+    logic [127:0] addend;
+    logic [6:0] distance_bits;
+    logic far_shift;
+    logic shift_left_term;
+    logic subtract;
     logic round_result;
     logic negative;
     logic signed [12:0] scale;
@@ -78,7 +84,7 @@ package pu_riscv_pfpu32_rnd_pkg;
   function automatic fp_pending_t fp_exact(
     input logic [68:0] payload  // The low 64 bits carry the result below the flags.
       );
-    fp_exact = {15'b0, 59'b0, payload};
+    fp_exact = {138'b0, 15'b0, 59'b0, payload};
   endfunction
 
   // Expose the binary point to the single shared rounding stage.
@@ -87,11 +93,13 @@ package pu_riscv_pfpu32_rnd_pkg;
     input logic [127:0] magnitude,  // Magnitude before rounding.
     input integer scale,  // Binary point offset.
     input logic negative);
-    fp_pending = {1'b1, negative, scale[12:0], magnitude};
+    fp_pending = {138'b0, 1'b1, negative, scale[12:0], magnitude};
   endfunction
 
   // Return the positive infinity encoding for each supported precision.
-  function automatic [63:0] fp_infinity(input logic [1:0] fmt);  // Instruction precision selects the infinity encoding.
+  function automatic logic [63:0] fp_infinity(
+  // Instruction precision selects the infinity encoding.
+                                              input logic [1:0] fmt);
     begin
       case (fmt)
         2'b01: begin

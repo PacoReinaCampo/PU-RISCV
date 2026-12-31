@@ -47,10 +47,10 @@
 +define+UVM_NO_DPI
 +incdir+../../../../../../../validation/uvm/library/bfm/tl
 +incdir+../../../../../../../validation/uvm/src
-../../../../../../../rtl/verilog/pkg/module/peripheral_tl_verilog_pkg.sv
-../../../../../../../rtl/verilog/pkg/core/peripheral_biu_verilog_pkg.sv
-../../../../../../../rtl/verilog/pkg/core/pu_riscv_verilog_pkg.sv
-../../../../../../../rtl/verilog/module/tl/pu_riscv_biu2tl.sv
+../../../../../../../model/verilog/pkg/module/peripheral_tl_verilog_pkg.sv
+../../../../../../../model/verilog/pkg/core/peripheral_biu_verilog_pkg.sv
+../../../../../../../model/verilog/pkg/core/pu_riscv_verilog_pkg.sv
+../../../../../../../model/verilog/module/tl/pu_riscv_biu2tl.sv
 ../../../../../../../validation/uvm/library/bfm/tl/pu_riscv_memory_model_tl.sv
 ../../../../../../../validation/uvm/library/bfm/tl/peripheral_bfm_testbench_tl.sv
 ../../../../../../../validation/uvm/application/bfm/tl/peripheral_testbench.sv

@@ -42,8 +42,8 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../../../rtl/verilog/pkg/core/peripheral_biu_verilog_pkg.sv
-../../../../../../../../../rtl/verilog/pkg/core/pu_riscv_verilog_pkg.sv
-../../../../../../../../../rtl/verilog/core/memory/pu_riscv_mux.sv
+../../../../../../../../../model/verilog/pkg/core/peripheral_biu_verilog_pkg.sv
+../../../../../../../../../model/verilog/pkg/core/pu_riscv_verilog_pkg.sv
+../../../../../../../../../model/verilog/core/memory/pu_riscv_mux.sv
 +incdir+../../../../../../../../../validation/tasks/library/core/memory
 ../../../../../../../../../validation/tasks/application/core/memory/pu_riscv_mux_unit_testbench.sv

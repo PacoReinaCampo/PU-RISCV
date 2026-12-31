@@ -195,23 +195,24 @@ module pu_riscv_id #(
   //////////////////////////////////////////////////////////////////////////////
   // Functions
   //////////////////////////////////////////////////////////////////////////////
-  // These operations share floating-point state or perform a serialized block store.
-  function automatic fp_serial(
+  // Drain older operations before an irreversible store, an atomic or a CSR/FP access.
+  function automatic serial_access(
   // Complete instruction word from the selected pipeline stage.
-                               input [31:0] insn);
+                                   input [31:0] insn);
     begin
       case (insn[6:2])
-        OPC_LOAD_FP, OPC_STORE_FP, OPC_OP_FP, OPC_MADD, OPC_MSUB, OPC_NMSUB, OPC_NMADD: begin
-          fp_serial = 1'b1;
+        OPC_STORE, OPC_AMO, OPC_LOAD_FP, OPC_STORE_FP, OPC_OP_FP, OPC_MADD, OPC_MSUB, OPC_NMSUB, OPC_NMADD: begin
+          serial_access = 1'b1;
         end
         OPC_MISC_MEM: begin
-          fp_serial = insn[14:12] == 3'b010;
+          serial_access = insn[14:12] == 3'b010;
         end
         OPC_SYSTEM: begin
-          fp_serial = insn[31:20] == FCSR || insn[31:20] == FRM || insn[31:20] == FFLAGS;
+          // Keep CSR reads and writes mutually exclusive until commit.
+          serial_access = |insn[14:12];
         end
         default: begin
-          fp_serial = 1'b0;
+          serial_access = 1'b0;
         end
       endcase
     end
@@ -871,15 +872,15 @@ module pu_riscv_id #(
                  (!id_bubble || !ex_bubble || !mem_bubble || !wb_bubble)) begin
       // A memory fault is registered on the very edge that releases writeback.
       id_stall = 1'b1;
-    end else if (!if_bubble && ((fp_serial(
+    end else if (!if_bubble && ((serial_access(
         if_instr[31:0]
-      ) && (!id_bubble || !ex_bubble || !mem_bubble || !wb_bubble)) || (!id_bubble && fp_serial(
+      ) && (!id_bubble || !ex_bubble || !mem_bubble || !wb_bubble)) || (!id_bubble && serial_access(
         id_instr[31:0]
-      )) || (!ex_bubble && fp_serial(
+      )) || (!ex_bubble && serial_access(
         ex_instr[31:0]
-      )) || (!mem_bubble && fp_serial(
+      )) || (!mem_bubble && serial_access(
         mem_instr[31:0]
-      )) || (!wb_bubble && fp_serial(
+      )) || (!wb_bubble && serial_access(
         wb_instr[31:0]
       )))) begin
       id_stall = 1'b1;

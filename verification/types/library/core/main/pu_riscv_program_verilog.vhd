@@ -67,9 +67,9 @@ architecture mixed of pu_riscv_program_dut is
       if_nxt_pc            : out   std_logic_vector(XLEN - 1 downto 0);
       if_stall             : out   std_logic;
       if_flush             : out   std_logic;
-      if_parcel            : in    std_logic_vector(32 - 1 downto 0);
+      if_parcel            : in    std_logic_vector(PARCEL_SIZE - 1 downto 0);
       if_parcel_pc         : in    std_logic_vector(XLEN - 1 downto 0);
-      if_parcel_valid      : in    std_logic_vector(2 - 1 downto 0);
+      if_parcel_valid      : in    std_logic_vector(PARCEL_SIZE / 16 - 1 downto 0);
       if_parcel_misaligned : in    std_logic;
       if_parcel_error      : in    std_logic;
       if_parcel_page_fault : in    std_logic;
@@ -111,7 +111,7 @@ begin
     generic map (
       XLEN          => XLEN,
       PLEN          => XLEN,
-      PARCEL_SIZE   => 32,
+      PARCEL_SIZE   => FETCH_BITS,
       MULT_LATENCY  => MULT_LATENCY,
       IS_RV32E      => 0,
       PC_INIT       => std_logic_vector(resize(unsigned'(x"80000000"), XLEN)),
@@ -144,17 +144,17 @@ begin
       st_pmpcfg            => open,
       st_pmpaddr           => open,
       bu_cacheflush        => open,
-      ext_nmi              => '0',
+      ext_nmi              => ext_nmi,
       ext_tint             => '0',
       ext_sint             => '0',
       ext_int              => (others => '0'),
-      dbg_stall            => '0',
-      dbg_strb             => '0',
-      dbg_we               => '0',
-      dbg_addr             => (others => '0'),
+      dbg_stall            => dbg_stall,
+      dbg_strb             => dbg_strb,
+      dbg_we               => dbg_strb,
+      dbg_addr             => std_logic_vector(to_unsigned(16#1000#, XLEN)),
       dbg_dati             => (others => '0'),
       dbg_dato             => open,
-      dbg_ack              => open,
+      dbg_ack              => dbg_ack,
       dbg_bp               => open
     );
 

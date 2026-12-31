@@ -352,6 +352,13 @@ PROG_PATH := $(if $(filter core,$(MODE)),core/main,$(MODE)/$(BUS))
 PROG_LIB := $(LIB)/$(PROG_PATH)
 PARAMETERS += MEM_LATENCY=$(MEM_LATENCY) MULT_LATENCY=$(MULT_LATENCY)
 ifeq ($(MODE),core)
+# Optional aligned dual-word input and deterministic retirement recovery tests.
+FETCH_BITS ?= 32
+ifneq ($(filter $(FETCH_BITS),32 64),$(FETCH_BITS))
+$(error FETCH_BITS must be 32 or 64)
+endif
+PARAMETERS += FETCH_BITS=$(FETCH_BITS)
+PARAMETERS += $(foreach k,P12_HALT_AT P12_NMI_AT P12_IF_PAGE,$(if $($(k)),$(k)=$($(k))))
 RTL_TOP := pu_riscv_core
 DUT_FILES := $(call deps,core)
 else
@@ -533,11 +540,11 @@ if src.suffix == ".vhd":
     port map (
       clk_i => clk, ex_stall_i => ex_stall, prv_i => st_prv_sgn,
       satp_i => std_logic_vector(resize(unsigned(vm_context_o(XLEN+4 downto 5)), 64)),
-      pc_i => std_logic_vector(resize(unsigned(wb_pc), 64)),
-      instr_i => wb_instr(31 downto 0),
-      bubble_i => wb_bubble, stall_i => wb_stall, exception_i => or wb_exception,
+      pc_i => std_logic_vector(resize(unsigned(commit_pc), 64)),
+      instr_i => commit_instr,
+      valid_i => commit_valid, order_i => commit_order, stall_i => wb_stall, exception_i => commit_trap,
       redirect_i => st_flush, target_i => std_logic_vector(resize(unsigned(st_nxt_pc), 64)),
-      we_i => wb_we, rd_i => wb_dst, data_i => std_logic_vector(resize(unsigned(wb_r), 64))
+      we_i => commit_we, rd_i => commit_rd, data_i => std_logic_vector(resize(unsigned(commit_data), 64))
     );
 """
     assert text.count(mark) == 1
@@ -548,9 +555,9 @@ else:
   pu_riscv_writeback_probe u_retirement (
     .clk_i(clk), .ex_stall_i(ex_stall), .prv_i(st_prv),
     .satp_i({{(64-XLEN){1'b0}}, vm_context_o[XLEN+4:5]}),
-    .pc_i({{(64-XLEN){1'b0}}, wb_pc}), .instr_i(wb_instr[31:0]),
-    .bubble_i(wb_bubble), .stall_i(wb_stall), .exception_i(|wb_exception), .redirect_i(st_flush),
-    .target_i({{(64-XLEN){1'b0}}, st_nxt_pc}), .we_i(wb_we[0]), .rd_i(wb_dst), .data_i({{(64-XLEN){1'b0}}, wb_r})
+    .pc_i({{(64-XLEN){1'b0}}, commit_pc}), .instr_i(commit_instr),
+    .valid_i(commit_valid), .order_i(commit_order), .stall_i(wb_stall), .exception_i(commit_trap), .redirect_i(st_flush),
+    .target_i({{(64-XLEN){1'b0}}, st_nxt_pc}), .we_i(commit_we), .rd_i(commit_rd), .data_i({{(64-XLEN){1'b0}}, commit_data})
   );"""
     assert text.count(mark) == 1
     text = text.replace(mark, tap + mark)
@@ -589,36 +596,34 @@ text = (dst if dst.exists() else src).read_text()
 if src.suffix == ".sv":
     mark = "\nendmodule"
     tap = """
-  integer trace_fd;
-  reg control_ex;
-  reg control_mem;
-  reg control_wb;
-  reg held_wb;
-  // Branches and fences have no execution result and may set the WB bubble bit.
-  always @(posedge clk) begin : p_control_trace
-    held_wb <= wb_stall;
-    if (!rstn) begin
-      control_ex <= 0;
-      control_mem <= 0;
-      control_wb <= 0;
-    end else begin
-      if (!ex_stall)
-        control_ex <= !id_bubble && (id_instr[6:0] == 7'h63 || id_instr[6:0] == 7'h0f || id_instr[6:0] == 7'h73);
-      if (!wb_stall) begin
-        control_mem <= control_ex && !ex_stall && !(|wb_exception);
-        control_wb <= control_mem && !(|wb_exception);
-      end
-    end
-  end
+  integer timing_fd;
+  integer effect_fd;
+  integer trace_cycle = 0;
   initial begin : p_open_trace
-    trace_fd = $$fopen("dut.trace", "w");
-    if (!trace_fd) $$fatal(1, "Cannot open the retirement trace");
+    timing_fd = $$fopen("commit.trace", "w");
+    effect_fd = $$fopen("effects.trace", "w");
+    if (!effect_fd) $$fatal(1, "Cannot open the effects trace");
+    if (!timing_fd) $$fatal(1, "Cannot open the retirement trace");
   end
   always @(posedge clk) begin : p_trace
-    if (rstn && !held_wb && (|wb_exception))
-      $$fdisplay(trace_fd, "trap %h %h", wb_pc, wb_exception);
-    if (rstn && (!wb_bubble || control_wb) && !held_wb && !(|wb_exception))
-      $$fdisplay(trace_fd, "%h %h %h %h %h", wb_pc, wb_instr[31:0], wb_we[0], wb_dst, wb_r);
+    if (!rstn) begin
+      trace_cycle <= 0;
+    end else begin
+      trace_cycle <= trace_cycle + 1;
+      // A memory owner is always the head. Close the group at retirement.
+      if (dmem_req) $$fdisplay(effect_fd, "M %h %h %h %h", dmem_we, dmem_adr, dmem_size, dmem_d);
+      if (commit_csr_we) $$fdisplay(effect_fd, "C %h %h", state_csr_addr, pending_csr_data);
+      if (commit_trap) $$fdisplay(effect_fd, "T %h %h", commit_raw, commit_badaddr);
+      else if (commit_valid) $$fdisplay(effect_fd, "I %h", commit_raw);
+      if (commit2_valid) $$fdisplay(effect_fd, "I %h", commit2_raw);
+      // Emit one indivisible record even if the host finishes on this edge.
+      if (commit_trap)
+        $$fdisplay(timing_fd, "%0d %h 0 1 trap %h %h", trace_cycle, commit_order, commit_pc, commit_exception);
+      else if (commit_valid)
+        $$fdisplay(timing_fd, "%0d %h 1 0 %h %h %h %h %h", trace_cycle, commit_order, commit_pc, commit_instr, commit_we, commit_rd, commit_data);
+      if (commit2_valid)
+        $$fdisplay(timing_fd, "%0d %h 1 0 %h %h %h %h %h", trace_cycle, commit2_order, commit2_pc, commit2_instr, commit2_we, commit2_rd, commit2_data);
+    end
   end
 """
     assert text.count(mark) == 1
@@ -627,36 +632,55 @@ else:
     mark = "\nbegin\n"
     tap = """
   p_trace : process (clk)
-    file trace_file : std.textio.text open write_mode is "dut.trace";
+    file effect_file : std.textio.text open write_mode is "effects.trace";
+    file timing_file : std.textio.text open write_mode is "commit.trace";
     variable record_line : std.textio.line;
-    variable held_wb : std_logic := '0';
-    variable control_valid : std_logic_vector(2 downto 0) := (others => '0');
+    variable trace_cycle : natural := 0;
   begin
-    if rising_edge(clk) and rstn = '1' and held_wb = '0' and (or wb_exception) = '1' then
-      std.textio.write(record_line, string'("trap ") & to_hstring(wb_pc) & " " & to_hstring(wb_exception));
-      std.textio.writeline(trace_file, record_line);
-    end if;
-    if rising_edge(clk) and rstn = '1' and (wb_bubble = '0' or control_valid(2) = '1') and held_wb = '0' and (or wb_exception) = '0' then
-      std.textio.write(record_line, to_hstring(wb_pc) & " " & to_hstring(wb_instr(31 downto 0)) &
-        " " & to_hstring(std_logic_vector'(0 => wb_we)) & " " & to_hstring(wb_dst) & " " & to_hstring(wb_r));
-      std.textio.writeline(trace_file, record_line);
-    end if;
     if rising_edge(clk) then
-      held_wb := wb_stall;
       if rstn = '0' then
-        control_valid := (others => '0');
+        trace_cycle := 0;
       else
-        if wb_stall = '0' then
-          control_valid(2) := control_valid(1) and not (or wb_exception);
-          control_valid(1) := control_valid(0) and not ex_stall and not (or wb_exception);
+        -- Record the original encodings and group side effects by retirement.
+        if dmem_req = '1' then
+          std.textio.write(record_line, "M " & to_hstring(std_logic_vector'(0 => dmem_we)) & " " &
+            to_hstring(dmem_adr_sgn) & " " & to_hstring(dmem_size) & " " & to_hstring(dmem_d));
+          std.textio.writeline(effect_file, record_line);
         end if;
-        if ex_stall = '0' then
-          control_valid(0) := '0';
-          case id_instr(6 downto 0) is
-            when "1100011" | "0001111" | "1110011" => control_valid(0) := not id_bubble;
-            when others => null;
-          end case;
+        if commit_csr_we = '1' then
+          std.textio.write(record_line, "C " & to_hstring(state_csr_addr) & " " & to_hstring(pending_csr_data));
+          std.textio.writeline(effect_file, record_line);
         end if;
+        if commit_trap = '1' then
+          std.textio.write(record_line, "T " & to_hstring(commit_raw) & " " & to_hstring(commit_badaddr));
+          std.textio.writeline(effect_file, record_line);
+        elsif commit_valid = '1' then
+          std.textio.write(record_line, "I " & to_hstring(commit_raw));
+          std.textio.writeline(effect_file, record_line);
+        end if;
+        if commit2_valid = '1' then
+          std.textio.write(record_line, "I " & to_hstring(commit2_raw));
+          std.textio.writeline(effect_file, record_line);
+        end if;
+        if commit_valid = '1' or commit_trap = '1' then
+          std.textio.write(record_line, trace_cycle);
+          std.textio.write(record_line, " " & to_hstring(commit_order));
+          if commit_trap = '1' then
+            std.textio.write(record_line, " 0 1 trap " & to_hstring(commit_pc) & " " & to_hstring(commit_exception));
+          else
+            std.textio.write(record_line, " 1 0 " & to_hstring(commit_pc) & " " & to_hstring(commit_instr) &
+              " " & to_hstring(std_logic_vector'(0 => commit_we)) & " " & to_hstring(commit_rd) & " " & to_hstring(commit_data));
+          end if;
+          std.textio.writeline(timing_file, record_line);
+        end if;
+        if commit2_valid = '1' then
+          std.textio.write(record_line, trace_cycle);
+          std.textio.write(record_line, " " & to_hstring(commit2_order));
+            std.textio.write(record_line, " 1 0 " & to_hstring(commit2_pc) & " " & to_hstring(commit2_instr) &
+              " " & to_hstring(std_logic_vector'(0 => commit2_we)) & " " & to_hstring(commit2_rd) & " " & to_hstring(commit2_data));
+          std.textio.writeline(timing_file, record_line);
+        end if;
+        trace_cycle := trace_cycle + 1;
       end if;
     end if;
   end process p_trace;
@@ -674,8 +698,8 @@ if src.suffix == ".sv":
     if (!fpr_fd) $$fatal(1, "Cannot open the floating-point trace");
   end
   always @(posedge clk) begin : p_trace_fpr
-    if (rstn && !du_we_frf && fp_dirty && (fp_load || !fp_integer))
-      $$fdisplay(fpr_fd, "%h %h %h", ex_pc, ex_instr[11:7], fp_load ? fp_load_data : fp_result[63:0]);
+    if (fp_commit_write)
+      $$fdisplay(fpr_fd, "%h %h %h", fp_commit_pc, fp_commit_rd, fp_commit_data);
   end
 """
     text = text.replace("\nendmodule", tap + "\nendmodule")
@@ -684,15 +708,9 @@ else:
   p_trace_fpr : process (clk)
     file trace_file : std.textio.text open write_mode is "fpr.trace";
     variable record_line : std.textio.line;
-    variable payload : std_logic_vector(63 downto 0);
   begin
-    if rising_edge(clk) and rstn = '1' and du_we_frf = '0' and fp_dirty = '1' and (fp_load = '1' or fp_integer = '0') then
-      if fp_load = '1' then
-        payload := fp_load_data;
-      else
-        payload := fp_result(63 downto 0);
-      end if;
-      std.textio.write(record_line, to_hstring(ex_pc) & " " & to_hstring(ex_instr(11 downto 7)) & " " & to_hstring(payload));
+    if rising_edge(clk) and fp_commit_write = '1' then
+      std.textio.write(record_line, to_hstring(fp_commit_pc) & " " & to_hstring(fp_commit_rd) & " " & to_hstring(fp_commit_data));
       std.textio.writeline(trace_file, record_line);
     end if;
   end process p_trace_fpr;
@@ -702,6 +720,36 @@ Path(fp.name).write_text(text)
 endef
 export TRACE_CORE
 # Rebuild an executable from the exact selected HEX, preserving every section address.
+define LIMIT_TRACE
+from pathlib import Path
+import sys
+host = int(sys.argv[1],16)
+commits = Path("commit.trace").read_text().splitlines(True)
+effects = Path("effects.trace").read_text().splitlines(True)
+ordinal = 0
+terminal = False
+for i,row in enumerate(effects):
+    fields = row.split()
+    if fields[0] == "M" and fields[1] == "1" and int(fields[2],16)==host:
+        size = 8 << int(fields[3],16)
+        terminal = bool((int(fields[4],16) >> (8*(host%(int(sys.argv[2])//8)))) & ((1<<size)-1))
+    if fields[0] in ("I","T"):
+        ordinal += 1
+        if terminal and fields[0]=="I":
+            if ordinal>len(commits) or int(commits[ordinal-1].split()[5],16)&127!=35:
+                raise SystemExit("Terminal write did not retire as a store")
+            if ordinal<len(commits) and commits[ordinal].split()[0]==commits[ordinal-1].split()[0]:
+                raise SystemExit("Unexpected simultaneous retirement with host store")
+            Path("posthost.trace").write_text("".join(commits[ordinal:]))
+            Path("posthost.effects").write_text("".join(effects[i+1:]))
+            Path("commit.trace").write_text("".join(commits[:ordinal]))
+            Path("effects.trace").write_text("".join(effects[:i+1]))
+            break
+        terminal = False
+else:
+    raise SystemExit("Terminal store was not retired")
+endef
+export LIMIT_TRACE
 define CHECK_ISA
 import pathlib, re, shutil, subprocess as sp, sys
 width, host, simulator, isa, limit = sys.argv[1:]
@@ -721,7 +769,102 @@ with open("spike.log","w") as stream:
                  stdout=stream, stderr=sp.STDOUT, timeout=120)
 if run.returncode:
     raise SystemExit("Spike failed: "+pathlib.Path("spike.log").read_text()[-500:])
-dut = iter(open("dut.trace"))
+# Check every event, including the tail after the reference host store.
+order = 0
+last_cycle = -1
+last_valid = False
+paired = False
+events = pathlib.Path("dut.trace").read_text().splitlines()
+timing = pathlib.Path("commit.trace").read_text().splitlines()
+if len(events) != len(timing):
+    raise SystemExit("Commit and timing streams have different lengths")
+for record, event in zip(timing, events):
+    cycle, ordinal, valid, fault, payload = record.split(maxsplit=4)
+    if (payload != event or int(cycle) < last_cycle or (int(cycle) == last_cycle and (paired or not last_valid or valid != "1")) or int(ordinal,16) != order or (valid,fault) not in (("1","0"),("0","1"))
+            or event.startswith("trap ") != (fault == "1")):
+        raise SystemExit("Commit order mismatch: "+record+" at "+event)
+    order += int(valid)
+    paired = int(cycle) == last_cycle
+    last_valid = valid == "1"
+    last_cycle = int(cycle)
+# Separate records keep the timing trace compatible with existing consumers.
+def groups():
+    mem, csr = [], []
+    for row in open("effects.trace"):
+        kind, *args = row.split()
+        if kind == "M":
+            we, addr, size, value = args
+            mem.append((int(we,16), int(addr,16), 1 << int(size,16), int(value,16) if int(we,16) else 0))
+        elif kind == "C":
+            csr.append(tuple(int(v,16) for v in args))
+        elif kind in ("T","I"):
+            yield kind, args, mem, csr
+            mem, csr = [], []
+        else:
+            raise SystemExit("Unknown effect record: "+row)
+    if mem or csr:
+        raise SystemExit("Orphan memory or CSR effect")
+stream = groups()
+def consume(kind):
+    group = next(stream, None)
+    if not group or group[0] != kind:
+        raise SystemExit("Missing or out-of-order effect group")
+    return group[1:]
+def check_memory(pc, code, effects, beats):
+    # Compare byte lanes, including split RV32 floating-point transfers.
+    ref = re.search(r"\bmem (0x\w+)(?: (0x\w+))?", effects)
+    opcode = code & 127
+    if opcode not in (3,7,35,39):
+        if beats and opcode not in (47,15):
+            raise SystemExit("Unexpected memory access at "+pc)
+        return
+    if not ref:
+        raise SystemExit("Missing reference memory effect at "+pc)
+    addr = int(ref[1],16)
+    total = 1 << ((code >> 12) & 3)
+    write = opcode in (35,39)
+    bus = int(width)//8
+    used = 0
+    if write != bool(ref[2]):
+        raise SystemExit("Memory direction mismatch at "+pc)
+    for we, va, count, value in beats:
+        if we != write or va != addr+used or count != min(bus,total-used):
+            raise SystemExit("Address or byte mask mismatch at %s: %s vs %s"%(pc,ref[0],beats))
+        if write:
+            mask = (1 << (8*count))-1
+            lane = 0 if va % count else va % bus
+            if ((value >> (8*lane)) & mask) != ((int(ref[2],16) >> (8*used)) & mask):
+                raise SystemExit("Store data mismatch at %s: %s vs %s"%(pc,ref[0],beats))
+        used += count
+    if used != total:
+        raise SystemExit("Incomplete memory transfer at "+pc)
+registers = {0:0}
+def check_csr(pc, code, effects, csr, old):
+    op = (code >> 12) & 7
+    addr = code >> 20
+    writes = (code & 127)==115 and (op in (1,5) or (op in (2,3,6,7) and (code >> 15)&31))
+    if [v[0] for v in csr] != ([addr] if writes else []):
+        raise SystemExit("CSR write or address mismatch at %s: %s"%(pc,csr))
+    if not writes:
+        return
+    # Compare unmodified CSRs against Spike. WARL masks are implementation-specific.
+    ref = re.search(r"\bc%d_\w+ (0x\w+)"%addr, effects)
+    if addr in (0x140,0x143,0x340,0x343) and (not ref or int(ref[1],16)!=csr[0][1]):
+        raise SystemExit("CSR data mismatch at "+pc)
+    # Reconstruct the write operand before Spike applies its WARL mask.
+    source = (code >> 15) & 31
+    operand = source if op >= 5 else registers.get(source)
+    if operand is not None:
+        value = csr[0][1]
+        if op in (1,5):
+            valid = value == operand
+        elif op in (2,6):
+            valid = value == (old | operand) if old is not None else (value & operand) == operand
+        else:
+            valid = value == (old & ~operand) if old is not None else not (value & operand)
+        if not valid:
+            raise SystemExit("CSR operand mismatch at "+pc)
+dut = iter(events)
 fpr = iter(open("fpr.trace"))
 seen = writes = fp_writes = 0
 traps = 0
@@ -729,13 +872,23 @@ causes = {name: n for n,name in enumerate(("instruction_address_misaligned","ins
     "illegal_instruction","breakpoint","load_address_misaligned","load_access_fault","store_address_misaligned",
     "store_access_fault","user_ecall","supervisor_ecall","virtual_supervisor_ecall","machine_ecall",
     "instruction_page_fault","load_page_fault","reserved","store_page_fault"))}
-for line in open("spike.log"):
+reference = pathlib.Path("spike.log").read_text().splitlines()
+for index,line in enumerate(reference):
     trap = re.search(r"exception trap_(\w+), epc (0x\w+)",line)
     if trap and (seen or int(trap[2],16)==0x80000000):
         data = next(dut, "").split()
         if (len(data)!=3 or data[0]!="trap" or int(data[1],16)!=int(trap[2],16)
                 or trap[1] not in causes or int(data[2],16)!=(1<<causes[trap[1]])):
             raise SystemExit("Spike trap mismatch: %s vs DUT %s"%(line.strip(),data))
+        raw, beats, csr = consume("T")
+        if csr:
+            raise SystemExit("CSR write on fault at "+trap[2])
+        tval = re.search(r"\btval (0x\w+)",reference[index+1]) if index+1<len(reference) else None
+        cause = causes[trap[1]]
+        if tval and cause in (0,1,2,4,5,6,7,12,13,15):
+            value = int(raw[0 if cause==2 else 1],16)
+            if value != int(tval[1],16):
+                raise SystemExit("Trap value mismatch at %s: %s vs %x"%(trap[2],tval[1],value))
         traps += 1
         continue
     match = re.match(r"core\s+0:\s+\d\s+(0x\w+) \((0x\w+)\)(.*)",line)
@@ -755,7 +908,14 @@ for line in open("spike.log"):
     dest = re.search(r"\bx(\d+)\s+(0x\w+)", effects)
     expected = (int(dest[1]), int(dest[2],16)) if dest else None
     actual = (int(rd,16), int(value,16)) if int(we,16) and int(rd,16) else None
-    # The DUT emits expanded instructions at WB for compressed encodings.
+    raw, beats, csr = consume("I")
+    mask = 0xffffffff if int(insn,16)&3==3 else 0xffff
+    if int(raw[0],16)&mask != int(insn,16):
+        raise SystemExit("Original instruction mismatch at %s: %s vs %s"%(pc,insn,raw))
+    check_memory(pc, int(b,16), effects, beats)
+    check_csr(pc, int(b,16), effects, csr, expected[1] if expected else None)
+    if expected and expected[0]:
+        registers[expected[0]] = expected[1]
     if int(a,16)!=int(pc,16) or (int(insn,16)&3==3 and int(b,16)!=int(insn,16)) or actual!=expected:
         raise SystemExit("Spike mismatch at index %d: %s vs DUT %s"%(seen,line.strip(),data.strip()))
     fp = re.search(r"\bf(\d+)\s+(0x\w+)", effects)
@@ -770,6 +930,8 @@ for line in open("spike.log"):
         break
 else:
     raise SystemExit("Spike never completed the selected image")
+if next(dut, None) is not None or next(stream, None) is not None:
+    raise SystemExit("Unexpected event after terminal host store")
 if not seen or next(fpr, None) is not None:
     raise SystemExit("Empty trace or unexpected floating-point write")
 print("SPIKE PASS retirements=%d integer_writes=%d fp_writes=%d traps=%d"%(seen,writes,fp_writes,traps))
@@ -818,6 +980,44 @@ ifeq ($(METHOD),uvm)
 	grep -Eq 'UVM_ERROR *: *0([[:space:]]|$$)' result.log
 	grep -Eq 'UVM_FATAL *: *0([[:space:]]|$$)' result.log
 endif
+ifeq ($(SPIKE),1)
+	python3 -c "$$LIMIT_TRACE" $(HOST_ADDR) $(XLEN)
+	cut -d " " -f 5- commit.trace > dut.trace
+	$(if $(TRACE_DIR),mkdir -p "$(abspath $(TRACE_DIR))"; cp dut.trace fpr.trace commit.trace effects.trace posthost.trace posthost.effects "$(abspath $(TRACE_DIR))/")
+endif
 	$(COMPARE_TRACE)
 	$(if $(LOG),mkdir -p "$(abspath $(dir $(LOG)))"; cp result.log "$(abspath $(LOG))")
 endif
+
+# Reproduce the pipeline audit without writing test images into the source tree.
+P12_CASES ?= compact word war splitok split replay nmi
+P12_WIDTHS ?= 32 64
+P12_CC ?= /opt/riscv/gcc/bin/riscv64-unknown-elf-gcc
+P12_OBJCOPY ?= /opt/riscv/gdb/bin/riscv64-unknown-elf-objcopy
+.PHONY: check-pipeline
+check-pipeline:
+	@tmp=$$(mktemp -d)
+	trap 'rm -rf -- "$$tmp"' EXIT
+	for scenario in $(P12_CASES); do
+	  options=()
+	  host=80001000
+	  spike=1
+	  case "$$scenario" in
+	    word|compact|war) ;;
+	    splitok) host=80003000 ;;
+	    split) host=80003000; spike=0; options=(P12_IF_PAGE=8192) ;;
+	    replay) host=80003000; spike=0; options=(P12_HALT_AT=95) ;;
+	    nmi) host=80003000; spike=0; options=(P12_NMI_AT=95) ;;
+	    *) echo "Unknown pipeline scenario $$scenario" >&2; exit 1 ;;
+	  esac
+	  $(P12_CC) -march=rv$(XLEN)imac_zicsr -mabi=$(if $(filter 32,$(XLEN)),ilp32,lp64) \
+	    -DPIPELINE12 -DP12_$$scenario -nostdlib -nostartfiles -Wl,--no-relax,--build-id=none,-Ttext=0x80000000,--section-start=.tohost=0x$$host \
+	    -o "$$tmp/test.elf" "$(BAREMETAL)/conformance.S"
+	  $(P12_OBJCOPY) -O ihex "$$tmp/test.elf" "$$tmp/test.hex"
+	  for bits in $(P12_WIDTHS); do
+	    echo "Pipeline RV$(XLEN) $$scenario fetch=$$bits"
+	    $(MAKE) --no-print-directory run XLEN=$(XLEN) FETCH_BITS=$$bits TEST=rv$(XLEN)$$scenario \
+	      HEX_FILE="$$tmp/test.hex" HOST_ADDR=$$host MAX_CYCLES=25000 SPIKE=$$spike "$${options[@]}" \
+	      $(if $(TRACE_DIR),TRACE_DIR="$(abspath $(TRACE_DIR))/rv$(XLEN)-$$scenario-$$bits")
+	  done
+	done

@@ -50,8 +50,15 @@ module pu_riscv_observer (
   input logic        clk_i,
   input logic        rst_ni,
   input logic        valid_i,
+  // Faulting PCs and asynchronous redirects interrupt the sequential stream.
+  input logic        trap_i,
+  input logic        irq_i,
   input logic [63:0] pc_i,
   input logic [31:0] instr_i,
+  // The younger slot is sampled on the same rising edge as the older slot.
+  input logic        valid2_i,
+  input logic [63:0] pc2_i,
+  input logic [31:0] instr2_i,
   input logic        done_i,
   input logic [31:0] status_i
 );
@@ -67,8 +74,13 @@ module pu_riscv_observer (
     .clk_i   (clk_i),
     .rst_ni  (rst_ni),
     .valid_i (valid_i),
+    .trap_i  (trap_i),
+    .irq_i   (irq_i),
     .pc_i    (pc_i),
     .instr_i (instr_i),
+    .valid2_i(valid2_i),
+    .pc2_i   (pc2_i),
+    .instr2_i(instr2_i),
     .done_i  (done_i),
     .status_i(status_i)
   );

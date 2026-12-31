@@ -157,8 +157,8 @@ architecture test of pu_riscv_core_unit_testbench is
       10 => x"0000000000000200", -- if_nxt_pc
       11 => x"0000000000000000", -- if_flush
       12 => x"0000000000000200", -- if_nxt_pc
-      13 => x"0000000000000204", -- if_nxt_pc
-      14 => x"0000000000000208", -- if_nxt_pc
+      13 => x"0000000000000208", -- if_nxt_pc
+      14 => x"0000000000000210", -- if_nxt_pc
       15 => x"0000000000000000", -- dmem_req
       16 => x"0000000000000001", -- if_flush
       17 => x"0000000000000200", -- if_nxt_pc
@@ -364,7 +364,7 @@ begin
       tick;
       monitor(if_nxt_pc, observed, count);
 
-      -- Accepting instruction fetches advances the address by one instruction word.
+      -- Each accepted 64-bit fetch advances the address by eight bytes.
       if_stall_nxt_pc <= '0';
       tick;
       monitor(if_nxt_pc, observed, count);
@@ -383,7 +383,7 @@ begin
       -- Issue SW x0,256(x0) to exercise the data address and write lanes.
       if_parcel       <= std_logic_vector(resize(unsigned'(x"0000001310002023"), PARCEL_SIZE));
       if_parcel_pc    <= std_logic_vector(resize(unsigned(PC_INIT), XLEN));
-      if_parcel_valid <= std_logic_vector(to_unsigned(3, PARCEL_SIZE / 16));
+      if_parcel_valid <= (others => '1');
       tick;
       if_parcel_valid <= (others => '0');
       for cycle in 1 to 8 loop

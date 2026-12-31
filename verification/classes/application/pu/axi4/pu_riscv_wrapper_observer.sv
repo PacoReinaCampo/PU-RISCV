@@ -53,6 +53,10 @@ module pu_riscv_observer (
   input wire        valid_i,
   input wire [63:0] pc_i,
   input wire [31:0] instr_i,
+  // The younger slot is sampled on the same rising edge as the older slot.
+  input wire        valid2_i,
+  input wire [63:0] pc2_i,
+  input wire [31:0] instr2_i,
   input wire        done_i,
   input wire [31:0] status_i
 );

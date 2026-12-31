@@ -83,12 +83,13 @@ package body pu_riscv_pfpu32_addsub_pkg is
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
-    -- Order the terms for magnitude subtraction while retaining their scales.
+    -- Retain both magnitudes and saturate the shift distance at the accumulator width.
     variable magnitude       : fp_wide_t                   := first;
     variable other_magnitude : fp_wide_t                   := second;
     variable exponent        : integer range -8192 to 8191 := first_exponent;
     variable other_exponent  : integer range -8192 to 8191 := second_exponent;
-    variable polarity        : std_logic                   := first_sign;
+    variable terms           : fp_plan_t;
+    variable distance        : natural;
   begin
     ----------------------------------------------------------------------------
     -- Body
@@ -98,27 +99,17 @@ package body pu_riscv_pfpu32_addsub_pkg is
     elsif other_magnitude = 0 then
       other_exponent := exponent;
     end if;
-    if exponent < other_exponent then
-      magnitude := fp_jam(magnitude, other_exponent - exponent);
-      exponent  := other_exponent;
+    terms             := fp_pending(first, maximum(exponent, other_exponent), first_sign);
+    terms.addend      := second;
+    terms.subtract    := first_sign /= other_sign;
+    terms.shift_first := exponent < other_exponent;
+    distance          := abs (exponent - other_exponent);
+    if distance >= 128 then
+      terms.distance := 128;
     else
-      other_magnitude := fp_jam(other_magnitude, exponent - other_exponent);
+      terms.distance := distance;
     end if;
-    if polarity = other_sign then
-      magnitude := magnitude + other_magnitude;
-    elsif magnitude > other_magnitude then
-      magnitude := magnitude - other_magnitude;
-    elsif magnitude < other_magnitude then
-      magnitude := other_magnitude - magnitude;
-      polarity  := other_sign;
-    else
-      magnitude := (others => '0');
-      polarity  := '0';
-      if mode = "010" then
-        polarity := '1';
-      end if;
-    end if;
-    return fp_pending(magnitude, exponent, polarity);
+    return terms;
   end function fp_accumulate;
 
 end package body pu_riscv_pfpu32_addsub_pkg;

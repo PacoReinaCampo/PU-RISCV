@@ -57,21 +57,23 @@ module pu_riscv_bp #(
   parameter AVOID_X = 0,
 
   // Initial program counter and trap vector addresses.
-  parameter [XLEN-1:0] PC_INIT = 'h8000_0000
+  parameter [XLEN-1:0] PC_INIT  = 'h8000_0000,
+  // Integrated predictors attach the synchronous RAM index to each prediction.
+  parameter            KEY_BITS = 0
 ) (
   // Reset and clock inputs.
   input rst_ni,
   input clk_i,
 
   // Read side
-  input             id_stall_i,
-  input  [XLEN-1:0] if_parcel_pc_i,
-  output [     1:0] bp_bp_predict_o,
+  input                 id_stall_i,
+  input  [    XLEN-1:0] if_parcel_pc_i,
+  output [KEY_BITS+1:0] bp_bp_predict_o,
 
   // Write side
   input [XLEN          -1:0] ex_pc_i,
   input [BP_GLOBAL_BITS-1:0] bu_bp_history_i,  // branch history
-  input [               1:0] bu_bp_predict_i,  // prediction bits for branch
+  input [      KEY_BITS+1:0] bu_bp_predict_i,  // prediction bits for branch
   input                      bu_bp_btaken_i,
   input                      bu_bp_update_i
 );
@@ -114,7 +116,22 @@ module pu_riscv_bp #(
 
   assign radr = id_stall_i ? {bu_bp_history_i, if_parcel_pc_dly[BP_LOCAL_BITS_LSB+:BP_LOCAL_BITS]} :
     {bu_bp_history_i, if_parcel_pc_i[BP_LOCAL_BITS_LSB+:BP_LOCAL_BITS]};
-  assign wadr = {bu_bp_history_i, ex_pc_i[BP_LOCAL_BITS_LSB+:BP_LOCAL_BITS]};
+  // Train the exact entry read for this branch, even after history advances.
+  generate
+    // The integrated path returns the lookup index alongside the counter bits.
+    if (KEY_BITS == ADR_BITS) begin : gen_tagged_prediction
+      // Align the tag with the synchronous prediction RAM output.
+      logic [ADR_BITS-1:0] lookup_key;
+      // Sample the address on the same rising edge as the RAM.
+      always @(posedge clk_i) begin : p_prediction_key
+        lookup_key <= radr;
+      end
+      assign bp_bp_predict_o[KEY_BITS+1:2] = lookup_key;
+      assign wadr                          = bu_bp_predict_i[KEY_BITS+1:2];
+    end else begin : gen_standalone_prediction  // Untagged callers reconstruct the write index.
+      assign wadr = {bu_bp_history_i, ex_pc_i[BP_LOCAL_BITS_LSB+:BP_LOCAL_BITS]};
+    end
+  endgenerate
 
   //  Calculate new prediction bits
   //
@@ -153,9 +170,9 @@ module pu_riscv_bp #(
   generate
     // Guard the predictor output against unknown values.
     if (AVOID_X) begin : gen_known_prediction
-      assign bp_bp_predict_o = (old_prediction == 2'bxx) ? $random : old_prediction;
+      assign bp_bp_predict_o[1:0] = (old_prediction == 2'bxx) ? $random : old_prediction;
     end else begin : gen_raw_prediction  // Forward the prediction without filtering.
-      assign bp_bp_predict_o = old_prediction;
+      assign bp_bp_predict_o[1:0] = old_prediction;
     end
   endgenerate
 endmodule

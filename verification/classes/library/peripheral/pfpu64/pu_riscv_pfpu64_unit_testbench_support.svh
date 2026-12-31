@@ -422,6 +422,9 @@ class fp_scoreboard;
                                        input fp_transaction req,  // Issued request.
                                        input fp_monitor observer  // Observed DUT response.
                                          );
+    // Include all 61 digit restoration steps for division and square root.
+    int unsigned expected_cycles;
+    expected_cycles = (req.op[6:0] == 7'h53 && (req.op[31:27] == 5'd3 || req.op[31:27] == 5'd11)) ? 67 : 6;
     if (req.tag != checked) begin
       $fatal(1, "Unexpected FP transaction order");
     end
@@ -429,8 +432,8 @@ class fp_scoreboard;
       $fatal(1, "FP vector %0d op=%h got %h expected %h", checked, req.op, observer.observed, {req.flags, req.expected
              });
     end
-    if (req.op[6:0] == 7'h53 && (req.op[31:27] == 3 || req.op[31:27] == 11) && observer.cycles == 0) begin
-      $fatal(1, "Iterative operation did not assert busy");
+    if (observer.cycles != expected_cycles) begin
+      $fatal(1, "PFPU64 op=%h occupied %0d cycles, expected %0d", req.op, observer.cycles, expected_cycles);
     end
     formats[req.op[26:25]]                                        = 1;
     rounding_modes[req.op[14:12]==7?req.rounding : req.op[14:12]] = 1;
@@ -488,7 +491,7 @@ class fp_environment;
       driver.drive(req);
       observer.cycles = 0;
       while (observer.pending()) begin
-        if (observer.cycles >= 65) begin
+        if (observer.cycles >= 67) begin
           $fatal(1, "FP result timeout");
         end
         driver.tick();

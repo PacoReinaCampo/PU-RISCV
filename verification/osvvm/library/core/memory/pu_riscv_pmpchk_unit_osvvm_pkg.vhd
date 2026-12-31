@@ -140,7 +140,7 @@ package body pu_riscv_pmpchk_unit_osvvm_pkg is
     -- Each ordinal selects an observed pin for the response cross.
     -- 1 = exception_o
     -- The ordered pin list corresponds to the monitor calls below the driver.
-    constant PIN_ID : integer_vector(1 to 8) := (1, 1, 1, 1, 1, 1, 1, 1);
+    constant PIN_ID : integer_vector(REFERENCE'range) := (others => 1);
 
     ----------------------------------------------------------------------------
     -- Types

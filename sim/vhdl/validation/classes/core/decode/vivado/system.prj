@@ -42,9 +42,9 @@
 //                                                                               //
 ///////////////////////////////////////////////////////////////////////////////////
 
-vhdl2008 work ../../../../../../../rtl/vhdl/pkg/core/vhdl_pkg.vhd
-vhdl2008 work ../../../../../../../rtl/vhdl/pkg/core/peripheral_biu_vhdl_pkg.vhd
-vhdl2008 work ../../../../../../../rtl/vhdl/pkg/core/pu_riscv_vhdl_pkg.vhd
-vhdl2008 work ../../../../../../../rtl/vhdl/core/decode/pu_riscv_id.vhd
+vhdl2008 work ../../../../../../../model/vhdl/pkg/core/vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../model/vhdl/pkg/core/peripheral_biu_vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../model/vhdl/pkg/core/pu_riscv_vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../model/vhdl/core/decode/pu_riscv_id.vhd
 sv work ../../../../../../../validation/classes/library/core/decode/pu_riscv_id_unit_classes.sv
 sv work ../../../../../../../validation/classes/application/core/decode/pu_riscv_id_unit_testbench.sv

@@ -1,6 +1,6 @@
-vhdl2008 work ../../../../../../../../rtl/vhdl/pkg/core/vhdl_pkg.vhd
-vhdl2008 work ../../../../../../../../rtl/vhdl/pkg/core/peripheral_biu_vhdl_pkg.vhd
-vhdl2008 work ../../../../../../../../rtl/vhdl/pkg/core/pu_riscv_vhdl_pkg.vhd
-vhdl2008 work ../../../../../../../../rtl/vhdl/module/bb/pu_riscv_biu2bb.vhd
+vhdl2008 work ../../../../../../../../model/vhdl/pkg/core/vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../../model/vhdl/pkg/core/peripheral_biu_vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../../model/vhdl/pkg/core/pu_riscv_vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../../model/vhdl/module/bb/pu_riscv_biu2bb.vhd
 sv work ../../../../../../../../validation/tasks/library/bfm/bb/pu_riscv_memory_model_bb.sv
 sv work ../../../../../../../../validation/tasks/application/bfm/bb/peripheral_testbench.sv -i ../../../../../../../../validation/tasks/library/bfm/bb

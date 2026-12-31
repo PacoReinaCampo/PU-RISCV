@@ -66,13 +66,20 @@ if mode != "unit":
         "pu_riscv_if": [("fetch_word", 32, "active_parcel(31 downto 0)"),
                         ("fetch_valid", 2, "parcel_sr_valid(1 downto 0)"),
                         ("fetch_is_word", 1, "is_32bit_instruction")],
-        "pu_riscv_core": [("wb_valid", 1, "not (wb_bubble or wb_stall or (or wb_exception))"),
+        "pu_riscv_core": [("wb_valid", 1, "commit_valid"),
+                          ("commit_order", 64, "commit_order"),
+                          ("commit_trap", 1, "commit_trap"),
+                          ("commit_interrupt", 1, "commit_interrupt"),
+                          ("commit_we", 1, "commit_we"),
+                          ("commit_rd", 5, "commit_rd"),
+                          ("commit_data", 64, "std_logic_vector(resize(unsigned(commit_data), 64))"),
+                          ("commit_exception", 16, "std_logic_vector(resize(unsigned(commit_exception), 16))"),
                           ("vm_satp", 64, "std_logic_vector(resize(unsigned(vm_context_o(XLEN+4 downto 5)), 64))"),
                           ("vm_prv", 2, "st_prv_sgn"),
                           ("vm_ex_stall", 1, "ex_stall"),
                           ("vm_wb_stall", 1, "wb_stall"),
-                          ("wb_pc", 64, "std_logic_vector(resize(unsigned(wb_pc), 64))"),
-                          ("wb_instr", 32, "wb_instr(31 downto 0)")]
+                          ("wb_pc", 64, "std_logic_vector(resize(unsigned(commit_pc), 64))"),
+                          ("wb_instr", 32, "commit_instr")]
     }
     package = "library ieee; use ieee.std_logic_1164.all;\npackage sim_monitor is\n"
     for unit, probes in taps.items():

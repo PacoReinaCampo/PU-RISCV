@@ -49,8 +49,11 @@ module pu_riscv_if #(
   parameter EXCEPTION_SIZE = 16,
 
   // Initial program counter and trap vector addresses.
-  parameter [XLEN-1:0] PC_INIT = 'h8000_0000,
-  parameter            HAS_RVC = 1
+  parameter [XLEN-1:0] PC_INIT           = 'h8000_0000,
+  parameter            HAS_RVC           = 1,
+  // Integrated fetch carries both the raw and expanded instruction.
+  parameter            PACK_RAW          = 0,
+  parameter            PREDICTOR_ENABLED = 1
 ) (
   // Reset and clock inputs.
   input rstn,     // Reset
@@ -87,17 +90,25 @@ module pu_riscv_if #(
 );
 
   //////////////////////////////////////////////////////////////////////////////
-  // Variables
+  // Localparams
   //////////////////////////////////////////////////////////////////////////////
 
-  // The memory controller returns aligned 32-bit words. Store faults with
-  // each halfword so a page crossing reports the first instruction's PC.
-  logic [    47:0] parcels;
-  logic [     2:0] faults;
-  logic [     2:0] misaligned;
-  logic [     2:0] bus_errors;
-  logic [     1:0] count;
-  logic            skip_lower;
+  // The integrated port accepts a whole aligned beat. Keep enough space
+  // for one new beat after consuming just one compressed halfword.
+  localparam WIDE_FETCH = PACK_RAW && ILEN == 128 && PARCEL_SIZE == 64;
+  localparam LANES = WIDE_FETCH ? 4 : 2;
+  localparam ALIGN_BITS = WIDE_FETCH ? 3 : 2;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Variables
+  //////////////////////////////////////////////////////////////////////////////
+  // Keep exception metadata with each buffered halfword until it is consumed.
+  logic [   111:0] parcels;
+  logic [     6:0] faults;
+  logic [     6:0] misaligned;
+  logic [     6:0] bus_errors;
+  logic [     2:0] count;
+  logic [     1:0] skip_lower;
   logic [XLEN-1:0] pd_pc;
   logic [XLEN-1:0] branch_pc;
   logic [XLEN-1:0] imm_j;
@@ -111,19 +122,37 @@ module pu_riscv_if #(
   wire             first_fault = faults[0] | misaligned[0] | bus_errors[0];
   wire             short_op = first_fault || (HAS_RVC && parcels[1:0] != 2'b11);
   wire             pd_bubble = (count == 0) || (count == 1 && !short_op);
-  wire  [     1:0] used = pd_bubble ? 0 : short_op ? 1 : 2;
-  wire  [     1:0] left = count - used;
+  // The wide internal packet holds two compressed arithmetic instructions.
+  wire  [    31:0] adjacent_instr;
+  wire             two_parcels;
+  wire             two_words;
+  wire  [     2:0] used = pd_bubble ? 0 : two_words ? 4 : short_op && !two_parcels ? 1 : 2;
+  wire  [     2:0] left = count - used;
+  wire  [    63:0] beat = 64'(if_parcel);
+  wire  [     3:0] valid_lanes = 4'(if_parcel_valid);
+  // A protected word return may carry only half of a wide fetch.
+  wire             split_beat = WIDE_FETCH && valid_lanes == 4'b0011;
+  wire  [     2:0] delivered = split_beat ? 3'd2 : LANES;
+  wire  [     2:0] incoming = delivered > skip_lower ? delivered - skip_lower : 0;
   wire             page_fault = faults[0] | (!short_op && faults[1]);
   wire             address_fault = misaligned[0] | (!short_op && misaligned[1]);
   wire             access_fault = bus_errors[0] | (!short_op && bus_errors[1]);
   wire  [     6:2] opcode = pd_instr[6:2];
+
+  // IF1 may run ahead of IF2. Match responses against the next address in the active stream.
+  logic [XLEN-1:0] expected_pc;
+  // Retain original instruction bits even when the decoder expands an RVC parcel.
+  wire             parcel_accept;
+  wire  [    31:0] raw_instr = short_op ? {16'b0, parcels[15:0]} : parcels[31:0];
 
   //////////////////////////////////////////////////////////////////////////////
   // Functions
   //////////////////////////////////////////////////////////////////////////////
   // Expand RV32C/RV64C for the execution pipeline. Reserved encodings remain illegal.
   // Only control transfers use internal suffix 01 to retain their two-byte link or fall-through.
-  function automatic logic [31:0] expand_c(input logic [15:0] c);  // The input parcel holds a compressed instruction.
+  function automatic logic [31:0] expand_c(
+  // The input parcel holds a compressed instruction.
+                                           input logic [15:0] c);
     // Recover the register fields and sign-extended immediates of the expanded instruction.
     logic [31:0] result;
     logic [ 4:0] rd;
@@ -344,24 +373,47 @@ module pu_riscv_if #(
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
-  assign if_stall = id_stall | (count == 3 && !flushes);
+  // Control flow, faults and incomplete fetches always retain scalar alignment.
+  assign adjacent_instr = expand_c(parcels[31:16]);
+  assign two_parcels = PACK_RAW && ILEN == 128 && short_op && count >= 2 && !(|faults[1:0]) && !(|misaligned[1:0]) &&
+    !(|bus_errors[1:0]) && parcels[17:16] != 3 && (pd_instr[6:0] == 7'h13 || pd_instr[6:0] == 7'h33) &&
+    (adjacent_instr[6:0] == 7'h13 || adjacent_instr[6:0] == 7'h33);
+  // Only ALU words may share a packet. Keep branches, faults and split
+  // instructions on the scalar path until the next complete pair is ready.
+  assign two_words = WIDE_FETCH && count >= 4 && !(|faults[3:0]) && !(|misaligned[3:0]) && !(|bus_errors[3:0]) &&
+    (parcels[6:0] == 7'h13 || parcels[6:0] == 7'h33) && (parcels[38:32] == 7'h13 || parcels[38:32] == 7'h33);
+  assign if_stall = id_stall | (count > LANES && !flushes);
   assign if_flush = flushes | (branch_taken && !id_stall);
+
+  assign parcel_accept = !if_stall && (split_beat || &valid_lanes[LANES-1:0]) &&
+    (!PACK_RAW || (if_parcel_pc[XLEN-1:2] == expected_pc[XLEN-1:2] && (!WIDE_FETCH || split_beat || !expected_pc[2])));
+
+  // Reset the expected stream on redirects and advance once per accepted memory word.
+  always @(posedge clk or negedge rstn) begin : p_response_address
+    if (!rstn) begin
+      expected_pc <= {PC_INIT[XLEN-1:ALIGN_BITS], {ALIGN_BITS{1'b0}}};
+    end else if (if_flush) begin
+      expected_pc <= {target[XLEN-1:ALIGN_BITS], {ALIGN_BITS{1'b0}}};
+    end else if (parcel_accept) begin
+      expected_pc <= expected_pc + 2 * delivered;
+    end
+  end
 
   // The CPU address retains bit one even when the bus reads the whole word.
   always @(posedge clk, negedge rstn) begin : p_fetch_queue
     if (!rstn) begin
-      if_nxt_pc  <= {PC_INIT[XLEN-1:2], 2'b00};
+      if_nxt_pc  <= {PC_INIT[XLEN-1:ALIGN_BITS], {ALIGN_BITS{1'b0}}};
       pd_pc      <= PC_INIT;
-      skip_lower <= PC_INIT[1];
+      skip_lower <= WIDE_FETCH ? PC_INIT[2:1] : {1'b0, PC_INIT[1]};
       count      <= 0;
       parcels    <= 0;
       faults     <= 0;
       misaligned <= 0;
       bus_errors <= 0;
     end else if (if_flush) begin
-      if_nxt_pc  <= {target[XLEN-1:2], 2'b00};
+      if_nxt_pc  <= {target[XLEN-1:ALIGN_BITS], {ALIGN_BITS{1'b0}}};
       pd_pc      <= target;
-      skip_lower <= target[1];
+      skip_lower <= WIDE_FETCH ? target[2:1] : {1'b0, target[1]};
       count      <= 0;
       parcels    <= 0;
       faults     <= 0;
@@ -369,7 +421,7 @@ module pu_riscv_if #(
       bus_errors <= 0;
     end else begin
       if (!if_stall_nxt_pc) begin
-        if_nxt_pc <= if_nxt_pc + 4;
+        if_nxt_pc <= if_nxt_pc + 2 * LANES;
       end
       if (!id_stall) begin
         pd_pc      <= pd_pc + {used, 1'b0};
@@ -378,28 +430,20 @@ module pu_riscv_if #(
         faults     <= faults >> used;
         misaligned <= misaligned >> used;
         bus_errors <= bus_errors >> used;
-        if (!if_stall && &if_parcel_valid[1:0]) begin
-          skip_lower <= 1'b0;
-          if (skip_lower) begin
-            parcels    <= {32'b0, if_parcel[31:16]};
-            count      <= 1;
-            faults     <= {2'b0, if_parcel_page_fault};
-            misaligned <= {2'b0, if_parcel_misaligned};
-            bus_errors <= {2'b0, (if_parcel_error === 1'b1)};
-          end else if (left == 1) begin
-            // One saved halfword followed by two newly accepted halves.
-            parcels    <= {if_parcel[31:0], parcels[used*16+:16]};
-            count      <= 3;
-            faults     <= {{2{if_parcel_page_fault}}, faults[used]};
-            misaligned <= {{2{if_parcel_misaligned}}, misaligned[used]};
-            bus_errors <= {{2{(if_parcel_error === 1'b1)}}, bus_errors[used]};
-          end else begin
-            pd_pc      <= if_parcel_pc;
-            parcels    <= {16'b0, if_parcel[31:0]};
-            count      <= 2;
-            faults     <= {1'b0, {2{if_parcel_page_fault}}};
-            misaligned <= {1'b0, {2{if_parcel_misaligned}}};
-            bus_errors <= {1'b0, {2{(if_parcel_error === 1'b1)}}};
+        if (parcel_accept) begin
+          skip_lower <= skip_lower > delivered ? skip_lower - delivered : 0;
+          count      <= left + incoming;
+          // Shift out retired parcels, then overwrite the vacated lanes in order.
+          for (integer lane = 0; lane < LANES; lane = lane + 1) begin
+            if (lane < incoming) begin
+              parcels[16*(left+lane)+:16] <= beat[16*(skip_lower+lane)+:16];
+              faults[left+lane]           <= if_parcel_page_fault;
+              misaligned[left+lane]       <= if_parcel_misaligned;
+              bus_errors[left+lane]       <= if_parcel_error === 1'b1;
+            end
+          end
+          if (left == 0 && skip_lower == 0) begin
+            pd_pc <= if_parcel_pc;
           end
         end
       end
@@ -425,21 +469,23 @@ module pu_riscv_if #(
   always @(posedge clk, negedge rstn) begin : p_fetch_output
     if (!rstn) begin
       if_pc        <= PC_INIT;
-      if_instr     <= INSTR_NOP;
+      if_instr     <= ILEN'(INSTR_NOP);
       if_bubble    <= 1'b1;
       if_exception <= '0;
     end else if (flushes) begin
       if_pc        <= target;
-      if_instr     <= INSTR_NOP;
+      if_instr     <= ILEN'(INSTR_NOP);
       if_bubble    <= 1'b1;
       if_exception <= '0;
     end else if (!id_stall) begin
-      if_pc                                        <= pd_pc;
-      if_instr                                     <= pd_instr;
-      if_bubble                                    <= pd_bubble;
-      if_exception                                 <= '0;
-      if_exception[CAUSE_INSTRUCTION_PAGE_FAULT]   <= !pd_bubble && page_fault;
-      if_exception[CAUSE_MISALIGNED_INSTRUCTION]   <= !pd_bubble && address_fault;
+      if_pc <= pd_pc;
+      if_instr <= two_words ? ILEN'({parcels[63:32], parcels[63:32], raw_instr, pd_instr}) :
+        two_parcels ? ILEN'({16'b0, parcels[31:16], adjacent_instr, raw_instr, pd_instr}) :
+        PACK_RAW ? ILEN'({raw_instr, pd_instr}) : ILEN'(pd_instr);
+      if_bubble <= pd_bubble;
+      if_exception <= '0;
+      if_exception[CAUSE_INSTRUCTION_PAGE_FAULT] <= !pd_bubble && page_fault;
+      if_exception[CAUSE_MISALIGNED_INSTRUCTION] <= !pd_bubble && address_fault;
       if_exception[CAUSE_INSTRUCTION_ACCESS_FAULT] <= !pd_bubble && access_fault;
     end
   end
@@ -450,7 +496,7 @@ module pu_riscv_if #(
 
   // Branch and Jump prediction
   always @(*) begin : p_branch_taken
-    casex ({
+    case ({
       pd_bubble, opcode
     })
       {
@@ -464,7 +510,7 @@ module pu_riscv_if #(
       } : begin
         // if this CPU has a Branch Predict Unit, then use it's prediction
         // otherwise assume backwards jumps taken, forward jumps not taken
-        branch_taken = HAS_BPU ? bp_bp_predict[1] : imm_b[31];
+        branch_taken = PREDICTOR_ENABLED ? bp_bp_predict[1] : imm_b[31];
         branch_pc    = pd_pc + imm_b;
       end
       default: begin
@@ -479,7 +525,7 @@ module pu_riscv_if #(
     if (!rstn) begin
       if_bp_predict <= 2'b00;
     end else if (!id_stall) begin
-      if_bp_predict <= (HAS_BPU) ? bp_bp_predict : {branch_taken, 1'b0};
+      if_bp_predict <= (PREDICTOR_ENABLED) ? bp_bp_predict : {branch_taken, 1'b0};
     end
   end
 

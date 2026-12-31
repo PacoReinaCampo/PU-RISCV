@@ -63,7 +63,8 @@ entity pu_riscv_bp is
     AVOID_X : std_logic := '0';
 
     -- Startup addresses and processor configuration.
-    PC_INIT : std_logic_vector(63 downto 0) := X"0000000080000000"
+    PC_INIT  : std_logic_vector(63 downto 0) := X"0000000080000000";
+    KEY_BITS : natural                       := 0
   );
   port (
     -- Reset and clock connections.
@@ -73,12 +74,12 @@ entity pu_riscv_bp is
     -- Read side
     id_stall_i      : in    std_logic;
     if_parcel_pc_i  : in    std_logic_vector(XLEN - 1 downto 0);
-    bp_bp_predict_o : out   std_logic_vector(1 downto 0);
+    bp_bp_predict_o : out   std_logic_vector(KEY_BITS + 1 downto 0);
 
     -- Write side
     ex_pc_i         : in    std_logic_vector(XLEN - 1 downto 0);
     bu_bp_history_i : in    std_logic_vector(BP_GLOBAL_BITS - 1 downto 0); -- branch history
-    bu_bp_predict_i : in    std_logic_vector(1 downto 0);                  -- prediction bits for branch
+    bu_bp_predict_i : in    std_logic_vector(KEY_BITS + 1 downto 0);       -- prediction bits for branch
     bu_bp_btaken_i  : in    std_logic;
     bu_bp_update_i  : in    std_logic
   );
@@ -176,7 +177,21 @@ begin
 
   radr <= (bu_bp_history_i & if_parcel_pc_dly(BP_LOCAL_BITS_LSB + BP_LOCAL_BITS - 1 downto BP_LOCAL_BITS_LSB))
           when (id_stall_i = '1') else (bu_bp_history_i & if_parcel_pc_i(BP_LOCAL_BITS_LSB + BP_LOCAL_BITS - 1 downto BP_LOCAL_BITS_LSB));
-  wadr <= (bu_bp_history_i & ex_pc_i(BP_LOCAL_BITS_LSB + BP_LOCAL_BITS - 1 downto BP_LOCAL_BITS_LSB));
+  -- Keep the lookup index aligned with the synchronous prediction RAM.
+  gen_tagged_prediction : if gen_use_tag : KEY_BITS = ADR_BITS generate
+    -- Capture the same lookup index as the prediction RAM.
+    p_prediction_key : process (clk_i)
+    begin
+      if rising_edge(clk_i) then
+        bp_bp_predict_o(KEY_BITS + 1 downto 2) <= radr;
+      end if;
+    end process p_prediction_key;
+
+    wadr <= bu_bp_predict_i(KEY_BITS + 1 downto 2);
+  -- Untagged callers reconstruct the write address from the resolved PC.
+  else gen_reconstruct_index : generate
+    wadr <= bu_bp_history_i & ex_pc_i(BP_LOCAL_BITS_LSB + BP_LOCAL_BITS - 1 downto BP_LOCAL_BITS_LSB);
+  end generate gen_tagged_prediction;
 
   --  *  Calculate new prediction bits
   --  *
@@ -208,5 +223,5 @@ begin
       dout_o  => old_prediction
     );
 
-  bp_bp_predict_o <= old_prediction when prediction_valid = '1' else "00";
+  bp_bp_predict_o(1 downto 0) <= old_prediction when prediction_valid = '1' else "00";
 end rtl;

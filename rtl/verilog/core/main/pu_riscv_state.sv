@@ -132,7 +132,7 @@ module pu_riscv_state #(
   input                  du_stall,
   input                  du_flush,
   input                  du_we_csr,
-  input       [XLEN-1:0] du_dato,        // output from debug unit
+  input       [XLEN-1:0] du_dato,         // output from debug unit
   input       [    11:0] du_addr,
   input       [    31:0] du_ie,
   output      [    31:0] du_exceptions,
@@ -141,7 +141,9 @@ module pu_riscv_state #(
   input                  fp_dirty,
   output      [     4:0] fp_control,
   output wire            irq_hold,
-  output wire            trigger_enable
+  output wire            trigger_enable,
+  // Optional second integer retirement for a dual-issue core.
+  input  wire            wb_second
 );
 
   //////////////////////////////////////////////////////////////////////////////
@@ -1120,7 +1122,7 @@ module pu_riscv_state #(
             if ((ex_csr_we && ex_csr_reg == MINSTRETH && st_prv == PRV_M) || (du_we_csr && du_addr == MINSTRETH)) begin
             csr_minstret[63:32] <= csr_wval;
           end else if (!csr_mcountinhibit[2] && !wb_bubble && !(|wb_exception)) begin
-            csr_minstret <= csr_minstret + 'h1;
+            csr_minstret <= csr_minstret + ((wb_second === 1'b1) ? 64'd2 : 64'd1);
           end
         end
       end
@@ -1141,7 +1143,7 @@ module pu_riscv_state #(
           if ((ex_csr_we && ex_csr_reg == MINSTRET && st_prv == PRV_M) || (du_we_csr && du_addr == MINSTRET)) begin
             csr_minstret <= csr_wval[63:0];
           end else if (!csr_mcountinhibit[2] && !wb_bubble && !(|wb_exception)) begin
-            csr_minstret <= csr_minstret + 'h1;
+            csr_minstret <= csr_minstret + ((wb_second === 1'b1) ? 64'd2 : 64'd1);
           end
         end
       end
@@ -1486,7 +1488,7 @@ module pu_riscv_state #(
           csr_stval  <= '0;
 
           if (wb_exception[CAUSE_ILLEGAL_INSTRUCTION]) begin
-            csr_stval <= '0;  // No raw encoding is retained after decompression.
+            csr_stval <= XLEN'(wb_instr[31:0]);  // Original encoding saved at fetch.
           end else if (wb_exception[CAUSE_MISALIGNED_INSTRUCTION] || wb_exception[CAUSE_INSTRUCTION_ACCESS_FAULT] ||
                        wb_exception[CAUSE_INSTRUCTION_PAGE_FAULT] || wb_exception[CAUSE_MISALIGNED_LOAD] ||
                        wb_exception[CAUSE_LOAD_ACCESS_FAULT] || wb_exception[CAUSE_LOAD_PAGE_FAULT] ||
@@ -1513,7 +1515,7 @@ module pu_riscv_state #(
           csr_mtval  <= '0;
 
           if (wb_exception[CAUSE_ILLEGAL_INSTRUCTION]) begin
-            csr_mtval <= '0;  // No raw encoding is retained after decompression.
+            csr_mtval <= XLEN'(wb_instr[31:0]);  // Original encoding saved at fetch.
           end else if (wb_exception[CAUSE_MISALIGNED_INSTRUCTION] || wb_exception[CAUSE_INSTRUCTION_ACCESS_FAULT] ||
                        wb_exception[CAUSE_INSTRUCTION_PAGE_FAULT] || wb_exception[CAUSE_MISALIGNED_LOAD] ||
                        wb_exception[CAUSE_LOAD_ACCESS_FAULT] || wb_exception[CAUSE_LOAD_PAGE_FAULT] ||

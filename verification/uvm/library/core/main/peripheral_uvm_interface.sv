@@ -45,8 +45,15 @@ interface pu_riscv_retire_if (
   input logic        clk_i,
   input logic        rst_ni,
   input logic        valid_i,
+  // Faulting PCs and asynchronous redirects interrupt the sequential stream.
+  input logic        trap_i,
+  input logic        irq_i,
   input logic [63:0] pc_i,
   input logic [31:0] instr_i,
+  // The younger slot is sampled on the same rising edge as the older slot.
+  input logic        valid2_i,
+  input logic [63:0] pc2_i,
+  input logic [31:0] instr2_i,
   input logic        done_i,
   input logic [31:0] status_i
 );

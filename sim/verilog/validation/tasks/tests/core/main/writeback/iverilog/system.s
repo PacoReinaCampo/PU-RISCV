@@ -42,8 +42,8 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../../../rtl/verilog/pkg/core/peripheral_biu_verilog_pkg.sv
-../../../../../../../../../rtl/verilog/pkg/core/pu_riscv_verilog_pkg.sv
-../../../../../../../../../rtl/verilog/core/main/pu_riscv_writeback.sv
+../../../../../../../../../model/verilog/pkg/core/peripheral_biu_verilog_pkg.sv
+../../../../../../../../../model/verilog/pkg/core/pu_riscv_verilog_pkg.sv
+../../../../../../../../../model/verilog/core/main/pu_riscv_writeback.sv
 +incdir+../../../../../../../../../validation/tasks/library/core/main
 ../../../../../../../../../validation/tasks/application/core/main/pu_riscv_writeback_unit_testbench.sv

@@ -263,7 +263,9 @@ architecture rtl of pu_riscv_icache_core is
 
   -- Cache lookup result.
   signal cache_hit : std_logic;
-  signal cache_q   : std_logic_vector(XLEN - 1 downto 0);
+
+  -- A line hit can supply adjacent RV32 words in a single clock.
+  signal cache_q : std_logic_vector(63 downto 0);
 
   -- Replacement way selection.
   signal way_random           : std_logic_vector(19 downto 0) := (others => '0');
@@ -470,7 +472,7 @@ begin
   mem_err_o <= biu_err_i;
 
   -- Assign mem_q
-  -- biu_q_i and cache_q are XLEN size. If PARCEL_SIZE is smaller, adjust
+  -- Select the addressed lanes on the memory beat or the wider cache hit.
   parcel_offset <= mem_vadr_dly(PARCEL_OFF_BITS downto 1);
 
   -- Align the refill beat or cached word to the requested instruction halfword.
@@ -597,7 +599,7 @@ begin
                when in_biubuffer = '1' else way_q_mux(ICACHE_WAYS - 1);
   -- Keep undefined data visible without silently selecting word zero.
   cache_q <= (others => 'X') when is_x(dat_offset) else
-             std_logic_vector(resize(shift_right(unsigned(cache_biu), to_integer(unsigned(dat_offset)) * XLEN), XLEN));
+             std_logic_vector(resize(shift_right(unsigned(cache_biu), to_integer(unsigned(dat_offset)) * XLEN), cache_q'length));
 
   ------------------------------------------------------------------------------
   -- END TAG and Data memory

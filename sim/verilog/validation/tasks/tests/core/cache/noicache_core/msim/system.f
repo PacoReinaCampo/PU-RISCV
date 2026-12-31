@@ -42,8 +42,8 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../../../rtl/verilog/pkg/core/peripheral_biu_verilog_pkg.sv
-../../../../../../../../../rtl/verilog/pkg/core/pu_riscv_verilog_pkg.sv
-../../../../../../../../../rtl/verilog/core/cache/pu_riscv_noicache_core.sv
+../../../../../../../../../model/verilog/pkg/core/peripheral_biu_verilog_pkg.sv
+../../../../../../../../../model/verilog/pkg/core/pu_riscv_verilog_pkg.sv
+../../../../../../../../../model/verilog/core/cache/pu_riscv_noicache_core.sv
 +incdir+../../../../../../../../../validation/tasks/library/core/cache
 ../../../../../../../../../validation/tasks/application/core/cache/pu_riscv_noicache_core_unit_testbench.sv

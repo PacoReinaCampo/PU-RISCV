@@ -88,7 +88,11 @@
 │       └── verification
 ├── synthesis
 │   ├── verilog
+│   │   ├── model
+│   │   └── rtl
 │   └── vhdl
+│       ├── model
+│       └── rtl
 ├── configuration
 │   ├── c
 │   │   ├── application

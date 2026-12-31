@@ -42,7 +42,7 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../../rtl/verilog/memory/pu_riscv_ram_1rw_generic.sv
-../../../../../../../../rtl/verilog/memory/pu_riscv_ram_1rw.sv
+../../../../../../../../model/verilog/memory/pu_riscv_ram_1rw_generic.sv
+../../../../../../../../model/verilog/memory/pu_riscv_ram_1rw.sv
 +incdir+../../../../../../../../validation/tasks/library/memory
 ../../../../../../../../validation/tasks/application/memory/pu_riscv_ram_1rw_testbench.sv

@@ -197,6 +197,49 @@ begin
       wait for 1 ns;
     end procedure tick;
 
+    -- Change all fields at consecutive rising edges, including the high half on RV64.
+    procedure check_replacement is
+      --------------------------------------------------------------------------
+      -- Constants
+      --------------------------------------------------------------------------
+      -- Truncate the distinct physical address and payload patterns to the active width.
+      constant WRITE_ADDRESS : std_logic_vector(XLEN - 1 downto 0) := std_logic_vector(resize(unsigned'(X"001ABCDE76543210"), XLEN));
+      constant WRITE_VALUE   : std_logic_vector(XLEN - 1 downto 0) := std_logic_vector(resize(unsigned'(X"FEDCBA9876543210"), XLEN));
+
+    -- The next request must replace the write on the following edge.
+    begin
+      vreq_i  <= '1';
+      vadr_i  <= WRITE_ADDRESS;
+      vsize_i <= "010";
+      vlock_i <= '1';
+      vprot_i <= "110";
+      vwe_i   <= '1';
+      vd_i    <= WRITE_VALUE;
+      tick;
+      assert preq_o = '1' and padr_o = WRITE_ADDRESS and pd_o = WRITE_VALUE and
+             psize_o = "010" and plock_o = '1' and pprot_o = "110" and pwe_o = '1' and page_fault_o = '0'
+        report "MMU write payload lost" severity failure;
+      pack_i  <= '1';
+      vadr_i  <= not WRITE_ADDRESS;
+      vsize_i <= "001";
+      vlock_i <= '0';
+      vprot_i <= "001";
+      vwe_i   <= '0';
+      tick;
+      assert preq_o = '1' and padr_o = not WRITE_ADDRESS and
+             psize_o = "001" and plock_o = '0' and pprot_o = "001" and pwe_o = '0' and page_fault_o = '0'
+        report "MMU consecutive request mixed control fields" severity failure;
+      clr_i   <= '1';
+      vwe_i   <= '1';
+      tick;
+      assert preq_o = '0' report "MMU clear did not override the incoming write" severity failure;
+      clr_i   <= '0';
+      vreq_i  <= '0';
+      tick;
+      assert preq_o = '0' and page_fault_o = '0' report "MMU replay after clear" severity failure;
+      pack_i  <= '0';
+    end procedure check_replacement;
+
     -- Apply directed transactions and capture responses after settling.
     procedure exercise is
     begin
@@ -256,6 +299,7 @@ begin
   ------------------------------------------------------------------------------
   begin
     exercise;
+    check_replacement;
     if XLEN = 32 then
       check_sequence(expected_rv32, observed, count);
     else

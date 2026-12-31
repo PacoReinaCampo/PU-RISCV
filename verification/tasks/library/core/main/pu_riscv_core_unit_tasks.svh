@@ -124,12 +124,12 @@ task automatic run_scenarios;
   tick();
   check_value(if_nxt_pc, PC_INIT);
 
-  // Accepting instruction fetches advances the address by one instruction word.
+  // Each accepted beat advances the address by the configured transfer width.
   if_stall_nxt_pc = 1'b0;
   tick();
-  check_value(if_nxt_pc, PC_INIT + 4);
+  check_value(if_nxt_pc, PC_INIT + XLEN'(PARCEL_SIZE / 8));
   tick();
-  check_value(if_nxt_pc, PC_INIT + 8);
+  check_value(if_nxt_pc, PC_INIT + XLEN'(2 * (PARCEL_SIZE / 8)));
   check_value(dmem_req, 0);
 
   // Reset must restart the fetch stream after forward progress.
@@ -143,7 +143,7 @@ task automatic run_scenarios;
   // Supply SW x0,320(x0) and wait at most eight cycles for the first store.
   if_parcel       = 64'h0000_0013_1400_2023;
   if_parcel_pc    = PC_INIT;
-  if_parcel_valid = 3;
+  if_parcel_valid = '1;
   tick();
   if_parcel_valid = '0;
   for (integer cycle = 0; cycle < 8 && dmem_req === 1'b0; cycle = cycle + 1) begin

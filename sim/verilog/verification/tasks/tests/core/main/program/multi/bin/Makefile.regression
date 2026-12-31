@@ -97,4 +97,7 @@ $(CASES):
 	@$(MAKE) --no-print-directory -f Makefile.include $(if $(filter sources,$(MAKECMDGOALS)),sources,run) \
 	  LEVEL=$(LEVEL) SIM=$(SIM) XLEN=$(patsubst rv%,%,$(firstword $(subst @, ,$@))) \
 	  $(call case_args,$(lastword $(subst @, ,$@))) LOG="$(REGRESSION_LOG_DIR)/$@.log"
+.PHONY: check-pipeline
+check-pipeline:
+	@$(MAKE) --no-print-directory -f Makefile.include check-pipeline LEVEL=core SIM=$(SIM) XLEN=$(XLEN)
 endif

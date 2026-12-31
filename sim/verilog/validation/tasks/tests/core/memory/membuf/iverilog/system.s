@@ -42,9 +42,9 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../../../rtl/verilog/pkg/core/peripheral_biu_verilog_pkg.sv
-../../../../../../../../../rtl/verilog/pkg/core/pu_riscv_verilog_pkg.sv
-../../../../../../../../../rtl/verilog/memory/pu_riscv_ram_queue.sv
-../../../../../../../../../rtl/verilog/core/memory/pu_riscv_membuf.sv
+../../../../../../../../../model/verilog/pkg/core/peripheral_biu_verilog_pkg.sv
+../../../../../../../../../model/verilog/pkg/core/pu_riscv_verilog_pkg.sv
+../../../../../../../../../model/verilog/memory/pu_riscv_ram_queue.sv
+../../../../../../../../../model/verilog/core/memory/pu_riscv_membuf.sv
 +incdir+../../../../../../../../../validation/tasks/library/core/memory
 ../../../../../../../../../validation/tasks/application/core/memory/pu_riscv_membuf_unit_testbench.sv

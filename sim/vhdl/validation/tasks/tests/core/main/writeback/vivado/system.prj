@@ -42,8 +42,8 @@
 //                                                                               //
 ///////////////////////////////////////////////////////////////////////////////////
 
-vhdl2008 work ../../../../../../../../../rtl/vhdl/pkg/core/vhdl_pkg.vhd
-vhdl2008 work ../../../../../../../../../rtl/vhdl/pkg/core/peripheral_biu_vhdl_pkg.vhd
-vhdl2008 work ../../../../../../../../../rtl/vhdl/pkg/core/pu_riscv_vhdl_pkg.vhd
-vhdl2008 work ../../../../../../../../../rtl/vhdl/core/main/pu_riscv_writeback.vhd
+vhdl2008 work ../../../../../../../../../model/vhdl/pkg/core/vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../../../model/vhdl/pkg/core/peripheral_biu_vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../../../model/vhdl/pkg/core/pu_riscv_vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../../../model/vhdl/core/main/pu_riscv_writeback.vhd
 sv work ../../../../../../../../../validation/tasks/application/core/main/pu_riscv_writeback_unit_testbench.sv -i ../../../../../../../../../validation/tasks/library/core/main

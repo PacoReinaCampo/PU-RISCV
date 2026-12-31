@@ -325,7 +325,7 @@ module pu_riscv_biu_unit_testbench #(
   // Install the typed interface before UVM constructs the agent.
   initial begin : p_configure_test
     u_unit.unit_name    = "biu";
-    u_unit.target_count = 25;
+    u_unit.target_count = (XLEN == 32) ? 33 : 33;
     uvm_config_db#(virtual pu_riscv_biu_unit_if)::set(null, "uvm_test_top.environment.agent", "unit_vif", u_unit);
     run_test("pu_riscv_biu_unit_test");
   end

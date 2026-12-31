@@ -94,12 +94,10 @@ architecture rtl of pu_riscv_rf is
   signal dout2      : std_logic_matrix_t(RDPORTS - 1 downto 0)(XLEN - 1 downto 0);
 
 begin
-  -- ////////////////////////////////////////////////////////////--
-
   ------------------------------------------------------------------------------
   -- Body
   ------------------------------------------------------------------------------
-  -- Register both source addresses synchronously and enforce the x0 read rule.
+  -- Capture both operands and their x0 qualifiers on the same rising edge.
   gen_read_ports : for i in 0 to RDPORTS - 1 generate
     -- per Altera's recommendations. Prevents bypass logic
     p_read_source_a : process (clk)
@@ -127,7 +125,7 @@ begin
       end if;
     end process p_read_source_b;
 
-    -- got data from RAM, now handle X0
+    -- Match the zero register qualifier to the registered read data.
     p_detect_zero_source_a : process (clk)
     begin
       if (rising_edge(clk)) then
@@ -147,22 +145,35 @@ begin
     rf_srcv2(i) <= (others => '0') when src2_is_x0(i) = '1' else dout2(i);
   end generate gen_read_ports;
 
-  -- TO-DO: For the Debug Unit ... mux with port0
+  -- Debug reads bypass the synchronous operand ports and also return zero for x0.
   du_dati_rf <= rf(to_integer(unsigned(du_addr(AR_BITS - 1 downto 0))))
                 when (reduce_or(du_addr(AR_BITS - 1 downto 0)) = '1') else (others => '0');
 
-  -- Writes are synchronous
-  p_write_registers : process (clk)
+  -- Give each register a single owner and decode all write enables explicitly.
+  -- Debug writes take precedence. Higher port indices win coincident writes.
+  gen_registers : for word_index in 0 to 2 ** AR_BITS - 1 generate
+    -- Fixed address decoding prevents inference of a multi-write block RAM.
+    constant WORD_ADDRESS : std_logic_vector(AR_BITS - 1 downto 0) := std_logic_vector(to_unsigned(word_index, AR_BITS));
+
   begin
-    for i in 0 to WRPORTS - 1 loop
-      if (rising_edge(clk)) then
-        if (du_we_rf = '1') then
-          rf(to_integer(unsigned(du_addr(AR_BITS - 1 downto 0)))) <= du_dato;
-        elsif (rf_we(i) = '1') then
-          rf(to_integer(unsigned(rf_dst(i)))) <= rf_dstv(i);
+    -- Apply both retirements at the same clock edge.
+    p_write_register : process (clk)
+    begin
+      if rising_edge(clk) then
+        if du_we_rf = '1' then
+          if du_addr(AR_BITS - 1 downto 0) = WORD_ADDRESS then
+            rf(word_index) <= du_dato;
+          end if;
+        else
+          for port_index in 0 to WRPORTS - 1 loop
+            if rf_we(port_index) = '1' and rf_dst(port_index) = WORD_ADDRESS then
+              rf(word_index) <= rf_dstv(port_index);
+            end if;
+          end loop;
         end if;
       end if;
-    end loop;
-  end process p_write_registers;
+    end process p_write_register;
+
+  end generate gen_registers;
 
 end rtl;

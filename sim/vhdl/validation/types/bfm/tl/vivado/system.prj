@@ -42,13 +42,13 @@
 //                                                                               //
 ///////////////////////////////////////////////////////////////////////////////////
 
-vhdl2008 work ../../../../../../../rtl/vhdl/pkg/core/vhdl_pkg.vhd
-vhdl2008 work ../../../../../../../rtl/vhdl/pkg/core/peripheral_biu_vhdl_pkg.vhd
-vhdl2008 work ../../../../../../../rtl/vhdl/pkg/core/pu_riscv_vhdl_pkg.vhd
-vhdl2008 work ../../../../../../../rtl/vhdl/pkg/module/peripheral_tl_vhdl_pkg.vhd
-vhdl2008 work ../../../../../../../rtl/vhdl/module/tl/pu_riscv_biu2tl.vhd
-vhdl2008 work ../../../../../../../rtl/vhdl/bfm/tl/peripheral_bfm_slave_generic_tl.vhd
-vhdl2008 work ../../../../../../../rtl/vhdl/bfm/tl/peripheral_bfm_slave_tl.vhd
+vhdl2008 work ../../../../../../../model/vhdl/pkg/core/vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../model/vhdl/pkg/core/peripheral_biu_vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../model/vhdl/pkg/core/pu_riscv_vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../model/vhdl/pkg/module/peripheral_tl_vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../model/vhdl/module/tl/pu_riscv_biu2tl.vhd
+vhdl2008 work ../../../../../../../model/vhdl/bfm/tl/peripheral_bfm_slave_generic_tl.vhd
+vhdl2008 work ../../../../../../../model/vhdl/bfm/tl/peripheral_bfm_slave_tl.vhd
 vhdl2008 work ../../../../../../../validation/types/library/bfm/tl/pu_riscv_bfm_pkg.vhd
 vhdl2008 work ../../../../../../../validation/types/library/bfm/tl/peripheral_model_pkg.vhd
 vhdl2008 work ../../../../../../../validation/types/application/bfm/tl/peripheral_testbench.vhd

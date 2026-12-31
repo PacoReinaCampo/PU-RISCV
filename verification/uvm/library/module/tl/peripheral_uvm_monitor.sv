@@ -82,18 +82,26 @@ class peripheral_uvm_monitor extends uvm_monitor;
       if (vif.rst_ni !== 1'b1) begin
         `uvm_fatal("RESET", "Unexpected reset during program execution")
       end
-      if ($isunknown({vif.valid_i, vif.done_i})) begin
+      if ($isunknown({vif.valid_i, vif.valid2_i, vif.done_i})) begin
         `uvm_fatal("CONTROL", "Unknown event qualifier")
       end
+      if (vif.valid2_i && !vif.valid_i) begin
+        `uvm_fatal("PAIR", "Younger event without a primary retirement")
+      end
+      // Publish a distinct factory object for each accepted slot. Only the
+      // final item of the clock may signal host completion to subscribers.
       if (vif.valid_i || vif.done_i) begin
-        sample_item        = peripheral_uvm_sequence_item::type_id::create("sample_item");
-        sample_item.cycle  = cycle;
-        sample_item.valid  = vif.valid_i;
-        sample_item.pc     = vif.pc_i;
-        sample_item.instr  = vif.instr_i;
-        sample_item.done   = vif.done_i;
-        sample_item.status = vif.status_i;
-        observed.write(sample_item);
+        for (int lane = 0; lane < (vif.valid2_i ? 2 : 1); lane++) begin
+          sample_item           = peripheral_uvm_sequence_item::type_id::create("sample_item");
+          sample_item.cycle     = cycle;
+          sample_item.secondary = lane == 1;
+          sample_item.valid     = lane == 1 ? vif.valid2_i : vif.valid_i;
+          sample_item.pc        = lane == 1 ? vif.pc2_i : vif.pc_i;
+          sample_item.instr     = lane == 1 ? vif.instr2_i : vif.instr_i;
+          sample_item.done      = vif.done_i && (lane == 1 || !vif.valid2_i);
+          sample_item.status    = vif.status_i;
+          observed.write(sample_item);
+        end
       end
     end
   endtask

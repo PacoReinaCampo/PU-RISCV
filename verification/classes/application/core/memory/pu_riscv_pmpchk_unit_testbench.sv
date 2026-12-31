@@ -130,7 +130,7 @@ module pu_riscv_pmpchk_unit_testbench #(
 
   // Start one bounded scenario for the selected component.
   initial begin : p_run_scenario
-    environment = new(XLEN, 8, 8);
+    environment = new(XLEN, 20, 20);
     if (environment == null) begin
       $fatal(1, "* FAILED: pmpchk environment unavailable");
     end

@@ -9,7 +9,7 @@ SHELL := /bin/bash
 .ONESHELL:
 XLEN ?= 32
 SIM ?= ghdl
-RTL := $(ROOT_DIR)/rtl/vhdl
+RTL := $(ROOT_DIR)/model/vhdl
 LOCAL_METHOD := $(ROOT_DIR)/validation/types
 APPLICATION := $(LOCAL_METHOD)/application/bridge
 SUPPORT := $(LOCAL_METHOD)/library/bridge

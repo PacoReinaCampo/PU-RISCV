@@ -103,73 +103,7 @@ module pu_riscv_pmachk #(
     endcase
   endfunction
 
-  // Lower and Upper bounds for NA4/NAPOT
-  function automatic [PLEN-1:2] napot_lb;
-    input na4;  // special case na4
-    input [PLEN-1:2] pmaddr;
-
-    // Local index for the current search.
-    integer            n;
-    integer            i;
-    bit                true;
-    logic   [PLEN-1:2] mask;
-
-    // find 'n' boundary = 2^(n+2) bytes
-    n = 0;
-    if (!na4) begin
-      true = 1'b1;
-      for (i = 0; i < $bits(pmaddr); i = i + 1) begin
-        if (true) begin
-          if (pmaddr[i+2]) begin
-            n = n + 1;
-          end else begin
-            true = 1'b0;
-          end
-        end
-      end
-      n = n + 1;
-    end
-
-    // create mask
-    mask = {$bits(mask) {1'b1}} << n;
-
-    // lower bound address
-    napot_lb = pmaddr & mask;
-  endfunction
-
-  // Derive the upper bound of a naturally aligned power-of-two region.
-  function automatic [PLEN-1:2] napot_ub;
-    input na4;  // special case na4
-    input [PLEN-1:2] pmaddr;
-
-    // Local index for the current search.
-    integer            n;
-    integer            i;
-    bit                true;
-    logic   [PLEN-1:2] mask;
-
-    // find 'n' boundary = 2^(n+2) bytes
-    n = 0;
-    if (!na4) begin
-      true = 1'b1;
-      for (i = 0; i < $bits(pmaddr); i = i + 1) begin
-        if (true) begin
-          if (pmaddr[i+2]) begin
-            n = n + 1;
-          end else begin
-            true = 1'b0;
-          end
-        end
-      end
-      n = n + 1;
-    end
-
-    // Use the last covered word. An exclusive bound cannot represent 2**PLEN.
-    mask     = {$bits(mask) {1'b1}} << n;
-    napot_ub = pmaddr | ~mask;
-  endfunction
-
-  // Are ALL bytes of 'access' in PMA range?
+  // Require the full word range to fit inside the selected PMA region.
   function automatic match_all;
     // Lower bound and region configuration.
     input [PLEN-1:2] access_lb;
@@ -180,7 +114,7 @@ module pu_riscv_pmachk #(
     match_all = (access_lb >= pma_lb) && (access_ub <= pma_ub) ? 1'b1 : 1'b0;
   endfunction
 
-  // get highest priority (==lowest number) PMP that matches
+  // A lower region index wins if multiple PMA entries cover the transfer.
   function automatic integer highest_priority_match;
     // Mask or input selected for reduction.
     input [PMA_CNT-1:0] m;
@@ -257,6 +191,7 @@ module pu_riscv_pmachk #(
 
       // Convert TOR to an inclusive endpoint and preserve its exclusive
       // start after a naturally aligned region. An empty interval cannot match.
+      // Incrementing the encoded address flips exactly the variable NAPOT bits.
       wire [PLEN-1:2] region_address = pma_adr_i[i][PLEN-3:0];
       wire [PLEN-1:2] previous_address = pma_adr_i[PREVIOUS_REGION][PLEN-3:0];
       wire [     1:0] previous_mode = pmacfg[PREVIOUS_REGION][1:0];
@@ -270,10 +205,10 @@ module pu_riscv_pmachk #(
             pma_lb[i] = (i == 0) ? '0 : after_natural ? pma_ub[PREVIOUS_REGION] + 1'b1 : previous_address;
           end
           NA4: begin
-            pma_lb[i] = region_address;
+            pma_lb[i] = region_address;  // A single naturally aligned word.
           end
           NAPOT: begin
-            pma_lb[i] = napot_lb(1'b0, region_address);
+            pma_lb[i] = region_address & (region_address + 1'b1);
           end
           default: begin
             pma_lb[i] = '0;
@@ -288,10 +223,10 @@ module pu_riscv_pmachk #(
             pma_ub[i] = region_address - 1'b1;
           end
           NA4: begin
-            pma_ub[i] = region_address;
+            pma_ub[i] = region_address;  // NA4 has the same lower and upper word.
           end
           NAPOT: begin
-            pma_ub[i] = napot_ub(1'b0, region_address);
+            pma_ub[i] = region_address | (region_address + 1'b1);  // Include all variable bits.
           end
           default: begin
             pma_ub[i] = '0;

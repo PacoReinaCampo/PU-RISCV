@@ -57,6 +57,7 @@ package pu_riscv_pfpu64_addsub_pkg is
     lhs      : fp_parts_t;
     rhs      : fp_parts_t;
     addend   : fp_parts_t;
+    full_product : unsigned(105 downto 0);
     product  : boolean;
     fused    : boolean;
     polarity : std_logic;
@@ -76,6 +77,7 @@ package body pu_riscv_pfpu64_addsub_pkg is
     lhs      : fp_parts_t;
     rhs      : fp_parts_t;
     addend   : fp_parts_t;
+    full_product : unsigned(105 downto 0);
     product  : boolean;
     fused    : boolean;
     polarity : std_logic;
@@ -93,9 +95,8 @@ package body pu_riscv_pfpu64_addsub_pkg is
     -- Body
     ----------------------------------------------------------------------------
     if product then
-      -- Retain the product carry when synthesis lowers this unsigned
-      -- multiplication to a signed resize with a dedicated sign bit.
-      magnitude := shift_left(resize(('0' & lhs.mantissa) * rhs.mantissa, 128), 20);
+      -- The registered product retains every low bit through cancellation.
+      magnitude := shift_left(resize(full_product, 128), 20);
       exponent  := lhs.exponent + rhs.exponent;
       if not fused then
         return fp_pending(magnitude, exponent, polarity);

@@ -1,7 +1,7 @@
-vhdl2008 work ../../../../../../../../rtl/vhdl/pkg/core/vhdl_pkg.vhd
-vhdl2008 work ../../../../../../../../rtl/vhdl/pkg/core/peripheral_biu_vhdl_pkg.vhd
-vhdl2008 work ../../../../../../../../rtl/vhdl/pkg/core/pu_riscv_vhdl_pkg.vhd
-vhdl2008 work ../../../../../../../../rtl/vhdl/pkg/module/peripheral_axi4_vhdl_pkg.vhd
-vhdl2008 work ../../../../../../../../rtl/vhdl/module/axi4/pu_riscv_biu2axi4.vhd
+vhdl2008 work ../../../../../../../../model/vhdl/pkg/core/vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../../model/vhdl/pkg/core/peripheral_biu_vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../../model/vhdl/pkg/core/pu_riscv_vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../../model/vhdl/pkg/module/peripheral_axi4_vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../../model/vhdl/module/axi4/pu_riscv_biu2axi4.vhd
 sv work ../../../../../../../../validation/tasks/library/bfm/axi4/pu_riscv_memory_model_axi4.sv
 sv work ../../../../../../../../validation/tasks/application/bfm/axi4/peripheral_testbench.sv -i ../../../../../../../../validation/tasks/library/bfm/axi4

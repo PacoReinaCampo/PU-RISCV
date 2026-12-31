@@ -55,8 +55,10 @@ endtask
 // Initialize the interface, release reset and exercise the selected scenarios.
 task automatic run_scenarios;
   // Track the single expected boot store and its delayed AHB data phase.
-  logic store_seen;
-  logic data_pending;
+  logic   store_seen;
+  logic   data_pending;
+  // Bound progress even when a grant is withheld.
+  integer wait_cycles;
   samples      = 0;
   hreset_n     = '0;
   hclk         = '0;
@@ -118,6 +120,15 @@ task automatic run_scenarios;
   check_value(dbg_bp, 0);
   check_value(dbg_dato, 0);
 
+  // Stretch the address phase, including the native AHB bridge in VHDL.
+  ibiu_stb_ack = 1'b0;
+  repeat (2) begin
+    tick();
+    check_value(ibiu_adri, PC_INIT);
+    check_value({ibiu_stb, ibiu_we, ibiu_size, ibiu_type, ibiu_lock, ibiu_prot, dbiu_stb},
+                (XLEN == 64) ? 13'b1_0_011_100_0_110_0 : 13'b1_0_010_110_0_110_0);
+  end
+
   // Accept the request and withhold the response to check for duplicate reads.
   ibiu_stb_ack = 1'b1;
   tick();
@@ -129,19 +140,40 @@ task automatic run_scenarios;
   check_value(dbiu_stb, 0);
 
   // Fill one instruction line with SW x0,320(x0) followed by NOPs.
+  wait_cycles  = 0;
   store_seen   = 1'b0;
   data_pending = 1'b0;
   ibiu_stb_ack = 1'b1;
   dbiu_stb_ack = 1'b1;
   ibiu_ack     = 1'b1;
-  for (integer beat = 0; beat < ICACHE_BLOCK_SIZE / (XLEN / 8); beat = beat + 1) begin
-    ibiu_adro = PC_INIT + beat * (XLEN / 8);
-    ibiu_q    = beat == 0 ? XLEN'(64'h0000_0013_1400_2023) : XLEN'(64'h0000_0013_0000_0013);
+  // The number of line beats depends on XLEN, but the store crosses the same
+  // pipeline. Require the store within one depth and reject late duplicates
+  // during a second depth, without inventing any extra instruction beats.
+  for (int beat = 0; beat < ICACHE_BLOCK_SIZE / (XLEN / 8) + 24; beat++) begin
+    if (beat < ICACHE_BLOCK_SIZE / (XLEN / 8)) begin
+      ibiu_adro = PC_INIT + beat * (XLEN / 8);
+      ibiu_q    = beat == 0 ? XLEN'(64'h0000_0013_1400_2023) : XLEN'(64'h0000_0013_0000_0013);
+    end else begin
+      ibiu_ack     = 1'b0;
+      ibiu_stb_ack = 1'b0;
+    end
     tick();
     if ((^dbiu_stb) === 1'bx) begin
       $fatal(1, "Unknown data transfer during boot");
     end
-    if (dbiu_stb) begin
+    // Delay the first write acceptance by two cycles, keeping instruction
+    // responses independent of the stretched data address phase.
+    if (wait_cycles != 0 && wait_cycles < 3 && !dbiu_stb) begin
+      $fatal(1, "* FAILED: store vanished before the BIU accepted it");
+    end
+    if (dbiu_stb && wait_cycles < 2) begin
+      dbiu_stb_ack = 1'b0;
+      wait_cycles  = wait_cycles + 1;
+      check_value(dbiu_adri, 16'h140);
+      check_value({dbiu_we, dbiu_size, dbiu_type, dbiu_prot, dbiu_lock}, 11'b1_010_000_011_0);
+    end else if (dbiu_stb) begin
+      dbiu_stb_ack = 1'b1;
+      wait_cycles  = 3;
       if (store_seen) begin
         $fatal(1, "Duplicate boot store");
       end
@@ -158,15 +190,26 @@ task automatic run_scenarios;
     if (data_pending) begin
       check_value(dbiu_d, 0);
     end
-    data_pending = dbiu_stb;
+    data_pending = dbiu_stb && dbiu_stb_ack;
 `else
-    if (dbiu_stb) begin
+    if (dbiu_stb && dbiu_stb_ack) begin
       check_value(dbiu_d, 0);
     end
 `endif
+`ifndef PU_RISCV_VHDL
+    // Accept native write data and complete the request one cycle later.
+    dbiu_ack   = dbiu_d_ack;
+    dbiu_d_ack = dbiu_stb && dbiu_stb_ack;
+    if (dbiu_stb) begin
+      dbiu_adro = dbiu_adri;
+    end
+`endif
+    if (beat + 1 == ICACHE_BLOCK_SIZE / (XLEN / 8) + 12 && (!store_seen || data_pending)) begin
+      $fatal(1, "Boot store did not complete its data phase");
+    end
   end
-  if (!store_seen || data_pending) begin
-    $fatal(1, "Boot store did not complete its data phase");
+  if (dbiu_stb !== 1'b0 || dbiu_d_ack !== 1'b0 || dbiu_ack !== 1'b0) begin
+    $fatal(1, "* FAILED: incomplete BIU write response");
   end
   ibiu_ack = 1'b0;
 endtask

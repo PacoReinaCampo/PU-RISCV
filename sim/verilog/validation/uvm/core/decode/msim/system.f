@@ -45,8 +45,8 @@
 +define+UVM_NO_DPI
 +incdir+../../../../../../../validation/uvm/library/core/decode
 +incdir+../../../../../../../validation/uvm/src
-../../../../../../../rtl/verilog/pkg/core/peripheral_biu_verilog_pkg.sv
-../../../../../../../rtl/verilog/pkg/core/pu_riscv_verilog_pkg.sv
-../../../../../../../rtl/verilog/core/decode/pu_riscv_id.sv
+../../../../../../../model/verilog/pkg/core/peripheral_biu_verilog_pkg.sv
+../../../../../../../model/verilog/pkg/core/pu_riscv_verilog_pkg.sv
+../../../../../../../model/verilog/core/decode/pu_riscv_id.sv
 ../../../../../../../validation/uvm/library/core/decode/pu_riscv_id_unit_uvm.sv
 ../../../../../../../validation/uvm/application/core/decode/pu_riscv_id_unit_testbench.sv

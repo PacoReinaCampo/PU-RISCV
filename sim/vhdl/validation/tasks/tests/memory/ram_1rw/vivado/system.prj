@@ -42,7 +42,7 @@
 //                                                                               //
 ///////////////////////////////////////////////////////////////////////////////////
 
-vhdl2008 work ../../../../../../../../rtl/vhdl/pkg/core/vhdl_pkg.vhd
-vhdl2008 work ../../../../../../../../rtl/vhdl/memory/pu_riscv_ram_1rw_generic.vhd
-vhdl2008 work ../../../../../../../../rtl/vhdl/memory/pu_riscv_ram_1rw.vhd
+vhdl2008 work ../../../../../../../../model/vhdl/pkg/core/vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../../model/vhdl/memory/pu_riscv_ram_1rw_generic.vhd
+vhdl2008 work ../../../../../../../../model/vhdl/memory/pu_riscv_ram_1rw.vhd
 sv work ../../../../../../../../validation/tasks/application/memory/pu_riscv_ram_1rw_testbench.sv -i ../../../../../../../../validation/tasks/library/memory

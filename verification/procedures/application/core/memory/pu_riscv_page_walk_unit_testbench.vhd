@@ -482,7 +482,67 @@ begin
     respond(root_pte, X"00000000", '1');
     expect_result(ACCESS_ERROR, X"00000000");
 
-    assert samples = 24 report "Incomplete page_walk sequence" severity failure;
+    -- A replacement request must wait until the cancelled read drains. The
+    -- discarded response alternates between a bus error and a successful PTE.
+    for path in 0 to 1 loop
+      start_walk(path, "01", "00000", '0');
+      accept_walk;
+      check_read(root_pte);
+      grant         <= '1';
+      tick;
+      grant         <= '0';
+      clear         <= '1';
+      tick;
+      clear         <= '0';
+      original      := widen(X"41234A18") & "0101" & '0' & widen(X"76543210");
+      payload       <= original;
+      request(path) <= '1';
+      tick;
+      request       <= "00";
+      payload       <= (others => '0');
+      for delay_cycle in 1 to 3 loop
+        assert valid = "00" and fault = "00" and access_fault = "00" and read_request = "00"
+          report "Replacement read escaped before cancelled response" severity failure;
+        tick;
+      end loop;
+      if path = 0 then
+        bus_error <= '1';
+      else
+        pte  <= widen(X"20000049");
+        done <= '1';
+      end if;
+      tick;
+      bus_error <= '0';
+      done      <= '0';
+      pte       <= (others => '0');
+      check_read(root_pte);
+      respond(root_pte, X"00000000", '0');
+      expect_result(PAGE_FAULT, X"00000000");
+    end loop;
+    -- Traverse every level of an executable mapping. On a hit the page offset
+    -- must belong to the new fetch, not the payload retained by the walker.
+    start_walk(1, "01", "00000", '0');
+    accept_walk;
+    respond(root_pte, X"00000801", '0');
+    if XLEN = 32 then
+      respond(X"000028D0", X"08D15849", '0');
+    else
+      respond(X"00002048", X"00000C01", '0');
+      respond(X"000031A0", X"08D15849", '0');
+    end if;
+    expect_result(TRANSLATED, X"23456567");
+    original   := widen(X"41234FFC") & "0010" & '0' & widen(X"76543210");
+    payload    <= original;
+    request(1) <= '1';
+    expect_result(TRANSLATED, X"23456FFC");
+
+    -- Flush the cached permission, then reject a replacement non-executable leaf.
+    start_walk(1, "01", "00000", '0');
+    accept_walk;
+    respond(root_pte, X"20000043", '0');
+    expect_result(PAGE_FAULT, X"00000000");
+
+    assert samples = 29 report "Incomplete page_walk sequence" severity failure;
     report "PROCEDURES page_walk XLEN=" & positive'image(XLEN) & " checks=" & natural'image(samples);
     report "* PASSED 1";
     std.env.finish;

@@ -353,6 +353,11 @@ begin
       --------------------------------------------------------------------------
       -- Variables
       --------------------------------------------------------------------------
+      -- The refill length depends on XLEN, the scalar pipeline depth does not.
+      constant LINE_BEATS     : positive := ICACHE_BLOCK_SIZE / (XLEN / 8);
+      constant PIPELINE_DEPTH : positive := 12;
+      constant STORE_DEADLINE : positive := LINE_BEATS + PIPELINE_DEPTH;
+
       -- A single instruction may produce exactly one data transfer.
       variable store_seen   : boolean := false;
       variable data_pending : boolean := false;
@@ -418,6 +423,17 @@ begin
       monitor(dbg_dato, observed, count);
 
       -- Accept the request and withhold the response to check for duplicate reads.
+      -- A delayed address grant must hold NONSEQ and every fetch attribute.
+      ibiu_stb_ack <= '0';
+      for delay_cycle in 1 to 3 loop
+        tick;
+        assert ibiu_stb = '1' and ibiu_adri = PC_INIT(PLEN - 1 downto 0) and ibiu_we = '0' and
+               ibiu_lock = '0' and ibiu_prot = "110" and dbiu_stb = '0'
+          report "Instruction request changed under backpressure" severity failure;
+        assert (XLEN = 64 and ibiu_size = "011" and ibiu_type = "100") or
+               (XLEN = 32 and ibiu_size = "010" and ibiu_type = "110")
+          report "Instruction burst changed before acceptance" severity failure;
+      end loop;
       ibiu_stb_ack <= '1';
       tick;
       monitor(ibiu_stb, observed, count);
@@ -431,12 +447,19 @@ begin
       ibiu_stb_ack <= '1';
       dbiu_stb_ack <= '1';
       ibiu_ack     <= '1';
-      for beat in 0 to 64 / (XLEN / 8) - 1 loop
-        ibiu_adro <= std_logic_vector(resize(unsigned(PC_INIT), PLEN) + beat * (XLEN / 8));
-        if beat = 0 then
-          ibiu_q <= std_logic_vector(resize(unsigned'(x"0000001310002023"), XLEN));
+      -- Observe another pipeline traversal for duplicates after the first deadline.
+      for beat in 0 to STORE_DEADLINE + PIPELINE_DEPTH - 1 loop
+        if beat < LINE_BEATS then
+          ibiu_adro <= std_logic_vector(resize(unsigned(PC_INIT), PLEN) + beat * (XLEN / 8));
+          if beat = 0 then
+            ibiu_q <= std_logic_vector(resize(unsigned'(x"0000001310002023"), XLEN));
+          else
+            ibiu_q <= std_logic_vector(resize(unsigned'(x"0000001300000013"), XLEN));
+          end if;
         else
-          ibiu_q <= std_logic_vector(resize(unsigned'(x"0000001300000013"), XLEN));
+          -- End the line exactly once. Keep checking for a late or duplicate store.
+          ibiu_ack     <= '0';
+          ibiu_stb_ack <= '0';
         end if;
         tick;
         -- AHB write data follows its address. Native BIU presents both together.
@@ -444,6 +467,7 @@ begin
         if dbiu_stb = '1' then
           assert not store_seen report "Duplicate SW transaction" severity failure;
           store_seen := true;
+          report "SW request cycle " & natural'image(beat + 1);
           monitor(dbiu_adri, observed, count);
           monitor(dbiu_we, observed, count);
           monitor(dbiu_size, observed, count);
@@ -455,9 +479,20 @@ begin
           monitor(dbiu_d, observed, count);
         end if;
         data_pending := RTL_VHDL and dbiu_stb = '1';
+        if not RTL_VHDL then
+          -- Accept the native data beat and complete it on the following cycle.
+          dbiu_d_ack <= dbiu_stb;
+          dbiu_ack   <= dbiu_d_ack;
+          if dbiu_stb = '1' then
+            dbiu_adro <= dbiu_adri;
+          end if;
+        end if;
+        if beat = STORE_DEADLINE - 1 then
+          assert store_seen and not data_pending report "Missing SW transaction" severity failure;
+          assert dbiu_stb = '0' and dbiu_d_ack = '0' and dbiu_ack = '0'
+            report "Unfinished SW transaction" severity failure;
+        end if;
       end loop;
-      assert store_seen and not data_pending report "Missing SW transaction" severity failure;
-      ibiu_ack <= '0';
     end procedure exercise;
 
   ------------------------------------------------------------------------------

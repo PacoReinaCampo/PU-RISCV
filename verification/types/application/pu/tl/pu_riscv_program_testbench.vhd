@@ -325,6 +325,44 @@ begin
 
     type registers_t is array (0 to 31) of unsigned(XLEN - 1 downto 0);
 
+    -- Distinguish an exact successor from a branch with unknown input data.
+
+    type successor_t is (UNPREDICTED, FALL_THROUGH, DIRECT_JUMP, INDIRECT_JUMP, TAKEN_BRANCH, UNTAKEN_BRANCH, EITHER_PATH);
+
+    -- Count only observed combinations of instructions at the commit boundary.
+
+    type pipeline_bin_t is (FLOW_CHECK, JUMP_CHECK, TAKEN_CHECK, UNTAKEN_CHECK, RECOVERY_CHECK, REDIRECT_CHECK, RVC_CHECK,
+      SPLIT_CHECK, PAGE_SPLIT_CHECK, RAW_CHECK, WAR_CHECK, WAW_CHECK, MUL_CHECK, DIVIDE_CHECK, ZERO_DIVISOR_CHECK,
+      DIV_USE_CHECK, DIV_INDEPENDENT_CHECK, STORE_CHECK, PARTIAL_STORE_CHECK, LOAD_CHECK, FENCED_LOAD_CHECK,
+      BARRIER_CHECK, TRAP_CHECK, RETURN_CHECK, SINGLE_CHECK, PAIR_CHECK, PAIR_SHORT_CHECK,
+      PAIR_WORD_CHECK, PAIR_WAR_CHECK, PAIR_RESULTS_CHECK);
+
+    -- Track the number of accepted observations in each coverage bin.
+
+    type pipeline_hits_t is array (pipeline_bin_t) of natural;
+
+    -- Zero denotes either an absent operand or the immutable zero register.
+
+    type operands_t is record
+      -- Retain the source and destination indices for the next dependency check.
+      source_a    : natural range 0 to 31;
+      source_b    : natural range 0 to 31;
+      destination : natural range 0 to 31;
+    end record operands_t;
+
+    -- Keep byte validity separate from values so unknown stores cannot seed a load.
+
+    type shadow_line_t is record
+      -- A tag disambiguates addresses which map to the same scoreboard slot.
+      tag     : unsigned(XLEN - 1 downto 3);
+      data    : unsigned(63 downto 0);
+      defined : std_logic_vector(7 downto 0);
+    end record shadow_line_t;
+
+    -- This bounded model stores only confirmed, naturally aligned RAM writes.
+
+    type shadow_memory_t is array (0 to 15) of shadow_line_t;
+
     -- A terminal event is legal only after instruction fetch and a checked store.
 
     type progress_t is (AWAIT_FETCH, RUNNING, COMPLETED);
@@ -342,17 +380,26 @@ begin
 
     -- Compare committed words to independently addressed program bytes.
     variable retired : natural := 0;
-    -- The writeback registers hold their values when the previous edge stalled.
-    variable stalled_at_capture : std_logic := '0';
-    -- An exception can leave one younger word ahead of the trap target.
-    variable redirect_window : natural range 0 to 2 := 0;
-    variable target_pc       : unsigned(XLEN - 1 downto 0);
-    variable sequential_pc   : unsigned(XLEN - 1 downto 0);
-    variable step_bytes      : natural range 2 to 4;
-    variable check_next      : boolean              := false;
+    -- State evolves on confirmed operations, independently of pipeline latency.
+    variable hits         : pipeline_hits_t := (others => 0);
+    variable previous     : operands_t      := (0, 0, 0);
+    variable successor    : successor_t     := UNPREDICTED;
+    variable predicted_pc : unsigned(XLEN - 1 downto 0);
+    variable trap_pending : boolean         := false;
+    -- Remember only the most recent state redirection.
+    variable redirect_seen : boolean := false;
+    variable target_pc     : unsigned(XLEN - 1 downto 0);
+    variable sequential_pc : unsigned(XLEN - 1 downto 0);
+    variable step_bytes    : natural range 2 to 4;
     -- Only x0 has an architectural value before a predicted write.
     variable registers : registers_t                   := (others => (others => '0'));
     variable known     : std_logic_vector(31 downto 0) := (0 => '1', others => '0');
+
+    -- Keep the committed data model independent of the simulated bus memory.
+    variable shadow          : shadow_memory_t               := (others => ((others => '0'), (others => '0'), (others => '0')));
+    variable fenced          : boolean                       := false;
+    variable last_division   : natural range 0 to 31         := 0;
+    variable division_source : std_logic_vector(31 downto 0) := (others => '0');
 
     ----------------------------------------------------------------------------
     -- Functions
@@ -554,6 +601,104 @@ begin
       return want;
     end function expected_c;
 
+    -- Divide unsigned magnitudes with one extra bit for the signed minimum.
+    function divide_value (
+      -- Width is selected by the caller before applying signed interpretation.
+      numerator   : unsigned;
+      denominator : unsigned;
+      signed_op   : boolean;
+      remainder_op : boolean
+    ) return unsigned is
+      -- The remainder has the dividend sign, even when the divisor is negative.
+      variable dividend_negative : boolean;
+      variable divisor_negative  : boolean;
+      variable dividend          : unsigned(numerator'length downto 0);
+      variable divisor           : unsigned(numerator'length downto 0);
+      variable magnitude         : unsigned(numerator'length downto 0);
+    begin
+      if denominator = 0 then
+        if remainder_op then
+          return numerator;
+        end if;
+        return unsigned'(numerator'range => '1');
+      end if;
+      dividend_negative := signed_op and numerator(numerator'high) = '1';
+      divisor_negative  := signed_op and denominator(denominator'high) = '1';
+      dividend          := resize(numerator, dividend'length);
+      divisor           := resize(denominator, divisor'length);
+      if dividend_negative then
+        dividend := unsigned(-resize(signed(numerator), dividend'length));
+      end if;
+      if divisor_negative then
+        divisor := unsigned(-resize(signed(denominator), divisor'length));
+      end if;
+      if remainder_op then
+        magnitude := dividend rem divisor;
+        if dividend_negative then
+          magnitude := unsigned(-signed(magnitude));
+        end if;
+      else
+        magnitude := dividend / divisor;
+        if dividend_negative /= divisor_negative then
+          magnitude := unsigned(-signed(magnitude));
+        end if;
+      end if;
+      -- Truncate modulo the selected width for the signed minimum divided by -1.
+      return resize(magnitude, numerator'length);
+    end function divide_value;
+
+    -- Model all four multiply signedness combinations before choosing either half.
+    function multiply_value (
+      -- Function bits distinguish low, signed high, mixed high and unsigned high.
+      operation : std_logic_vector(1 downto 0);
+      left_data : unsigned;
+      right_data : unsigned
+    ) return unsigned is
+      -- An extra sign bit keeps unsigned operands positive.
+      variable factor_a : signed(XLEN downto 0);
+      variable factor_b : signed(XLEN downto 0);
+      variable product  : signed(2 * XLEN + 1 downto 0);
+    begin
+      factor_a := signed(resize(left_data, XLEN + 1));
+      factor_b := signed(resize(right_data, XLEN + 1));
+      if operation = "01" or operation = "10" then
+        factor_a := resize(signed(left_data), XLEN + 1);
+      end if;
+      if operation = "01" then
+        factor_b := resize(signed(right_data), XLEN + 1);
+      end if;
+      product := factor_a * factor_b;
+      if operation = "00" then
+        return unsigned(product(XLEN - 1 downto 0));
+      end if;
+      return unsigned(product(2 * XLEN - 1 downto XLEN));
+    end function multiply_value;
+
+    -- Decode the operations allowed to retire as a pair independently of the DUT.
+    function simple_integer (
+      -- Shifts, multiply, divide, word and system operations must retire alone.
+      code : std_logic_vector(31 downto 0)
+    ) return boolean is
+    begin
+      if code(11 downto 7) = "00000" or code(14 downto 12) = "001" or code(14 downto 12) = "101" then
+        return false;
+      end if;
+      return code(6 downto 0) = "0010011" or
+             (code(6 downto 0) = "0110011" and (code(31 downto 25) = "0000000" or
+              (code(31 downto 25) = "0100000" and code(14 downto 12) = "000")));
+    end function simple_integer;
+
+    -- The high immediate bits of an I-type instruction are not an rs2 operand.
+    function reads_register (
+      -- Compare the destination with the encoded integer source registers.
+      code        : std_logic_vector(31 downto 0);
+      destination : std_logic_vector(4 downto 0)
+    ) return boolean is
+    begin
+      return code(19 downto 15) = destination or
+             (code(6 downto 0) = "0110011" and code(24 downto 20) = destination);
+    end function reads_register;
+
     ----------------------------------------------------------------------------
     -- Procedures
     ----------------------------------------------------------------------------
@@ -621,7 +766,9 @@ begin
       -- Architectural PC of the instruction being checked.
       constant CODE_PC : in unsigned;
       -- Decoded instruction as seen by the execution pipeline.
-      variable code : out std_logic_vector(31 downto 0)
+      variable code : out std_logic_vector(31 downto 0);
+      -- Preserve the fetched encoding before compressed instruction expansion.
+      variable raw_code : out std_logic_vector(31 downto 0)
     ) is
       --------------------------------------------------------------------------
       -- Variables
@@ -637,18 +784,290 @@ begin
       if half(1 downto 0) = "11" then
         map_fetch(CODE_PC + 2, physical);
         read_word(ram, physical, upper);
+        raw_code   := upper & half;
         code       := upper & half;
         step_bytes := 4;
       else
+        raw_code   := x"0000" & half;
         code       := expected_c(half);
         assert code /= x"FFFFFFFF" report "Reserved compressed instruction" severity failure;
         step_bytes := 2;
       end if;
     end procedure read_instruction;
 
+    -- Sample only after the observed event has passed its corresponding check.
+    procedure cover_pipeline (
+      -- Architectural event to record.
+      constant KIND : in pipeline_bin_t
+    ) is
+    begin
+      hits(KIND) := hits(KIND) + 1;
+    end procedure cover_pipeline;
+
+    -- Calculate the next PC from the instruction bytes and prior producers.
+    procedure predict_flow (
+      -- The sequential address already accounts for compressed instructions.
+      constant CODE       : in std_logic_vector(31 downto 0);
+      constant ADDRESS    : in unsigned;
+      constant NEXT_PC    : in unsigned;
+      constant LEFT_DATA  : in unsigned;
+      constant RIGHT_DATA : in unsigned;
+      constant LEFT_KNOWN : in boolean;
+      constant BOTH_KNOWN : in boolean;
+      -- A branch with incomplete source data permits only two successors.
+      variable path   : out successor_t;
+      variable target : out unsigned
+    ) is
+      -- Reassemble signed immediates independently of the RTL decoder.
+      variable jump_offset   : signed(20 downto 0);
+      variable branch_offset : signed(12 downto 0);
+      variable taken         : boolean;
+    begin
+      path   := FALL_THROUGH;
+      target := NEXT_PC;
+      case CODE(6 downto 0) is
+        when "1101111" | "1101101" =>
+          jump_offset := signed(std_logic_vector'(CODE(31) & CODE(19 downto 12) & CODE(20) & CODE(30 downto 21) & '0'));
+          target      := ADDRESS + unsigned(resize(jump_offset, XLEN));
+          path        := DIRECT_JUMP;
+        when "1100111" | "1100101" =>
+          if LEFT_KNOWN then
+            target    := LEFT_DATA + unsigned(resize(signed(CODE(31 downto 20)), XLEN));
+            target(0) := '0';
+            path      := INDIRECT_JUMP;
+          else
+            path := UNPREDICTED;
+          end if;
+        when "1100011" | "1100001" =>
+          branch_offset := signed(std_logic_vector'(CODE(31) & CODE(7) & CODE(30 downto 25) & CODE(11 downto 8) & '0'));
+          target        := ADDRESS + unsigned(resize(branch_offset, XLEN));
+          if BOTH_KNOWN then
+            case CODE(14 downto 12) is
+              when "000" => taken := LEFT_DATA = RIGHT_DATA;
+              when "001" => taken := LEFT_DATA /= RIGHT_DATA;
+              when "100" => taken := signed(LEFT_DATA) < signed(RIGHT_DATA);
+              when "101" => taken := signed(LEFT_DATA) >= signed(RIGHT_DATA);
+              when "110" => taken := LEFT_DATA < RIGHT_DATA;
+              when "111" => taken := LEFT_DATA >= RIGHT_DATA;
+              when others =>
+                assert false report "Reserved branch retired" severity failure;
+            end case;
+            if taken then
+              path := TAKEN_BRANCH;
+            else
+              target := NEXT_PC;
+              path   := UNTAKEN_BRANCH;
+            end if;
+          else
+            path := EITHER_PATH;
+          end if;
+        when "1110011" =>
+          -- Privilege returns transfer control through the saved exception PC.
+          if CODE = x"30200073" or CODE = x"10200073" or CODE = x"00200073" then
+            path := UNPREDICTED;
+          end if;
+        when others =>
+          null;
+      end case;
+    end procedure predict_flow;
+
+    -- A write with an unknown alias or a translation change drops stale predictions.
+    procedure invalidate_shadow is
+    begin
+      for slot in shadow'range loop
+        shadow(slot).defined := (others => '0');
+      end loop;
+      fenced := false;
+    end procedure invalidate_shadow;
+
+    -- Check little-endian load data against prior stores in architectural order.
+    procedure predict_memory (
+      -- Operands come from the independent register model before any writeback.
+      constant CODE       : in std_logic_vector(31 downto 0);
+      constant BASE_DATA  : in unsigned;
+      constant STORE_DATA : in unsigned;
+      constant BASE_KNOWN : in boolean;
+      constant DATA_KNOWN : in boolean;
+      constant SATP       : in std_logic_vector;
+      -- Only loads with every requested byte known produce a prediction.
+      variable value     : out unsigned;
+      variable available : out boolean
+    ) is
+      -- Each entry holds eight bytes regardless of the integer register width.
+      variable storing   : boolean;
+      variable offset    : signed(11 downto 0);
+      variable address   : unsigned(XLEN - 1 downto 0);
+      variable slot      : natural range 0 to 15;
+      variable lane      : natural range 0 to 7;
+      variable width     : natural range 1 to 8;
+      variable assembled : unsigned(63 downto 0);
+    begin
+      available := false;
+      storing   := CODE(5) = '1';
+      if not BASE_KNOWN or SATP /= std_logic_vector'(SATP'range => '0') then
+        if storing then
+          invalidate_shadow;
+        end if;
+        return;
+      end if;
+      if storing then
+        offset := signed(std_logic_vector'(CODE(31 downto 25) & CODE(11 downto 7)));
+      else
+        offset := signed(CODE(31 downto 20));
+      end if;
+      address := BASE_DATA + unsigned(resize(offset, XLEN));
+      width   := 2 ** to_integer(unsigned(CODE(13 downto 12)));
+      lane    := to_integer(address(2 downto 0));
+      slot    := to_integer(address(6 downto 3));
+      -- Ignore device accesses and addresses outside the configured program RAM.
+      if address < RESET_PC or address >= resize(RESET_PC, XLEN) + MEMORY_BYTES or
+         (address >= TOHOST and address < TOHOST + 128) or width > XLEN / 8 or lane mod width /= 0 then
+        if storing then
+          invalidate_shadow;
+        end if;
+        return;
+      end if;
+      if storing then
+        fenced := false;
+        if shadow(slot).tag /= address(XLEN - 1 downto 3) then
+          shadow(slot).defined := (others => '0');
+          shadow(slot).tag     := address(XLEN - 1 downto 3);
+        end if;
+        for pos in 0 to width - 1 loop
+          if DATA_KNOWN then
+            shadow(slot).data(8 * (lane + pos) + 7 downto 8 * (lane + pos)) := STORE_DATA(8 * pos + 7 downto 8 * pos);
+            shadow(slot).defined(lane + pos)                                := '1';
+          else
+            shadow(slot).defined(lane + pos) := '0';
+          end if;
+        end loop;
+        if DATA_KNOWN then
+          cover_pipeline(STORE_CHECK);
+          if width < XLEN / 8 then
+            cover_pipeline(PARTIAL_STORE_CHECK);
+          end if;
+        end if;
+      elsif shadow(slot).tag = address(XLEN - 1 downto 3) then
+        for pos in 0 to width - 1 loop
+          if shadow(slot).defined(lane + pos) /= '1' then
+            return;
+          end if;
+          assembled(8 * pos + 7 downto 8 * pos) := shadow(slot).data(8 * (lane + pos) + 7 downto 8 * (lane + pos));
+        end loop;
+        if CODE(14) = '1' then
+          value := resize(assembled(8 * width - 1 downto 0), XLEN);
+        else
+          value := unsigned(resize(signed(assembled(8 * width - 1 downto 0)), XLEN));
+        end if;
+        available := true;
+      end if;
+    end procedure predict_memory;
+
+    -- Model base integer producers, including sign extension after word operations.
+    procedure predict_integer (
+      -- Snapshot both sources before updating an overlapping destination.
+      constant CODE       : in std_logic_vector(31 downto 0);
+      constant LEFT_DATA  : in unsigned;
+      constant RIGHT_DATA : in unsigned;
+      -- Unsupported operations invalidate their destination in the predictor.
+      variable value     : out unsigned;
+      variable available : out boolean
+    ) is
+      -- Immediate shifts carry an encoding prefix in addition to the count.
+      variable immediate_op : boolean;
+      variable word_op      : boolean;
+      variable operand      : unsigned(XLEN - 1 downto 0);
+      variable result       : unsigned(XLEN - 1 downto 0);
+      variable amount       : natural range 0 to 63;
+    begin
+      available    := false;
+      immediate_op := CODE(5) = '0';
+      word_op      := CODE(3) = '1';
+      operand      := RIGHT_DATA;
+      if immediate_op then
+        operand := unsigned(resize(signed(CODE(31 downto 20)), XLEN));
+      end if;
+      if word_op and XLEN /= 64 then
+        return;
+      end if;
+      if not immediate_op and CODE(31 downto 25) = "0000001" then
+        if CODE(14) = '1' then
+          if word_op then
+            result := unsigned(resize(signed(divide_value(LEFT_DATA(31 downto 0), RIGHT_DATA(31 downto 0),
+                                                          CODE(12) = '0', CODE(13) = '1')), XLEN));
+          else
+            result := divide_value(LEFT_DATA, RIGHT_DATA, CODE(12) = '0', CODE(13) = '1');
+          end if;
+        elsif not word_op or CODE(13 downto 12) = "00" then
+          result := multiply_value(CODE(13 downto 12), LEFT_DATA, RIGHT_DATA);
+          if word_op then
+            result := unsigned(resize(signed(result(31 downto 0)), XLEN));
+          end if;
+        else
+          return;
+        end if;
+        value     := result;
+        available := true;
+        return;
+      end if;
+      if not immediate_op and CODE(31 downto 25) /= "0000000" then
+        if CODE(31 downto 25) /= "0100000" or (CODE(14 downto 12) /= "000" and CODE(14 downto 12) /= "101") then
+          return;
+        end if;
+      end if;
+      if word_op and CODE(14 downto 12) /= "000" and CODE(14 downto 12) /= "001" and CODE(14 downto 12) /= "101" then
+        return;
+      end if;
+      case CODE(14 downto 12) is
+        when "000" =>
+          if not immediate_op and CODE(30) = '1' then
+            result := LEFT_DATA - operand;
+          else
+            result := LEFT_DATA + operand;
+          end if;
+        when "010" => result := to_unsigned(boolean'pos(signed(LEFT_DATA) < signed(operand)), XLEN);
+        when "011" => result := to_unsigned(boolean'pos(LEFT_DATA < operand), XLEN);
+        when "100" => result := LEFT_DATA xor operand;
+        when "110" => result := LEFT_DATA or operand;
+        when "111" => result := LEFT_DATA and operand;
+        when "001" | "101" =>
+          -- Exclude bit-manipulation and other non-base shift encodings.
+          if immediate_op and (CODE(31) /= '0' or CODE(29 downto 26) /= "0000" or
+                               (CODE(14) = '0' and CODE(30) = '1') or
+                               ((word_op or XLEN = 32) and CODE(25) = '1')) then
+            return;
+          end if;
+          if word_op or XLEN = 32 then
+            amount := to_integer(operand(4 downto 0));
+          else
+            amount := to_integer(operand(5 downto 0));
+          end if;
+          if CODE(14) = '0' then
+            result := shift_left(LEFT_DATA, amount);
+          elsif CODE(30) = '1' then
+            if word_op then
+              result := unsigned(resize(shift_right(signed(LEFT_DATA(31 downto 0)), amount), XLEN));
+            else
+              result := unsigned(shift_right(signed(LEFT_DATA), amount));
+            end if;
+          elsif word_op then
+            result := resize(shift_right(LEFT_DATA(31 downto 0), amount), XLEN);
+          else
+            result := shift_right(LEFT_DATA, amount);
+          end if;
+        when others =>
+          return;
+      end case;
+      if word_op then
+        result := unsigned(resize(signed(result(31 downto 0)), XLEN));
+      end if;
+      value     := result;
+      available := true;
+    end procedure predict_integer;
+
     -- Compare each retired operation with the program stored in memory.
-    procedure check_writeback (
-      -- One unfiltered writeback observation from the passive probe.
+    procedure check_commit (
+      -- One scalar event from the passive commit probe.
       constant ITEM : in retirement_t
     ) is
       --------------------------------------------------------------------------
@@ -656,60 +1075,90 @@ begin
       --------------------------------------------------------------------------
       -- Decode operands and predict register writes at the active width.
       variable instruction : std_logic_vector(31 downto 0);
-      variable held        : std_logic;
+      variable raw_code    : std_logic_vector(31 downto 0);
       variable pc          : unsigned(XLEN - 1 downto 0);
       variable expected    : unsigned(XLEN - 1 downto 0);
-      variable predict     : boolean := false;
+      variable predict     : boolean    := false;
       variable writes      : boolean;
       variable rd          : natural;
       variable rs1         : natural;
       variable rs2         : natural;
+      variable operands    : operands_t := (0, 0, 0);
+      -- The divisor may also be the destination, so sample before updating it.
+      variable divisor_zero : boolean := false;
     begin
-      -- The current stall belongs to the next instruction in the memory stage.
-      held               := stalled_at_capture;
-      stalled_at_capture := ITEM.stall;
-      -- Trap entry can redirect the next fetch while the pipeline drains.
+      -- The sequence belongs to the pre-edge state, even during traps and idle cycles.
+      assert not is_x(ITEM.valid & ITEM.exception & ITEM.write_enable & ITEM.order_id)
+        report "Unknown commit qualifier or sequence" severity failure;
+      assert unsigned(ITEM.order_id) = to_unsigned(retired, ITEM.order_id'length)
+        report "Missing, duplicate or reordered commit" severity failure;
+      assert not (ITEM.valid = '1' and ITEM.exception = '1')
+        report "Trapping operation retired" severity failure;
+      assert ITEM.valid = '1' or ITEM.write_enable = '0'
+        report "Integer write outside a valid commit" severity failure;
+      -- Keep the state target through idle cycles, including interrupt entry.
+      assert not is_x(ITEM.redirect) report "Unknown redirect request" severity failure;
       if ITEM.redirect = '1' then
-        redirect_window := 2;
-        target_pc       := unsigned(ITEM.target(XLEN - 1 downto 0));
+        assert not is_x(ITEM.target) and ITEM.target(0) = '0'
+          report "Invalid recovery target" severity failure;
+        redirect_seen := true;
+        target_pc     := unsigned(ITEM.target(XLEN - 1 downto 0));
       end if;
-      if ITEM.exception = '1' then
-        check_next := false;
+      if ITEM.valid = '0' and ITEM.exception = '0' then
         return;
       end if;
-      if ITEM.bubble = '1' or held = '1' then
-        return;
-      end if;
-      assert ITEM.exception = '0' and ITEM.bubble = '0' and held = '0'
-        report "Unknown writeback qualification" severity failure;
       pc := unsigned(ITEM.pc(XLEN - 1 downto 0));
       assert not is_x(ITEM.pc) and pc(0) = '0'
         report "Invalid retirement address" severity failure;
-      if redirect_window > 0 then
-        redirect_window := redirect_window - 1;
-        if pc = target_pc then
-          check_next      := false;
-          redirect_window := 0;
-        end if;
+      if trap_pending then
+        -- A second fault at the recovery address is also an architectural event.
+        assert redirect_seen and pc = target_pc
+          report "Wrong recovery PC after trap or return at " & to_hstring(pc) severity failure;
+        cover_pipeline(RECOVERY_CHECK);
+        trap_pending := false;
+      elsif redirect_seen and retired > 0 then
+        -- An asynchronous redirect has no synchronous faulting instruction.
+        assert pc = target_pc report "Wrong state redirect PC at " & to_hstring(pc) severity failure;
+        cover_pipeline(REDIRECT_CHECK);
       end if;
-      if retired = 0 then
+      if redirect_seen then
+        successor     := UNPREDICTED;
+        redirect_seen := false;
+      end if;
+      if retired = 0 and ITEM.valid = '1' then
         assert pc = RESET_PC report "Missing reset instruction" severity failure;
-      elsif check_next and pc /= sequential_pc then
-        -- Branch, fence and system instructions can be consumed before writeback.
-        read_instruction(sequential_pc, instruction);
-        assert instruction(6 downto 2) = "11000" or instruction(6 downto 0) = "1110011" or
-               instruction(6 downto 0) = "0001111"
-          report "Missing or reordered retirement at " & to_hstring(pc) severity failure;
+      elsif successor /= UNPREDICTED then
+        assert pc = predicted_pc or (successor = EITHER_PATH and pc = sequential_pc)
+          report "Wrong successor PC at " & to_hstring(pc) & " expected " & to_hstring(predicted_pc) severity failure;
+        cover_pipeline(FLOW_CHECK);
+        case successor is
+          when DIRECT_JUMP | INDIRECT_JUMP => cover_pipeline(JUMP_CHECK);
+          when TAKEN_BRANCH => cover_pipeline(TAKEN_CHECK);
+          when UNTAKEN_BRANCH => cover_pipeline(UNTAKEN_CHECK);
+          when others => null;
+        end case;
       end if;
-      read_instruction(pc, instruction);
+      if ITEM.exception = '1' then
+        -- A trapping operation creates no producer and consumes no ordinal.
+        cover_pipeline(TRAP_CHECK);
+        last_division := 0;
+        trap_pending  := true;
+        successor     := UNPREDICTED;
+        previous      := (0, 0, 0);
+        return;
+      end if;
+      read_instruction(pc, instruction, raw_code);
+      assert not is_x(ITEM.raw_instruction) and ITEM.raw_instruction = raw_code
+        report "Raw instruction mismatch at " & to_hstring(pc) severity failure;
       assert not is_x(ITEM.instruction) and ITEM.instruction = instruction
         report "Retired instruction mismatch at " & to_hstring(pc) & " expected " &
                to_hstring(instruction) & " got " & to_hstring(ITEM.instruction) severity failure;
       sequential_pc := pc + step_bytes;
-      check_next    := false;
       rd            := to_integer(unsigned(instruction(11 downto 7)));
       rs1           := to_integer(unsigned(instruction(19 downto 15)));
       rs2           := to_integer(unsigned(instruction(24 downto 20)));
+      predict_flow(instruction, pc, sequential_pc, registers(rs1), registers(rs2), known(rs1) = '1',
+                   (known(rs1) = '1' and known(rs2) = '1') or rs1 = rs2, successor, predicted_pc);
       writes        := rd /= 0;
       case instruction(6 downto 0) is
         when "0110111" | "0010111" =>
@@ -717,30 +1166,51 @@ begin
           if instruction(5) = '0' then
             expected := expected + pc;
           end if;
-          predict    := true;
-          check_next := true;
-        when "0010011" =>
-          if instruction(14 downto 12) = "000" and known(rs1) = '1' then
-            expected := registers(rs1) + unsigned(resize(signed(instruction(31 downto 20)), XLEN));
-            predict  := true;
-          end if;
-          check_next := true;
-        when "0110011" =>
-          if instruction(14 downto 12) = "000" and known(rs1) = '1' and known(rs2) = '1' then
-            if instruction(31 downto 25) = "0000000" then
-              expected := registers(rs1) + registers(rs2);
-              predict  := true;
-            elsif instruction(31 downto 25) = "0100000" then
-              expected := registers(rs1) - registers(rs2);
-              predict  := true;
+          predict := true;
+        when "0010011" | "0110011" | "0011011" | "0111011" =>
+          if known(rs1) = '1' and (instruction(5) = '0' or known(rs2) = '1') then
+            divisor_zero := registers(rs2) = 0 or (instruction(3) = '1' and registers(rs2)(31 downto 0) = 0);
+            predict_integer(instruction, registers(rs1), registers(rs2), expected, predict);
+            if predict and writes then
+              operands.source_a := rs1;
+              if instruction(5) = '1' then
+                operands.source_b := rs2;
+              end if;
             end if;
           end if;
-          check_next := true;
         when "1101111" | "1100111" | "1101101" | "1100101" =>
           expected := sequential_pc;
           predict  := true;
+        when "0000011" | "0100011" =>
+          writes := instruction(5) = '0' and rd /= 0;
+          predict_memory(instruction, registers(rs1), registers(rs2), known(rs1) = '1', known(rs2) = '1',
+                         ITEM.satp, expected, predict);
+          if predict and writes then
+            operands.source_a := rs1;
+          end if;
+        when "0001111" =>
+          writes := false;
+          if instruction(14 downto 12) = "000" or instruction(14 downto 12) = "001" then
+            fenced := true;
+            cover_pipeline(BARRIER_CHECK);
+          else
+            -- Cache block operations may modify bytes outside the scalar store model.
+            invalidate_shadow;
+          end if;
+        when "0100111" | "0101111" =>
+          -- FP stores and atomic memory operations can invalidate earlier bytes.
+          writes := instruction(6 downto 0) = "0101111" and rd /= 0;
+          invalidate_shadow;
+        when "1110011" =>
+          if instruction(31 downto 20) = x"180" or instruction(31 downto 25) = "0001001" then
+            invalidate_shadow;
+          end if;
+          if instruction = x"30200073" or instruction = x"10200073" or instruction = x"00200073" then
+            trap_pending := true;
+            cover_pipeline(RETURN_CHECK);
+          end if;
         -- F/D/Zfh memory and fused operations never write integer registers.
-        when "0000111" | "0100111" | "1000011" | "1000111" | "1001011" | "1001111" =>
+        when "0000111" | "1000011" | "1000111" | "1001011" | "1001111" =>
           writes := false;
         when "1010011" =>
           -- Only comparisons, conversions to integers, FMV.X and FCLASS write x[rd].
@@ -751,7 +1221,7 @@ begin
                                                                        (instruction(31 downto 27) = "11100" and rs2 = 0 and
                                                                          (instruction(14 downto 12) = "001" or
                                                                            (instruction(14 downto 12) = "000" and (XLEN = 64 or instruction(26 downto 25) /= "01")))));
-        when "0100011" | "1100011" | "1100001" | "0001111" =>
+        when "1100011" | "1100001" =>
           writes := false;
         when others =>
           null;
@@ -759,7 +1229,7 @@ begin
       assert (writes and ITEM.write_enable = '1') or (not writes and ITEM.write_enable = '0')
         report "Unexpected register write enable at " & to_hstring(pc) severity failure;
       if writes then
-        assert unsigned(ITEM.destination) = rd and not is_x(ITEM.result)
+        assert not is_x(ITEM.destination & ITEM.result) and unsigned(ITEM.destination) = rd
           report "Invalid destination or write data at " & to_hstring(pc) severity failure;
         known(rd) := '0';
         if predict then
@@ -769,8 +1239,110 @@ begin
           known(rd)     := '1';
         end if;
       end if;
+      -- Sample producer hazards only after the destination and value checks.
+      if predict and writes then
+        if division_source(operands.source_a) = '1' or division_source(operands.source_b) = '1' then
+          cover_pipeline(DIV_USE_CHECK);
+        elsif last_division /= 0 and last_division /= rd and
+              (instruction(6 downto 0) = "0010011" or
+               (instruction(6 downto 0) = "0110011" and instruction(31 downto 25) = "0000000")) then
+          cover_pipeline(DIV_INDEPENDENT_CHECK);
+        end if;
+        if instruction(6 downto 0) = "0000011" then
+          cover_pipeline(LOAD_CHECK);
+          if fenced then
+            cover_pipeline(FENCED_LOAD_CHECK);
+          end if;
+        end if;
+      end if;
+      last_division := 0;
+      if writes then
+        division_source(rd) := '0';
+        if predict and instruction(31 downto 25) = "0000001" and
+           (instruction(6 downto 0) = "0110011" or instruction(6 downto 0) = "0111011") then
+          if instruction(14) = '1' then
+            cover_pipeline(DIVIDE_CHECK);
+            if divisor_zero then
+              cover_pipeline(ZERO_DIVISOR_CHECK);
+            end if;
+            division_source(rd) := '1';
+            last_division       := rd;
+          else
+            cover_pipeline(MUL_CHECK);
+          end if;
+        end if;
+      end if;
+      -- Record adjacent hazards only when the model verified both operations.
+      if predict and writes then
+        operands.destination := rd;
+        if previous.destination /= 0 and
+           (previous.destination = operands.source_a or previous.destination = operands.source_b) then
+          cover_pipeline(RAW_CHECK);
+        end if;
+        if previous.source_a = rd or previous.source_b = rd then
+          cover_pipeline(WAR_CHECK);
+        end if;
+        if previous.destination = rd then
+          cover_pipeline(WAW_CHECK);
+        end if;
+      end if;
+      previous := operands;
+      if step_bytes = 2 then
+        cover_pipeline(RVC_CHECK);
+      elsif pc(1) = '1' then
+        cover_pipeline(SPLIT_CHECK);
+        if pc(11 downto 0) = x"FFE" then
+          cover_pipeline(PAGE_SPLIT_CHECK);
+        end if;
+      end if;
+      -- Count only accepted, fully checked instructions.
       retired := retired + 1;
-    end procedure check_writeback;
+    end procedure check_commit;
+
+    -- Consume a complete clock sample, including both sides of the drain interval.
+    procedure check_window (
+      -- The scalar checker updates architectural state in retirement order.
+      constant OLDER   : in retirement_t;
+      constant YOUNGER : in retirement_t
+    ) is
+      -- Remember the independently decoded length across the two scalar checks.
+      variable first_length : natural range 2 to 4;
+    begin
+      assert not is_x(YOUNGER.valid) and not is_x(YOUNGER.write_enable) and YOUNGER.valid = YOUNGER.write_enable
+        report "Invalid second commit qualifier or write enable" severity failure;
+      if YOUNGER.valid = '1' then
+        assert OLDER.valid = '1' and OLDER.exception = '0' and OLDER.write_enable = '1'
+          report "Second commit without an older integer write" severity failure;
+        assert not is_x(OLDER.instruction & YOUNGER.instruction) and
+               simple_integer(OLDER.instruction) and simple_integer(YOUNGER.instruction)
+          report "Illegal paired operation" severity failure;
+        assert OLDER.instruction(11 downto 7) /= YOUNGER.instruction(11 downto 7)
+          report "Paired writes to the same register" severity failure;
+        assert not reads_register(YOUNGER.instruction, OLDER.instruction(11 downto 7))
+          report "Paired operation reads the older destination" severity failure;
+      end if;
+      check_commit(OLDER);
+      if YOUNGER.valid = '1' then
+        first_length := step_bytes;
+        check_commit(YOUNGER);
+        assert first_length = step_bytes report "Mixed lengths in paired commit" severity failure;
+        cover_pipeline(PAIR_CHECK);
+        if first_length = 2 then
+          cover_pipeline(PAIR_SHORT_CHECK);
+        else
+          cover_pipeline(PAIR_WORD_CHECK);
+        end if;
+        if reads_register(OLDER.instruction, YOUNGER.destination) then
+          cover_pipeline(PAIR_WAR_CHECK);
+        end if;
+        if known(to_integer(unsigned(OLDER.destination))) = '1' and
+           known(to_integer(unsigned(YOUNGER.destination))) = '1' then
+          cover_pipeline(PAIR_RESULTS_CHECK);
+        end if;
+      elsif OLDER.valid = '1' then
+        cover_pipeline(SINGLE_CHECK);
+      end if;
+    end procedure check_window;
 
     -- Only a fetch at the architectural reset vector can start a program.
     procedure load (
@@ -829,7 +1401,7 @@ begin
     loop
       wait until rising_edge(hclk);
       if hresetn = '1' then
-        check_writeback(retirement);
+        check_window(retirement, second_retirement);
         -- Apply instruction and data handshakes in a deterministic order.
         if tl_ins_d_valid = '1' and tl_ins_d_ready = '1' then
           tl_ins_d_valid <= '0';
@@ -895,8 +1467,16 @@ begin
         end if;
       end if;
     end loop;
-    assert retired > 0 report "No observed writeback" severity failure;
+    -- Continue checking while the final host store drains through the pipeline.
+    for drain in 1 to 5 loop
+      wait until rising_edge(hclk);
+      check_window(retirement, second_retirement);
+    end loop;
+    assert retired > 0 report "No observed commit" severity failure;
     report "Checked retirements " & natural'image(retired);
+    for kind in pipeline_bin_t loop
+      report "Pipeline coverage " & pipeline_bin_t'image(kind) & " " & natural'image(hits(kind));
+    end loop;
     assert progress = COMPLETED report "Incomplete program transaction sequence" severity failure;
     assert seen.status = x"00000001" and seen.fetches > 0 and seen.stores > 0
       report "Program failed with tohost " & to_hstring(seen.status) severity failure;
@@ -904,10 +1484,6 @@ begin
     report "Program fetches " & natural'image(seen.fetches) & " stores " & natural'image(seen.stores) &
            " tohost " & to_hstring(seen.status);
     report "* PASSED 1";
-    -- The bus acknowledges tohost before the last instruction reaches writeback.
-    for drain in 1 to 5 loop
-      wait until rising_edge(hclk);
-    end loop;
     std.env.finish;
     wait;
   end process p_memory;

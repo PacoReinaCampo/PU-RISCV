@@ -42,6 +42,6 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../../rtl/verilog/memory/pu_riscv_ram_1r1w_generic.sv
+../../../../../../../../model/verilog/memory/pu_riscv_ram_1r1w_generic.sv
 +incdir+../../../../../../../../validation/tasks/library/memory
 ../../../../../../../../validation/tasks/application/memory/pu_riscv_ram_1r1w_generic_testbench.sv

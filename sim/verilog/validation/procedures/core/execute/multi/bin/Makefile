@@ -9,7 +9,7 @@ SHELL := /bin/bash
 .ONESHELL:
 XLEN ?= 32
 SIM ?= msim
-RTL := $(ROOT_DIR)/rtl/verilog
+RTL := $(ROOT_DIR)/model/verilog
 LOCAL_METHOD := $(ROOT_DIR)/validation/procedures
 APPLICATION := $(LOCAL_METHOD)/application/peripheral
 SUPPORT := $(LOCAL_METHOD)/library/peripheral

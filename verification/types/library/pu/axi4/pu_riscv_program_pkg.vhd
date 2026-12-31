@@ -72,22 +72,23 @@ package pu_riscv_program_pkg is
 
   type memory_t is array (0 to MEMORY_BYTES / page_t'length - 1) of page_ptr_t;
 
-  -- Capture raw writeback before any transaction filtering by a driver.
+  -- Capture the architectural event before any driver-side filtering.
 
   type retirement_t is record
-    -- Retain the PC, pipeline qualification and register side effects.
-    pc           : std_logic_vector(63 downto 0);
-    instruction  : std_logic_vector(31 downto 0);
-    bubble       : std_logic;
-    stall        : std_logic;
-    exception    : std_logic;
-    redirect     : std_logic;
-    target       : std_logic_vector(63 downto 0);
-    write_enable : std_logic;
-    destination  : std_logic_vector(4 downto 0);
-    result       : std_logic_vector(63 downto 0);
-    satp         : std_logic_vector(63 downto 0);
-    privilege    : std_logic_vector(1 downto 0);
+    -- Retain the PC, retirement sequence and register side effects.
+    pc              : std_logic_vector(63 downto 0);
+    instruction     : std_logic_vector(31 downto 0);
+    raw_instruction : std_logic_vector(31 downto 0);
+    valid           : std_logic;
+    order_id        : std_logic_vector(63 downto 0);
+    exception       : std_logic;
+    redirect        : std_logic;
+    target          : std_logic_vector(63 downto 0);
+    write_enable    : std_logic;
+    destination     : std_logic_vector(4 downto 0);
+    result          : std_logic_vector(63 downto 0);
+    satp            : std_logic_vector(63 downto 0);
+    privilege       : std_logic_vector(1 downto 0);
   end record retirement_t;
 
   ------------------------------------------------------------------------------
@@ -95,6 +96,9 @@ package pu_riscv_program_pkg is
   ------------------------------------------------------------------------------
   -- Each test elaborates a single core and a single observation driver.
   signal retirement : retirement_t;
+
+  -- Both records describe the same clock edge in architectural order.
+  signal second_retirement : retirement_t;
 
   ------------------------------------------------------------------------------
   -- Procedures
@@ -485,35 +489,50 @@ entity pu_riscv_writeback_probe is
     prv_i       : in    std_logic_vector(1 downto 0);
     pc_i        : in    std_logic_vector(63 downto 0);
     instr_i     : in    std_logic_vector(31 downto 0);
-    bubble_i    : in    std_logic;
+    valid_i     : in    std_logic;
+    order_i     : in    std_logic_vector(63 downto 0);
     stall_i     : in    std_logic;
     exception_i : in    std_logic;
     redirect_i  : in    std_logic;
     target_i    : in    std_logic_vector(63 downto 0);
     we_i        : in    std_logic;
     rd_i        : in    std_logic_vector(4 downto 0);
-    data_i      : in    std_logic_vector(63 downto 0)
+    data_i      : in    std_logic_vector(63 downto 0);
+    raw_i       : in    std_logic_vector(31 downto 0);
+    -- A valid second retirement never carries an exception or a redirect.
+    second_pc_i    : in    std_logic_vector(63 downto 0);
+    second_instr_i : in    std_logic_vector(31 downto 0);
+    second_raw_i   : in    std_logic_vector(31 downto 0);
+    second_valid_i : in    std_logic;
+    second_order_i : in    std_logic_vector(63 downto 0);
+    second_we_i    : in    std_logic;
+    second_rd_i    : in    std_logic_vector(4 downto 0);
+    second_data_i  : in    std_logic_vector(63 downto 0)
   );
 end entity pu_riscv_writeback_probe;
 
--- Preserve unknowns until the scoreboard qualifies the writeback cycle.
+-- Preserve unknowns until the scoreboard checks the commit event.
 architecture passive of pu_riscv_writeback_probe is
   ------------------------------------------------------------------------------
   -- Signals
   ------------------------------------------------------------------------------
-  -- Follow the privilege and translation root from decode to writeback.
+  -- Follow the privilege and translation root from decode to commit.
   signal ex_context  : std_logic_vector(65 downto 0);
   signal mem_context : std_logic_vector(65 downto 0);
   signal wb_context  : std_logic_vector(65 downto 0);
+
+  -- Retirement follows the accepted WB observation by one clock.
+  signal commit_context : std_logic_vector(65 downto 0);
 
 begin
   ------------------------------------------------------------------------------
   -- Body
   ------------------------------------------------------------------------------
-  -- Advance privilege and address translation state with the sampled instruction.
+  -- Use stalls solely for translation context. The core qualifies each commit.
   p_track_context : process (clk_i)
   begin
     if rising_edge(clk_i) then
+      commit_context <= wb_context;
       if ex_stall_i = '0' then
         ex_context <= prv_i & satp_i;
       end if;
@@ -524,6 +543,11 @@ begin
     end if;
   end process p_track_context;
 
-  retirement <= (pc_i, instr_i, bubble_i, stall_i, exception_i, redirect_i, target_i, we_i, rd_i, data_i,
-                  wb_context(63 downto 0), wb_context(65 downto 64));
+  retirement <= (pc_i, instr_i, raw_i, valid_i, order_i, exception_i, redirect_i, target_i, we_i, rd_i, data_i,
+                  commit_context(63 downto 0), commit_context(65 downto 64));
+
+  -- The second integer operation shares the first operation's translation context.
+  second_retirement <= (second_pc_i, second_instr_i, second_raw_i, second_valid_i, second_order_i,
+                         '0', '0', (others => '0'), second_we_i, second_rd_i, second_data_i,
+                         commit_context(63 downto 0), commit_context(65 downto 64));
 end architecture passive;

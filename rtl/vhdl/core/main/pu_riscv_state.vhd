@@ -150,7 +150,9 @@ entity pu_riscv_state is
     fp_dirty       : in    std_logic                           := '0';
     fp_control     : out   std_logic_vector(4 downto 0);
     irq_hold       : out   std_logic;
-    trigger_enable : out   std_logic
+    trigger_enable : out   std_logic;
+    -- Optional second integer retirement for a dual-issue core.
+    wb_second : in    std_logic := '0'
   );
 end pu_riscv_state;
 
@@ -1187,7 +1189,11 @@ begin
         elsif ((ex_csr_we = '1' and ex_csr_reg = MINSTRETH and st_prv_sgn = PRV_M) or (du_we_csr = '1' and du_addr = MINSTRETH)) then
           csr_minstret(63 downto 32) <= csr_wval(31 downto 0);
         elsif csr_mcountinhibit(2) = '0' and wb_bubble = '0' and reduce_or(wb_exception) = '0' then
-          csr_minstret <= std_logic_vector(unsigned(csr_minstret) + 1);
+          if wb_second = '1' then
+            csr_minstret <= std_logic_vector(unsigned(csr_minstret) + 2);
+          else
+            csr_minstret <= std_logic_vector(unsigned(csr_minstret) + 1);
+          end if;
         end if;
       end if;
     end process p_split_counters;
@@ -1211,7 +1217,11 @@ begin
         if ((ex_csr_we = '1' and ex_csr_reg = MINSTRET and st_prv_sgn = PRV_M) or (du_we_csr = '1' and du_addr = MINSTRET)) then
           csr_minstret <= csr_wval(63 downto 0);
         elsif csr_mcountinhibit(2) = '0' and wb_bubble = '0' and reduce_or(wb_exception) = '0' then
-          csr_minstret <= std_logic_vector(unsigned(csr_minstret) + 1);
+          if wb_second = '1' then
+            csr_minstret <= std_logic_vector(unsigned(csr_minstret) + 2);
+          else
+            csr_minstret <= std_logic_vector(unsigned(csr_minstret) + 1);
+          end if;
         end if;
       end if;
     end process p_wide_counters;
@@ -1605,7 +1615,7 @@ begin
           csr_stval  <= (others => '0');
 
           if (wb_exception(CAUSE_ILLEGAL_INSTRUCTION) = '1') then
-            csr_stval <= (others => '0'); -- Raw parcels are unavailable after decompression.
+            csr_stval <= std_logic_vector(resize(unsigned(wb_instr(31 downto 0)), XLEN)); -- Original encoding saved at fetch.
           elsif (wb_exception(CAUSE_MISALIGNED_INSTRUCTION) = '1' or
                  wb_exception(CAUSE_INSTRUCTION_ACCESS_FAULT) = '1' or
                  wb_exception(CAUSE_INSTRUCTION_PAGE_FAULT) = '1' or
@@ -1634,7 +1644,7 @@ begin
           csr_mcause <= (XLEN - 1 downto 4 => '0') & trap_cause;
           csr_mtval  <= (others => '0');
           if (wb_exception(CAUSE_ILLEGAL_INSTRUCTION) = '1') then
-            csr_mtval <= (others => '0'); -- Raw parcels are unavailable after decompression.
+            csr_mtval <= std_logic_vector(resize(unsigned(wb_instr(31 downto 0)), XLEN)); -- Original encoding saved at fetch.
           elsif (wb_exception(CAUSE_MISALIGNED_INSTRUCTION) = '1' or
                  wb_exception(CAUSE_INSTRUCTION_ACCESS_FAULT) = '1' or
                  wb_exception(CAUSE_INSTRUCTION_PAGE_FAULT) = '1' or

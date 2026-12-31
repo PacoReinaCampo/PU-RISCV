@@ -46,33 +46,84 @@ package pu_riscv_pfpu64_rnd_pkg;
   //////////////////////////////////////////////////////////////////////////////
   // Functions
   //////////////////////////////////////////////////////////////////////////////
-  // Round magnitude times two to the power scale directly into H, S or D.
-  function automatic [68:0] fp_pack(
-  // The binary scale identifies the weight of the input least significant bit.
-                                    input logic [127:0] magnitude,  // Unsigned magnitude before rounding.
-                                    input integer scale,  // Power of two applied to the magnitude.
-                                    input logic negative,  // Sign retained for zero and overflow.
-                                    input logic [1:0] fmt,  // Destination precision.
-                                    input logic [2:0] mode);
+  // Derive the target exponent before shifting. Grouping by bytes bounds priority depth.
+  function automatic logic signed [13:0] fp_exponent(
+    // The binary scale and destination precision set the lower exponent bound.
+    input logic [127:0] value,  // Full accumulator or completed restoring digits.
+    input logic signed [12:0] scale,  // Binary weight of the accumulator low bit.
+    input logic [1:0] fmt);
     ////////////////////////////////////////////////////////////////////////////
     // Variables
     ////////////////////////////////////////////////////////////////////////////
-    // Track the target format and the position of the leading one.
-    integer         fraction_width;
-    integer         bias;
-    integer         encoded_exp;
-    integer         highest;
-    integer         exponent;
-    integer         index_bit;
-    integer         shift_count;
-    // Keep alignment, overflow and tininess information until final packing.
-    logic   [127:0] aligned;
-    logic   [ 63:0] rounded;
-    logic   [ 63:0] boundary;
-    logic   [ 63:0] encoded;
-    logic   [ 63:0] sign_mask;
-    logic   [  4:0] flags;
-    logic           overflow_infinite;
+    // Locate the most significant nonzero byte and its leading bit.
+    logic        [ 3:0] group_index;
+    logic        [ 2:0] bit_index;
+    logic signed [13:0] minimum;
+    logic signed [13:0] exponent;
+    begin
+      //////////////////////////////////////////////////////////////////////////
+      // Body
+      //////////////////////////////////////////////////////////////////////////
+      group_index = 0;
+      bit_index   = 0;
+      for (integer group_id = 0; group_id < 16; group_id = group_id + 1) begin
+        if (|value[group_id*8+:8]) begin
+          group_index = group_id[3:0];
+        end
+      end
+      for (integer lane = 0; lane < 8; lane = lane + 1) begin
+        if (value[group_index*8+lane]) begin
+          bit_index = lane[2:0];
+        end
+      end
+      minimum     = fmt == 1 ? -14'sd1022 : fmt == 2 ? -14'sd14 : -14'sd126;
+      exponent    = $signed({scale[12], scale}) + $signed({7'b0, group_index, bit_index});
+      fp_exponent = exponent < minimum ? minimum : exponent;
+    end
+  endfunction
+
+  // Retain three rounding bits and jam everything below them.
+  function automatic logic [127:0] fp_position(
+    // Align the accumulator to the encoded exponent at the requested precision.
+    input logic [127:0] magnitude,  // The unsigned result of the sum or iteration.
+    input integer exponent,  // Exponent after clamping to the minimum normal value.
+    input integer scale,  // Binary weight before the positioning shift.
+    input logic [1:0] fmt);
+    ////////////////////////////////////////////////////////////////////////////
+    // Variables
+    ////////////////////////////////////////////////////////////////////////////
+    // A negative distance shifts the significand toward more significant bits.
+    integer shift_count;
+    begin
+      //////////////////////////////////////////////////////////////////////////
+      // Body
+      //////////////////////////////////////////////////////////////////////////
+      shift_count = exponent - ((fmt == 1) ? 52 : (fmt == 2) ? 10 : 23) - scale - 3;
+      fp_position = shift_count < 0 ? (magnitude << (-shift_count)) : fp_shift_jam(magnitude, shift_count);
+    end
+  endfunction
+
+  // Pack the registered aligned significand once, preserving signed zero.
+  function automatic logic [68:0] fp_pack(
+    // Encode the aligned magnitude, binary exponent and rounding controls.
+    input logic [127:0] aligned,  // The low three bits carry guard, round and sticky.
+    input integer exponent,  // Exponent after clamping to the minimum normal value.
+    input logic negative,  // Sign retained for zero and overflow.
+    input logic [1:0] fmt,  // Destination precision.
+    input logic [2:0] mode);
+    ////////////////////////////////////////////////////////////////////////////
+    // Variables
+    ////////////////////////////////////////////////////////////////////////////
+    // Carry the rounding increment into the encoded exponent and detect tininess.
+    integer        fraction_width;
+    integer        bias;
+    integer        encoded_exp;
+    logic   [63:0] rounded;
+    logic   [63:0] boundary;
+    logic   [63:0] encoded;
+    logic   [63:0] sign_mask;
+    logic   [ 4:0] flags;
+    logic          overflow_infinite;
     begin
       //////////////////////////////////////////////////////////////////////////
       // Body
@@ -82,24 +133,12 @@ package pu_riscv_pfpu64_rnd_pkg;
       sign_mask      = 64'b1 << ((fmt == 1) ? 63 : (fmt == 2) ? 15 : 31);
       flags          = 0;
       encoded        = 0;
-      if (magnitude != 0) begin
-        highest = 0;
-        for (index_bit = 0; index_bit < 128; index_bit = index_bit + 1) begin
-          if (magnitude[index_bit]) begin
-            highest = index_bit;
-          end
-        end
-        exponent = scale + highest;
-        if (exponent < 1 - bias) begin
-          exponent = 1 - bias;
-        end
-        shift_count = exponent - fraction_width - scale - 3;
-        aligned     = shift_count < 0 ? (magnitude << (-shift_count)) : fp_shift_jam(magnitude, shift_count);
+      if (aligned != 0) begin
         // Tininess uses target precision with an unbounded exponent. Just below
         // the smallest normal, that rounding keeps one more bit than the result.
         boundary    = aligned[65:2] + {63'b0, fp_increment(mode, negative, aligned[2], aligned[1], aligned[0])};
         rounded     = aligned[66:3] + {63'b0, fp_increment(mode, negative, aligned[3], aligned[2], |aligned[1:0])};
-        flags[0]    = |aligned[2:0];
+        flags[0]    = (|aligned[2:0]);
         // Add the hidden bit as part of the exponent, allowing a rounding carry.
         encoded_exp = exponent + bias - 1;
         encoded     = {32'b0, encoded_exp[31:0]};

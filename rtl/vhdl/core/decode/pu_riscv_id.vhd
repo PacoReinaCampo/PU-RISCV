@@ -210,18 +210,18 @@ architecture rtl of pu_riscv_id is
   -- Functions
   ------------------------------------------------------------------------------
   -- Serialize state dependencies and multibeat memory accesses.
-  function fp_serial (
+  function serial_access (
     -- Check the complete instruction word.
     insn : std_logic_vector(31 downto 0)
   ) return boolean is
   begin
     case insn(6 downto 2) is
-      when OPC_LOAD_FP | OPC_STORE_FP | OPC_OP_FP | OPC_MADD | OPC_MSUB | OPC_NMSUB | OPC_NMADD => return true;
+      when OPC_STORE | OPC_AMO | OPC_LOAD_FP | OPC_STORE_FP | OPC_OP_FP | OPC_MADD | OPC_MSUB | OPC_NMSUB | OPC_NMADD => return true;
       when OPC_MISC_MEM => return insn(14 downto 12) = "010";
-      when OPC_SYSTEM => return insn(31 downto 20) = FRM or insn(31 downto 20) = FFLAGS or insn(31 downto 20) = FCSR;
+      when OPC_SYSTEM => return insn(14 downto 12) /= "000";
       when others => return false;
     end case;
-  end function fp_serial;
+  end function serial_access;
 
   -- Only the five defined static rounding modes select arithmetic.
   -- Decode the three instruction bits or the rounding field read from FRM.
@@ -806,11 +806,11 @@ begin
       -- Wait for the registered fault response before allowing a privilege return.
       id_stall_sgn <= '1';
     elsif if_bubble = '0' and
-          ((fp_serial(if_instr(31 downto 0)) and (id_bubble_sgn = '0' or ex_bubble = '0' or mem_bubble = '0' or wb_bubble = '0')) or
-           (id_bubble_sgn = '0' and fp_serial(id_instr_sgn(31 downto 0))) or
-           (ex_bubble = '0' and fp_serial(ex_instr(31 downto 0))) or
-           (mem_bubble = '0' and fp_serial(mem_instr(31 downto 0))) or
-           (wb_bubble = '0' and fp_serial(wb_instr(31 downto 0)))) then
+          ((serial_access(if_instr(31 downto 0)) and (id_bubble_sgn = '0' or ex_bubble = '0' or mem_bubble = '0' or wb_bubble = '0')) or
+           (id_bubble_sgn = '0' and serial_access(id_instr_sgn(31 downto 0))) or
+           (ex_bubble = '0' and serial_access(ex_instr(31 downto 0))) or
+           (mem_bubble = '0' and serial_access(mem_instr(31 downto 0))) or
+           (wb_bubble = '0' and serial_access(wb_instr(31 downto 0)))) then
       id_stall_sgn <= '1';
     elsif id_opcode = OPC_AMO and id_bubble_sgn = '0' then
       -- An atomic read-modify-write owns the memory path until it completes.

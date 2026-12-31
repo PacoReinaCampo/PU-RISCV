@@ -1,0 +1,183 @@
+////////////////////////////////////////////////////////////////////////////////
+//                                            __ _      _     _               //
+//                                           / _(_)    | |   | |              //
+//                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              //
+//               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              //
+//              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              //
+//               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              //
+//                  | |                                                       //
+//                  |_|                                                       //
+//                                                                            //
+//                                                                            //
+//              MPSoC-RISCV CPU                                               //
+//              BackBone to Wishbone bridge                                   //
+//              BackBone to WishBone Bridge                                   //
+////////////////////////////////////////////////////////////////////////////////
+
+// SPDX-License-Identifier: MIT
+////////////////////////////////////////////////////////////////////////////////
+// Author(s):
+//   Individual attribution not specified in the original source.
+
+// BackBone Extended to Wishbone Classic bridge. One downstream transfer at a time.
+// Both ports use the same rising clock, active-low reset and 32/64-bit data width.
+// Byte addresses select little-endian lanes. No clock or data width conversion.
+// APB and BackBone use aligned words. Narrow reads require word-readable targets.
+module riscv_bb2wb #(
+  // Address and data widths are in bits. Each byte has one strobe.
+  parameter integer PLEN = 64,
+  parameter integer XLEN = 64
+) (
+  // Shared rising clock and asynchronous active-low reset.
+  input  logic              clk,
+  input  logic              rst_l,
+  // BackBone request.
+  input  logic              req_valid,
+  output logic              req_ready,
+  input  logic              req_write,
+  input  logic [  PLEN-1:0] req_addr,
+  input  logic [  XLEN-1:0] req_wdata,
+  input  logic [XLEN/8-1:0] req_strb,
+  // BackBone response.
+  output logic              rsp_valid,
+  input  logic              rsp_ready,
+  output logic [  XLEN-1:0] rsp_rdata,
+  output logic              rsp_error,
+  // WishBone control and address.
+  output logic              wb_cyc_o,
+  output logic              wb_stb_o,
+  output logic              wb_we_o,
+  output logic [  PLEN-1:0] wb_adr_o,
+  output logic [XLEN/8-1:0] wb_sel_o,
+  output logic [     3-1:0] wb_cti_o,
+  output logic [     2-1:0] wb_bte_o,
+  // WishBone data.
+  input  logic [  XLEN-1:0] wb_dat_i,
+  output logic [  XLEN-1:0] wb_dat_o,
+  // WishBone termination and flow control.
+  input  logic              wb_ack_i,
+  input  logic              wb_err_i,
+  input  logic [     3-1:0] wb_rty_i
+);
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
+  // Lane geometry for a naturally aligned, single-beat command.
+  localparam integer LANES = XLEN / 8;
+  localparam integer LSB = 2 + XLEN / 64;
+  localparam [2:0] FULL_SIZE = LSB[2:0];
+  localparam [LANES-1:0] ALL_LANES = '1;
+  localparam [LANES-1:0] NO_LANES = '0;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
+  // The source holds all command fields through the completion edge.
+  logic             accept_en;
+  logic             cmd_valid;
+  logic             cmd_write;
+  logic [ PLEN-1:0] cmd_addr;
+  logic [ XLEN-1:0] cmd_wdata;
+  logic [LANES-1:0] cmd_mask;
+  logic [      2:0] cmd_size;
+  logic [      2:0] cmd_prot;
+  logic             cmd_done;
+  logic             cmd_error;
+  logic [ XLEN-1:0] cmd_rdata;
+
+  // BackBone addresses are byte offsets aligned to the full data word.
+  logic src_aligned;
+
+  // A retry is a terminal error because a replay could duplicate a side effect.
+  logic dst_retry;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
+  // Return an empty mask for a misaligned transfer or a size larger than a word.
+  function automatic [LANES-1:0] lane_mask;
+    input [PLEN-1:0] addr;  // Byte address of the transfer.
+    input [2:0] size;  // Base-two logarithm of the transfer size in bytes.
+    // Byte offset and exponent of the candidate transfer length.
+    integer offset;
+    integer power;
+    begin
+      offset    = {{(32 - LSB) {1'b0}}, addr[LSB-1:0]};
+      lane_mask = NO_LANES;
+      for (power = 0; power <= LSB; power = power + 1) begin
+        if ((size == power[2:0]) && ((offset % (1 << power)) == 0)) begin
+          lane_mask = (ALL_LANES >> (LANES - (1 << power))) << offset;
+        end
+      end
+    end
+  endfunction
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
+  // Reject unsupported geometries during elaboration.
+  initial begin : p_geometry
+    if (!((XLEN == 32 || XLEN == 64) && PLEN >= LSB)) begin
+      $fatal(1, "Unsupported bridge geometry");
+    end
+  end
+  assign accept_en = rst_l;
+
+  // A pending command or stalled response owns the single BackBone slot.
+  assign req_ready   = accept_en && !cmd_valid && !rsp_valid;
+  assign src_aligned = req_addr[LSB-1:0] == '0;
+  assign cmd_size    = FULL_SIZE;
+  assign cmd_prot    = 3'b000;
+
+  // Retire empty writes locally and never issue a misaligned request.
+  always_ff @(posedge clk or negedge rst_l) begin : p_src_backbone
+    if (!rst_l) begin
+      cmd_valid <= 1'b0;
+      cmd_write <= 1'b0;
+      cmd_addr  <= '0;
+      cmd_wdata <= '0;
+      cmd_mask  <= NO_LANES;
+      rsp_valid <= 1'b0;
+      rsp_error <= 1'b0;
+      rsp_rdata <= '0;
+    end else if (req_valid && req_ready) begin
+      rsp_rdata <= '0;
+      rsp_error <= !src_aligned;
+      if (!src_aligned || (req_write && req_strb == NO_LANES)) begin
+        rsp_valid <= 1'b1;
+      end else begin
+        cmd_valid <= 1'b1;
+        cmd_write <= req_write;
+        cmd_addr  <= req_addr;
+        cmd_wdata <= req_wdata;
+        cmd_mask  <= req_write ? req_strb : ALL_LANES;
+      end
+    end else if (cmd_valid && cmd_done) begin
+      cmd_valid <= 1'b0;
+      rsp_valid <= 1'b1;
+      rsp_error <= cmd_error;
+      if (!cmd_write && !cmd_error) begin
+        rsp_rdata <= cmd_rdata;
+      end
+    end else if (rsp_valid && rsp_ready) begin
+      rsp_valid <= 1'b0;
+    end
+  end
+
+  // Present a word-aligned byte address. SEL retains the original byte lanes.
+  assign wb_adr_o = (cmd_addr >> LSB) << LSB;
+  assign wb_sel_o = cmd_mask;
+  assign wb_dat_o = cmd_wdata;
+  assign wb_we_o  = cmd_write;
+  assign wb_cyc_o = cmd_valid;
+  assign wb_stb_o = cmd_valid;
+  assign wb_cti_o = 3'b000;
+  assign wb_bte_o = 2'b00;
+
+  // Keep the entire Classic cycle active until a qualified termination.
+  assign dst_retry = |wb_rty_i;
+  assign cmd_done  = cmd_valid && (wb_ack_i || wb_err_i || dst_retry);
+  assign cmd_error = cmd_valid && (wb_err_i || dst_retry);
+  assign cmd_rdata = wb_dat_i;
+endmodule

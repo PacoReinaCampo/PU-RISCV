@@ -78,6 +78,28 @@ module pu_riscv_mmu_unit_testbench #(
   wire [XLEN-1:0] pd_o;
   wire            page_fault_o;
 
+  // Instruction translation has its own request and return channels.
+  logic              walk_clear;
+  logic              walk_fence;
+  logic              walk_request;
+  logic              walk_denied;
+  logic              walk_grant;
+  logic              walk_done;
+  logic              walk_error;
+  logic [  XLEN-1:0] walk_entry;
+  logic [2*XLEN+4:0] walk_input;
+  // Observe the translated payload, physical addresses and mutually exclusive statuses.
+  wire  [2*XLEN+4:0] walk_output;
+  wire  [  PLEN-1:0] walk_address;
+  wire  [  PLEN-1:0] walk_pointer;
+  wire               walk_valid;
+  wire               walk_read;
+  wire               walk_fault;
+  wire               walk_access_error;
+  wire  [       3:0] walk_status;
+
+  assign walk_status = {walk_read, walk_valid, walk_fault, walk_access_error};
+
   // Count successful comparisons in execution order.
   integer samples;
 
@@ -85,6 +107,34 @@ module pu_riscv_mmu_unit_testbench #(
   // Instances
   //////////////////////////////////////////////////////////////////////////////
   // Bind all pins explicitly so interface changes fail during elaboration.
+  pu_riscv_page_walk #(
+    .XLEN       (XLEN),
+    .PLEN       (PLEN),
+    .INSTRUCTION(1)
+  ) u_instruction_walk (
+    .rst_ni        (rst_ni),
+    .clk_i         (clk_i),
+    .clear_i       (walk_clear),
+    .fence_i       (walk_fence),
+    .context_i     ({1'b1, {(XLEN - 9) {1'b0}}, 13'h040}),
+    .privilege_i   (2'b01),
+    .request_i     (walk_request),
+    .payload_i     (walk_input),
+    .payload_o     (walk_output),
+    .address_o     (walk_address),
+    .valid_o       (walk_valid),
+    .fault_o       (walk_fault),
+    .access_error_o(walk_access_error),
+    .denied_i      (walk_denied),
+    .read_o        (walk_read),
+    .pointer_o     (walk_pointer),
+    .grant_i       (walk_grant),
+    .done_i        (walk_done),
+    .error_i       (walk_error),
+    .entry_i       (walk_entry)
+  );
+
+  // Exercise request forwarding independently of the page walker.
   pu_riscv_mmu #(
     .XLEN(XLEN),
     .PLEN(PLEN)
@@ -136,8 +186,9 @@ module pu_riscv_mmu_unit_testbench #(
 
   // Completion requires the full directed test, including the last comparison.
   initial begin : p_test
+    // Drive the directed transactions before checking the final comparison count.
     run_scenarios();
-    if (samples != 13) begin
+    if (samples != ((XLEN == 32) ? 70 : 78)) begin
       $fatal(1, "Incomplete mmu sequence");
     end
     $display("TASKS mmu checks=%0d", samples);

@@ -51,7 +51,9 @@ module pu_riscv_execution #(
   parameter MULT_LATENCY   = 1,
 
   // Initial program counter and trap vector addresses.
-  parameter [XLEN-1:0] PC_INIT = 'h8000_0000
+  parameter [XLEN-1:0] PC_INIT  = 'h8000_0000,
+  // The integrated scalar ROB commits one cycle after result writeback.
+  parameter            DEFER_FP = 0
 ) (
   // Reset and clock inputs.
   input rstn,
@@ -168,6 +170,19 @@ module pu_riscv_execution #(
   assign
     fp_integer = ex_instr[6:0] == 7'h53 && (ex_instr[31:27] == 20 || ex_instr[31:27] == 24 || ex_instr[31:27] == 28);
 
+  // Preserve the serialized FP result while its instruction crosses MEM and WB.
+  // The validity bits move on the same edges as the integer retirement slot.
+  logic            fp_mem_valid;
+  logic            fp_wb_valid;
+  logic            fp_retire_valid;
+  logic            fp_pending_write;
+  logic [     4:0] fp_pending_flags;
+  logic [     4:0] fp_commit_rd;
+  logic [    63:0] fp_commit_data;
+  logic [XLEN-1:0] fp_commit_pc;
+  // Qualify the FP register write with the retired operation and its saved write intent.
+  wire             fp_commit_write;
+
   // Operand generation
   logic [XLEN-1:0] op_a;
   logic [XLEN-1:0] op_b;
@@ -192,6 +207,13 @@ module pu_riscv_execution #(
   // Branch unit exception status.
   logic [EXCEPTION_SIZE-1:0] bu_exception;
   logic [EXCEPTION_SIZE-1:0] lsu_exception;
+  // Cancel an LR reservation at a precise context boundary using the LSU kill input.
+  wire                       translation_change;
+  assign translation_change = !id_bubble && !ex_stall && id_instr[6:0] == 7'h73 &&
+    ((id_instr[31:25] == 7'h09 && id_instr[14:12] == 0) || id_instr[31:20] == 12'h180);
+  // Reuse the LSU cancellation path for redirects and translation changes.
+  wire  [EXCEPTION_SIZE-1:0] lsu_cancel = wb_exception | EXCEPTION_SIZE'(st_flush || du_flush || translation_change);
+  // Keep the branch exception independent of the reservation cancellation.
   logic [EXCEPTION_SIZE-1:0] branch_exception;
 
   // The decode interlock drains older instructions before any floating-point update.
@@ -273,56 +295,137 @@ module pu_riscv_execution #(
   generate
     // Allocate the arithmetic and register datapath only when requested.
     if (HAS_FPU) begin : gen_floating
+      //////////////////////////////////////////////////////////////////////////
+      // Signals
+      //////////////////////////////////////////////////////////////////////////
       // Each floating-point register holds the full boxed operand at either XLEN.
-      logic [63:0] fp_registers[0:31];
+      logic [63:0] fp_registers        [0:31];
+      // A single launch pulse precedes the wait for the registered response.
+      logic        request_valid;
+      logic        response_pending;
+      logic [68:0] response_data;
+      // The PFPU returns five exception flags above the 64-bit result.
+      wire         unit_busy;
+      wire  [68:0] unit_result;
+      // The saved instruction, operands and rounding mode remain stable throughout execution.
+      logic [31:0] request_instruction;
+      logic [63:0] request_a;
+      logic [63:0] request_b;
+      logic [63:0] request_c;
+      logic [63:0] request_integer;
+      logic [ 2:0] request_mode;
+
+      //////////////////////////////////////////////////////////////////////////
+      // Body
+      //////////////////////////////////////////////////////////////////////////
       assign fp_store_data = fp_registers[id_instr[24:20]];
       assign du_frdata     = fp_registers[du_faddr][XLEN-1:0];
-      // The PFPU accepts an operation only when ID advances. During restoring
-      // division or square root, keep EX stable and feed bubbles to memory.
-      pu_riscv_pfpu64_top u_floating (
-        .clk          (clk),
-        .rstn         (rstn),
-        .issue_i      (fp_issue && !ex_stall),
-        .instruction_i(id_instr[31:0]),
-        .a_i          (fp_registers[id_instr[19:15]]),
-        .b_i          (fp_registers[id_instr[24:20]]),
-        .c_i          (fp_registers[id_instr[31:27]]),
-        .integer_i    ({{64 - XLEN{1'b0}}, op_a}),
-        .frm_i        (fp_rm),
-        .busy_o       (fp_busy),
-        .result_o     (fp_result)
-      );
+      assign fp_busy       = request_valid || response_pending;
+      assign fp_result     = response_data;
 
-      // Suppress the CSR sideband when the instruction stalls or is discarded.
-      assign fp_flags = fp_valid && fp_dirty ? fp_result[68:64] : 5'b0;
-      assign fp_dirty = !ex_stall && !(|ex_exception || |mem_exception || |wb_exception) &&
-        (fp_load || (fp_valid && (!fp_integer || |fp_result[68:64])));
-      // Write the destination register only after exception checks and memory completion.
-      always @(posedge clk or negedge rstn) begin : p_floating_execute
+      // Sample all sources on the same ID advance. Memory protection may
+      // block admission but never drives normalization or fused arithmetic.
+      always @(posedge clk) begin : p_floating_payload
+        if (fp_issue && !ex_stall) begin
+          request_instruction <= id_instr[31:0];
+          request_a           <= fp_registers[id_instr[19:15]];
+          request_b           <= fp_registers[id_instr[24:20]];
+          request_c           <= fp_registers[id_instr[31:27]];
+          request_integer     <= {{64 - XLEN{1'b0}}, op_a};
+          request_mode        <= fp_rm;
+        end
+      end
+
+      // Launch once, then hold EX until the rounded data and flags are
+      // registered. Downstream backpressure cannot replay the operation.
+      always @(posedge clk or negedge rstn) begin : p_floating_transaction
         if (!rstn) begin
-          fp_valid <= 1'b0;
-          for (integer slot = 0; slot < 32; slot = slot + 1) begin
-            fp_registers[slot] <= '0;
-          end
-        end else if (du_we_frf) begin
-          // An RV32 debug write supplies a NaN-boxed single-precision value.
-          fp_registers[du_faddr] <= {{(64 - XLEN) {1'b1}}, du_dato};
-        end else if (!ex_stall) begin
-          fp_valid <= fp_issue;
-          if (fp_dirty && (fp_load || !fp_integer)) begin
-            fp_registers[ex_instr[11:7]] <= fp_load ? fp_load_data : fp_result[63:0];
+          request_valid    <= 1'b0;
+          response_pending <= 1'b0;
+          response_data    <= '0;
+        end else begin
+          request_valid <= fp_issue && !ex_stall;
+          if (request_valid) begin
+            response_pending <= 1'b1;
+          end else if (response_pending && !unit_busy) begin
+            response_data    <= unit_result;
+            response_pending <= 1'b0;
           end
         end
       end
 
+      //////////////////////////////////////////////////////////////////////////
+      // Instances
+      //////////////////////////////////////////////////////////////////////////
+      // Drive the arithmetic unit exclusively from the registered request.
+      pu_riscv_pfpu64_top u_floating (
+        .clk          (clk),
+        .rstn         (rstn),
+        .issue_i      (request_valid),
+        .instruction_i(request_instruction),
+        .a_i          (request_a),
+        .b_i          (request_b),
+        .c_i          (request_c),
+        .integer_i    (request_integer),
+        .frm_i        (request_mode),
+        .busy_o       (unit_busy),
+        .result_o     (unit_result)
+      );
+
+      // Debug writes are independent of normal instruction retirement.
+      assign fp_dirty        = rstn && (DEFER_FP ? fp_retire_valid : fp_wb_valid) && !(|wb_exception) && !du_we_frf;
+      assign fp_flags        = fp_dirty ? fp_pending_flags : '0;
+      assign fp_commit_write = fp_dirty && fp_pending_write;
+
+      // A load deposits a boxed FP value. Comparisons and conversions may
+      // accrue flags while writing their result to the integer file instead.
+      always @(posedge clk or negedge rstn) begin : p_floating_execute
+        if (!rstn) begin
+          fp_valid         <= 1'b0;
+          fp_mem_valid     <= 1'b0;
+          fp_wb_valid      <= 1'b0;
+          fp_retire_valid  <= 1'b0;
+          fp_pending_write <= 1'b0;
+          fp_pending_flags <= '0;
+          fp_commit_rd     <= '0;
+          fp_commit_data   <= '0;
+          fp_commit_pc     <= '0;
+          for (integer slot = 0; slot < 32; slot = slot + 1) begin
+            fp_registers[slot] <= '0;
+          end
+        end else begin
+          if (!ex_stall) begin
+            fp_valid <= fp_issue;
+          end
+          fp_retire_valid <= fp_wb_valid && !(|wb_exception);
+          fp_wb_valid     <= !wb_stall && fp_mem_valid && !(|mem_exception || |wb_exception);
+          if (!wb_stall) begin
+            fp_mem_valid <= !ex_stall && !(|ex_exception || |mem_exception || |wb_exception) &&
+              (fp_load || (fp_valid && (!fp_integer || |fp_result[68:64])));
+          end
+          if (!ex_stall && (fp_load || fp_valid)) begin
+            fp_pending_flags <= fp_valid ? fp_result[68:64] : '0;
+            fp_pending_write <= fp_load || !fp_integer;
+            fp_commit_pc     <= ex_pc;
+            fp_commit_rd     <= ex_instr[11:7];
+            fp_commit_data   <= fp_load ? fp_load_data : fp_result[63:0];
+          end
+          if (du_we_frf) begin
+            fp_registers[du_faddr] <= {{(64 - XLEN) {1'b1}}, du_dato};
+          end else if (fp_commit_write) begin
+            fp_registers[fp_commit_rd] <= fp_commit_data;
+          end
+        end
+      end
     end else begin : gen_no_floating  // No FP result, stall or CSR side effect.
-      assign fp_store_data = '0;
-      assign fp_result     = '0;
-      assign fp_busy       = 1'b0;
-      assign fp_valid      = 1'b0;
-      assign fp_flags      = '0;
-      assign fp_dirty      = 1'b0;
-      assign du_frdata     = '0;
+      assign fp_store_data   = '0;
+      assign fp_result       = '0;
+      assign fp_busy         = 1'b0;
+      assign fp_valid        = 1'b0;
+      assign fp_flags        = '0;
+      assign fp_dirty        = 1'b0;
+      assign fp_commit_write = 1'b0;
+      assign du_frdata       = '0;
     end
   endgenerate
 
@@ -368,7 +471,7 @@ module pu_riscv_execution #(
     .id_exception   (id_exception),
     .ex_exception   (ex_exception),
     .mem_exception  (mem_exception),
-    .wb_exception   (wb_exception),
+    .wb_exception   (lsu_cancel),
     .lsu_exception  (lsu_exception),
     .opa            (op_a),
     .opb            (op_b),

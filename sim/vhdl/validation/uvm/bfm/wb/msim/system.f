@@ -43,5 +43,5 @@
 ###################################################################################
 
 # Mixed HDL source order for ModelSim. Use make for libraries, generics and elaboration.
-vcom -2008 ../../../../../../../rtl/vhdl/pkg/core/vhdl_pkg.vhd ../../../../../../../rtl/vhdl/pkg/core/peripheral_biu_vhdl_pkg.vhd ../../../../../../../rtl/vhdl/pkg/core/pu_riscv_vhdl_pkg.vhd ../../../../../../../rtl/vhdl/pkg/module/peripheral_wb_vhdl_pkg.vhd ../../../../../../../rtl/vhdl/module/wb/pu_riscv_biu2wb.vhd
+vcom -2008 ../../../../../../../model/vhdl/pkg/core/vhdl_pkg.vhd ../../../../../../../model/vhdl/pkg/core/peripheral_biu_vhdl_pkg.vhd ../../../../../../../model/vhdl/pkg/core/pu_riscv_vhdl_pkg.vhd ../../../../../../../model/vhdl/pkg/module/peripheral_wb_vhdl_pkg.vhd ../../../../../../../model/vhdl/module/wb/pu_riscv_biu2wb.vhd
 vlog -sv +define+PU_RISCV_BFM +define+PU_RISCV_OBSERVER +define+PU_RISCV_VHDL +define+UVM_NO_DPI +incdir+../../../../../../../validation/uvm/library/bfm/wb +incdir+../../../../../../../validation/uvm/src ../../../../../../../validation/uvm/library/bfm/wb/pu_riscv_wb_constants.sv ../../../../../../../validation/uvm/library/bfm/wb/pu_riscv_memory_model_wb.sv ../../../../../../../validation/uvm/library/bfm/wb/peripheral_bfm_testbench_wb.sv ../../../../../../../validation/uvm/application/bfm/wb/peripheral_testbench.sv

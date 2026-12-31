@@ -243,6 +243,7 @@ entity pu_riscv_imem_ctrl_unit_dut is
     biu_adro_i     : in    std_logic_vector(PLEN - 1 downto 0);
     biu_q_i        : in    std_logic_vector(XLEN - 1 downto 0);
     biu_ack_i      : in    std_logic;
+    vm_context_i   : in    std_logic_vector(XLEN + 4 downto 0);
     biu_err_i      : in    std_logic;
     stall_nxt_pc_o : out   std_logic;
     parcel_pc_o    : out   std_logic_vector(XLEN - 1 downto 0);

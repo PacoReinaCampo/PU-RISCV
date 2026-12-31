@@ -42,10 +42,10 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../../../rtl/verilog/pkg/core/peripheral_biu_verilog_pkg.sv
-../../../../../../../../../rtl/verilog/pkg/core/pu_riscv_verilog_pkg.sv
-../../../../../../../../../rtl/verilog/memory/pu_riscv_ram_1r1w_generic.sv
-../../../../../../../../../rtl/verilog/memory/pu_riscv_ram_1r1w.sv
-../../../../../../../../../rtl/verilog/core/main/pu_riscv_bp.sv
+../../../../../../../../../model/verilog/pkg/core/peripheral_biu_verilog_pkg.sv
+../../../../../../../../../model/verilog/pkg/core/pu_riscv_verilog_pkg.sv
+../../../../../../../../../model/verilog/memory/pu_riscv_ram_1r1w_generic.sv
+../../../../../../../../../model/verilog/memory/pu_riscv_ram_1r1w.sv
+../../../../../../../../../model/verilog/core/main/pu_riscv_bp.sv
 +incdir+../../../../../../../../../validation/tasks/library/core/main
 ../../../../../../../../../validation/tasks/application/core/main/pu_riscv_bp_unit_testbench.sv

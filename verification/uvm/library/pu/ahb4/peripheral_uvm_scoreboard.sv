@@ -50,6 +50,8 @@ class peripheral_uvm_scoreboard extends uvm_scoreboard;
   longint unsigned last_cycle;
   int unsigned retired;
   bit completed;
+  // A second item must follow exactly one valid primary on the same clock.
+  bit second_allowed;
 
   //////////////////////////////////////////////////////////////////////////////
   // Functions
@@ -62,10 +64,12 @@ class peripheral_uvm_scoreboard extends uvm_scoreboard;
 
   // Consume the next observed event in cycle order.
   function void write(peripheral_uvm_sequence_item item);  // Sample from the analysis port.
-    if (completed || item.cycle <= last_cycle) begin
+    if (completed || (item.secondary ? (!item.valid || !second_allowed || item.cycle != last_cycle) :
+                      item.cycle <= last_cycle)) begin
       `uvm_fatal("ORDER", "Late, duplicate or reordered event")
     end
-    last_cycle = item.cycle;
+    last_cycle     = item.cycle;
+    second_allowed = item.valid && !item.secondary;
     if (item.valid) begin
       if ($isunknown(
           {item.pc, item.instr}

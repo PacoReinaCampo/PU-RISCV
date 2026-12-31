@@ -9,7 +9,7 @@ SHELL := /bin/bash
 .ONESHELL:
 XLEN ?= 32
 SIM ?= msim
-RTL := $(ROOT_DIR)/rtl/vhdl
+RTL := $(ROOT_DIR)/model/vhdl
 LOCAL_METHOD := $(ROOT_DIR)/validation/classes
 APPLICATION := $(LOCAL_METHOD)/application/core/memory
 

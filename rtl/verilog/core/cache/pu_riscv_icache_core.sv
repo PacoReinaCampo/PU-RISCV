@@ -117,7 +117,7 @@ module pu_riscv_icache_core #(
 
   // BLOCK decoding
   localparam DAT_OFF_BITS = $clog2(BLK_BITS / XLEN);  // Offset in block
-  localparam PARCEL_OFF_BITS = $clog2(XLEN / PARCEL_SIZE);
+  localparam PARCEL_OFF_BITS = $clog2(XLEN / 32);
 
   //////////////////////////////////////////////////////////////////////////////
   // Functions
@@ -238,8 +238,9 @@ module pu_riscv_icache_core #(
   logic [       PARCEL_OFF_BITS : 0] parcel_offset;
 
   // Cache tag match and access status.
-  logic                              cache_hit;
-  logic [XLEN                  -1:0] cache_q;
+  logic        cache_hit;
+  // A line hit can supply adjacent RV32 words in a single clock.
+  logic [63:0] cache_q;
 
   // Replacement way selection.
   logic [                      19:0] way_random;
@@ -416,7 +417,7 @@ module pu_riscv_icache_core #(
   assign mem_err_o = biu_err_i;
 
   // Assign mem_q
-  // biu_q_i and cache_q are XLEN size. If PARCEL_SIZE is smaller, adjust
+  // Select the addressed lanes on the memory beat or the wider cache hit.
   assign parcel_offset = mem_vadr_dly[1+PARCEL_OFF_BITS : 1];  // [1 +: PARCEL_OFF_BITS] errors out
 
   always @(*) begin : p_mem_q_o
@@ -526,7 +527,7 @@ module pu_riscv_icache_core #(
     (biu_adri_hold[PLEN-1:BLK_OFF_BITS] == mem_padr_dly[PLEN-1:BLK_OFF_BITS]) & biu_buffer_valid[dat_offset] :
     (biu_adri_hold[PLEN-1:BLK_OFF_BITS] == mem_padr_i[PLEN-1:BLK_OFF_BITS]) & biu_buffer_valid[dat_offset];
 
-  assign cache_q = XLEN'((in_biubuffer ? biu_buffer : way_q_mux) >> (dat_offset * XLEN));
+  assign cache_q = 64'((in_biubuffer ? biu_buffer : way_q_mux) >> (dat_offset * XLEN));
 
   //////////////////////////////////////////////////////////////////////////////
   // END TAG and Data memory

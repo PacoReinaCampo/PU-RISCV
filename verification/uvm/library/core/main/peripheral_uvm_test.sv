@@ -85,7 +85,14 @@ package pu_riscv_core_pkg;
       //////////////////////////////////////////////////////////////////////////
       // Body
       //////////////////////////////////////////////////////////////////////////
-      if (item.valid) begin
+      // A synchronous fault at a predicted jump destination must preserve
+      // the expected PC. The following instruction belongs to the handler.
+      if (item.trap || item.irq) begin
+        if (item.trap && ($isunknown(item.pc) || item.pc[0] || (expect_target && item.pc !== target))) begin
+          `uvm_fatal("TARGET", $sformatf("Invalid fault PC %h with expected target %h", item.pc, target))
+        end
+        expect_target = 0;
+      end else if (item.valid) begin
         if (item.pc[0] !== 1'b0 || item.instr[4:2] === 3'b111) begin
           `uvm_fatal("ISA", "Expected a word-aligned, 32-bit RISC-V instruction")
         end

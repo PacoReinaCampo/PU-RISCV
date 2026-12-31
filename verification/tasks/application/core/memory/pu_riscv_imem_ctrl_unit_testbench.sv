@@ -94,6 +94,26 @@ module pu_riscv_imem_ctrl_unit_testbench #(
   // Carry the translation and privilege context of this request.
   logic [XLEN+4:0] vm_context_i;
 
+  // Select observations only from the active instance.
+  logic no_cache;
+
+  // Retain distinct response wires for the two controller configurations.
+  wire                      response_stall_nxt_pc_o[0:1];
+  wire [          XLEN-1:0] response_parcel_pc_o   [0:1];
+  wire [   PARCEL_SIZE-1:0] response_parcel_o      [0:1];
+  wire [PARCEL_SIZE/16-1:0] response_parcel_valid_o[0:1];
+  wire                      response_err_o         [0:1];
+  wire                      response_misaligned_o  [0:1];
+  wire                      response_page_fault_o  [0:1];
+  wire                      response_biu_stb_o     [0:1];
+  wire [          PLEN-1:0] response_biu_adri_o    [0:1];
+  wire [               2:0] response_biu_size_o    [0:1];
+  wire [               2:0] response_biu_type_o    [0:1];
+  wire                      response_biu_we_o      [0:1];
+  wire                      response_biu_lock_o    [0:1];
+  wire [               2:0] response_biu_prot_o    [0:1];
+  wire [          XLEN-1:0] response_biu_d_o       [0:1];
+
   // Observe only the DUT response pins.
   wire                      stall_nxt_pc_o;
   wire [          XLEN-1:0] parcel_pc_o;
@@ -117,56 +137,79 @@ module pu_riscv_imem_ctrl_unit_testbench #(
   //////////////////////////////////////////////////////////////////////////////
   // Instances
   //////////////////////////////////////////////////////////////////////////////
-  // Bind all pins explicitly so interface changes fail during elaboration.
-  pu_riscv_imem_ctrl #(
-    .XLEN              (XLEN),
-    .PLEN              (PLEN),
-    .PARCEL_SIZE       (PARCEL_SIZE),
-    .HAS_RVC           (LOGIC_ZERO + HAS_RVC),
-    .PMA_CNT           (PMA_CNT),
-    .PMP_CNT           (PMP_CNT),
-    .ICACHE_SIZE       (ICACHE_SIZE),
-    .ICACHE_BLOCK_SIZE (ICACHE_BLOCK_SIZE),
-    .ICACHE_WAYS       (ICACHE_WAYS),
-    .ICACHE_REPLACE_ALG(ICACHE_REPLACE_ALG),
-    .ITCM_SIZE         (ITCM_SIZE),
-    .TECHNOLOGY        (TECHNOLOGY)
-  ) u_dut (
-    .rst_ni        (rst_ni),
-    .clk_i         (clk_i),
-    .pma_cfg_i     (pma_cfg_i),
-    .pma_adr_i     (pma_adr_i),
-    .nxt_pc_i      (nxt_pc_i),
-    .stall_nxt_pc_o(stall_nxt_pc_o),
-    .stall_i       (stall_i),
-    .flush_i       (flush_i),
-    .vm_context_i  (vm_context_i),
-    .parcel_pc_o   (parcel_pc_o),
-    .parcel_o      (parcel_o),
-    .parcel_valid_o(parcel_valid_o),
-    .err_o         (err_o),
-    .misaligned_o  (misaligned_o),
-    .page_fault_o  (page_fault_o),
-    .cache_flush_i (cache_flush_i),
-    .dcflush_rdy_i (dcflush_rdy_i),
-    .st_pmpcfg_i   (st_pmpcfg_i),
-    .st_pmpaddr_i  (st_pmpaddr_i),
-    .st_prv_i      (st_prv_i),
-    .biu_stb_o     (biu_stb_o),
-    .biu_stb_ack_i (biu_stb_ack_i),
-    .biu_d_ack_i   (biu_d_ack_i),
-    .biu_adri_o    (biu_adri_o),
-    .biu_adro_i    (biu_adro_i),
-    .biu_size_o    (biu_size_o),
-    .biu_type_o    (biu_type_o),
-    .biu_we_o      (biu_we_o),
-    .biu_lock_o    (biu_lock_o),
-    .biu_prot_o    (biu_prot_o),
-    .biu_d_o       (biu_d_o),
-    .biu_q_i       (biu_q_i),
-    .biu_ack_i     (biu_ack_i),
-    .biu_err_i     (biu_err_i)
-  );
+  assign stall_nxt_pc_o = response_stall_nxt_pc_o[no_cache];
+  assign parcel_pc_o    = response_parcel_pc_o[no_cache];
+  assign parcel_o       = response_parcel_o[no_cache];
+  assign parcel_valid_o = response_parcel_valid_o[no_cache];
+  assign err_o          = response_err_o[no_cache];
+  assign misaligned_o   = response_misaligned_o[no_cache];
+  assign page_fault_o   = response_page_fault_o[no_cache];
+  assign biu_stb_o      = response_biu_stb_o[no_cache];
+  assign biu_adri_o     = response_biu_adri_o[no_cache];
+  assign biu_size_o     = response_biu_size_o[no_cache];
+  assign biu_type_o     = response_biu_type_o[no_cache];
+  assign biu_we_o       = response_biu_we_o[no_cache];
+  assign biu_lock_o     = response_biu_lock_o[no_cache];
+  assign biu_prot_o     = response_biu_prot_o[no_cache];
+  assign biu_d_o        = response_biu_d_o[no_cache];
+
+  generate
+    // Use the ordinary cached controller and the uncached timing profile.
+    for (genvar variant = 0; variant < 2; variant++) begin : gen_memory_profile
+      // Slot zero has a cache. Slot one exercises the uncached permission path.
+      localparam integer SLOT = variant;
+      // Bind all pins explicitly so interface changes fail during elaboration.
+      pu_riscv_imem_ctrl #(
+        .XLEN              (XLEN),
+        .PLEN              (PLEN),
+        .PARCEL_SIZE       (PARCEL_SIZE),
+        .HAS_RVC           (LOGIC_ZERO + HAS_RVC),
+        .PMA_CNT           (PMA_CNT),
+        .PMP_CNT           (PMP_CNT),
+        .ICACHE_SIZE       (SLOT == 0 ? ICACHE_SIZE : 0),
+        .ICACHE_BLOCK_SIZE (ICACHE_BLOCK_SIZE),
+        .ICACHE_WAYS       (ICACHE_WAYS),
+        .ICACHE_REPLACE_ALG(ICACHE_REPLACE_ALG),
+        .ITCM_SIZE         (ITCM_SIZE),
+        .TECHNOLOGY        (TECHNOLOGY)
+      ) u_dut (
+        .rst_ni        (rst_ni && (no_cache == SLOT)),
+        .clk_i         (clk_i),
+        .pma_cfg_i     (pma_cfg_i),
+        .pma_adr_i     (pma_adr_i),
+        .nxt_pc_i      (nxt_pc_i),
+        .stall_nxt_pc_o(response_stall_nxt_pc_o[SLOT]),
+        .stall_i       (stall_i),
+        .flush_i       (flush_i),
+        .vm_context_i  (vm_context_i),
+        .parcel_pc_o   (response_parcel_pc_o[SLOT]),
+        .parcel_o      (response_parcel_o[SLOT]),
+        .parcel_valid_o(response_parcel_valid_o[SLOT]),
+        .err_o         (response_err_o[SLOT]),
+        .misaligned_o  (response_misaligned_o[SLOT]),
+        .page_fault_o  (response_page_fault_o[SLOT]),
+        .cache_flush_i (cache_flush_i),
+        .dcflush_rdy_i (dcflush_rdy_i),
+        .st_pmpcfg_i   (st_pmpcfg_i),
+        .st_pmpaddr_i  (st_pmpaddr_i),
+        .st_prv_i      (st_prv_i),
+        .biu_stb_o     (response_biu_stb_o[SLOT]),
+        .biu_stb_ack_i (biu_stb_ack_i),
+        .biu_d_ack_i   (biu_d_ack_i),
+        .biu_adri_o    (response_biu_adri_o[SLOT]),
+        .biu_adro_i    (biu_adro_i),
+        .biu_size_o    (response_biu_size_o[SLOT]),
+        .biu_type_o    (response_biu_type_o[SLOT]),
+        .biu_we_o      (response_biu_we_o[SLOT]),
+        .biu_lock_o    (response_biu_lock_o[SLOT]),
+        .biu_prot_o    (response_biu_prot_o[SLOT]),
+        .biu_d_o       (response_biu_d_o[SLOT]),
+        .biu_q_i       (biu_q_i),
+        .biu_ack_i     (biu_ack_i),
+        .biu_err_i     (biu_err_i)
+      );
+    end
+  endgenerate
 
   //////////////////////////////////////////////////////////////////////////////
   // Tasks
@@ -193,8 +236,9 @@ module pu_riscv_imem_ctrl_unit_testbench #(
 
   // Completion requires the full directed test, including the last comparison.
   initial begin : p_test
+    // Drive the directed transactions before checking the final comparison count.
     run_scenarios();
-    if (samples != 37) begin
+    if (samples != ((XLEN == 32) ? 144 : 157)) begin
       $fatal(1, "Incomplete imem_ctrl sequence");
     end
     $display("TASKS imem_ctrl checks=%0d", samples);

@@ -545,11 +545,11 @@ if src.suffix == ".vhd":
     port map (
       clk_i => clk, ex_stall_i => ex_stall, prv_i => st_prv_sgn,
       satp_i => std_logic_vector(resize(unsigned(vm_context_o(XLEN+4 downto 5)), 64)),
-      pc_i => std_logic_vector(resize(unsigned(wb_pc), 64)),
-      instr_i => wb_instr(31 downto 0),
-      bubble_i => wb_bubble, stall_i => wb_stall, exception_i => or wb_exception,
+      pc_i => std_logic_vector(resize(unsigned(commit_pc), 64)),
+      instr_i => commit_instr,
+      valid_i => commit_valid, order_i => commit_order, stall_i => wb_stall, exception_i => commit_trap,
       redirect_i => st_flush, target_i => std_logic_vector(resize(unsigned(st_nxt_pc), 64)),
-      we_i => wb_we, rd_i => wb_dst, data_i => std_logic_vector(resize(unsigned(wb_r), 64))
+      we_i => commit_we, rd_i => commit_rd, data_i => std_logic_vector(resize(unsigned(commit_data), 64))
     );
 """
     assert text.count(mark) == 1
@@ -560,9 +560,9 @@ else:
   pu_riscv_writeback_probe u_retirement (
     .clk_i(clk), .ex_stall_i(ex_stall), .prv_i(st_prv),
     .satp_i({{(64-XLEN){1'b0}}, vm_context_o[XLEN+4:5]}),
-    .pc_i({{(64-XLEN){1'b0}}, wb_pc}), .instr_i(wb_instr[31:0]),
-    .bubble_i(wb_bubble), .stall_i(wb_stall), .exception_i(|wb_exception), .redirect_i(st_flush),
-    .target_i({{(64-XLEN){1'b0}}, st_nxt_pc}), .we_i(wb_we[0]), .rd_i(wb_dst), .data_i({{(64-XLEN){1'b0}}, wb_r})
+    .pc_i({{(64-XLEN){1'b0}}, commit_pc}), .instr_i(commit_instr),
+    .valid_i(commit_valid), .order_i(commit_order), .stall_i(wb_stall), .exception_i(commit_trap), .redirect_i(st_flush),
+    .target_i({{(64-XLEN){1'b0}}, st_nxt_pc}), .we_i(commit_we), .rd_i(commit_rd), .data_i({{(64-XLEN){1'b0}}, commit_data})
   );"""
     assert text.count(mark) == 1
     text = text.replace(mark, tap + mark)

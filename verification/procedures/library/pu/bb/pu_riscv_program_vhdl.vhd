@@ -69,7 +69,7 @@ begin
     generic map (
       XLEN             => XLEN,
       PLEN             => XLEN,
-      PARCEL_SIZE      => 64,
+      PARCEL_SIZE      => 32,
       MULT_LATENCY     => MULT_LATENCY,
       HAS_FPU          => std_logic'val(2 + HAS_FPU),
       HAS_MMU          => std_logic'val(2 + HAS_MMU),

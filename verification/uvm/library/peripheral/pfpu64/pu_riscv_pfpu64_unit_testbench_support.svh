@@ -34,7 +34,9 @@ class pu_riscv_pfpu64_item extends uvm_sequence_item;
   // Functions
   //////////////////////////////////////////////////////////////////////////////
   // Construct the UVM object using its factory name.
-  function new(string name = "item");  // Instance name registered with UVM.
+  function new(
+  // Instance name registered with UVM.
+               string name = "item");
     super.new(name);
   endfunction
 endclass
@@ -52,7 +54,9 @@ class pu_riscv_pfpu64_record extends uvm_object;
   // Functions
   //////////////////////////////////////////////////////////////////////////////
   // Construct the UVM object using its factory name.
-  function new(string name = "record");  // Instance name registered with UVM.
+  function new(
+  // Instance name registered with UVM.
+               string name = "record");
     super.new(name);
   endfunction
 endclass
@@ -60,6 +64,18 @@ endclass
 // Translate directed cases into cycle transactions and independently masked pin checks.
 class pu_riscv_pfpu64_sequence extends uvm_sequence #(pu_riscv_pfpu64_item);
   `uvm_object_utils(pu_riscv_pfpu64_sequence)
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Localparams
+  //////////////////////////////////////////////////////////////////////////////
+  // The protocol reserves six cycles starting at acceptance. FDIV and FSQRT
+  // then restore one digit per cycle, including special input combinations.
+  localparam int unsigned PIPELINE_CYCLES = 6;
+  localparam int unsigned RESTORE_CYCLES = 61;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Variables
+  //////////////////////////////////////////////////////////////////////////////
   // Publish a reference for each generated cycle.
   uvm_tlm_analysis_fifo #(pu_riscv_pfpu64_record) predictions;
   // Update individual pins and pack only complete cycles to avoid partial
@@ -79,12 +95,14 @@ class pu_riscv_pfpu64_sequence extends uvm_sequence #(pu_riscv_pfpu64_item);
   logic compare_mask_busy;  // Mask only fields that are meaningful for this response.
   logic [68:0] compare_mask_result;
   int unsigned issued;  // Track the number of requests issued by the sequence.
-  pins_t vif;  // Read only the busy signal to schedule the next issue.
+
   //////////////////////////////////////////////////////////////////////////////
   // Functions
   //////////////////////////////////////////////////////////////////////////////
   // Construct the UVM object using its factory name.
-  function new(string name = "directed");  // Instance name registered with UVM.
+  function new(
+  // Instance name registered with UVM.
+               string name = "directed");
     super.new(name);
   endfunction
 
@@ -99,6 +117,7 @@ class pu_riscv_pfpu64_sequence extends uvm_sequence #(pu_riscv_pfpu64_item);
   //////////////////////////////////////////////////////////////////////////////
   // Publish the expected response before the driver can launch its input vector.
   task tick();
+    // Keep driver inputs separate from the record sent to the scoreboard.
     pu_riscv_pfpu64_item   stimulus_item;
     pu_riscv_pfpu64_record prediction;
     stimulus_item = pu_riscv_pfpu64_item::type_id::create("stimulus_item");
@@ -133,31 +152,36 @@ class pu_riscv_pfpu64_sequence extends uvm_sequence #(pu_riscv_pfpu64_item);
                                 input logic [2:0] rounding,  // Dynamic rounding mode selected by the test.
                                 input logic [63:0] expected,  // Expected response for this test vector.
                                 input logic [4:0] flags);  // Expected accrued exception bits.
-    integer  cycles;
-    sample_t response;
+    // Compute the entire schedule from the request before driving any pins.
+    int unsigned busy_cycles;
+    busy_cycles = PIPELINE_CYCLES;
+    if (op[6:0] == 7'h53 && (op[31:27] == 5'd3 || op[31:27] == 5'd11)) begin
+      busy_cycles += RESTORE_CYCLES;
+    end
     stimulus_instruction     = op;
     stimulus_a               = lhs;
     stimulus_b               = rhs;
     stimulus_c               = addend;
     stimulus_integer_operand = int_value;
     stimulus_frm             = rounding;
-    stimulus_issue           = 1;
-    cycles                   = 0;
-    do begin
-      reference_data_result                    = {flags, expected};
+    stimulus_issue           = 1'b1;
+    repeat (busy_cycles) begin
+      // The response bus must remain clear while the request is in flight.
+      reference_data_busy                      = 1'b1;
+      reference_data_result                    = '0;
       {compare_mask_busy, compare_mask_result} = '1;
       tick();
-      response       = vif.observed;
-      stimulus_issue = 0;
-      cycles++;
-    end while (response.busy === 1'b1 && cycles < 66);
-    if (response.busy !== 1'b0) begin
-      `uvm_fatal("TIMEOUT", $sformatf("Instruction %h still busy after %0d cycles", op, cycles))
+      stimulus_issue = 1'b0;
     end
+    // Compare the entire result and flags on the first unoccupied cycle.
+    reference_data_busy                      = 1'b0;
+    reference_data_result                    = {flags, expected};
+    {compare_mask_busy, compare_mask_result} = '1;
+    tick();
   endtask
 
   // All vectors are deterministic. Do not initialize predictor state from DUT outputs.
-  virtual task body();
+  virtual task body();  // Reset the interface before exercising each supported precision.
     {stimulus_rstn, stimulus_issue, stimulus_instruction, stimulus_a, stimulus_b, stimulus_c, stimulus_integer_operand,
      stimulus_frm} = '0;
     clear_prediction();
@@ -412,7 +436,9 @@ class pu_riscv_pfpu64_driver extends uvm_driver #(pu_riscv_pfpu64_item);
   endfunction
 
   // Resolve component bindings during the UVM build phase.
-  virtual function void build_phase(uvm_phase phase);  // Current UVM scheduler phase.
+  virtual function void build_phase(
+  // Current UVM scheduler phase.
+                                    uvm_phase phase);
     super.build_phase(phase);
     if (!uvm_config_db#(pins_t)::get(this, "", "pins", vif)) begin
       `uvm_fatal("CONFIG", "Missing driver interface")
@@ -512,18 +538,14 @@ class pu_riscv_pfpu64_scoreboard extends uvm_scoreboard;
     if (prediction.cycle_id != snap.cycle_id || snap.inputs !== prediction.inputs || $isunknown(snap.inputs)) begin
       `uvm_fatal("REPLAY", $sformatf("Input mismatch on cycle %0d", snap.cycle_id))
     end
-    // Only divide and square root may defer the response. Both must enter busy.
-    if (snap.inputs.rstn) begin
-      if (snap.inputs.instruction[6:0] == 7'h53 && (snap.inputs.instruction[31:27] == 3 || snap.inputs.instruction[
-                                                    31:27] == 11) && (snap.inputs.issue || snap.values.busy)) begin
-        prediction.values = {1'b1, 69'b0};
-      end else begin
-        completed++;
-      end
-    end
     if ((snap.values & prediction.mask) !== (prediction.values & prediction.mask)) begin
       `uvm_fatal("PINS", $sformatf("Cycle %0d observed=%h expected=%h mask=%h", snap.cycle_id, snap.values,
                                    prediction.values, prediction.mask))
+    end
+    // Count only matched terminal predictions. Reset and pipeline waits
+    // are fully checked samples but never complete an instruction.
+    if (prediction.inputs.rstn && !prediction.values.busy) begin
+      completed++;
     end
   endfunction
 endclass
@@ -627,7 +649,6 @@ class pu_riscv_pfpu64_test extends uvm_test;
     phase.raise_objection(this);
     directed             = pu_riscv_pfpu64_sequence::type_id::create("directed");
     directed.predictions = env.scoreboard.predictions;
-    directed.vif         = env.agent.observer.vif;
     directed.start(env.agent.sequencer);
     if (!env.scoreboard.predictions.is_empty() || env.scoreboard.checked_cycles != directed.issued ||
         env.scoreboard.completed != REQUIRED || directed.issued == 0) begin
@@ -650,7 +671,8 @@ class pu_riscv_pfpu64_test extends uvm_test;
       ) == 0 && reports.get_severity_count(
         UVM_FATAL
       ) == 0 && env.scoreboard.completed == REQUIRED) begin
-      $display("UVM pu_riscv_pfpu64 XLEN=%0d checks=%0d", XLEN, env.scoreboard.completed);
+      $display("UVM pu_riscv_pfpu64 XLEN=%0d checks=%0d cycles=%0d", XLEN, env.scoreboard.completed,
+               env.scoreboard.checked_cycles);
       $display("* PASSED 1");
     end
   endfunction

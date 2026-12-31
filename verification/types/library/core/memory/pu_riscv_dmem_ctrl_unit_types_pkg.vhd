@@ -258,6 +258,8 @@ entity pu_riscv_dmem_ctrl_unit_dut is
     biu_we_o         : out   std_logic;
     biu_lock_o       : out   std_logic;
     biu_prot_o       : out   std_logic_vector(2 downto 0);
-    biu_d_o          : out   std_logic_vector(XLEN - 1 downto 0)
+    biu_d_o          : out   std_logic_vector(XLEN - 1 downto 0);
+    -- Allow the scenario to enable translation without changing bare-mode users.
+    vm_context_i : in    std_logic_vector(XLEN + 4 downto 0) := (others => '0')
   );
 end entity pu_riscv_dmem_ctrl_unit_dut;

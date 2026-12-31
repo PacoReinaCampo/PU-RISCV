@@ -1,4 +1,4 @@
-vhdl2008 work ../../../../../../../rtl/vhdl/pkg/core/vhdl_pkg.vhd
-vhdl2008 work ../../../../../../../rtl/vhdl/memory/pu_riscv_ram_1r1w_generic.vhd
+vhdl2008 work ../../../../../../../model/vhdl/pkg/core/vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../model/vhdl/memory/pu_riscv_ram_1r1w_generic.vhd
 vhdl2008 work ../../../../../../../validation/osvvm/library/memory/pu_riscv_ram_1r1w_generic_osvvm_pkg.vhd
 vhdl2008 work ../../../../../../../validation/osvvm/application/memory/pu_riscv_ram_1r1w_generic_testbench.vhd

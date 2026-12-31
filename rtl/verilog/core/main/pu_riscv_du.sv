@@ -338,8 +338,9 @@ module pu_riscv_du #(
       dbg_instr_break_hit  <= 1'b0;
       dbg_branch_break_hit <= 1'b0;
     end else if (du_we_internal && du_addr == DBG_HIT) begin
-      dbg_instr_break_hit  <= du_dato[0];
-      dbg_branch_break_hit <= du_dato[1];
+      // An acknowledgement of a previous step cannot erase a new retirement.
+      dbg_instr_break_hit  <= du_dato[0] | bp_instr_hit;
+      dbg_branch_break_hit <= du_dato[1] | bp_branch_hit;
     end else begin
       if (bp_instr_hit) begin
         dbg_instr_break_hit <= 1'b1;
@@ -563,13 +564,13 @@ module pu_riscv_du #(
           end else begin
             case (dbg_cc[n])
               BP_CTRL_CC_FETCH: begin
-                bp_hit[n] = (if_pc == dbg_data[n]) & ~bu_flush & ~st_flush;
+                bp_hit[n] = (if_pc == dbg_data[n]) & ~bu_flush & ~st_flush;  // Ignore discarded fetches.
               end
               BP_CTRL_CC_LD_ADR: begin
-                bp_hit[n] = (mem_memadr == dbg_data[n]) & dmem_ack & mem_read;
+                bp_hit[n] = (mem_memadr == dbg_data[n]) & dmem_ack & mem_read;  // Match completed loads.
               end
               BP_CTRL_CC_ST_ADR: begin
-                bp_hit[n] = (mem_memadr == dbg_data[n]) & dmem_ack & mem_write;
+                bp_hit[n] = (mem_memadr == dbg_data[n]) & dmem_ack & mem_write;  // Match completed stores.
               end
               BP_CTRL_CC_LDST_ADR: begin
                 bp_hit[n] = (mem_memadr == dbg_data[n]) & dmem_ack & (mem_read | mem_write);

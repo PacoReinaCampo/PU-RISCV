@@ -320,8 +320,9 @@ module pu_riscv_biu_unit_testbench #(
 
   // Completion requires the full directed test, including the last comparison.
   initial begin : p_test
+    // Drive the directed transactions before checking the final comparison count.
     run_scenarios();
-    if (samples != 25) begin
+    if (samples != ((XLEN == 32) ? 33 : 33)) begin
       $fatal(1, "Incomplete biu sequence");
     end
     $display("TASKS biu checks=%0d", samples);

@@ -43,5 +43,5 @@
 ###################################################################################
 
 # Mixed HDL source order for ModelSim. Use make for libraries, generics and elaboration.
-vcom -2008 ../../../../../../../../../rtl/vhdl/pkg/core/vhdl_pkg.vhd ../../../../../../../../../rtl/vhdl/pkg/core/peripheral_biu_vhdl_pkg.vhd ../../../../../../../../../rtl/vhdl/pkg/core/pu_riscv_vhdl_pkg.vhd ../../../../../../../../../rtl/vhdl/memory/pu_riscv_ram_1rw_generic.vhd ../../../../../../../../../rtl/vhdl/memory/pu_riscv_ram_1rw.vhd ../../../../../../../../../rtl/vhdl/core/cache/pu_riscv_dcache_core.vhd
+vcom -2008 ../../../../../../../../../model/vhdl/pkg/core/vhdl_pkg.vhd ../../../../../../../../../model/vhdl/pkg/core/peripheral_biu_vhdl_pkg.vhd ../../../../../../../../../model/vhdl/pkg/core/pu_riscv_vhdl_pkg.vhd ../../../../../../../../../model/vhdl/memory/pu_riscv_ram_1rw_generic.vhd ../../../../../../../../../model/vhdl/memory/pu_riscv_ram_1rw.vhd ../../../../../../../../../model/vhdl/core/cache/pu_riscv_dcache_core.vhd
 vlog -sv +incdir+../../../../../../../../../validation/tasks/library/core/cache +define+PU_RISCV_VHDL +define+PU_RISCV_MSIM_VHDL ../../../../../../../../../validation/tasks/application/core/cache/pu_riscv_dcache_core_unit_testbench.sv

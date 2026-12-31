@@ -42,11 +42,11 @@
 //                                                                               //
 ///////////////////////////////////////////////////////////////////////////////////
 
-vhdl2008 work ../../../../../../../rtl/vhdl/pkg/core/vhdl_pkg.vhd
-vhdl2008 work ../../../../../../../rtl/vhdl/pkg/core/peripheral_biu_vhdl_pkg.vhd
-vhdl2008 work ../../../../../../../rtl/vhdl/pkg/core/pu_riscv_vhdl_pkg.vhd
-vhdl2008 work ../../../../../../../rtl/vhdl/pkg/module/peripheral_apb4_vhdl_pkg.vhd
-vhdl2008 work ../../../../../../../rtl/vhdl/module/apb4/pu_riscv_biu2apb4.vhd
+vhdl2008 work ../../../../../../../model/vhdl/pkg/core/vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../model/vhdl/pkg/core/peripheral_biu_vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../model/vhdl/pkg/core/pu_riscv_vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../model/vhdl/pkg/module/peripheral_apb4_vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../model/vhdl/module/apb4/pu_riscv_biu2apb4.vhd
 sv work ../../../../../../../validation/uvm/library/bfm/apb4/pu_riscv_memory_model_apb4.sv
 sv work ../../../../../../../validation/uvm/library/bfm/apb4/peripheral_bfm_testbench_apb4.sv
 sv work ../../../../../../../validation/uvm/application/bfm/apb4/peripheral_testbench.sv

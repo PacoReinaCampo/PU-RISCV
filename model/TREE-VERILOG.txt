@@ -1,0 +1,177 @@
+verilog
+├── bfm
+│   ├── ahb4
+│   │   ├── peripheral_bfm_master_ahb4.sv
+│   │   ├── peripheral_bfm_slave_ahb4.sv
+│   │   └── peripheral_bfm_slave_generic_ahb4.sv
+│   ├── apb4
+│   │   ├── peripheral_bfm_master_apb4.sv
+│   │   ├── peripheral_bfm_slave_apb4.sv
+│   │   └── peripheral_bfm_slave_generic_apb4.sv
+│   ├── axi4
+│   │   ├── peripheral_bfm_master_axi4.sv
+│   │   ├── peripheral_bfm_slave_axi4.sv
+│   │   └── peripheral_bfm_slave_generic_axi4.sv
+│   ├── bb
+│   │   ├── peripheral_bfm_master_bb.sv
+│   │   ├── peripheral_bfm_slave_bb.sv
+│   │   └── peripheral_bfm_slave_generic_bb.sv
+│   ├── tl
+│   │   ├── peripheral_bfm_master_tl.sv
+│   │   ├── peripheral_bfm_slave_generic_tl.sv
+│   │   └── peripheral_bfm_slave_tl.sv
+│   └── wb
+│       ├── peripheral_bfm_master_wb.sv
+│       ├── peripheral_bfm_slave_generic_wb.sv
+│       └── peripheral_bfm_slave_wb.sv
+├── bridge
+│   ├── riscv_ahb2apb.sv
+│   ├── riscv_ahb2axi.sv
+│   ├── riscv_ahb2bb.sv
+│   ├── riscv_ahb2tl.sv
+│   ├── riscv_ahb2wb.sv
+│   ├── riscv_apb2ahb.sv
+│   ├── riscv_apb2axi.sv
+│   ├── riscv_apb2bb.sv
+│   ├── riscv_apb2tl.sv
+│   ├── riscv_apb2wb.sv
+│   ├── riscv_axi2ahb.sv
+│   ├── riscv_axi2apb.sv
+│   ├── riscv_axi2bb.sv
+│   ├── riscv_axi2tl.sv
+│   ├── riscv_axi2wb.sv
+│   ├── riscv_bb2ahb.sv
+│   ├── riscv_bb2apb.sv
+│   ├── riscv_bb2axi.sv
+│   ├── riscv_bb2tl.sv
+│   ├── riscv_bb2wb.sv
+│   ├── riscv_tl2ahb.sv
+│   ├── riscv_tl2apb.sv
+│   ├── riscv_tl2axi.sv
+│   ├── riscv_tl2bb.sv
+│   ├── riscv_tl2wb.sv
+│   ├── riscv_wb2ahb.sv
+│   ├── riscv_wb2apb.sv
+│   ├── riscv_wb2axi.sv
+│   ├── riscv_wb2bb.sv
+│   └── riscv_wb2tl.sv
+├── core
+│   ├── cache
+│   │   ├── pu_riscv_dcache_core.sv
+│   │   ├── pu_riscv_dext.sv
+│   │   ├── pu_riscv_icache_core.sv
+│   │   └── pu_riscv_noicache_core.sv
+│   ├── decode
+│   │   └── pu_riscv_id.sv
+│   ├── execute
+│   │   ├── pu_riscv_alu.sv
+│   │   ├── pu_riscv_bu.sv
+│   │   ├── pu_riscv_divider.sv
+│   │   ├── pu_riscv_execution.sv
+│   │   ├── pu_riscv_lsu.sv
+│   │   └── pu_riscv_multiplier.sv
+│   ├── fetch
+│   │   └── pu_riscv_if.sv
+│   ├── main
+│   │   ├── pu_riscv_biu.sv
+│   │   ├── pu_riscv_bp.sv
+│   │   ├── pu_riscv_core.sv
+│   │   ├── pu_riscv_du.sv
+│   │   ├── pu_riscv_memory.sv
+│   │   ├── pu_riscv_rf.sv
+│   │   ├── pu_riscv_state.sv
+│   │   └── pu_riscv_writeback.sv
+│   └── memory
+│       ├── pu_riscv_dmem_ctrl.sv
+│       ├── pu_riscv_imem_ctrl.sv
+│       ├── pu_riscv_membuf.sv
+│       ├── pu_riscv_memmisaligned.sv
+│       ├── pu_riscv_mmu.sv
+│       ├── pu_riscv_mux.sv
+│       ├── pu_riscv_pmachk.sv
+│       └── pu_riscv_pmpchk.sv
+├── memory
+│   ├── pu_riscv_ram_1r1w_generic.sv
+│   ├── pu_riscv_ram_1r1w.sv
+│   ├── pu_riscv_ram_1rw_generic.sv
+│   ├── pu_riscv_ram_1rw.sv
+│   └── pu_riscv_ram_queue.sv
+├── module
+│   ├── ahb4
+│   │   ├── pu_riscv_ahb4.sv
+│   │   ├── pu_riscv_biu2ahb4.sv
+│   │   └── pu_riscv_module_ahb4.sv
+│   ├── apb4
+│   │   ├── pu_riscv_apb4.sv
+│   │   ├── pu_riscv_biu2apb4.sv
+│   │   └── pu_riscv_module_apb4.sv
+│   ├── axi4
+│   │   ├── pu_riscv_axi4.sv
+│   │   ├── pu_riscv_biu2axi4.sv
+│   │   └── pu_riscv_module_axi4.sv
+│   ├── bb
+│   │   ├── pu_riscv_bb.sv
+│   │   ├── pu_riscv_biu2bb.sv
+│   │   └── pu_riscv_module_bb.sv
+│   ├── tl
+│   │   ├── pu_riscv_biu2tl.sv
+│   │   ├── pu_riscv_module_tl.sv
+│   │   └── pu_riscv_tl.sv
+│   └── wb
+│       ├── pu_riscv_biu2wb.sv
+│       ├── pu_riscv_module_wb.sv
+│       └── pu_riscv_wb.sv
+├── peripheral
+│   ├── pfpu32
+│   │   ├── pu_riscv_pfpu32_addsub.sv
+│   │   ├── pu_riscv_pfpu32_cmp.sv
+│   │   ├── pu_riscv_pfpu32_f2i.sv
+│   │   ├── pu_riscv_pfpu32_i2f.sv
+│   │   ├── pu_riscv_pfpu32_muldiv.sv
+│   │   ├── pu_riscv_pfpu32_rnd.sv
+│   │   └── pu_riscv_pfpu32_top.sv
+│   └── pfpu64
+│       ├── pu_riscv_pfpu64_addsub.sv
+│       ├── pu_riscv_pfpu64_cmp.sv
+│       ├── pu_riscv_pfpu64_f2i.sv
+│       ├── pu_riscv_pfpu64_i2f.sv
+│       ├── pu_riscv_pfpu64_muldiv.sv
+│       ├── pu_riscv_pfpu64_rnd.sv
+│       └── pu_riscv_pfpu64_top.sv
+├── pkg
+│   ├── core
+│   │   ├── peripheral_biu_verilog_pkg.sv
+│   │   └── pu_riscv_verilog_pkg.sv
+│   └── module
+│       ├── peripheral_ahb4_verilog_pkg.sv
+│       ├── peripheral_apb4_verilog_pkg.sv
+│       ├── peripheral_axi4_verilog_pkg.sv
+│       ├── peripheral_tl_verilog_pkg.sv
+│       └── peripheral_wb_verilog_pkg.sv
+└── pu
+    ├── ahb4
+    │   ├── pu_riscv_ahb4.sv
+    │   ├── pu_riscv_biu2ahb4.sv
+    │   └── pu_riscv_module_ahb4.sv
+    ├── apb4
+    │   ├── pu_riscv_apb4.sv
+    │   ├── pu_riscv_biu2apb4.sv
+    │   └── pu_riscv_module_apb4.sv
+    ├── axi4
+    │   ├── pu_riscv_axi4.sv
+    │   ├── pu_riscv_biu2axi4.sv
+    │   └── pu_riscv_module_axi4.sv
+    ├── bb
+    │   ├── pu_riscv_bb.sv
+    │   ├── pu_riscv_biu2bb.sv
+    │   └── pu_riscv_module_bb.sv
+    ├── tl
+    │   ├── pu_riscv_biu2tl.sv
+    │   ├── pu_riscv_module_tl.sv
+    │   └── pu_riscv_tl.sv
+    └── wb
+        ├── pu_riscv_biu2wb.sv
+        ├── pu_riscv_module_wb.sv
+        └── pu_riscv_wb.sv
+
+36 directories, 138 files

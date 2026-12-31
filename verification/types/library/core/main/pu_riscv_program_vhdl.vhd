@@ -46,28 +46,17 @@ library ieee;
 
 -- Keep the component declaration local to the selected RTL interface.
 architecture native of pu_riscv_program_dut is
-  ------------------------------------------------------------------------------
-  -- Signals
-  ------------------------------------------------------------------------------
-  -- The native decoder has a 64-bit instruction port, even for RV32I.
-  signal parcel : std_logic_vector(63 downto 0);
-  signal valid  : std_logic_vector(3 downto 0);
-
 begin
   ------------------------------------------------------------------------------
   -- Body
   ------------------------------------------------------------------------------
   assert MULT_LATENCY <= 3 report "Multiplier latency exceeds the hardware limit" severity failure;
-  -- One zero-extended instruction is presented for each four-byte PC step.
-  parcel <= x"00000000" & if_parcel;
-  valid  <= if_parcel_valid & if_parcel_valid;
-
   -- Connect the selected RTL implementation to the test interface.
   u_dut : entity work.pu_riscv_core
     generic map (
       XLEN          => XLEN,
       PLEN          => XLEN,
-      PARCEL_SIZE   => 64,
+      PARCEL_SIZE   => FETCH_BITS,
       MULT_LATENCY  => MULT_LATENCY,
       IS_RV32E      => '0',
       MTVEC_DEFAULT => x"0000000080000004",
@@ -80,9 +69,9 @@ begin
       if_nxt_pc            => if_nxt_pc,
       if_stall             => if_stall,
       if_flush             => if_flush,
-      if_parcel            => parcel,
+      if_parcel            => if_parcel,
       if_parcel_pc         => if_parcel_pc,
-      if_parcel_valid      => valid,
+      if_parcel_valid      => if_parcel_valid,
       if_parcel_misaligned => if_parcel_misaligned,
       if_parcel_error      => '0',
       if_parcel_page_fault => if_parcel_page_fault,
@@ -100,17 +89,17 @@ begin
       st_pmpcfg            => open,
       st_pmpaddr           => open,
       bu_cacheflush        => open,
-      ext_nmi              => '0',
+      ext_nmi              => ext_nmi,
       ext_tint             => '0',
       ext_sint             => '0',
       ext_int              => (others => '0'),
-      dbg_stall            => '0',
-      dbg_strb             => '0',
-      dbg_we               => '0',
-      dbg_addr             => (others => '0'),
+      dbg_stall            => dbg_stall,
+      dbg_strb             => dbg_strb,
+      dbg_we               => dbg_strb,
+      dbg_addr             => std_logic_vector(to_unsigned(16#1000#, XLEN)),
       dbg_dati             => (others => '0'),
       dbg_dato             => open,
-      dbg_ack              => open,
+      dbg_ack              => dbg_ack,
       dbg_bp               => open
     );
 

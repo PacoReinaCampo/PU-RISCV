@@ -113,80 +113,6 @@ architecture rtl of pu_riscv_pmachk is
     return size2bytes_return;
   end size2bytes;
 
-  -- Lower and Upper bounds for NA4/NAPOT
-  function napot_lb (
-    na4 : std_logic; -- special case na4
-    pmaddr : std_logic_vector(PLEN - 1 downto 2)
-  ) return std_logic_vector is
-    ----------------------------------------------------------------------------
-    -- Variables
-    ----------------------------------------------------------------------------
-    -- Local iteration and comparison state.
-    variable n               : integer;
-    variable truth           : std_logic;
-    variable mask            : std_logic_vector(PLEN - 1 downto 2);
-    variable napot_lb_return : std_logic_vector(PLEN - 1 downto 2);
-  begin
-    -- find 'n' boundary = 2^(n+2) bytes
-    n := 0;
-    if (na4 = '0') then
-      truth := '1';
-      for i in 0 to PLEN - 3 loop
-        if (truth = '1') then
-          if (pmaddr(i + 2) = '1') then
-            n := n + 1;
-          else
-            truth := '0';
-          end if;
-        end if;
-      end loop;
-      n := n + 1;
-    end if;
-
-    -- create mask
-    mask := std_logic_vector(shift_left(not to_unsigned(0, PLEN - 2), n));
-
-    -- lower bound address
-    napot_lb_return := pmaddr and mask;
-    return napot_lb_return;
-  end napot_lb;
-
-  -- Calculate the upper bound of a naturally aligned region.
-  function napot_ub (
-    na4 : std_logic; -- special case na4
-    pmaddr : std_logic_vector(PLEN - 1 downto 2)
-  ) return std_logic_vector is
-    ----------------------------------------------------------------------------
-    -- Variables
-    ----------------------------------------------------------------------------
-    -- Local iteration and comparison state.
-    variable n               : integer;
-    variable truth           : std_logic;
-    variable mask            : std_logic_vector(PLEN - 1 downto 2);
-    variable napot_ub_return : std_logic_vector(PLEN - 1 downto 2);
-  begin
-    -- find 'n' boundary = 2^(n+2) bytes
-    n := 0;
-    if (na4 = '0') then
-      truth := '1';
-      for i in 0 to PLEN - 3 loop
-        if (truth = '1') then
-          if (pmaddr(i + 2) = '1') then
-            n := n + 1;
-          else
-            truth := '0';
-          end if;
-        end if;
-      end loop;
-      n := n + 1;
-    end if;
-
-    -- An inclusive endpoint represents the last physical word without overflow.
-    mask            := std_logic_vector(shift_left(not to_unsigned(0, PLEN - 2), n));
-    napot_ub_return := pmaddr or not mask;
-    return napot_ub_return;
-  end napot_ub;
-
   -- Are ALL bytes of 'access' in PMA range?
   function match_all (
     -- Lower and upper address bounds.
@@ -256,15 +182,20 @@ begin
   -- PMA configurations
   gen_attributes : for i in 0 to PMA_CNT - 1 generate
     pmacfg(i)(13 downto 12) <= MEM_TYPE_IO(1 downto 0)
-                               when pma_cfg_i(i)(13 downto 12) = MEM_TYPE_EMPTY(1 downto 0) else pma_cfg_i(i)(13 downto 12);
+                               when pma_cfg_i(i)(13 downto 12) = MEM_TYPE_EMPTY(1 downto 0) else
+                               pma_cfg_i(i)(13 downto 12);
     pmacfg(i)(3 downto 2)   <= AMO_TYPE_NONE(1 downto 0)
-                               when pma_cfg_i(i)(13 downto 12) = MEM_TYPE_EMPTY(1 downto 0) else pma_cfg_i(i)(3 downto 2);
+                               when pma_cfg_i(i)(13 downto 12) = MEM_TYPE_EMPTY(1 downto 0) else
+                               pma_cfg_i(i)(3 downto 2);
     pmacfg(i)(11)           <= '0'
-                               when pma_cfg_i(i)(13 downto 12) = MEM_TYPE_EMPTY(1 downto 0) else pma_cfg_i(i)(11);
+                               when pma_cfg_i(i)(13 downto 12) = MEM_TYPE_EMPTY(1 downto 0) else
+                               pma_cfg_i(i)(11);
     pmacfg(i)(10)           <= '0'
-                               when pma_cfg_i(i)(13 downto 12) = MEM_TYPE_EMPTY(1 downto 0) else pma_cfg_i(i)(10);
+                               when pma_cfg_i(i)(13 downto 12) = MEM_TYPE_EMPTY(1 downto 0) else
+                               pma_cfg_i(i)(10);
     pmacfg(i)(9)            <= '0'
-                               when pma_cfg_i(i)(13 downto 12) = MEM_TYPE_EMPTY(1 downto 0) else pma_cfg_i(i)(9);
+                               when pma_cfg_i(i)(13 downto 12) = MEM_TYPE_EMPTY(1 downto 0) else
+                               pma_cfg_i(i)(9);
     pmacfg(i)(8)            <= pma_cfg_i(i)(8)
                                when pma_cfg_i(i)(13 downto 12) = MEM_TYPE_MAIN(1 downto 0) else '0';
     pmacfg(i)(7)            <= pma_cfg_i(i)(7) and pmacfg(i)(8);
@@ -321,9 +252,10 @@ begin
         when NA4 =>
           pma_lb(i) <= region_address;
           pma_ub(i) <= region_address;
+        -- Incrementing the encoded address flips exactly the variable NAPOT bits.
         when NAPOT =>
-          pma_lb(i) <= napot_lb('0', region_address);
-          pma_ub(i) <= napot_ub('0', region_address);
+          pma_lb(i) <= region_address and std_logic_vector(unsigned(region_address) + 1);
+          pma_ub(i) <= region_address or std_logic_vector(unsigned(region_address) + 1);
         when others =>
           valid_region <= '0';
       end case;
@@ -351,6 +283,8 @@ begin
 
   -- Access Types
   is_cache_access_o <= req_i and not exception and not misaligned and matched_pma(8); -- implies MEM_TYPE_MAIN
-  is_ext_access_o   <= req_i and not exception and not misaligned and not matched_pma(8) and to_stdlogic(matched_pma(13 downto 12) /= MEM_TYPE_TCM(1 downto 0));
-  is_tcm_access_o   <= req_i and not exception and not misaligned and to_stdlogic(matched_pma(13 downto 12) = MEM_TYPE_TCM(1 downto 0));
+  is_ext_access_o   <= req_i and not exception and not misaligned and not matched_pma(8) and
+                       to_stdlogic(matched_pma(13 downto 12) /= MEM_TYPE_TCM(1 downto 0));
+  is_tcm_access_o   <= req_i and not exception and not misaligned and
+                       to_stdlogic(matched_pma(13 downto 12) = MEM_TYPE_TCM(1 downto 0));
 end rtl;

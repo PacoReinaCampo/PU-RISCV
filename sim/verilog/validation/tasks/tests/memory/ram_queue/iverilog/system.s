@@ -42,6 +42,6 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../../rtl/verilog/memory/pu_riscv_ram_queue.sv
+../../../../../../../../model/verilog/memory/pu_riscv_ram_queue.sv
 +incdir+../../../../../../../../validation/tasks/library/memory
 ../../../../../../../../validation/tasks/application/memory/pu_riscv_ram_queue_testbench.sv

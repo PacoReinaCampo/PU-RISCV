@@ -43,5 +43,5 @@
 ###################################################################################
 
 # Mixed HDL source order for ModelSim. Use make for libraries, generics and elaboration.
-vcom -2008 ../../../../../../../rtl/vhdl/pkg/core/vhdl_pkg.vhd ../../../../../../../rtl/vhdl/pkg/core/peripheral_biu_vhdl_pkg.vhd ../../../../../../../rtl/vhdl/pkg/core/pu_riscv_vhdl_pkg.vhd ../../../../../../../rtl/vhdl/pkg/module/peripheral_tl_vhdl_pkg.vhd ../../../../../../../rtl/vhdl/module/tl/pu_riscv_biu2tl.vhd
+vcom -2008 ../../../../../../../model/vhdl/pkg/core/vhdl_pkg.vhd ../../../../../../../model/vhdl/pkg/core/peripheral_biu_vhdl_pkg.vhd ../../../../../../../model/vhdl/pkg/core/pu_riscv_vhdl_pkg.vhd ../../../../../../../model/vhdl/pkg/module/peripheral_tl_vhdl_pkg.vhd ../../../../../../../model/vhdl/module/tl/pu_riscv_biu2tl.vhd
 vlog -sv +define+PU_RISCV_BFM +define+PU_RISCV_OBSERVER +define+PU_RISCV_VHDL +incdir+../../../../../../../validation/classes/library/bfm/tl ../../../../../../../validation/classes/library/bfm/tl/pu_riscv_memory_model_tl.sv ../../../../../../../validation/classes/library/bfm/tl/peripheral_bfm_testbench_tl.sv ../../../../../../../validation/classes/application/bfm/tl/peripheral_testbench.sv

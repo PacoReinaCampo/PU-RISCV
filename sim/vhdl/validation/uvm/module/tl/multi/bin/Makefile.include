@@ -131,7 +131,7 @@ endif
 SV_METHOD := $(filter tasks classes uvm,$(METHOD))
 VHDL_METHOD := $(filter procedures types osvvm,$(METHOD))
 APP := $(LOCAL_METHOD)/application
-RTL_DIR := $(ROOT_DIR)/rtl/$(RTL_LANG)
+RTL_DIR := $(ROOT_DIR)/model/$(RTL_LANG)
 VERILOG_RTL := $(filter verilog,$(RTL_LANG))
 VHDL_RTL := $(filter vhdl,$(RTL_LANG))
 EXT := $(if $(VERILOG_RTL),sv,vhd)

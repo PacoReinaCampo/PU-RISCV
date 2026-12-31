@@ -42,6 +42,65 @@
 ////////////////////////////////////////////////////////////////////////////////
 // Tasks
 ////////////////////////////////////////////////////////////////////////////////
+// The uncached RV64 path registers one permission decision for an ordinary
+// transfer. Page-table requests also occupy the probe register for one cycle.
+task automatic check_permission_delay(input integer cycles);  // Quiet edges before the first permitted request.
+  if (no_cache && XLEN == 64) begin
+    repeat (cycles) begin
+      check_value({biu_stb_o, mem_ack_o, mem_page_fault_o, mem_err_o, mem_misaligned_o}, 0);
+      tick();
+    end
+  end
+endtask
+
+// Sample both the initial request and two wait states before accepting.
+task automatic accept_read(input logic [PLEN-1:0] address,  // Expected physical address.
+                           input logic [2:0] size,  // Encoded BIU access size.
+                           input logic [2:0] protection);  // Expected privilege and access kind.
+  check_value(biu_adri_o, address);
+  check_value({biu_stb_o, biu_we_o, biu_size_o, biu_prot_o}, {1'b1, 1'b0, size, protection});
+  repeat (2) begin
+    tick();
+    check_value(biu_adri_o, address);
+    check_value({biu_stb_o, biu_we_o, biu_size_o, biu_prot_o}, {1'b1, 1'b0, size, protection});
+  end
+  biu_stb_ack_i = 1'b1;
+  tick();
+  biu_stb_ack_i = 1'b0;
+endtask
+
+// The virtual address selects root entry 256 in Sv32 and entry 1 in Sv39.
+// An aligned superpage maps the request to physical address 0x180.
+task automatic check_superpage;
+  mem_adr_i = 'h4000_0180;
+  mem_req_i = 1'b1;
+  tick();
+  mem_req_i = 1'b0;
+  #1;
+  check_permission_delay(2);
+  accept_read((XLEN == 32) ? 'h2400 : 'h2008, (XLEN == 32) ? 3'd2 : 3'd3, 3'b011);
+
+  // The PTE response belongs only to the walker.
+  biu_q_i   = 'h43;
+  biu_ack_i = 1'b1;
+  tick();
+  biu_ack_i = 1'b0;
+  #1;
+  check_value({biu_stb_o, mem_ack_o, mem_err_o, mem_page_fault_o}, 0);
+  tick();
+  check_permission_delay(1);
+  accept_read('h180, 3'd2, 3'b011);
+  biu_q_i   = 'h213;
+  biu_ack_i = 1'b1;
+  #1;
+  check_value({mem_ack_o, mem_err_o, mem_page_fault_o, mem_misaligned_o}, 4'b1000);
+  check_value(mem_q_o, 32'h213);
+  tick();
+  biu_ack_i = 1'b0;
+  tick();
+  check_value({biu_stb_o, mem_ack_o}, 0);
+endtask
+
 // Directed classes transactions for the dmem_ctrl interface.
 task automatic run_component_scenario;
   // Configure writable, uncached I/O below the 4 KiB TOR bound.
@@ -54,6 +113,7 @@ task automatic run_component_scenario;
   tick();
   mem_req_i = 1'b0;
   #1;
+  check_permission_delay(1);
   check_value(biu_stb_o, 1'b1);
   check_value(biu_adri_o, 16'h180);
   check_value(biu_size_o, 3'd2);
@@ -80,16 +140,80 @@ task automatic run_component_scenario;
   mem_adr_i = 'h181;
   mem_req_i = 1'b1;
   tick();
+  mem_req_i = 1'b0;
+  check_permission_delay(1);
   check_value(mem_misaligned_o, 1'b1);
   check_value(biu_stb_o, 1'b0);
-  mem_req_i = 1'b0;
   tick();
 
   // An address outside all PMA regions reports an access fault.
   mem_adr_i = 'h1000;
   mem_req_i = 1'b1;
   tick();
+  mem_req_i = 1'b0;
+  check_permission_delay(1);
   check_value(mem_err_o, 1'b1);
   check_value(mem_page_fault_o, 1'b0);
   check_value(biu_stb_o, 1'b0);
+  tick();
+
+  // Enable Sv32 or Sv39 with root page 2 and a readable 32 KiB TOR region.
+  pma_cfg_i[0]    = 'h1e01;
+  pma_adr_i[0]    = 'h2000;
+  st_pmpcfg_i[0]  = 'hf;
+  st_pmpaddr_i[0] = 'h2000;
+
+  // MPRV with MPP=S must translate a data request made in machine mode.
+  st_prv_i     = 'h3;
+  vm_context_i = {1'b1, {XLEN - 9{1'b0}}, 13'h54};
+  check_superpage();
+
+  mem_adr_i = 'h180;
+  mem_req_i = 1'b1;
+  tick();
+  mem_req_i = 1'b0;
+  #1;
+  check_permission_delay(2);
+  check_value(biu_stb_o, 64'h1);
+  check_value(biu_adri_o, 64'h2000);
+  check_value(biu_size_o, (XLEN == 32 ? 2 : 3));
+  check_value(biu_we_o, 64'h0);
+  check_value(biu_prot_o, 64'h3);
+
+  // The permitted PTE read must survive backpressure as a supervisor read.
+  repeat (2) begin
+    tick();
+    check_value(biu_adri_o, 64'h2000);
+    check_value({biu_stb_o, biu_we_o, biu_size_o, biu_prot_o}, (XLEN == 32) ? 8'b1_0_010_011 : 8'b1_0_011_011);
+  end
+  biu_stb_ack_i = 1'b1;
+  tick();
+  biu_stb_ack_i = 1'b0;
+
+  // An invalid root PTE produces a page fault without a final bus access.
+  biu_q_i   = '0;
+  biu_ack_i = 1'b1;
+  tick();
+  biu_ack_i = 1'b0;
+  #1;
+  check_value(mem_page_fault_o, 64'h1);
+  check_value(mem_err_o, 64'h0);
+  check_value(mem_ack_o, 64'h0);
+  check_value(biu_stb_o, 64'h0);
+  tick();
+  check_value(mem_page_fault_o, 64'h0);
+
+  // Move the root above both protection limits. The walker must not issue a read.
+  vm_context_i = {1'b1, {XLEN - 9{1'b0}}, 13'h214};
+  mem_req_i    = 1'b1;
+  tick();
+  mem_req_i = 1'b0;
+  #1;
+  check_permission_delay(2);
+  check_value(biu_stb_o, 64'h0);
+  tick();
+  check_value(mem_page_fault_o, 64'h0);
+  check_value(mem_err_o, 64'h1);
+  check_value(mem_ack_o, 64'h0);
+  check_value(biu_stb_o, 64'h0);
 endtask

@@ -67,12 +67,24 @@ module pu_riscv_pmpchk #(
 );
 
   //////////////////////////////////////////////////////////////////////////////
+  // Signals
+  //////////////////////////////////////////////////////////////////////////////
+
+  // Inclusive word bounds and per-entry decisions.
+  wire [   PLEN-1:0] last_byte;
+  wire [PMP_CNT-1:0] pmp_match;
+  wire [PMP_CNT-1:0] pmp_fault;
+  wire               machine_mode;
+  // Elaborate one parallel comparator per PMP entry.
+  genvar i;
+
+  //////////////////////////////////////////////////////////////////////////////
   // Functions
   //////////////////////////////////////////////////////////////////////////////
 
-  // convert transfer size in number of bytes in transfer
+  // Decode the transfer size into a byte count.
   function automatic integer size2bytes;
-    // Transfer size and associated address.
+    // Three-bit bus transfer size.
     input [2:0] size;
 
     case (size)
@@ -93,218 +105,79 @@ module pu_riscv_pmpchk #(
       end
       default: begin
         size2bytes = 0 - 1;
-        // $error ("Illegal biu_size_t");
       end
     endcase
   endfunction
-
-  // Lower and Upper bounds for NA4/NAPOT
-  function automatic [PLEN-1:2] napot_lb;
-    input na4;  // special case na4
-    input [PLEN-1:2] pmaddr;
-
-    // Local index for the current search.
-    integer            n;
-    integer            i;
-    bit                true;
-    logic   [PLEN-1:2] mask;
-
-    // find 'n' boundary = 2^(n+2) bytes
-    n = 0;
-    if (!na4) begin
-      true = 1'b1;
-      for (i = 0; i < $bits(pmaddr); i = i + 1) begin
-        if (true) begin
-          if (pmaddr[i+2]) begin
-            n = n + 1;
-          end else begin
-            true = 1'b0;
-          end
-        end
-      end
-      n = n + 1;
-    end
-
-    // create mask
-    mask = {$bits(mask) {1'b1}} << n;
-
-    // lower bound address
-    napot_lb = pmaddr & mask;
-  endfunction
-
-  // Derive the upper bound of a naturally aligned power-of-two region.
-  function automatic [PLEN-1:2] napot_ub;
-    input na4;  // special case na4
-    input [PLEN-1:2] pmaddr;
-
-    // Local index for the current search.
-    integer            n;
-    integer            i;
-    bit                true;
-    logic   [PLEN-1:2] mask;
-
-
-    // find 'n' boundary = 2^(n+2) bytes
-    n = 0;
-    if (!na4) begin
-      true = 1'b1;
-      for (i = 0; i < $bits(pmaddr); i = i + 1) begin
-        if (true) begin
-          if (pmaddr[i+2]) begin
-            n = n + 1;
-          end else begin
-            true = 1'b0;
-          end
-        end
-      end
-      n = n + 1;
-    end
-
-    // create mask and increment
-    mask = {$bits(mask) {1'b1}} << n;
-
-
-    // upper bound address
-    napot_ub = pmaddr | ~mask;  // Inclusive even at the last physical word.
-  endfunction
-
-  // Is ANY byte of 'access' in pma range?
-  function automatic match_any;
-    // Lower bound and region configuration.
-    input [PLEN-1:2] access_lb;
-    input [PLEN-1:2] access_ub;
-    input [PLEN-1:2] pma_lb;
-    input [PLEN-1:2] pma_ub;
-
-    // Check if ANY byte of the access lies within the PMA range
-    //   pma_lb <= range <= pma_ub
-    //
-    //   match_none = (access_lb > pma_ub) OR (access_ub < pma_lb)  (1)
-    //   match_any  = !match_none                                    (2)
-
-    match_any = (access_lb > pma_ub) || (access_ub < pma_lb) ? 1'b0 : 1'b1;
-  endfunction
-
-  // Are ALL bytes of 'access' in PMA range?
-  function automatic match_all;
-    // Lower bound and region configuration.
-    input [PLEN-1:2] access_lb;
-    input [PLEN-1:2] access_ub;
-    input [PLEN-1:2] pma_lb;
-    input [PLEN-1:2] pma_ub;
-
-    match_all = (access_lb >= pma_lb) && (access_ub <= pma_ub) ? 1'b1 : 1'b0;
-  endfunction
-
-  // get highest priority (==lowest number) PMP that matches
-  function automatic integer highest_priority_match;
-    // Mask or input selected for reduction.
-    input [PMP_CNT-1:0] m;
-
-    // Local index for the current search.
-    integer n;
-
-    highest_priority_match = 0;  // default value
-
-    for (n = PMP_CNT - 1; n >= 0; n = n - 1) begin
-      if (m[n]) begin
-        highest_priority_match = n;
-      end
-    end
-  endfunction
-
-  //////////////////////////////////////////////////////////////////////////////
-  // Variables
-  //////////////////////////////////////////////////////////////////////////////
-
-  // Index used to elaborate independent lanes.
-  genvar i;
-
-  // Upper bound of the access range.
-  logic   [   PLEN-1:0]           access_ub;
-  logic   [   PLEN-1:0]           access_lb;
-  logic   [PMP_CNT-1:0][PLEN-1:2] pmp_ub;
-  logic   [PMP_CNT-1:0][PLEN-1:2] pmp_lb;
-  logic   [PMP_CNT-1:0]           pmp_match;
-  logic   [PMP_CNT-1:0]           pmp_match_all;
-  integer                         matched_pmp;
-  logic   [        7:0]           matched_pmpcfg;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
-  // Address Range Matching
-  // Access Exception
-  // Cacheable
-
-  assign access_lb = adr_i;
-  assign access_ub = adr_i + size2bytes(size_i) - 1;
+  assign last_byte    = adr_i + (PLEN'(size2bytes(size_i)) - 1'b1);
+  assign machine_mode = st_prv_i == PRV_M;
 
   //////////////////////////////////////////////////////////////////////////////
   // Generate
   //////////////////////////////////////////////////////////////////////////////
   generate
-    // Compute the address range for each protection entry.
+    // Compare each region and evaluate its permissions in parallel.
     for (i = 0; i < PMP_CNT; i = i + 1) begin : gen_pmp_bounds
-      // lower bounds
-      always @(*) begin : p_pmp_lb
-        case (st_pmpcfg_i[i][4:3])
-          TOR: begin
-            pmp_lb[i] = (i == 0) ? 0 : st_pmpaddr_i[(i==0)?0 : i-1][PLEN-3:0];
-          end
-          NA4: begin
-            pmp_lb[i] = napot_lb(1'b1, st_pmpaddr_i[i]);
-          end
-          NAPOT: begin
-            pmp_lb[i] = napot_lb(1'b0, st_pmpaddr_i[i]);
-          end
-          default: begin
-            pmp_lb[i] = 'hx;
-          end
-        endcase
+      //////////////////////////////////////////////////////////////////////////
+      // Signals
+      //////////////////////////////////////////////////////////////////////////
+      // Word addresses omit the two byte-select bits of a physical address.
+      wire [PLEN-1:2] base_word;
+      wire [PLEN-1:2] next_word;
+      wire [PLEN-1:2] previous_word;
+      wire [PLEN-1:2] lower_word;
+      wire [PLEN-1:2] upper_word;
+      // The entry configuration selects the address mode and permitted operations.
+      wire [     7:0] config_byte;
+      wire            tor_region;
+      wire            napot_region;
+      // An overlapping entry must cover the entire transfer and allow the access.
+      wire            full_match;
+      wire            denied;
+      wire            selected;
+
+      //////////////////////////////////////////////////////////////////////////
+      // Body
+      //////////////////////////////////////////////////////////////////////////
+      assign config_byte  = st_pmpcfg_i[i];
+      assign tor_region   = config_byte[4:3] == TOR;
+      assign napot_region = config_byte[4:3] == NAPOT;
+      assign base_word    = st_pmpaddr_i[i][PLEN-3:0];
+      assign next_word    = base_word + 1'b1;
+      // The first TOR region starts at address zero.
+      if (i == 0) begin : gen_first
+        assign previous_word = '0;
+      end else begin : gen_previous  // Later TOR regions use the preceding PMP address as their lower bound.
+        assign previous_word = st_pmpaddr_i[i-1][PLEN-3:0];
       end
 
-      // upper bounds
-      always @(*) begin : p_pmp_ub
-        case (st_pmpcfg_i[i][4:3])
-          TOR: begin
-            pmp_ub[i] = st_pmpaddr_i[i][PLEN-3:0] - 1'b1;
-          end
-          NA4: begin
-            pmp_ub[i] = napot_ub(1'b1, st_pmpaddr_i[i]);
-          end
-          NAPOT: begin
-            pmp_ub[i] = napot_ub(1'b0, st_pmpaddr_i[i]);
-          end
-          default: begin
-            pmp_ub[i] = 'hx;
-          end
-        endcase
+      // Increment toggles the trailing ones and the first zero. AND clears
+      // exactly those bits and OR sets them, including full-space NAPOT.
+      assign lower_word = tor_region ? previous_word : napot_region ? (base_word & next_word) : base_word;
+      assign upper_word = napot_region ? (base_word | next_word) : base_word;
+      // TOR has an exclusive upper bound. An empty TOR never participates.
+      assign pmp_match[i] = config_byte[4:3] != OFF && last_byte[PLEN-1:2] >= lower_word &&
+        (tor_region ? (previous_word < base_word && adr_i[PLEN-1:2] < base_word) : adr_i[PLEN-1:2] <= upper_word);
+      assign full_match = adr_i[PLEN-1:2] >= lower_word &&
+        (tor_region ? last_byte[PLEN-1:2] < base_word : last_byte[PLEN-1:2] <= upper_word);
+      assign
+        denied = (!machine_mode || config_byte[7]) && ((!config_byte[0] && !we_i && !instruction_i) ||
+                                                       (!config_byte[1] && we_i) || (!config_byte[2] && instruction_i));
+
+      // The first overlap wins even when the access is only partially covered.
+      if (i == 0) begin : gen_first_match
+        assign selected = pmp_match[i];
+      end else begin : gen_priority  // An earlier overlap suppresses the current decision.
+        assign selected = pmp_match[i] && !(|pmp_match[i-1:0]);
       end
-
-      // match-any
-      assign pmp_match[i] = match_any(
-        access_lb[PLEN-1:2], access_ub[PLEN-1:2], pmp_lb[i], pmp_ub[i]
-      ) & (st_pmpcfg_i[i][4:3] != OFF) & (st_pmpcfg_i[i][4:3] != TOR || st_pmpaddr_i[i][PLEN-3:0] > pmp_lb[i]);
-
-      assign pmp_match_all[i] = match_all(access_lb[PLEN-1:2], access_ub[PLEN-1:2], pmp_lb[i], pmp_ub[i]);
+      assign pmp_fault[i] = selected && (!full_match || denied);
     end
   endgenerate
 
-  assign matched_pmp    = highest_priority_match(pmp_match);
-  assign matched_pmpcfg = st_pmpcfg_i[matched_pmp];
-
-  // Access FAIL when:
-  // 1. some bytes matched highest priority PMP, but not the entire transfer range OR
-  // 2. pmpcfg.l is set AND privilegel level is S or U AND pmpcfg.rwx tests fail OR
-  // 3. privilegel level is S or U AND no PMPs matched AND PMPs are implemented
-
-  assign exception_o = req_i & (~|pmp_match ? (st_prv_i != PRV_M) &
-                                (PMP_CNT > 0)  // Prv.Lvl != M-Mode, no PMP matched, but PMPs implemented -> FAIL
-    : ~pmp_match_all[matched_pmp] |
-      (((st_prv_i != PRV_M) | matched_pmpcfg[7]) &  // pmpcfg.l set or privilege level != M-mode
-    ((~matched_pmpcfg[0] & ~we_i & ~instruction_i) |  // read-access while not allowed          -> FAIL
-    (~matched_pmpcfg[1] & we_i) |  // write-access while not allowed         -> FAIL
-    (~matched_pmpcfg[2] & instruction_i))));  // instruction read, but not instruction  -> FAIL
+  // With PMP implemented, an unmatched access is permitted only in M mode.
+  assign exception_o = req_i && ((|pmp_fault) || (PMP_CNT > 0 && !machine_mode && !(|pmp_match)));
 endmodule

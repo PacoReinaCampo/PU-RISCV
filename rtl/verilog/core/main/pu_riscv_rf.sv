@@ -85,13 +85,9 @@ module pu_riscv_rf #(
   genvar i;
 
   //////////////////////////////////////////////////////////////////////////////
-  // Body
-  //////////////////////////////////////////////////////////////////////////////
-
-  //////////////////////////////////////////////////////////////////////////////
   // Generate
   //////////////////////////////////////////////////////////////////////////////
-  // Reads are asynchronous
+  // Register each source value and its x0 qualifier on the same rising edge.
   generate
     // Replicate the register file read path per read port.
     for (i = 0; i < RDPORTS; i = i + 1) begin : gen_xreg_rd
@@ -120,21 +116,22 @@ module pu_riscv_rf #(
     end
   endgenerate
 
-  // TO-DO: For the Debug Unit ... mux with port0
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
+  // Debug reads bypass the synchronous operand ports and also return zero for x0.
   assign du_dati_rf = |du_addr[AR_BITS-1:0] ? rf[du_addr[AR_BITS-1:0]] : {XLEN{1'b0}};
 
-  // Writes are synchronous
-  generate
-    // Handle writes from each register file write port.
-    for (i = 0; i < WRPORTS; i = i + 1) begin : gen_xreg_wr
-      // Apply writes to the register file.
-      always @(posedge clk) begin : p_rf
-        if (du_we_rf) begin
-          rf[du_addr[AR_BITS-1:0]] <= du_dato;
-        end else if (rf_we[i]) begin
-          rf[rf_dst[i]] <= rf_dstv[i];
+  // One owner arbitrates both retirement ports. Debug access takes precedence.
+  always @(posedge clk) begin : p_write_registers
+    if (du_we_rf) begin
+      rf[du_addr[AR_BITS-1:0]] <= du_dato;
+    end else begin
+      for (integer port_index = 0; port_index < WRPORTS; port_index = port_index + 1) begin
+        if (rf_we[port_index]) begin
+          rf[rf_dst[port_index]] <= rf_dstv[port_index];
         end
       end
     end
-  endgenerate
+  end
 endmodule

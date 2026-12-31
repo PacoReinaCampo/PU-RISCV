@@ -48,6 +48,10 @@ module pu_riscv_observer (
   input wire        valid_i,
   input wire [63:0] pc_i,
   input wire [31:0] instr_i,
+  // The younger slot is sampled on the same rising edge as the older slot.
+  input wire        valid2_i,
+  input wire [63:0] pc2_i,
+  input wire [31:0] instr2_i,
   input wire        debug_ack_i,
   input wire        done_i,
   input wire [31:0] status_i
@@ -82,17 +86,20 @@ module pu_riscv_observer (
       retired      <= 0;
       acknowledged <= 0;
     end else begin
-      if ((^{debug_ack_i, valid_i, done_i}) === 1'bx) begin
+      if ((^{debug_ack_i, valid_i, valid2_i, done_i}) === 1'bx) begin
         $fatal(1, "* FAILED: unknown module observation");
       end
       if (debug_ack_i) begin
         acknowledged <= acknowledged + 1;
       end
+      if (valid2_i && (!valid_i || (^{pc2_i, instr2_i}) === 1'bx || pc2_i[0])) begin
+        $fatal(1, "* FAILED: invalid secondary module retirement");
+      end
       if (valid_i) begin
         if ((^{pc_i, instr_i}) === 1'bx || pc_i[0]) begin
           $fatal(1, "Invalid module retirement");
         end
-        retired <= retired + 1;
+        retired <= retired + (valid2_i ? 2 : 1);
       end
       if (done_i) begin
         check_completion();

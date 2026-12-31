@@ -200,6 +200,50 @@ module `PU_RISCV_TL_TB_NAME;
   logic [65:0] ex_vm;
   logic [65:0] mem_vm;
   logic [65:0] wb_vm;
+  logic [65:0] commit_vm;
+
+  // The mixed-language adapter keeps its original PC and instruction port names.
+  // Sample architectural retirement and asynchronous redirection at the core boundary.
+  wire                        mon_wb_valid;
+  wire             [    63:0] mon_wb_pc;
+  wire             [    31:0] mon_wb_instr;
+  wire             [    63:0] mon_commit_order;
+  wire                        mon_commit_trap;
+  wire                        mon_commit_interrupt;
+  wire                        mon_commit_we;
+  wire             [     4:0] mon_commit_rd;
+  wire             [    63:0] mon_commit_data;
+  wire             [    15:0] mon_commit_exception;
+  // Preserve the original primary parcel and the complete younger commit tuple.
+  wire             [    31:0] mon_commit_raw;
+  wire                        mon_commit2_valid;
+  wire             [    63:0] mon_commit2_pc;
+  wire             [    31:0] mon_commit2_instr;
+  wire             [    31:0] mon_commit2_raw;
+  wire                        mon_commit2_we;
+  wire             [     4:0] mon_commit2_rd;
+  wire             [    63:0] mon_commit2_data;
+  wire             [    63:0] mon_commit2_order;
+  // Count legal pairs, compressed pairs and reverse dependencies independently.
+  integer unsigned            pair_checks;
+  integer unsigned            compact_pairs;
+  integer unsigned            war_pairs;
+  integer unsigned            second_result_checks;
+  // This checker counts accepted samples independently of the observer.
+  logic            [    63:0] expected_commit_order;
+  bit                         commit_reset_seen;
+  // The committed register history is independent of bypass and rename state.
+  logic            [XLEN-1:0] flow_registers        [0:31];
+  logic            [    31:0] flow_known;
+  logic            [XLEN-1:0] flow_pc;
+  logic            [    65:0] flow_context;
+  logic                       flow_valid;
+  integer unsigned            flow_checks;
+  integer unsigned            result_checks;
+  // Count comparisons with a fully predicted destination.
+  integer unsigned            multiply_checks;
+  integer unsigned            division_checks;
+  integer unsigned            fence_checks;
 
 `ifdef PU_RISCV_VHDL
   // Vivado exposes these observations as ports on a temporary mixed-language wrapper.
@@ -207,33 +251,498 @@ module `PU_RISCV_TL_TB_NAME;
   wire [31:0] mon_fetch_word;
   wire [ 1:0] mon_fetch_valid;
   wire        mon_fetch_is_word;
-  wire        mon_wb_valid;
-  wire [63:0] mon_wb_pc;
-  wire [31:0] mon_wb_instr;
 
 `ifndef PU_RISCV_XSIM_TAPS
-  assign mon_vm_satp       = 64'(u_dut.u_core.vm_context_o[XLEN+4:5]);
-  assign mon_vm_prv        = u_dut.u_core.st_prv_sgn;
-  assign mon_vm_ex_stall   = u_dut.u_core.ex_stall;
-  assign mon_vm_wb_stall   = u_dut.u_core.wb_stall;
-  assign mon_fetch_word    = u_dut.u_core.u_if_unit.active_parcel[31:0];
-  assign mon_fetch_valid   = u_dut.u_core.u_if_unit.parcel_sr_valid[1:0];
-  assign mon_fetch_is_word = u_dut.u_core.u_if_unit.is_32bit_instruction;
-  assign mon_wb_valid      = !u_dut.u_core.wb_bubble && !u_dut.u_core.wb_stall && !(|u_dut.u_core.wb_exception);
-  assign mon_wb_pc         = u_dut.u_core.wb_pc;
-  assign mon_wb_instr      = u_dut.u_core.wb_instr[31:0];
+  assign mon_vm_satp          = 64'(u_dut.u_core.vm_context_o[XLEN+4:5]);
+  assign mon_vm_prv           = u_dut.u_core.st_prv_sgn;
+  assign mon_vm_ex_stall      = u_dut.u_core.ex_stall;
+  assign mon_vm_wb_stall      = u_dut.u_core.wb_stall;
+  assign mon_fetch_word       = u_dut.u_core.u_if_unit.active_parcel[31:0];
+  assign mon_fetch_valid      = u_dut.u_core.u_if_unit.parcel_sr_valid[1:0];
+  assign mon_fetch_is_word    = u_dut.u_core.u_if_unit.is_32bit_instruction;
+  assign mon_wb_valid         = u_dut.u_core.commit_valid;
+  assign mon_wb_pc            = 64'(u_dut.u_core.commit_pc);
+  assign mon_wb_instr         = u_dut.u_core.commit_instr;
+  assign mon_commit_order     = u_dut.u_core.commit_order;
+  assign mon_commit_trap      = u_dut.u_core.commit_trap;
+  assign mon_commit_interrupt = u_dut.u_core.commit_interrupt;
+  assign mon_commit_we        = u_dut.u_core.commit_we;
+  assign mon_commit_rd        = u_dut.u_core.commit_rd;
+  assign mon_commit_data      = 64'(u_dut.u_core.commit_data);
+  assign mon_commit_exception = u_dut.u_core.commit_exception;
+  assign mon_commit_raw       = u_dut.u_core.commit_raw;
+  assign mon_commit2_valid    = u_dut.u_core.commit2_valid;
+  assign mon_commit2_pc       = 64'(u_dut.u_core.commit2_pc);
+  assign mon_commit2_instr    = u_dut.u_core.commit2_instr;
+  assign mon_commit2_raw      = u_dut.u_core.commit2_raw;
+  assign mon_commit2_we       = u_dut.u_core.commit2_we;
+  assign mon_commit2_rd       = u_dut.u_core.commit2_rd;
+  assign mon_commit2_data     = 64'(u_dut.u_core.commit2_data);
+  assign mon_commit2_order    = u_dut.u_core.commit2_order;
 `endif
 `elsif PU_RISCV_MODULE
-  assign mon_vm_satp     = 64'(u_dut.u_pu.u_core.vm_context_o[XLEN+4:5]);
-  assign mon_vm_prv      = u_dut.u_pu.u_core.st_prv;
-  assign mon_vm_ex_stall = u_dut.u_pu.u_core.ex_stall;
-  assign mon_vm_wb_stall = u_dut.u_pu.u_core.wb_stall;
+  assign mon_vm_satp          = 64'(u_dut.u_pu.u_core.vm_context_o[XLEN+4:5]);
+  assign mon_vm_prv           = u_dut.u_pu.u_core.st_prv;
+  assign mon_vm_ex_stall      = u_dut.u_pu.u_core.ex_stall;
+  assign mon_vm_wb_stall      = u_dut.u_pu.u_core.wb_stall;
+  assign mon_wb_valid         = u_dut.u_pu.u_core.commit_valid;
+  assign mon_wb_pc            = 64'(u_dut.u_pu.u_core.commit_pc);
+  assign mon_wb_instr         = u_dut.u_pu.u_core.commit_instr;
+  assign mon_commit_order     = u_dut.u_pu.u_core.commit_order;
+  assign mon_commit_trap      = u_dut.u_pu.u_core.commit_trap;
+  assign mon_commit_interrupt = u_dut.u_pu.u_core.commit_interrupt;
+  assign mon_commit_we        = u_dut.u_pu.u_core.commit_we;
+  assign mon_commit_rd        = u_dut.u_pu.u_core.commit_rd;
+  assign mon_commit_data      = 64'(u_dut.u_pu.u_core.commit_data);
+  assign mon_commit_exception = u_dut.u_pu.u_core.commit_exception;
+  assign mon_commit_raw       = u_dut.u_pu.u_core.commit_raw;
+  assign mon_commit2_valid    = u_dut.u_pu.u_core.commit2_valid;
+  assign mon_commit2_pc       = 64'(u_dut.u_pu.u_core.commit2_pc);
+  assign mon_commit2_instr    = u_dut.u_pu.u_core.commit2_instr;
+  assign mon_commit2_raw      = u_dut.u_pu.u_core.commit2_raw;
+  assign mon_commit2_we       = u_dut.u_pu.u_core.commit2_we;
+  assign mon_commit2_rd       = u_dut.u_pu.u_core.commit2_rd;
+  assign mon_commit2_data     = 64'(u_dut.u_pu.u_core.commit2_data);
+  assign mon_commit2_order    = u_dut.u_pu.u_core.commit2_order;
 `else
-  assign mon_vm_satp     = 64'(u_dut.u_core.vm_context_o[XLEN+4:5]);
-  assign mon_vm_prv      = u_dut.u_core.st_prv;
-  assign mon_vm_ex_stall = u_dut.u_core.ex_stall;
-  assign mon_vm_wb_stall = u_dut.u_core.wb_stall;
+  assign mon_vm_satp          = 64'(u_dut.u_core.vm_context_o[XLEN+4:5]);
+  assign mon_vm_prv           = u_dut.u_core.st_prv;
+  assign mon_vm_ex_stall      = u_dut.u_core.ex_stall;
+  assign mon_vm_wb_stall      = u_dut.u_core.wb_stall;
+  assign mon_wb_valid         = u_dut.u_core.commit_valid;
+  assign mon_wb_pc            = 64'(u_dut.u_core.commit_pc);
+  assign mon_wb_instr         = u_dut.u_core.commit_instr;
+  assign mon_commit_order     = u_dut.u_core.commit_order;
+  assign mon_commit_trap      = u_dut.u_core.commit_trap;
+  assign mon_commit_interrupt = u_dut.u_core.commit_interrupt;
+  assign mon_commit_we        = u_dut.u_core.commit_we;
+  assign mon_commit_rd        = u_dut.u_core.commit_rd;
+  assign mon_commit_data      = 64'(u_dut.u_core.commit_data);
+  assign mon_commit_exception = u_dut.u_core.commit_exception;
+  assign mon_commit_raw       = u_dut.u_core.commit_raw;
+  assign mon_commit2_valid    = u_dut.u_core.commit2_valid;
+  assign mon_commit2_pc       = 64'(u_dut.u_core.commit2_pc);
+  assign mon_commit2_instr    = u_dut.u_core.commit2_instr;
+  assign mon_commit2_raw      = u_dut.u_core.commit2_raw;
+  assign mon_commit2_we       = u_dut.u_core.commit2_we;
+  assign mon_commit2_rd       = u_dut.u_core.commit2_rd;
+  assign mon_commit2_data     = 64'(u_dut.u_core.commit2_data);
+  assign mon_commit2_order    = u_dut.u_core.commit2_order;
 `endif
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
+  // Predict M results from committed source versions, independently of issue,
+  // completion order and the DUT's iterative divider or multiply pipeline.
+  function automatic logic [XLEN-1:0] expected_m(
+    // Use the decoded operation and both committed operands to select signed or unsigned arithmetic.
+    input logic [31:0] insn,  // Operation and result width.
+    input logic [XLEN-1:0] lhs,  // First factor or dividend.
+    input logic [XLEN-1:0] rhs);
+    // Word operations truncate both sources before selecting signedness.
+    logic [  XLEN-1:0] dividend;
+    logic [  XLEN-1:0] divisor;
+    logic [2*XLEN-1:0] product;
+    logic [  XLEN-1:0] value;
+    logic [  XLEN-1:0] magnitude_a;
+    logic [  XLEN-1:0] magnitude_b;
+    logic              negative_a;
+    logic              negative_b;
+    dividend = lhs;
+    divisor  = rhs;
+    if (insn[6:0] == 7'h3b) begin
+      dividend = {{XLEN - 32{!insn[12] && lhs[31]}}, lhs[31:0]};
+      divisor  = {{XLEN - 32{!insn[12] && rhs[31]}}, rhs[31:0]};
+    end
+    if (!insn[14]) begin
+      // Extend the multiplicands separately for MULH, MULHSU and MULHU.
+      negative_a = lhs[XLEN-1] && insn[13:12] != 3;
+      negative_b = rhs[XLEN-1] && insn[13:12] == 1;
+      product    = {{XLEN{negative_a}}, lhs} * {{XLEN{negative_b}}, rhs};
+      value      = insn[13:12] == 0 ? product[XLEN-1:0] : product[2*XLEN-1:XLEN];
+    end else if (divisor == 0) begin
+      value = insn[13] ? dividend : '1;
+    end else begin
+      // Unsigned magnitudes preserve the most negative signed dividend.
+      negative_a  = !insn[12] && dividend[XLEN-1];
+      negative_b  = !insn[12] && divisor[XLEN-1];
+      magnitude_a = negative_a ? -dividend : dividend;
+      magnitude_b = negative_b ? -divisor : divisor;
+      if (insn[13]) begin
+        value = magnitude_a % magnitude_b;
+        if (negative_a) begin
+          value = -value;
+        end
+      end else begin
+        value = magnitude_a / magnitude_b;
+        if (negative_a != negative_b) begin
+          value = -value;
+        end
+      end
+    end
+    expected_m = insn[6:0] == 7'h3b ? {{XLEN - 32{value[31]}}, value[31:0]} : value;
+  endfunction
+
+  // Both slots must be ordinary register-producing ALU instructions.
+  // The immediate format has no rs2, even if its low bits match an older rd.
+  function automatic logic pair_alu(
+  // Expanded encoding from the image.
+                                    input logic [31:0] instruction);
+    // Restrict register-register operations to the base ALU encodings.
+    logic register_form;
+    register_form = instruction[6:0] == 7'h33 &&
+      (instruction[31:25] == 0 || (instruction[31:25] == 7'h20 && instruction[14:12] == 0));
+    pair_alu = (instruction[6:0] == 7'h13 || register_form) && instruction[11:7] != 0 && instruction[14:12] != 1 &&
+      instruction[14:12] != 5;
+  endfunction
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Tasks
+  //////////////////////////////////////////////////////////////////////////////
+  // Predict the next architectural PC using the original instruction length.
+  // Read all sources before recording a new version of the destination.
+  task automatic check_flow(
+  // Select the younger slot of an accepted pair.
+                            input bit secondary);
+    // Keep write enable, destination and value from the selected retirement slot.
+    logic            sampled_we;
+    logic [     4:0] sampled_rd;
+    logic [    63:0] sampled_data;
+    // Use the original image for length and the decoded instruction for operands.
+    logic [    31:0] insn;
+    logic [    31:0] image;
+    logic [XLEN-1:0] pc;
+    logic [XLEN-1:0] sequential_pc;
+    logic [XLEN-1:0] next_pc;
+    logic [XLEN-1:0] lhs;
+    logic [XLEN-1:0] rhs;
+    logic [XLEN-1:0] imm;
+    logic [XLEN-1:0] result;
+    // A comparison is meaningful only if the predictor knows its required sources.
+    logic            predict_pc;
+    logic            predict_result;
+    logic            taken;
+    logic            sources_known;
+
+    insn         = secondary ? mon_commit2_instr : mon_wb_instr;
+    pc           = secondary ? mon_commit2_pc[XLEN-1:0] : mon_wb_pc[XLEN-1:0];
+    sampled_we   = secondary ? mon_commit2_we : mon_commit_we;
+    sampled_rd   = secondary ? mon_commit2_rd : mon_commit_rd;
+    sampled_data = secondary ? mon_commit2_data : mon_commit_data;
+    if ((^{pc, insn}) === 1'bx || pc[0]) begin
+      $fatal(1, "* FAILED: invalid flow sample at PC %h", pc);
+    end
+    // A transfer between privilege or translation contexts can redirect fetch.
+    if (!secondary && flow_valid && flow_context == commit_vm) begin
+      if (pc !== flow_pc) begin
+        $fatal(1, "* FAILED: commit flow expected PC %h observed %h order %0d", flow_pc, pc, mon_commit_order);
+      end
+      flow_checks <= flow_checks + 1;
+    end
+    image          = read_instruction(pc);
+    sequential_pc  = pc + ((image[1:0] == 2'b11) ? XLEN'(4) : XLEN'(2));
+    next_pc        = sequential_pc;
+    predict_pc     = 1'b1;
+    predict_result = 1'b0;
+    taken          = 1'b0;
+    result         = '0;
+    lhs            = flow_registers[insn[19:15]];
+    rhs            = flow_registers[insn[24:20]];
+    sources_known  = flow_known[insn[19:15]] && flow_known[insn[24:20]];
+    imm            = XLEN'($signed(insn[31:20]));
+
+    // Bit one distinguishes compressed control transfers after expansion.
+    case (insn[6:0])
+      7'h6f, 7'h6d: begin
+        next_pc        = pc + XLEN'($signed({insn[31], insn[19:12], insn[20], insn[30:21], 1'b0}));
+        result         = sequential_pc;
+        predict_result = 1'b1;
+      end
+      7'h67, 7'h65: begin
+        next_pc        = (lhs + imm) & ~XLEN'(1);
+        predict_pc     = flow_known[insn[19:15]];
+        result         = sequential_pc;
+        predict_result = 1'b1;
+      end
+      7'h63, 7'h61: begin
+        predict_pc = sources_known;
+        case (insn[14:12])
+          3'b000: begin
+            taken = lhs == rhs;
+          end
+          3'b001: begin
+            taken = lhs != rhs;
+          end
+          3'b100: begin
+            taken = $signed(lhs) < $signed(rhs);
+          end
+          3'b101: begin
+            taken = $signed(lhs) >= $signed(rhs);
+          end
+          3'b110: begin
+            taken = lhs < rhs;
+          end
+          3'b111: begin
+            taken = lhs >= rhs;
+          end
+          default: begin
+            predict_pc = 1'b0;
+          end
+        endcase
+        if (taken) begin
+          next_pc = pc + XLEN'($signed({insn[31], insn[7], insn[30:25], insn[11:8], 1'b0}));
+        end
+      end
+      7'h73: begin
+        // Trap return and WFI may resume at a PC selected by privileged state.
+        if (insn[14:12] == 0) begin
+          predict_pc = 1'b0;
+        end
+      end
+      7'h37, 7'h17: begin
+        result = XLEN'($signed({insn[31:12], 12'b0}));
+        if (insn[6:0] == 7'h17) begin
+          result = pc + result;
+        end
+        predict_result = 1'b1;
+      end
+      7'h13, 7'h1b: begin
+        if (insn[14:12] == 0) begin
+          result         = lhs + imm;
+          predict_result = flow_known[insn[19:15]];
+        end else if (insn[6:0] == 7'h13) begin
+          predict_result = flow_known[insn[19:15]];
+          case (insn[14:12])
+            3'b010: begin
+              result = XLEN'($signed(lhs) < $signed(imm));
+            end
+            3'b011: begin
+              result = XLEN'(lhs < imm);
+            end
+            3'b100: begin
+              result = lhs ^ imm;
+            end
+            3'b110: begin
+              result = lhs | imm;
+            end
+            3'b111: begin
+              result = lhs & imm;
+            end
+            default: begin
+              predict_result = 1'b0;
+            end
+          endcase
+        end
+      end
+      7'h33, 7'h3b: begin
+        if (insn[31:25] == 7'h01) begin
+          result         = expected_m(insn, lhs, rhs);
+          predict_result = sources_known;
+        end else if (insn[14:12] == 0 && (insn[31:25] == 0 || insn[31:25] == 7'h20)) begin
+          result         = insn[30] ? lhs - rhs : lhs + rhs;
+          predict_result = sources_known;
+        end else if (insn[6:0] == 7'h33 && insn[31:25] == 0) begin
+          predict_result = sources_known;
+          case (insn[14:12])
+            3'b010: begin
+              result = XLEN'($signed(lhs) < $signed(rhs));
+            end
+            3'b011: begin
+              result = XLEN'(lhs < rhs);
+            end
+            3'b100: begin
+              result = lhs ^ rhs;
+            end
+            3'b110: begin
+              result = lhs | rhs;
+            end
+            3'b111: begin
+              result = lhs & rhs;
+            end
+            default: begin
+              predict_result = 1'b0;
+            end
+          endcase
+        end
+      end
+      7'h0f, 7'h23, 7'h27: begin
+        // Stores and ordering instructions never publish a GPR destination.
+        if (sampled_we) begin
+          $fatal(1, "* FAILED: store or fence published x%0d at PC %h", sampled_rd, pc);
+        end
+        if (insn[6:0] == 7'h0f) begin
+          fence_checks <= fence_checks + 1;
+        end
+      end
+      default: begin
+        // Loads, CSR values and long-latency results seed later dependencies.
+        predict_result = 1'b0;
+      end
+    endcase
+    if (insn[6:0] == 7'h1b || insn[6:0] == 7'h3b) begin
+      result = XLEN'($signed(result[31:0]));
+    end
+    if (predict_result && insn[11:7] != 0) begin
+      if (!sampled_we || sampled_data[XLEN-1:0] !== result) begin
+        $fatal(1, "* FAILED: commit dependency PC %h x%0d expected %h observed %h we=%b", pc, insn[11:7], result,
+               sampled_data, sampled_we);
+      end
+      if (secondary) begin
+        second_result_checks <= second_result_checks + 1;
+      end else begin
+        result_checks <= result_checks + 1;
+      end
+      if ((insn[6:0] == 7'h33 || insn[6:0] == 7'h3b) && insn[31:25] == 7'h01) begin
+        if (insn[14]) begin
+          division_checks <= division_checks + 1;
+        end else begin
+          multiply_checks <= multiply_checks + 1;
+        end
+      end
+    end
+    if (sampled_we) begin
+      flow_registers[sampled_rd] <= sampled_data[XLEN-1:0];
+      flow_known[sampled_rd]     <= 1'b1;
+    end
+    // The following cycle starts after the last accepted slot.
+    if (secondary || !mon_commit2_valid) begin
+      flow_pc      <= next_pc;
+      flow_valid   <= predict_pc;
+      flow_context <= commit_vm;
+    end
+  endtask
+
+  // Reconstruct both the original parcel and its canonical decoded form.
+  task automatic check_pair_image(input logic [XLEN-1:0] pc,  // Virtual address of this slot.
+                                  input logic [31:0] raw,  // Original bytes, zero extended for RVC.
+                                  input logic [31:0] expanded);  // Expanded instruction passed to the observer.
+    logic [31:0] image;
+    logic [31:0] decoded;
+    image   = read_instruction(pc);
+    decoded = image;
+    if (image[1:0] != 2'b11) begin
+      image[31:16] = '0;
+      decoded      = expected_c(image[15:0]);
+    end
+    if (raw !== image || expanded !== decoded) begin
+      $fatal(1, "* FAILED: paired image mismatch at PC %h raw=%h decoded=%h", pc, raw, expanded);
+    end
+  endtask
+
+  // Compare the second event with the older instruction on this clock.
+  // WAR is legal because both sources are read before any destination changes.
+  task automatic check_pair;
+    // The primary parcel determines the next sequential PC for this pair.
+    logic            compact;
+    logic [XLEN-1:0] adjacent;
+    if (!mon_wb_valid || !mon_commit_we || mon_commit_trap || mon_commit_interrupt) begin
+      $fatal(1, "* FAILED: younger commit without eligible primary");
+    end
+    if ((^{mon_wb_instr, mon_wb_pc, mon_commit_raw, mon_commit2_instr, mon_commit2_pc, mon_commit2_raw, mon_commit2_rd,
+           mon_commit2_data, mon_commit2_order}) === 1'bx) begin
+      $fatal(1, "* FAILED: unknown paired retirement");
+    end
+    if (mon_commit2_order !== expected_commit_order + 64'd1) begin
+      $fatal(1, "* FAILED: younger order %h after %h", mon_commit2_order, mon_commit_order);
+    end
+    if (!pair_alu(mon_wb_instr) || !pair_alu(mon_commit2_instr) || mon_commit2_rd !== mon_commit2_instr[11:7]) begin
+      $fatal(1, "* FAILED: ineligible paired ALU operation %h %h", mon_wb_instr, mon_commit2_instr);
+    end
+    if (mon_commit_rd == mon_commit2_rd || mon_commit_rd == mon_commit2_instr[19:15] ||
+        (mon_commit2_instr[6:0] == 7'h33 && mon_commit_rd == mon_commit2_instr[24:20])) begin
+      $fatal(1, "* FAILED: RAW or WAW hazard in paired retirement at PC %h", mon_wb_pc);
+    end
+    compact  = mon_commit_raw[1:0] != 2'b11;
+    adjacent = mon_wb_pc[XLEN-1:0] + (compact ? XLEN'(2) : XLEN'(4));
+    if (compact != (mon_commit2_raw[1:0] != 2'b11) || mon_commit2_pc !== 64'(adjacent)) begin
+      $fatal(1, "* FAILED: inconsistent paired width or next PC %h after %h", mon_commit2_pc, mon_wb_pc);
+    end
+    check_pair_image(mon_wb_pc[XLEN-1:0], mon_commit_raw, mon_wb_instr);
+    check_pair_image(adjacent, mon_commit2_raw, mon_commit2_instr);
+    pair_checks <= pair_checks + 1;
+    if (compact) begin
+      compact_pairs <= compact_pairs + 1;
+    end
+    if (mon_commit2_rd == mon_wb_instr[19:15] ||
+        (mon_wb_instr[6:0] == 7'h33 && mon_commit2_rd == mon_wb_instr[24:20])) begin
+      war_pairs <= war_pairs + 1;
+    end
+  endtask
+
+  // Validate effects and ordering on the same rising edge as instruction sampling.
+  // Idle cycles and synchronous traps must leave the retirement ordinal unchanged.
+  task automatic check_commit;
+    if ((^{mon_wb_valid, mon_commit_trap, mon_commit_interrupt, mon_commit_we, mon_commit2_valid, mon_commit2_we}) ===
+        1'bx) begin
+      $fatal(1, "* FAILED: unknown commit control");
+    end
+    if (mon_commit2_we !== mon_commit2_valid) begin
+      $fatal(1, "* FAILED: invalid secondary write qualifier");
+    end
+    if (mon_commit2_valid) begin
+      // Validate both slots before either result updates the predictor.
+      check_pair();
+    end
+    if (mon_commit_order !== expected_commit_order) begin
+      $fatal(1, "* FAILED: commit order %h expected %h", mon_commit_order, expected_commit_order);
+    end
+    if (mon_commit_interrupt && (mon_wb_valid || mon_commit_trap)) begin
+      $fatal(1, "* FAILED: asynchronous redirect overlaps a retirement or synchronous trap");
+    end
+    if (mon_commit_trap) begin
+      if (mon_wb_valid || (^mon_commit_exception) === 1'bx || mon_commit_exception == 0) begin
+        $fatal(1, "* FAILED: invalid commit trap %h at PC %h", mon_commit_exception, mon_wb_pc);
+      end
+    end
+    if (mon_commit_we) begin
+      if (!mon_wb_valid || (^{mon_commit_rd, mon_commit_data}) === 1'bx || mon_commit_rd == 0 ||
+          mon_commit_rd !== mon_wb_instr[11:7]) begin
+        $fatal(1, "* FAILED: invalid commit write x%0d at PC %h", mon_commit_rd, mon_wb_pc);
+      end
+    end
+  endtask
+
+  // Ignore any deasserted startup interval preceding the first reset pulse.
+  always @(posedge hclk or negedge hreset_n) begin : p_commit_order
+    if (!hreset_n) begin
+      commit_reset_seen     <= 1'b1;
+      expected_commit_order <= '0;
+      pair_checks           <= 0;
+      compact_pairs         <= 0;
+      war_pairs             <= 0;
+      second_result_checks  <= 0;
+      flow_known            <= 32'd1;
+      flow_registers[0]     <= '0;
+      flow_valid            <= 1'b0;
+      flow_checks           <= 0;
+      result_checks         <= 0;
+      multiply_checks       <= 0;
+      division_checks       <= 0;
+      fence_checks          <= 0;
+    end else if (commit_reset_seen) begin
+      // Check sequence continuity before updating the retained prediction.
+      check_commit();
+      // Writes outside the debug control bank may replace the PC or a GPR.
+      if (dbg_strb && dbg_we && dbg_ack && (|dbg_addr[PLEN-1:12])) begin
+        flow_valid <= 1'b0;
+        flow_known <= 32'd1;
+      end else if (mon_commit_trap || mon_commit_interrupt) begin
+        flow_valid <= 1'b0;
+      end else if (mon_wb_valid) begin
+        // Advance the predictor only on accepted, nontrapping instructions.
+        // Nonblocking register updates keep both source snapshots pre-commit.
+        check_flow(1'b0);
+        if (mon_commit2_valid) begin
+          // Check the younger result before either nonblocking register update takes effect.
+          check_flow(1'b1);
+        end
+      end
+      if (mon_wb_valid) begin
+        expected_commit_order <= expected_commit_order + (mon_commit2_valid ? 64'd2 : 64'd1);
+      end
+    end
+  end
 
   // Hookup Device Under Test
   // The VHDL module and PU expose the same entity in separate source trees.
@@ -267,12 +776,14 @@ module `PU_RISCV_TL_TB_NAME;
     .HAS_MMU     (LOGIC_ZERO + HAS_MMU),
     .MULT_LATENCY(MULLAT),
 
-    .PMA_CNT         (PMA_CNT),
-    .ICACHE_SIZE     (ICACHE_SIZE),
-    .ICACHE_WAYS     (1),
-    .DCACHE_SIZE     (DCACHE_SIZE),
-    .DTCM_SIZE       (0),
-    .WRITEBUFFER_SIZE(WRITEBUFFER_SIZE),
+    .PMA_CNT          (PMA_CNT),
+    .ICACHE_SIZE      (ICACHE_SIZE),
+    .ICACHE_BLOCK_SIZE(64),
+    .ICACHE_WAYS      (1),
+    .DCACHE_SIZE      (DCACHE_SIZE),
+    .DCACHE_BLOCK_SIZE(64),
+    .DTCM_SIZE        (0),
+    .WRITEBUFFER_SIZE (WRITEBUFFER_SIZE),
 
 `ifdef PU_RISCV_VHDL
     .MTVEC_DEFAULT(64'h0000_0000_8000_0004)
@@ -281,19 +792,35 @@ module `PU_RISCV_TL_TB_NAME;
 `endif
   ) u_dut (
 `ifdef PU_RISCV_XSIM_TAPS
-    .mon_vm_satp      (mon_vm_satp),
-    .mon_vm_prv       (mon_vm_prv),
-    .mon_vm_ex_stall  (mon_vm_ex_stall),
-    .mon_vm_wb_stall  (mon_vm_wb_stall),
-    .mon_fetch_word   (mon_fetch_word),
-    .mon_fetch_valid  (mon_fetch_valid),
-    .mon_fetch_is_word(mon_fetch_is_word),
-    .mon_wb_valid     (mon_wb_valid),
-    .mon_wb_pc        (mon_wb_pc),
-    .mon_wb_instr     (mon_wb_instr),
+    .mon_vm_satp         (mon_vm_satp),
+    .mon_vm_prv          (mon_vm_prv),
+    .mon_vm_ex_stall     (mon_vm_ex_stall),
+    .mon_vm_wb_stall     (mon_vm_wb_stall),
+    .mon_fetch_word      (mon_fetch_word),
+    .mon_fetch_valid     (mon_fetch_valid),
+    .mon_fetch_is_word   (mon_fetch_is_word),
+    .mon_wb_valid        (mon_wb_valid),
+    .mon_wb_pc           (mon_wb_pc),
+    .mon_wb_instr        (mon_wb_instr),
+    .mon_commit_order    (mon_commit_order),
+    .mon_commit_trap     (mon_commit_trap),
+    .mon_commit_interrupt(mon_commit_interrupt),
+    .mon_commit_we       (mon_commit_we),
+    .mon_commit_rd       (mon_commit_rd),
+    .mon_commit_data     (mon_commit_data),
+    .mon_commit_exception(mon_commit_exception),
+    .mon_commit_raw      (mon_commit_raw),
+    .mon_commit2_valid   (mon_commit2_valid),
+    .mon_commit2_pc      (mon_commit2_pc),
+    .mon_commit2_instr   (mon_commit2_instr),
+    .mon_commit2_raw     (mon_commit2_raw),
+    .mon_commit2_we      (mon_commit2_we),
+    .mon_commit2_rd      (mon_commit2_rd),
+    .mon_commit2_data    (mon_commit2_data),
+    .mon_commit2_order   (mon_commit2_order),
 `endif
-    .hresetn          (hreset_n),
-    .hclk             (hclk),
+    .hresetn             (hreset_n),
+    .hclk                (hclk),
 
     .pma_cfg_i(pma_cfg),
     .pma_adr_i(pma_adr),
@@ -425,9 +952,12 @@ module `PU_RISCV_TL_TB_NAME;
       end
 
 `ifdef PU_RISCV_OBSERVER
-      // Retire one instruction when writeback advances without an exception.
-      // Monitor the selected implementation at its writeback boundary.
+      // Pass each valid commit to the local observer.
+      // Sample the architectural boundary independently of writeback stalls.
       pu_riscv_observer u_observer (
+        .valid2_i   (mon_commit2_valid),
+        .pc2_i      (mon_commit2_pc),
+        .instr2_i   (mon_commit2_instr),
         .clk_i      (hclk),
         .rst_ni     (hreset_n),
 `ifdef PU_RISCV_MODULE
@@ -438,13 +968,13 @@ module `PU_RISCV_TL_TB_NAME;
         .pc_i       (mon_wb_pc),
         .instr_i    (mon_wb_instr),
 `elsif PU_RISCV_MODULE
-        .valid_i    (!u_dut.u_pu.u_core.wb_bubble && !u_dut.u_pu.u_core.wb_stall && !(|u_dut.u_pu.u_core.wb_exception)),
-        .pc_i       (64'(u_dut.u_pu.u_core.wb_pc)),
-        .instr_i    (u_dut.u_pu.u_core.wb_instr[31:0]),
+        .valid_i    (u_dut.u_pu.u_core.commit_valid),
+        .pc_i       (64'(u_dut.u_pu.u_core.commit_pc)),
+        .instr_i    (u_dut.u_pu.u_core.commit_instr),
 `else
-        .valid_i    (!u_dut.u_core.wb_bubble && !u_dut.u_core.wb_stall && !(|u_dut.u_core.wb_exception)),
-        .pc_i       (64'(u_dut.u_core.wb_pc)),
-        .instr_i    (u_dut.u_core.wb_instr[31:0]),
+        .valid_i    (u_dut.u_core.commit_valid),
+        .pc_i       (64'(u_dut.u_core.commit_pc)),
+        .instr_i    (u_dut.u_core.commit_instr),
 `endif
 `ifdef PU_RISCV_MODULE
         // Short programs may finish before the first debug transaction.
@@ -455,7 +985,7 @@ module `PU_RISCV_TL_TB_NAME;
         .status_i   (u_mmio_if.observed_status)
       );
 
-      // Cross-check the observer independently at each writeback edge after reset.
+      // Cross-check the observer against commit events after reset.
       // Compare with the instruction bytes at the committed program counter.
       initial begin : p_validate_observation
         // Capture the unfiltered DUT tuple and independent image index.
@@ -472,14 +1002,18 @@ module `PU_RISCV_TL_TB_NAME;
           raw_pc          = mon_wb_pc;
           raw_instruction = mon_wb_instr;
 `elsif PU_RISCV_MODULE
-          raw_valid = !u_dut.u_pu.u_core.wb_bubble && !u_dut.u_pu.u_core.wb_stall && !(|u_dut.u_pu.u_core.wb_exception);
-          raw_pc = 64'(u_dut.u_pu.u_core.wb_pc);
-          raw_instruction = u_dut.u_pu.u_core.wb_instr[31:0];
+          raw_valid       = u_dut.u_pu.u_core.commit_valid;
+          raw_pc          = 64'(u_dut.u_pu.u_core.commit_pc);
+          raw_instruction = u_dut.u_pu.u_core.commit_instr;
 `else
-          raw_valid       = !u_dut.u_core.wb_bubble && !u_dut.u_core.wb_stall && !(|u_dut.u_core.wb_exception);
-          raw_pc          = 64'(u_dut.u_core.wb_pc);
-          raw_instruction = u_dut.u_core.wb_instr[31:0];
+          raw_valid       = u_dut.u_core.commit_valid;
+          raw_pc          = 64'(u_dut.u_core.commit_pc);
+          raw_instruction = u_dut.u_core.commit_instr;
 `endif
+          if (u_observer.valid2_i !== mon_commit2_valid || (mon_commit2_valid && {u_observer.pc2_i, u_observer.instr2_i}
+                                                            !== {mon_commit2_pc, mon_commit2_instr})) begin
+            $fatal(1, "* FAILED: secondary observation mismatch");
+          end
           if (u_observer.valid_i !== raw_valid || (^raw_valid) === 1'bx) begin
             $fatal(1, "* FAILED: missing or unexpected processor retirement");
           end
@@ -666,7 +1200,7 @@ module `PU_RISCV_TL_TB_NAME;
     u_dbg_ctrl.write('h0001, 'h0000);
     u_dbg_ctrl.unstall;
   end
-  // Keep the address space aligned with writeback through memory stalls.
+  // Keep the address space aligned with architectural retirement through stalls.
   always @(posedge hclk) begin : p_track_context
     if (!mon_vm_ex_stall) begin
       ex_vm <= {mon_vm_prv, mon_vm_satp};
@@ -675,6 +1209,8 @@ module `PU_RISCV_TL_TB_NAME;
       mem_vm <= ex_vm;
       wb_vm  <= mem_vm;
     end
+    // COMMIT observes the prior WB record even if the next operation stalls.
+    commit_vm <= wb_vm;
   end
 
   //////////////////////////////////////////////////////////////////////////////
@@ -682,7 +1218,9 @@ module `PU_RISCV_TL_TB_NAME;
   //////////////////////////////////////////////////////////////////////////////
   // Independently walk the page tables held in the program RAM. A malformed
   // or non-executable mapping cannot account for a retired instruction.
-  function automatic logic [XLEN-1:0] map_fetch(input logic [XLEN-1:0] address);  // Virtual halfword byte address.
+  function automatic logic [XLEN-1:0] map_fetch(
+  // Virtual halfword byte address.
+                                                input logic [XLEN-1:0] address);
     // Traverse page-table entries independently of the processor translation cache.
     logic   [63:0] root;
     // Track the current page table entry and the offset mask of its leaf.
@@ -695,15 +1233,15 @@ module `PU_RISCV_TL_TB_NAME;
     integer        shift;
     integer        slot;
     map_fetch = address;
-    if ((^wb_vm) === 1'bx) begin
+    if ((^commit_vm) === 1'bx) begin
       $fatal(1, "* FAILED: unknown privilege or SATP at retirement");
     end
-    if (wb_vm[65:64] != 3 && wb_vm[XLEN-1]) begin
-      if (XLEN == 64 && wb_vm[63:60] != 8) begin
+    if (commit_vm[65:64] != 3 && commit_vm[XLEN-1]) begin
+      if (XLEN == 64 && commit_vm[63:60] != 8) begin
         $fatal(1, "* FAILED: expected Sv39 translation");
       end
       vpn_bits = XLEN == 64 ? 9 : 10;
-      root     = XLEN == 64 ? {8'b0, wb_vm[43:0], 12'b0} : {30'b0, wb_vm[21:0], 12'b0};
+      root     = XLEN == 64 ? {8'b0, commit_vm[43:0], 12'b0} : {30'b0, commit_vm[21:0], 12'b0};
       leaf     = 0;
       for (level = XLEN == 64 ? 2 : 1; level >= 0 && !leaf; level--) begin
         shift   = 12 + level * vpn_bits;
@@ -720,7 +1258,7 @@ module `PU_RISCV_TL_TB_NAME;
         leaf = pte[1] || pte[3];
         if (leaf) begin
           page_mask = (64'd1 << shift) - 1;
-          if (!pte[3] || !pte[6] || ((wb_vm[65:64] == 0) != pte[4]) || (root & page_mask) != 0 ||
+          if (!pte[3] || !pte[6] || ((commit_vm[65:64] == 0) != pte[4]) || (root & page_mask) != 0 ||
               (root >> PLEN) != 0) begin
             $fatal(1, "* FAILED: invalid executable mapping for %h", address);
           end
@@ -734,7 +1272,9 @@ module `PU_RISCV_TL_TB_NAME;
   endfunction
 
   // A 32-bit instruction can straddle two unrelated virtual pages.
-  function automatic logic [31:0] read_instruction(input logic [XLEN-1:0] pc);  // Virtual PC at retirement.
+  function automatic logic [31:0] read_instruction(
+  // Virtual PC at retirement.
+                                                   input logic [XLEN-1:0] pc);
     // Translated byte address used to read the instruction from program RAM.
     logic [XLEN-1:0] physical;
     logic [    31:0] code;
@@ -751,7 +1291,9 @@ module `PU_RISCV_TL_TB_NAME;
 
   // Recreate the expected pipeline word from the compressed program bytes.
   // Control-transfer suffix 01 represents a two-byte return address increment.
-  function automatic logic [31:0] expected_c(input logic [15:0] h);  // Raw instruction halfword before decompression.
+  function automatic logic [31:0] expected_c(
+  // Raw instruction halfword before decompression.
+                                             input logic [15:0] h);
     // Assemble the expected operation from compressed register and immediate fields.
     logic [31:0] want;
     logic [ 4:0] src;

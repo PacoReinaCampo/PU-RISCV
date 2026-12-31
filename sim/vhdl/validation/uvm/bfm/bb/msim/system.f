@@ -43,5 +43,5 @@
 ###################################################################################
 
 # Mixed HDL source order for ModelSim. Use make for libraries, generics and elaboration.
-vcom -2008 ../../../../../../../rtl/vhdl/pkg/core/vhdl_pkg.vhd ../../../../../../../rtl/vhdl/pkg/core/peripheral_biu_vhdl_pkg.vhd ../../../../../../../rtl/vhdl/pkg/core/pu_riscv_vhdl_pkg.vhd ../../../../../../../rtl/vhdl/module/bb/pu_riscv_biu2bb.vhd
+vcom -2008 ../../../../../../../model/vhdl/pkg/core/vhdl_pkg.vhd ../../../../../../../model/vhdl/pkg/core/peripheral_biu_vhdl_pkg.vhd ../../../../../../../model/vhdl/pkg/core/pu_riscv_vhdl_pkg.vhd ../../../../../../../model/vhdl/module/bb/pu_riscv_biu2bb.vhd
 vlog -sv +define+PU_RISCV_BFM +define+PU_RISCV_OBSERVER +define+PU_RISCV_VHDL +define+UVM_NO_DPI +incdir+../../../../../../../validation/uvm/library/bfm/bb +incdir+../../../../../../../validation/uvm/src ../../../../../../../validation/uvm/library/bfm/bb/pu_riscv_memory_model_bb.sv ../../../../../../../validation/uvm/library/bfm/bb/peripheral_bfm_testbench_bb.sv ../../../../../../../validation/uvm/application/bfm/bb/peripheral_testbench.sv

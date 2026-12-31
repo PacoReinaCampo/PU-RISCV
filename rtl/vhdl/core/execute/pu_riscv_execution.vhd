@@ -58,7 +58,9 @@ entity pu_riscv_execution is
     MULT_LATENCY   : integer   := 1;
 
     -- Startup addresses and processor configuration.
-    PC_INIT : std_logic_vector(63 downto 0) := X"0000000080000000"
+    PC_INIT : std_logic_vector(63 downto 0) := X"0000000080000000";
+    -- Integrated scalar retirement is one cycle after WB.
+    DEFER_FP : boolean := false
   );
   port (
     -- Reset and clock connections.
@@ -416,6 +418,10 @@ architecture rtl of pu_riscv_execution is
   signal branch_exception : std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
   signal lsu_exception    : std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
 
+  -- Cancel the LR reservation on context changes using the LSU kill input.
+  signal translation_change : std_logic;
+  signal lsu_cancel         : std_logic_vector(EXCEPTION_SIZE - 1 downto 0);
+
   -- Execution backpressure.
   signal ex_stall_sgn     : std_logic;
   signal ex_r_sgn         : std_logic_vector(XLEN - 1 downto 0);
@@ -430,7 +436,17 @@ architecture rtl of pu_riscv_execution is
   signal fp_load       : std_logic;
   signal fp_integer    : std_logic;
 
-  -- F/D/Zfh format descriptors and register-file NaN boxing.
+  -- Keep the serialized FP result stable until the instruction retires.
+  signal fp_mem_valid     : std_logic;
+  signal fp_retire_valid  : std_logic;
+  signal fp_effect_valid  : std_logic;
+  signal fp_wb_valid      : std_logic;
+  signal fp_pending_write : std_logic;
+  signal fp_pending_flags : std_logic_vector(4 downto 0);
+  signal fp_commit_rd     : std_logic_vector(4 downto 0);
+  signal fp_commit_data   : std_logic_vector(63 downto 0);
+  signal fp_commit_pc     : std_logic_vector(XLEN - 1 downto 0);
+  signal fp_commit_write  : std_logic;
 
   -- Issue one request per decoded FP operation and hold EX until its result is ready.
   signal fp_busy  : std_logic;
@@ -445,6 +461,29 @@ begin
   ------------------------------------------------------------------------------
   -- Instantiate the arithmetic unit and architectural register file only for a floating-point core.
   gen_floating : if gen_with_fpu : HAS_FPU = '1' generate
+    ----------------------------------------------------------------------------
+    -- Signals
+    ----------------------------------------------------------------------------
+    -- A single launch pulse precedes the wait for the registered response.
+    signal request_valid    : std_logic;
+    signal response_pending : std_logic;
+
+    -- The PFPU returns five exception flags above the 64-bit result.
+    signal unit_busy   : std_logic;
+    signal unit_result : std_logic_vector(68 downto 0);
+
+    -- The saved instruction, operands and rounding mode remain stable throughout execution.
+    signal request_instruction : std_logic_vector(31 downto 0);
+    signal request_a           : std_logic_vector(63 downto 0);
+    signal request_b           : std_logic_vector(63 downto 0);
+    signal request_c           : std_logic_vector(63 downto 0);
+    signal request_integer     : std_logic_vector(63 downto 0);
+    signal request_mode        : std_logic_vector(2 downto 0);
+
+  begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     du_frdata <= fp_registers(to_integer(unsigned(du_faddr)))(XLEN - 1 downto 0)
                  when not is_x(du_faddr) else (others => '0');
     fp_issue  <= '1' when ex_stall_sgn = '0' and id_bubble = '0' and
@@ -454,26 +493,66 @@ begin
 
     -- Guard the asynchronous register reads until their addresses are valid.
     fp_a <= fp_registers(to_integer(unsigned(id_instr(19 downto 15))))
-            when fp_issue = '1' and not is_x(id_instr(19 downto 15)) else (others => '0');
+            when not is_x(id_instr(19 downto 15)) else (others => '0');
     fp_b <= fp_registers(to_integer(unsigned(id_instr(24 downto 20))))
-            when fp_issue = '1' and not is_x(id_instr(24 downto 20)) else (others => '0');
+            when not is_x(id_instr(24 downto 20)) else (others => '0');
     fp_c <= fp_registers(to_integer(unsigned(id_instr(31 downto 27))))
-            when fp_issue = '1' and not is_x(id_instr(31 downto 27)) else (others => '0');
+            when not is_x(id_instr(31 downto 27)) else (others => '0');
 
-    -- Keep the architectural floating-point register file outside the arithmetic unit.
+    fp_busy <= request_valid or response_pending;
+
+    -- Sample all sources on the same ID advance. Memory protection may
+    -- block admission but never drives normalization or fused arithmetic.
+    p_floating_payload : process (clk)
+    begin
+      if rising_edge(clk) then
+        if fp_issue = '1' then
+          request_instruction <= id_instr(31 downto 0);
+          request_a           <= fp_a;
+          request_b           <= fp_b;
+          request_c           <= fp_c;
+          request_integer     <= std_logic_vector(resize(unsigned(opa), 64));
+          request_mode        <= fp_rm;
+        end if;
+      end if;
+    end process p_floating_payload;
+
+    -- Launch once, then hold EX until the rounded data and flags are
+    -- registered. Downstream backpressure cannot replay the operation.
+    p_floating_transaction : process (clk, rstn)
+    begin
+      if rstn = '0' then
+        request_valid    <= '0';
+        response_pending <= '0';
+        fp_result        <= (others => '0');
+      elsif rising_edge(clk) then
+        request_valid <= fp_issue;
+        if request_valid = '1' then
+          response_pending <= '1';
+        elsif response_pending = '1' and unit_busy = '0' then
+          fp_result        <= unit_result;
+          response_pending <= '0';
+        end if;
+      end if;
+    end process p_floating_transaction;
+
+    ----------------------------------------------------------------------------
+    -- Instances
+    ----------------------------------------------------------------------------
+    -- Drive the arithmetic unit exclusively from the registered request.
     u_pfpu : entity work.pu_riscv_pfpu64_top
       port map (
         clk       => clk,
         rstn      => rstn,
-        issue_i   => fp_issue,
-        insn_i    => id_instr(31 downto 0),
-        rfa_i     => fp_a,
-        rfb_i     => fp_b,
-        rfc_i     => fp_c,
-        integer_i => std_logic_vector(resize(unsigned(opa), 64)),
-        frm_i     => fp_rm,
-        busy_o    => fp_busy,
-        result_o  => fp_result
+        issue_i   => request_valid,
+        insn_i    => request_instruction,
+        rfa_i     => request_a,
+        rfb_i     => request_b,
+        rfc_i     => request_c,
+        integer_i => request_integer,
+        frm_i     => request_mode,
+        busy_o    => unit_busy,
+        result_o  => unit_result
       );
 
     fp_store_data <= fp_registers(to_integer(unsigned(id_instr(24 downto 20))))
@@ -481,44 +560,72 @@ begin
     fp_integer    <= '1' when ex_instr(6 downto 0) = "1010011" and (ex_instr(31 downto 27) = "10100" or
                                                                      ex_instr(31 downto 27) = "11000" or ex_instr(31 downto 27) = "11100") else '0';
     fp_load       <= '1' when lsu_bubble = '0' and ex_instr(6 downto 0) = "0000111" else '0';
-    fp_flags      <= fp_result(68 downto 64) when fp_valid = '1' else "00000";
-    fp_dirty      <= '1' when ex_stall_sgn = '0' and (ex_exception_sgn or mem_exception or wb_exception) = (EXCEPTION_SIZE - 1 downto 0 => '0')
-                       and (fp_load = '1' or (fp_valid = '1' and (fp_integer = '0' or fp_flags /= "00000"))) else '0';
+    -- Debug writes are independent of normal instruction retirement.
+    fp_effect_valid <= fp_retire_valid when DEFER_FP else fp_wb_valid;
+    fp_dirty        <= rstn and fp_effect_valid and not (or wb_exception) and not du_we_frf;
+    fp_flags        <= fp_pending_flags when fp_dirty = '1' else (others => '0');
+    fp_commit_write <= fp_dirty and fp_pending_write;
 
-    -- The decode interlock drains older instructions before any floating-point update.
+    -- Align the flags and destination with WB even when EX takes several cycles.
     p_floating_execute : process (clk, rstn)
     begin
       if rstn = '0' then
-        fp_valid     <= '0';
-        fp_registers <= (others => (others => '0'));
+        fp_valid         <= '0';
+        fp_mem_valid     <= '0';
+        fp_wb_valid      <= '0';
+        fp_retire_valid  <= '0';
+        fp_pending_write <= '0';
+        fp_pending_flags <= (others => '0');
+        fp_commit_rd     <= (others => '0');
+        fp_commit_data   <= (others => '0');
+        fp_commit_pc     <= (others => '0');
+        fp_registers     <= (others => (others => '0'));
       elsif rising_edge(clk) then
+        if ex_stall_sgn = '0' then
+          fp_valid <= fp_issue;
+        end if;
+        fp_retire_valid <= fp_wb_valid and not (or wb_exception);
+        fp_wb_valid     <= not wb_stall and fp_mem_valid and not (or mem_exception) and not (or wb_exception);
+        if wb_stall = '0' then
+          fp_mem_valid <= not ex_stall_sgn and not (or ex_exception_sgn) and not (or mem_exception) and
+                          not (or wb_exception) and (fp_load or (fp_valid and (not fp_integer or (or fp_result(68 downto 64)))));
+        end if;
+        if ex_stall_sgn = '0' and (fp_load = '1' or fp_valid = '1') then
+          if fp_valid = '1' then
+            fp_pending_flags <= fp_result(68 downto 64);
+          else
+            fp_pending_flags <= (others => '0');
+          end if;
+          fp_pending_write <= fp_load or not fp_integer;
+          fp_commit_pc     <= ex_pc;
+          fp_commit_rd     <= ex_instr(11 downto 7);
+          if fp_load = '1' then
+            fp_commit_data <= fp_load_data;
+          else
+            fp_commit_data <= fp_result(63 downto 0);
+          end if;
+        end if;
         if du_we_frf = '1' then
           fp_registers(to_integer(unsigned(du_faddr)))                    <= (others => '1');
           fp_registers(to_integer(unsigned(du_faddr)))(XLEN - 1 downto 0) <= du_dato;
-        elsif ex_stall_sgn = '0' then
-          fp_valid <= fp_issue;
-          if fp_dirty = '1' and (fp_load = '1' or fp_integer = '0') then
-            if fp_load = '1' then
-              fp_registers(to_integer(unsigned(ex_instr(11 downto 7)))) <= fp_load_data;
-            else
-              fp_registers(to_integer(unsigned(ex_instr(11 downto 7)))) <= fp_result(63 downto 0);
-            end if;
-          end if;
+        elsif fp_commit_write = '1' then
+          fp_registers(to_integer(unsigned(fp_commit_rd))) <= fp_commit_data;
         end if;
       end if;
     end process p_floating_execute;
 
   -- Disable all observable floating-point side effects without an FPU.
   else gen_without_fpu : generate
-    fp_store_data <= (others => '0');
-    fp_result     <= (others => '0');
-    fp_busy       <= '0';
-    fp_valid      <= '0';
-    fp_integer    <= '0';
-    fp_load       <= '0';
-    fp_flags      <= (others => '0');
-    fp_dirty      <= '0';
-    du_frdata     <= (others => '0');
+    fp_store_data   <= (others => '0');
+    fp_result       <= (others => '0');
+    fp_busy         <= '0';
+    fp_valid        <= '0';
+    fp_integer      <= '0';
+    fp_load         <= '0';
+    fp_flags        <= (others => '0');
+    fp_dirty        <= '0';
+    fp_commit_write <= '0';
+    du_frdata       <= (others => '0');
   end generate gen_floating;
 
   -- Program Counter
@@ -641,6 +748,10 @@ begin
     );
 
   -- Load-Store Unit
+  translation_change <= '1' when id_bubble = '0' and ex_stall_sgn = '0' and id_instr(6 downto 0) = "1110011" and
+                          ((id_instr(31 downto 25) = "0001001" and id_instr(14 downto 12) = "000") or id_instr(31 downto 20) = x"180") else '0';
+  lsu_cancel         <= std_logic_vector(to_unsigned(1, EXCEPTION_SIZE)) when st_flush = '1' or du_flush = '1' or translation_change = '1' else wb_exception;
+  -- Cancel the active LR reservation on a redirect or translation context change.
   u_lsu : pu_riscv_lsu
     generic map (
       XLEN           => XLEN,
@@ -659,7 +770,7 @@ begin
       id_exception    => id_exception,
       ex_exception    => ex_exception_sgn,
       mem_exception   => mem_exception,
-      wb_exception    => wb_exception,
+      wb_exception    => lsu_cancel,
       lsu_exception   => lsu_exception,
       opa             => opa,
       opb             => opb,

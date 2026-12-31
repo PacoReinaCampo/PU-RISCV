@@ -45,10 +45,10 @@
 +define+PU_RISCV_BFM
 +define+PU_RISCV_OBSERVER
 +incdir+../../../../../../../validation/classes/library/bfm/ahb4
-../../../../../../../rtl/verilog/pkg/module/peripheral_ahb4_verilog_pkg.sv
-../../../../../../../rtl/verilog/pkg/core/peripheral_biu_verilog_pkg.sv
-../../../../../../../rtl/verilog/pkg/core/pu_riscv_verilog_pkg.sv
-../../../../../../../rtl/verilog/module/ahb4/pu_riscv_biu2ahb4.sv
+../../../../../../../model/verilog/pkg/module/peripheral_ahb4_verilog_pkg.sv
+../../../../../../../model/verilog/pkg/core/peripheral_biu_verilog_pkg.sv
+../../../../../../../model/verilog/pkg/core/pu_riscv_verilog_pkg.sv
+../../../../../../../model/verilog/module/ahb4/pu_riscv_biu2ahb4.sv
 ../../../../../../../validation/classes/library/bfm/ahb4/pu_riscv_memory_model_ahb4.sv
 ../../../../../../../validation/classes/library/bfm/ahb4/peripheral_bfm_testbench_ahb4.sv
 ../../../../../../../validation/classes/application/bfm/ahb4/peripheral_testbench.sv

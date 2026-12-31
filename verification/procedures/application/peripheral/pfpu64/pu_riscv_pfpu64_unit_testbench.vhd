@@ -124,14 +124,16 @@ begin
       issue           <= '1';
       tick(clk);
       issue           <= '0';
-      while busy = '1' and cycles < 65 loop
+      while busy = '1' and cycles < 67 loop
         assert result = fp_result_t'(others => '0') report "Early FP result" severity failure;
         tick(clk);
         cycles := cycles + 1;
       end loop;
       assert busy = '0' report "PFPU64 did not complete" severity failure;
       if OP(6 downto 0) = "1010011" and (OP(31 downto 27) = "00011" or OP(31 downto 27) = "01011") then
-        assert cycles > 0 report "Iterative operation did not assert busy" severity failure;
+        assert cycles = 67 report "Unexpected iterative PFPU latency " & natural'image(cycles) severity failure;
+      else
+        assert cycles = 6 report "Unexpected direct PFPU latency " & natural'image(cycles) severity failure;
       end if;
       assert result = FLAGS & EXPECTED
         report "Vector " & integer'image(samples) & " op=" & to_hstring(OP) & " got " & to_hstring(result) &

@@ -101,4 +101,84 @@ task automatic run_scenarios;
   req_i = 1'b0;
   #1;
   check_value(exception_o, 1'b0);
+
+  // The lowest numbered overlapping entry wins in both permission directions.
+  req_i           = 1'b1;
+  st_prv_i        = 2'b00;
+  we_i            = 1'b0;
+  adr_i           = 'h1000;
+  st_pmpaddr_i[0] = 'h400;
+  st_pmpcfg_i[0]  = 8'h10;
+  st_pmpaddr_i[1] = '1;
+  st_pmpcfg_i[1]  = 8'h19;
+  #1;
+  check_value(exception_o, 1'b1);
+  st_pmpcfg_i[0] = 8'h11;
+  st_pmpcfg_i[1] = 8'h18;
+  #1;
+  check_value(exception_o, 1'b0);
+
+  // The upper word of this doubleword hits NA4. Even an unlocked machine
+  // request must fit entirely inside the first matching region.
+  st_prv_i        = 2'b11;
+  size_i          = 3'd3;
+  st_pmpaddr_i[0] = 'h401;
+  st_pmpcfg_i[1]  = 8'h19;
+  #1;
+  check_value(exception_o, 1'b1);
+  st_prv_i = 2'b00;
+  #1;
+  check_value(exception_o, 1'b1);
+  st_prv_i       = 2'b11;
+  size_i         = 3'd2;
+  adr_i          = 'h1004;
+  st_pmpcfg_i[0] = 8'h10;
+  #1;
+  check_value(exception_o, 1'b0);
+
+  // Empty and descending TOR ranges must never hide a later permit,
+  // even when one access spans both boundaries of the empty range.
+  st_prv_i        = 2'b00;
+  adr_i           = 'h1000;
+  size_i          = 3'd3;
+  st_pmpcfg_i[0]  = 8'h00;
+  st_pmpaddr_i[1] = 'h401;
+  st_pmpcfg_i[1]  = 8'h08;
+  st_pmpaddr_i[2] = '1;
+  st_pmpcfg_i[2]  = 8'h19;
+  #1;
+  check_value(exception_o, 1'b0);
+  adr_i           = 'hff8;
+  size_i          = 3'd4;
+  st_pmpaddr_i[1] = 'h400;
+  #1;
+  check_value(exception_o, 1'b0);
+
+  // Exercise both ends of a full-space NAPOT region and a locked denial.
+  st_pmpcfg_i     = '0;
+  st_pmpaddr_i[0] = '1;
+  st_pmpcfg_i[0]  = 8'h19;
+  size_i          = 3'd0;
+  adr_i           = '0;
+  #1;
+  check_value(exception_o, 1'b0);
+  adr_i = '1;
+  #1;
+  check_value(exception_o, 1'b0);
+  st_prv_i       = 2'b11;
+  st_pmpcfg_i[0] = 8'h98;
+  #1;
+  check_value(exception_o, 1'b1);
+
+  // A 16-byte NAPOT region covers the last word but excludes its successor.
+  st_prv_i        = 2'b00;
+  st_pmpaddr_i[0] = 'h401;
+  st_pmpcfg_i[0]  = 8'h19;
+  size_i          = 3'd2;
+  adr_i           = 'h100c;
+  #1;
+  check_value(exception_o, 1'b0);
+  adr_i = 'h1010;
+  #1;
+  check_value(exception_o, 1'b1);
 endtask

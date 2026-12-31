@@ -78,6 +78,28 @@ module pu_riscv_mmu_unit_testbench #(
   wire [XLEN-1:0] pd_o;
   wire            page_fault_o;
 
+  // Instruction translation has its own request and return channels.
+  logic              walk_clear;
+  logic              walk_fence;
+  logic              walk_request;
+  logic              walk_denied;
+  logic              walk_grant;
+  logic              walk_done;
+  logic              walk_error;
+  logic [  XLEN-1:0] walk_entry;
+  logic [2*XLEN+4:0] walk_input;
+  // Observe the translated payload, physical addresses and mutually exclusive statuses.
+  wire  [2*XLEN+4:0] walk_output;
+  wire  [  PLEN-1:0] walk_address;
+  wire  [  PLEN-1:0] walk_pointer;
+  wire               walk_valid;
+  wire               walk_read;
+  wire               walk_fault;
+  wire               walk_access_error;
+  wire  [       3:0] walk_status;
+
+  assign walk_status = {walk_read, walk_valid, walk_fault, walk_access_error};
+
   import uvm_pkg::*;
   import pu_riscv_mmu_unit_uvm_pkg::*;
 
@@ -88,6 +110,34 @@ module pu_riscv_mmu_unit_testbench #(
   pu_riscv_mmu_unit_if u_unit ();
 
   // Bind all pins explicitly so interface changes fail during elaboration.
+  pu_riscv_page_walk #(
+    .XLEN       (XLEN),
+    .PLEN       (PLEN),
+    .INSTRUCTION(1)
+  ) u_instruction_walk (
+    .rst_ni        (rst_ni),
+    .clk_i         (clk_i),
+    .clear_i       (walk_clear),
+    .fence_i       (walk_fence),
+    .context_i     ({1'b1, {(XLEN - 9) {1'b0}}, 13'h040}),
+    .privilege_i   (2'b01),
+    .request_i     (walk_request),
+    .payload_i     (walk_input),
+    .payload_o     (walk_output),
+    .address_o     (walk_address),
+    .valid_o       (walk_valid),
+    .fault_o       (walk_fault),
+    .access_error_o(walk_access_error),
+    .denied_i      (walk_denied),
+    .read_o        (walk_read),
+    .pointer_o     (walk_pointer),
+    .grant_i       (walk_grant),
+    .done_i        (walk_done),
+    .error_i       (walk_error),
+    .entry_i       (walk_entry)
+  );
+
+  // Exercise request forwarding independently of the page walker.
   pu_riscv_mmu #(
     .XLEN(XLEN),
     .PLEN(PLEN)
@@ -141,7 +191,7 @@ module pu_riscv_mmu_unit_testbench #(
   // Install the typed interface before UVM constructs the agent.
   initial begin : p_configure_test
     u_unit.unit_name    = "mmu";
-    u_unit.target_count = (XLEN == 32) ? 13 : 13;
+    u_unit.target_count = (XLEN == 32) ? 70 : 78;
     uvm_config_db#(virtual pu_riscv_mmu_unit_if)::set(null, "uvm_test_top.environment.agent", "unit_vif", u_unit);
     run_test("pu_riscv_mmu_unit_test");
   end
@@ -157,18 +207,27 @@ module pu_riscv_mmu_unit_testbench #(
   // The sequence driver owns the start of this directed component test.
   initial begin : p_directed_run
     wait (u_unit.start_run);
-    rst_ni  = '0;
-    clk_i   = '0;
-    clr_i   = '0;
-    vreq_i  = '0;
-    vadr_i  = '0;
-    vsize_i = '0;
-    vlock_i = '0;
-    vprot_i = '0;
-    vwe_i   = '0;
-    vd_i    = '0;
-    pq_i    = '0;
-    pack_i  = '0;
+    walk_clear   = 1'b0;
+    walk_fence   = 1'b0;
+    walk_request = 1'b0;
+    walk_grant   = 1'b0;
+    walk_denied  = 1'b0;
+    walk_error   = 1'b0;
+    walk_done    = 1'b0;
+    walk_input   = '0;
+    walk_entry   = '0;
+    rst_ni       = '0;
+    clk_i        = '0;
+    clr_i        = '0;
+    vreq_i       = '0;
+    vadr_i       = '0;
+    vsize_i      = '0;
+    vlock_i      = '0;
+    vprot_i      = '0;
+    vwe_i        = '0;
+    vd_i         = '0;
+    pq_i         = '0;
+    pack_i       = '0;
     tick();
     tick();
     rst_ni = 1;

@@ -40,9 +40,6 @@
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 ////////////////////////////////////////////////////////////////////////////////
-// Signals
-////////////////////////////////////////////////////////////////////////////////
-////////////////////////////////////////////////////////////////////////////////
 // Variables
 ////////////////////////////////////////////////////////////////////////////////
 // Keep the handles in module scope for simulators without nested class dispatch.
@@ -93,10 +90,19 @@ always @(posedge clk_i) begin : p_check_retirement
       $fatal(1, "* FAILED: unknown reset after initialization");
     end
     agent.advance();
-    monitor.sample(valid_i, done_i);
+    // Advance the clock once, then consume both transactions in program order.
+    if (valid2_i && !valid_i) begin
+      $fatal(1, "* FAILED: younger class event without preceding retirement");
+    end
+    monitor.sample(valid_i, done_i && !valid2_i);
     if (valid_i) begin
       transaction.capture(monitor.accepted, agent.cycle, pc_i, instr_i);
-      scoreboard.compare(transaction.ordinal, transaction.cycle, transaction.pc, transaction.instruction);
+      scoreboard.compare(transaction.ordinal, transaction.cycle, transaction.pc, transaction.instruction, 1'b0);
+    end
+    monitor.sample(valid2_i, done_i);
+    if (valid2_i) begin
+      transaction.capture(monitor.accepted, agent.cycle, pc2_i, instr2_i);
+      scoreboard.compare(transaction.ordinal, transaction.cycle, transaction.pc, transaction.instruction, 1'b1);
     end
     if (done_i) begin
       driver.complete(status_i);

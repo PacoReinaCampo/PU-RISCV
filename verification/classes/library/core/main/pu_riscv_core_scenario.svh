@@ -65,12 +65,12 @@ task automatic run_component_scenario;
   tick();
   check_value(if_nxt_pc, PC_INIT);
 
-  // Accepting instruction fetches advances the address by one instruction word.
+  // Each accepted beat advances the address by the configured transfer width.
   if_stall_nxt_pc = 1'b0;
   tick();
-  check_value(if_nxt_pc, PC_INIT + 4);
+  check_value(if_nxt_pc, PC_INIT + XLEN'(PARCEL_SIZE / 8));
   tick();
-  check_value(if_nxt_pc, PC_INIT + 8);
+  check_value(if_nxt_pc, PC_INIT + XLEN'(2 * (PARCEL_SIZE / 8)));
   check_value(dmem_req, 0);
 
   // Reset must restart the fetch stream after forward progress.
@@ -81,10 +81,10 @@ task automatic run_component_scenario;
   tick();
   check_value(if_nxt_pc, PC_INIT);
 
-  // Submit SW x0,256(x0) as one valid 32-bit instruction.
+  // Transfer SW x0,256(x0) followed by a NOP in the upper word.
   if_parcel       = 64'h0000_0013_1000_2023;
   if_parcel_pc    = PC_INIT;
-  if_parcel_valid = 3;
+  if_parcel_valid = '1;
   tick();
   if_parcel_valid = '0;
   for (int cycle = 0; cycle < 8 && dmem_req !== 1'b1; cycle++) begin

@@ -1,0 +1,111 @@
+###################################################################################
+##                                            __ _      _     _                  ##
+##                                           / _(_)    | |   | |                 ##
+##                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |                 ##
+##               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |                 ##
+##              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |                 ##
+##               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|                 ##
+##                  | |                                                          ##
+##                  |_|                                                          ##
+##                                                                               ##
+##                                                                               ##
+##              PU-RISCV CPU                                                     ##
+##              Synthesis Test Makefile                                          ##
+##                                                                               ##
+###################################################################################
+
+###################################################################################
+##                                                                               ##
+## Copyright (c) 2018-2019 by the author(s)                                      ##
+##                                                                               ##
+## Permission is hereby granted, free of charge, to any person obtaining a copy  ##
+## of this software and associated documentation files (the "Software"), to deal ##
+## in the Software without restriction, including without limitation the rights  ##
+## to use, copy, modify, merge, publish, distribute, sublicense, and/or sell     ##
+## copies of the Software, and to permit persons to whom the Software is         ##
+## furnished to do so, subject to the following conditions:                      ##
+##                                                                               ##
+## The above copyright notice and this permission notice shall be included in    ##
+## all copies or substantial portions of the Software.                           ##
+##                                                                               ##
+## THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR    ##
+## IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,      ##
+## FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE   ##
+## AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER        ##
+## LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, ##
+## OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN     ##
+## THE SOFTWARE.                                                                 ##
+##                                                                               ##
+## ============================================================================= ##
+## Author(s):                                                                    ##
+##   Francisco Javier Reina Campo <pacoreinacampo@queenfield.tech>               ##
+##                                                                               ##
+###################################################################################
+
+# Lower the ordered SystemVerilog sources with sv2v, including the PFPU packages.
+# The Makefile reads this same list for parameterized and concurrent builds.
+!sv2v --top=pu_riscv_apb4 --write=pu_riscv_apb4_sv2v.v \
+    ../../../../../model/verilog/pkg/module/peripheral_apb4_verilog_pkg.sv \
+    ../../../../../model/verilog/pkg/core/peripheral_biu_verilog_pkg.sv \
+    ../../../../../model/verilog/pkg/core/pu_riscv_verilog_pkg.sv \
+    ../../../../../model/verilog/memory/pu_riscv_ram_1r1w_generic.sv \
+    ../../../../../model/verilog/memory/pu_riscv_ram_1r1w.sv \
+    ../../../../../model/verilog/core/main/pu_riscv_bp.sv \
+    ../../../../../model/verilog/core/main/pu_riscv_du.sv \
+    ../../../../../model/verilog/core/execute/pu_riscv_alu.sv \
+    ../../../../../model/verilog/core/execute/pu_riscv_bu.sv \
+    ../../../../../model/verilog/core/execute/pu_riscv_divider.sv \
+    ../../../../../model/verilog/core/execute/pu_riscv_lsu.sv \
+    ../../../../../model/verilog/core/execute/pu_riscv_multiplier.sv \
+    ../../../../../model/verilog/peripheral/pfpu32/pu_riscv_pfpu32_rnd.sv \
+    ../../../../../model/verilog/peripheral/pfpu32/pu_riscv_pfpu32_cmp.sv \
+    ../../../../../model/verilog/peripheral/pfpu32/pu_riscv_pfpu32_f2i.sv \
+    ../../../../../model/verilog/peripheral/pfpu32/pu_riscv_pfpu32_i2f.sv \
+    ../../../../../model/verilog/peripheral/pfpu32/pu_riscv_pfpu32_addsub.sv \
+    ../../../../../model/verilog/peripheral/pfpu32/pu_riscv_pfpu32_muldiv.sv \
+    ../../../../../model/verilog/peripheral/pfpu32/pu_riscv_pfpu32_top.sv \
+    ../../../../../model/verilog/peripheral/pfpu64/pu_riscv_pfpu64_rnd.sv \
+    ../../../../../model/verilog/peripheral/pfpu64/pu_riscv_pfpu64_cmp.sv \
+    ../../../../../model/verilog/peripheral/pfpu64/pu_riscv_pfpu64_f2i.sv \
+    ../../../../../model/verilog/peripheral/pfpu64/pu_riscv_pfpu64_i2f.sv \
+    ../../../../../model/verilog/peripheral/pfpu64/pu_riscv_pfpu64_addsub.sv \
+    ../../../../../model/verilog/peripheral/pfpu64/pu_riscv_pfpu64_muldiv.sv \
+    ../../../../../model/verilog/peripheral/pfpu64/pu_riscv_pfpu64_top.sv \
+    ../../../../../model/verilog/core/execute/pu_riscv_execution.sv \
+    ../../../../../model/verilog/core/decode/pu_riscv_id.sv \
+    ../../../../../model/verilog/core/fetch/pu_riscv_if.sv \
+    ../../../../../model/verilog/core/main/pu_riscv_memory.sv \
+    ../../../../../model/verilog/core/main/pu_riscv_rf.sv \
+    ../../../../../model/verilog/core/main/pu_riscv_state.sv \
+    ../../../../../model/verilog/core/main/pu_riscv_writeback.sv \
+    ../../../../../model/verilog/core/main/pu_riscv_core.sv \
+    ../../../../../model/verilog/core/cache/pu_riscv_dext.sv \
+    ../../../../../model/verilog/memory/pu_riscv_ram_1rw_generic.sv \
+    ../../../../../model/verilog/memory/pu_riscv_ram_1rw.sv \
+    ../../../../../model/verilog/core/cache/pu_riscv_icache_core.sv \
+    ../../../../../model/verilog/memory/pu_riscv_ram_queue.sv \
+    ../../../../../model/verilog/core/memory/pu_riscv_membuf.sv \
+    ../../../../../model/verilog/core/memory/pu_riscv_memmisaligned.sv \
+    ../../../../../model/verilog/core/memory/pu_riscv_mmu.sv \
+    ../../../../../model/verilog/core/memory/pu_riscv_mux.sv \
+    ../../../../../model/verilog/core/memory/pu_riscv_pmachk.sv \
+    ../../../../../model/verilog/core/memory/pu_riscv_pmpchk.sv \
+    ../../../../../model/verilog/core/memory/pu_riscv_imem_ctrl.sv \
+    ../../../../../model/verilog/core/cache/pu_riscv_dcache_core.sv \
+    ../../../../../model/verilog/core/memory/pu_riscv_dmem_ctrl.sv \
+    ../../../../../model/verilog/module/apb4/pu_riscv_biu2apb4.sv \
+    ../../../../../model/verilog/module/apb4/pu_riscv_apb4.sv
+
+read_verilog -defer -sv pu_riscv_apb4_sv2v.v
+hierarchy -check -top pu_riscv_apb4 -chparam XLEN 32 -chparam PLEN 32 \
+    -chparam PARCEL_SIZE 32 -chparam ICACHE_SIZE 0 -chparam ICACHE_WAYS 1 \
+    -chparam DCACHE_SIZE 0 -chparam WRITEBUFFER_SIZE 0
+proc; opt; check -assert; stat
+
+map:
+fsm; opt; memory; opt
+techmap; opt
+dfflibmap -liberty cmos_cells.lib
+abc -liberty cmos_cells.lib
+clean
+write_edif system.edif

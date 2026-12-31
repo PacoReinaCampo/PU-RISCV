@@ -356,10 +356,13 @@ begin
       dbg_branch_break_hit <= '0';
     elsif (rising_edge(clk)) then
       if (du_we_internal = '1' and du_addr_sgn = DBG_HIT) then
-        dbg_instr_break_hit  <= du_dato_sgn(0);
-        dbg_branch_break_hit <= du_dato_sgn(1);
-      elsif (bp_instr_hit = '1') then
-        dbg_instr_break_hit <= '1';
+        -- A new retirement takes priority over an acknowledgement of the previous step.
+        dbg_instr_break_hit  <= du_dato_sgn(0) or bp_instr_hit;
+        dbg_branch_break_hit <= du_dato_sgn(1) or bp_branch_hit;
+      else
+        if (bp_instr_hit = '1') then
+          dbg_instr_break_hit <= '1';
+        end if;
         if (bp_branch_hit = '1') then
           dbg_branch_break_hit <= '1';
         end if;

@@ -117,7 +117,7 @@ module pu_riscv_pmpchk_unit_testbench #(
   // Install the typed interface before UVM constructs the agent.
   initial begin : p_configure_test
     u_unit.unit_name    = "pmpchk";
-    u_unit.target_count = (XLEN == 32) ? 8 : 8;
+    u_unit.target_count = 20;
     uvm_config_db#(virtual pu_riscv_pmpchk_unit_if)::set(null, "uvm_test_top.environment.agent", "unit_vif", u_unit);
     run_test("pu_riscv_pmpchk_unit_test");
   end
