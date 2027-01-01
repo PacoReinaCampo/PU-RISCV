@@ -81,59 +81,62 @@ architecture test of pu_riscv_imem_ctrl_unit_testbench is
   -- Functions
   ------------------------------------------------------------------------------
   -- Ordered reference responses for RV32, independent of the sampled pins.
-  function expected_rv32 return expected_array_t is
+  function expected_rv32 (
+    -- The upper-word handshake holds the next beat while crossing the cache register.
+    constant CACHE_SIZE : in natural
+  ) return expected_array_t is
   begin
     return (
-      1 => x"0000000000000001",                               -- stall_nxt_pc_o
-      2 => x"0000000000000000",                               -- parcel_valid_o
-      3 => x"0000000000000000",                               -- stall_nxt_pc_o
-      4 => x"0000000000000001",                               -- biu_stb_o
-      5 => x"0000000000000100",                               -- biu_adri_o
-      6 => x"0000000000000000",                               -- biu_we_o
-      7 => x"0000000000000002",                               -- biu_size_o
-      8 => x"0000000000000000",                               -- biu_d_o
-      9 => x"0000000000000000",                               -- biu_lock_o
-      10 => x"0000000000000002",                              -- biu_prot_o
-      11 => x"0000000000000000",                              -- biu_type_o
-      12 => x"0000000000000003",                              -- parcel_valid_o(1 downto 0)
-      13 => x"0000000000000100",                              -- parcel_pc_o
-      14 => x"0000000000000013",                              -- parcel_o(31 downto 0)
-      15 => x"0000000000000000",                              -- err_o
-      16 => x"0000000000000000",                              -- misaligned_o
-      17 => x"0000000000000000",                              -- page_fault_o
-      18 => x"0000000000000003",                              -- parcel_valid_o(1 downto 0)
-      19 => x"0000000000000100",                              -- parcel_pc_o
-      20 => x"0000000000000001",                              -- stall_nxt_pc_o
-      21 => x"0000000000000000",                              -- stall_nxt_pc_o
-      22 => x"0000000000000001",                              -- biu_stb_o
-      23 => x"0000000000000104",                              -- biu_adri_o
-      24 => x"0000000000000002",                              -- biu_size_o
-      25 => x"0000000000000000",                              -- biu_we_o
-      26 => x"0000000000000002",                              -- biu_prot_o
-      27 => x"0000000000000003",                              -- parcel_valid_o
-      28 => x"0000000000000104",                              -- parcel_pc_o
-      29 => x"0000000000000093",                              -- parcel_o(31 downto 0)
-      30 => x"0000000000000000",                              -- err_o
-      31 => x"0000000000000000",                              -- misaligned_o
-      32 => x"0000000000000000",                              -- page_fault_o
-      33 => x"0000000000000000",                              -- parcel_valid_o
-      34 => x"0000000000000001",                              -- biu_stb_o
-      35 => x"0000000000002000",                              -- biu_adri_o
-      36 => std_logic_vector(to_unsigned(XLEN / 32 + 1, 64)), -- biu_size_o
-      37 => x"0000000000000000",                              -- biu_we_o
-      38 => x"0000000000000003",                              -- biu_prot_o
-      39 => x"0000000000000001",                              -- page_fault_o
-      40 => x"0000000000000000",                              -- err_o
-      41 => x"0000000000000003",                              -- parcel_valid_o(1 downto 0)
-      42 => x"0000000000000180",                              -- parcel_pc_o
-      43 => x"0000000000000000",                              -- biu_stb_o
-      44 => x"0000000000000000",                              -- parcel_valid_o
-      45 => x"0000000000000000",                              -- biu_stb_o
-      46 => x"0000000000000000",                              -- page_fault_o
-      47 => x"0000000000000001",                              -- err_o
-      48 => x"0000000000000003",                              -- parcel_valid_o(1 downto 0)
-      49 => x"0000000000000180",                              -- parcel_pc_o
-      50 => x"0000000000000000"                               -- biu_stb_o
+      1 => x"0000000000000001",                                             -- stall_nxt_pc_o
+      2 => x"0000000000000000",                                             -- parcel_valid_o
+      3 => x"0000000000000000",                                             -- stall_nxt_pc_o
+      4 => x"0000000000000001",                                             -- biu_stb_o
+      5 => x"0000000000000100",                                             -- biu_adri_o
+      6 => x"0000000000000000",                                             -- biu_we_o
+      7 => x"0000000000000002",                                             -- biu_size_o
+      8 => x"0000000000000000",                                             -- biu_d_o
+      9 => x"0000000000000000",                                             -- biu_lock_o
+      10 => x"0000000000000002",                                            -- biu_prot_o
+      11 => x"0000000000000000",                                            -- biu_type_o
+      12 => x"0000000000000003",                                            -- parcel_valid_o(1 downto 0)
+      13 => x"0000000000000100",                                            -- parcel_pc_o
+      14 => x"0000000000000013",                                            -- parcel_o(31 downto 0)
+      15 => x"0000000000000000",                                            -- err_o
+      16 => x"0000000000000000",                                            -- misaligned_o
+      17 => x"0000000000000000",                                            -- page_fault_o
+      18 => x"0000000000000003",                                            -- parcel_valid_o(1 downto 0)
+      19 => x"0000000000000100",                                            -- parcel_pc_o
+      20 => x"0000000000000001",                                            -- stall_nxt_pc_o
+      21 => std_logic_vector(to_unsigned(boolean'pos(CACHE_SIZE > 0), 64)), -- stall_nxt_pc_o
+      22 => x"0000000000000001",                                            -- biu_stb_o
+      23 => x"0000000000000104",                                            -- biu_adri_o
+      24 => x"0000000000000002",                                            -- biu_size_o
+      25 => x"0000000000000000",                                            -- biu_we_o
+      26 => x"0000000000000002",                                            -- biu_prot_o
+      27 => x"0000000000000003",                                            -- parcel_valid_o
+      28 => x"0000000000000104",                                            -- parcel_pc_o
+      29 => x"0000000000000093",                                            -- parcel_o(31 downto 0)
+      30 => x"0000000000000000",                                            -- err_o
+      31 => x"0000000000000000",                                            -- misaligned_o
+      32 => x"0000000000000000",                                            -- page_fault_o
+      33 => x"0000000000000000",                                            -- parcel_valid_o
+      34 => x"0000000000000001",                                            -- biu_stb_o
+      35 => x"0000000000002000",                                            -- biu_adri_o
+      36 => std_logic_vector(to_unsigned(XLEN / 32 + 1, 64)),               -- biu_size_o
+      37 => x"0000000000000000",                                            -- biu_we_o
+      38 => x"0000000000000003",                                            -- biu_prot_o
+      39 => x"0000000000000001",                                            -- page_fault_o
+      40 => x"0000000000000000",                                            -- err_o
+      41 => x"0000000000000003",                                            -- parcel_valid_o(1 downto 0)
+      42 => x"0000000000000180",                                            -- parcel_pc_o
+      43 => x"0000000000000000",                                            -- biu_stb_o
+      44 => x"0000000000000000",                                            -- parcel_valid_o
+      45 => x"0000000000000000",                                            -- biu_stb_o
+      46 => x"0000000000000000",                                            -- page_fault_o
+      47 => x"0000000000000001",                                            -- err_o
+      48 => x"0000000000000003",                                            -- parcel_valid_o(1 downto 0)
+      49 => x"0000000000000180",                                            -- parcel_pc_o
+      50 => x"0000000000000000"                                             -- biu_stb_o
     );
   end function expected_rv32;
 
@@ -263,14 +266,20 @@ begin
         wait for 1 ns;
       end procedure tick;
 
-      -- An uncached RV64 physical access crosses one registered permission
+      -- Every RV64 physical access crosses one registered permission
       -- boundary. A page table request also registers its probe address.
       procedure check_permission_delay (
         -- Number of permission cycles before the first legal response.
-        constant CYCLES : in positive
+        constant CYCLES : in positive;
+        -- Only cached RV32 bypasses the input register after translation.
+        constant INITIAL_REQUEST : in boolean := true
       ) is
       begin
-        if XLEN = 64 and ICACHE_SIZE = 0 then
+        if XLEN = 32 and ICACHE_SIZE > 0 and INITIAL_REQUEST then
+          assert biu_stb_o = '0' and parcel_valid_o = "0000"
+            report "Fetch escaped before the cache request register" severity failure;
+          tick;
+        elsif XLEN = 64 then
           for stage in 1 to CYCLES loop
             assert biu_stb_o = '0' and parcel_valid_o = std_logic_vector(to_unsigned(0, parcel_valid_o'length))
               report "Bus or CPU response before permission decision" severity failure;
@@ -416,20 +425,28 @@ begin
         st_prv_i     <= std_logic_vector(to_unsigned(16#1#, 2));
         vm_context_i <= std_logic_vector(shift_left(to_unsigned(1, XLEN + 5), XLEN + 4) or
                                          to_unsigned(16#40#, XLEN + 5));
-        -- Kill a registered PTE probe before its permission can reach the bus.
-        if XLEN = 64 and ICACHE_SIZE = 0 then
-          nxt_pc_i      <= std_logic_vector(to_unsigned(16#1000#, XLEN));
-          dcflush_rdy_i <= '1';
-          tick;
-          dcflush_rdy_i <= '0';
-          check_permission_delay(1);
-          flush_i       <= '1';
-          tick;
-          flush_i       <= '0';
-          for idle_cycle in 1 to 3 loop
-            assert biu_stb_o = '0' and parcel_valid_o = "0000"
-              report "Cancelled PTE probe produced a transaction" severity failure;
+        -- Cancel the initial PC or its PTE permission probe before bus issue.
+        if ICACHE_SIZE > 0 or XLEN = 64 then
+          -- Exercise both cancellation points on a cached RV64 page walk.
+          for cancel_stage in 0 to boolean'pos(XLEN = 64 and ICACHE_SIZE > 0) loop
+            nxt_pc_i      <= std_logic_vector(to_unsigned(16#1000#, XLEN));
+            dcflush_rdy_i <= '1';
             tick;
+            dcflush_rdy_i <= '0';
+            if ICACHE_SIZE = 0 or cancel_stage = 1 then
+              check_permission_delay(1);
+            else
+              assert biu_stb_o = '0' and parcel_valid_o = "0000"
+                report "Early response to a fetch before flush" severity failure;
+            end if;
+            flush_i <= '1';
+            tick;
+            flush_i <= '0';
+            for idle_cycle in 1 to 3 loop
+              assert biu_stb_o = '0' and parcel_valid_o = "0000"
+                report "Cancelled PTE probe produced a transaction" severity failure;
+              tick;
+            end loop;
           end loop;
         end if;
 
@@ -458,7 +475,7 @@ begin
         assert biu_stb_o = '0' and parcel_valid_o = "0000"
           report "PTE response escaped as a CPU completion" severity failure;
         tick;
-        check_permission_delay(1);
+        check_permission_delay(1, false);
         assert biu_stb_o = '1' report "Missing translated read" severity failure;
         stall_read(16#180#, 2, "010");
         biu_stb_ack_i <= '1';
@@ -536,9 +553,9 @@ begin
     begin
       exercise;
       if XLEN = 32 then
-        check_sequence(expected_rv32, observed, count);
+        check_sequence(expected_rv32(ICACHE_SIZE), observed, count);
       else
-        check_sequence(expected_rv32, observed, count);
+        check_sequence(expected_rv32(ICACHE_SIZE), observed, count);
       end if;
       report "TYPES imem_ctrl cache=" & integer'image(ICACHE_SIZE) & " checks=" & natural'image(count);
       completed(profile_index) <= '1';

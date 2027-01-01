@@ -68,6 +68,7 @@ if mode != "unit":
                         ("fetch_is_word", 1, "is_32bit_instruction")],
         "pu_riscv_core": [("wb_valid", 1, "commit_valid"),
                           ("commit_order", 64, "commit_order"),
+                          ("wide", 1, "(and std_logic_vector(resize(unsigned(if_parcel_valid), 4))) and not if_stall and not if_flush"),
                           ("commit_raw", 32, "commit_raw"),
                           ("commit2_valid", 1, "commit2_valid"),
                           ("commit2_pc", 64, "std_logic_vector(resize(unsigned(commit2_pc), 64))"),

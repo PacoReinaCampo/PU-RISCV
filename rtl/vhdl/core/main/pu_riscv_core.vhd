@@ -1210,9 +1210,12 @@ architecture rtl of pu_riscv_core is
   signal ren_memory : std_logic;
 
   -- Classify each slot at rename to shorten the ready selection path.
-  signal rob_memory   : std_logic_vector(16 - 1 downto 0);
-  signal fast_capable : std_logic_vector(16 - 1 downto 0);
-  signal fast_taken   : std_logic_vector(16 - 1 downto 0);
+  signal rob_memory : std_logic_vector(16 - 1 downto 0);
+
+  -- EX bypass class aligned with the full producer tag.
+  signal forward_integer : std_logic;
+  signal fast_capable    : std_logic_vector(16 - 1 downto 0);
+  signal fast_taken      : std_logic_vector(16 - 1 downto 0);
 
   -- Mark previously issued operations when the in-order frontier catches up.
   signal sch_skip : std_logic;
@@ -1917,9 +1920,29 @@ begin
 
   -- The main path serves the oldest unissued operation. The LSU and PFPU own
   -- the head exclusively until COMMIT, keeping memory non-speculative.
-  sch_pc         <= rob_pc(issue_idx) when sch_valid = '1' else (others => '0');
-  sch_instr      <= std_logic_vector(resize(unsigned(rob_instr(issue_idx)), ILEN)) when sch_valid = '1' else
-                    std_logic_vector(to_unsigned(19, ILEN));
+  sch_pc <= rob_pc(issue_idx) when sch_valid = '1' else (others => '0');
+
+  -- Read the immutable word at the DIS/SCH boundary. Newly allocated
+  -- entries are not yet dispatched. Wakeups still update the live operands.
+  p_schedule_word : process (clk, rstn)
+    -- Keep the wrap bit for the empty-queue comparison.
+    variable next_head : std_logic_vector(4 downto 0);
+  begin
+    if rstn = '0' then
+      sch_instr <= std_logic_vector(to_unsigned(19, ILEN));
+    elsif rising_edge(clk) then
+      next_head := sch_head;
+      if sch_issue = '1' or sch_skip = '1' then
+        next_head := advance(sch_head, issue_pair);
+      end if;
+      if frontend_flush = '1' or (next_head = dis_tail and dis_valid = '0') then
+        sch_instr <= std_logic_vector(to_unsigned(19, ILEN));
+      else
+        sch_instr <= std_logic_vector(resize(unsigned(rob_instr(slot_index(next_head(3 downto 0)))), ILEN));
+      end if;
+    end if;
+  end process p_schedule_word;
+
   sch_prediction <= rob_predict(issue_idx) when sch_valid = '1' else "00";
   sch_a          <= rob_a(issue_idx);
   sch_b          <= rob_b(issue_idx);
@@ -2010,6 +2033,17 @@ begin
     end if;
   end process p_pipeline_tags;
 
+  -- Only nonfaulting integer operations may wake consumers from EX.
+  -- WB remains the sole completion point for the primary pipeline.
+  p_forward_class : process (clk)
+  begin
+    if rising_edge(clk) then
+      if ex_stall = '0' then
+        forward_integer <= fast_capable(issue_idx);
+      end if;
+    end if;
+  end process p_forward_class;
+
   -- WB publishes to all consumers. Only the youngest mapping may be cleared.
   p_rob : process (clk, rstn)
   begin
@@ -2042,6 +2076,20 @@ begin
           if commit_we = '1' and rat_tag(slot_index(commit_rd)) = rob_head then
             rat_valid(slot_index(commit_rd)) <= '0';
           end if;
+        end if;
+        -- Match the complete tag, including the wrap bit, on both sources.
+        if ex_valid = '1' and forward_integer = '1' and ex_bubble = '0' and ex_stall = '0'
+           and (or ex_exception) = '0' then
+          for entry in 0 to 15 loop
+            if wait_a(entry) = '1' and producer_a(entry) = ex_tag then
+              rob_a(entry)  <= ex_r;
+              wait_a(entry) <= '0';
+            end if;
+            if wait_b(entry) = '1' and producer_b(entry) = ex_tag then
+              rob_b(entry)  <= ex_r;
+              wait_b(entry) <= '0';
+            end if;
+          end loop;
         end if;
         if wb_valid = '1' and rob_tag(wb_idx) = wb_tag then
           rob_done(wb_idx)    <= '1';

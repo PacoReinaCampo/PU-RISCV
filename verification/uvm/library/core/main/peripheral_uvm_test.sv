@@ -48,6 +48,7 @@ package pu_riscv_core_pkg;
   //////////////////////////////////////////////////////////////////////////////
   // Classes
   //////////////////////////////////////////////////////////////////////////////
+  // Observe the ordered retirement checkpoints through the UVM analysis port.
   class pu_riscv_core_test extends peripheral_uvm_test;
     `uvm_component_utils(pu_riscv_core_test)
 
@@ -60,6 +61,9 @@ package pu_riscv_core_pkg;
     logic [63:0] target;
     int unsigned checked;
     int unsigned jumps;
+    // Track checkpoint delivery through the analysis subscription.
+    int precision_profile;
+    int unsigned precision_events;
 
     ////////////////////////////////////////////////////////////////////////////
     // Functions
@@ -72,9 +76,81 @@ package pu_riscv_core_pkg;
       target        = 64'h0000_0000_8000_0000;
     endfunction
 
+    // Check the order of the handler, resume and dependent results on the
+    // observed instruction stream independently of the native memory port.
+    function void observe_precision(input int profile,  // Directed program selected by the driver.
+                                    input logic [63:0] address);  // Accepted architectural PC.
+      integer event_index;
+      event_index = -1;
+      if (profile == 1) begin
+        case (address)
+          64'h0000_0000_8000_0050: begin
+            event_index = 0;
+          end
+          64'h0000_0000_8000_00ee: begin
+            event_index = 1;
+          end
+          64'h0000_0000_8000_00f0: begin
+            event_index = 2;
+          end
+          64'h0000_0000_8000_0108: begin
+            event_index = 3;
+          end
+          64'h0000_0000_8000_0110: begin
+            event_index = 4;
+          end
+          64'h0000_0000_8000_011c: begin
+            event_index = 5;
+          end
+          64'h0000_0000_8000_0120: begin
+            event_index = 6;
+          end
+          64'h0000_0000_8000_012c: begin
+            event_index = 7;
+          end
+          64'h0000_0000_8000_0138: begin
+            event_index = 8;
+          end
+          64'h0000_0000_8000_013c: begin
+            event_index = 9;
+          end
+          64'h0000_0000_8000_0300: begin
+            event_index = 10;
+          end
+          64'h0000_0000_8000_0320: begin
+            event_index = 11;
+          end
+          64'h0000_0000_8000_0158: begin
+            event_index = 12;
+          end
+          default: begin
+            // Instructions outside this ordered subset use the normal checker.
+          end
+        endcase
+      end
+      if (event_index >= 0) begin
+        if (event_index != precision_events) begin
+          `uvm_fatal("PRECISION", $sformatf("Expected event %0d, observed %0d at PC %h", precision_events, event_index,
+                                            address))
+        end
+        precision_events++;
+      end
+    endfunction
+
+    // Require every checkpoint before reporting software completion.
+    function void drain_precision();
+      if (precision_events != 13) begin
+        `uvm_fatal("PRECISION", "Incomplete precision sequence")
+      end
+      $display("UVM P1 events=%0d", precision_events);
+    endfunction
+
     // Subscribe alongside the original scoreboard without driving the core.
     function void connect_phase(uvm_phase phase);  // Phase supplied by the UVM scheduler.
       super.connect_phase(phase);
+      if (!uvm_config_db#(int)::get(this, "", "precision_profile", precision_profile)) begin
+        `uvm_fatal("CONFIG", "Missing core precision profile")
+      end
       environment.agent.monitor.observed.connect(instructions);
     endfunction
 
@@ -99,6 +175,9 @@ package pu_riscv_core_pkg;
         if (expect_target && item.pc !== target) begin
           `uvm_fatal("TARGET", $sformatf("Expected PC %h, observed %h", target, item.pc))
         end
+        if (precision_profile != 0) begin
+          observe_precision(precision_profile, item.pc);
+        end
         checked++;
         expect_target = item.instr[6:0] == 7'b1101111;
         if (expect_target) begin
@@ -112,6 +191,9 @@ package pu_riscv_core_pkg;
     // Verify that the independent subscriber saw the complete retirement stream.
     function void check_phase(uvm_phase phase);  // Phase supplied by the UVM scheduler.
       super.check_phase(phase);
+      if (precision_profile != 0) begin
+        drain_precision();
+      end
       if (checked == 0 || checked != environment.scoreboard.retired) begin
         `uvm_error("CORE", "Incomplete retirement analysis")
       end

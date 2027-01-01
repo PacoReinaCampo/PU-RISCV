@@ -52,8 +52,12 @@ module pu_riscv_alu_unit_testbench #(
   // Constants
   //////////////////////////////////////////////////////////////////////////////
   // Other bindings consume the binary parameter directly.
+  // Native SystemVerilog uses the binary value directly.
   localparam integer LOGIC_ZERO = 0;
 `endif
+
+  // Six comparisons per pattern, then a held result and its consumer.
+  localparam integer REDUCTION_CHECKS = 6 * (XLEN + 4) + 2 + ((XLEN == 64) ? 6 * (32 + 4) + 2 : 0);
 
   // Match the native port widths and feature configuration.
   localparam ILEN = 64;
@@ -139,7 +143,7 @@ module pu_riscv_alu_unit_testbench #(
   // Completion requires the full directed test, including the last comparison.
   initial begin : p_test
     run_scenarios();
-    if (samples != 24) begin
+    if (samples != 24 + REDUCTION_CHECKS) begin
       $fatal(1, "Incomplete alu sequence");
     end
     $display("TASKS alu checks=%0d", samples);

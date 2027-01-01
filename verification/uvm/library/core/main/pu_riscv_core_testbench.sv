@@ -56,7 +56,9 @@ module pu_riscv_core_testbench #(
   parameter integer        P12_HALT_AT  = 0,
   parameter integer        P12_NMI_AT   = 0,
   // The byte offset is relative to BASE. A zero value disables fault injection.
-  parameter integer        P12_IF_PAGE  = 0
+  parameter integer        P12_IF_PAGE  = 0,
+  // Enable the directed tag reuse and precise recovery program.
+  parameter integer        P1_CHECK     = 0
 );
   // ModelSim maps integer generics to std_logic by enumeration position.
   // Positions two and three represent the driving values zero and one.
@@ -179,26 +181,36 @@ module pu_riscv_core_testbench #(
 
   // The mixed-language adapter keeps its original PC and instruction port names.
   // Sample architectural retirement and asynchronous redirection at the core boundary.
-  wire                        mon_wb_valid;
-  wire             [    63:0] mon_wb_pc;
-  wire             [    31:0] mon_wb_instr;
-  wire             [    63:0] mon_commit_order;
-  wire                        mon_commit_trap;
-  wire                        mon_commit_interrupt;
-  wire                        mon_commit_we;
-  wire             [     4:0] mon_commit_rd;
-  wire             [    63:0] mon_commit_data;
-  wire             [    15:0] mon_commit_exception;
+  wire           mon_wb_valid;
+  wire    [63:0] mon_wb_pc;
+  wire    [31:0] mon_wb_instr;
+  wire    [63:0] mon_commit_order;
+  wire           mon_commit_trap;
+  wire           mon_commit_interrupt;
+  wire           mon_commit_we;
+  wire    [ 4:0] mon_commit_rd;
+  wire    [63:0] mon_commit_data;
+  wire    [15:0] mon_commit_exception;
   // Preserve the original primary parcel and the complete younger commit tuple.
-  wire             [    31:0] mon_commit_raw;
-  wire                        mon_commit2_valid;
-  wire             [    63:0] mon_commit2_pc;
-  wire             [    31:0] mon_commit2_instr;
-  wire             [    31:0] mon_commit2_raw;
-  wire                        mon_commit2_we;
-  wire             [     4:0] mon_commit2_rd;
-  wire             [    63:0] mon_commit2_data;
-  wire             [    63:0] mon_commit2_order;
+  wire    [31:0] mon_commit_raw;
+  wire           mon_commit2_valid;
+  wire    [63:0] mon_commit2_pc;
+  wire    [31:0] mon_commit2_instr;
+  wire    [31:0] mon_commit2_raw;
+  wire           mon_commit2_we;
+  wire    [ 4:0] mon_commit2_rd;
+  wire    [63:0] mon_commit2_data;
+  wire    [63:0] mon_commit2_order;
+  // Independent counters for the directed recovery program.
+  integer        p1_compact;
+  integer        p1_sums;
+  integer        p1_traps;
+  integer        p1_transfers;
+  logic   [ 8:0] p1_events;
+`ifndef PU_RISCV_XSIM_TAPS
+  // Count complete tag-space traversals during recovery.
+  integer p1_wraps;
+`endif
   // Count legal pairs, compressed pairs and reverse dependencies independently.
   integer unsigned            pair_checks;
   integer unsigned            compact_pairs;
@@ -1604,6 +1616,169 @@ module pu_riscv_core_testbench #(
     end
   endtask
 
+  // Decode the directed program independently of rename and issue. Blocking
+  // updates in this monitor consume the older lane before the younger lane.
+  task automatic check_recovery_slot(input logic secondary);  // Select one of the simultaneous retirements.
+    logic [XLEN-1:0] pc;
+    logic [XLEN-1:0] result;
+    logic [    31:0] raw;
+    logic [     4:0] rd;
+    logic            we;
+    logic [     4:0] expected_rd;
+    pc     = secondary ? mon_commit2_pc[XLEN-1:0] : mon_wb_pc[XLEN-1:0];
+    result = secondary ? mon_commit2_data[XLEN-1:0] : mon_commit_data[XLEN-1:0];
+    raw    = secondary ? mon_commit2_raw : mon_commit_raw;
+    rd     = secondary ? mon_commit2_rd : mon_commit_rd;
+    we     = secondary ? mon_commit2_we : mon_commit_we;
+    if (pc >= BASE + 'h50 && pc < BASE + 'hf0) begin
+      // Ten rounds increment x8 through x15. Every lane must both retire and
+      // publish its own result, even after the five-bit tag has wrapped.
+      expected_rd = 8 + (p1_compact % 8);
+      if (pc !== BASE + 'h50 + 2 * p1_compact || raw[15:0] !== {4'b0, expected_rd, 7'h05} || we !== 1'b1 ||
+          rd !== expected_rd || result !== XLEN'(1 + p1_compact / 8)) begin
+        $fatal(1, "* FAILED: compressed slot %0d pc=%h rd=%0d data=%h", p1_compact, pc, rd, result);
+      end
+      p1_compact = p1_compact + 1;
+    end
+    if (pc >= BASE + 'hf0 && pc <= BASE + 'h108) begin
+      // The first ADD consumes two final increments. Each later ADD reads
+      // the previous x5 and the next completed accumulator.
+      if (pc !== BASE + 'hf0 + 4 * p1_sums || we !== 1'b1 || rd !== 5 || result !== XLEN'(20 + 10 * p1_sums)) begin
+        $fatal(1, "* FAILED: dependent sum %0d pc=%h data=%h", p1_sums, pc, result);
+      end
+      p1_sums = p1_sums + 1;
+    end
+    case (pc - BASE)
+      'h110: begin
+        p1_events[0] = 1'b1;
+      end
+      'h11c: begin
+        p1_events[1] = 1'b1;
+      end
+      'h120: begin
+        if (we !== 1'b1 || rd !== 7 || result !== BASE + 'h124) begin
+          $fatal(1, "* FAILED: wrong link register");
+        end
+        p1_events[2] = 1'b1;
+      end
+      'h12c: begin
+        p1_events[3] = 1'b1;
+      end
+      'h138, 'h13c: begin
+        if (we !== 1'b1 || rd !== 28 || result !== (pc[2] ? 81 : 80)) begin
+          $fatal(1, "* FAILED: stale load consumer");
+        end
+        p1_events[4+pc[2]] = 1'b1;
+      end
+      'h114, 'h118, 'h124, 'h128, 'h14c, 'h150, 'h154: begin
+        $fatal(1, "* FAILED: cancelled PC retired at %h", pc);
+      end
+      'h158: begin
+        p1_events[6] = 1'b1;
+      end
+      'h310: begin
+        if (we !== 1'b1 || rd !== 15 || result !== BASE + 'h14c) begin
+          $fatal(1, "* FAILED: incorrect mepc");
+        end
+        p1_events[7] = 1'b1;
+      end
+      'h320: begin
+        if (we !== 1'b1 || rd !== 12 || result !== XLEN'(32'hc000_1073)) begin
+          $fatal(1, "* FAILED: original instruction lost from mtval");
+        end
+        p1_events[8] = 1'b1;
+      end
+      default: begin
+        // Remaining instructions are checked by the general commit model.
+      end
+    endcase
+  endtask
+
+  // Check accepted bus effects, including wrong-path stores that never
+  // reach retirement. RV64 stores to offset four use the upper data lanes.
+  task automatic check_recovery_transfer;
+    // Select the addressed 32-bit lane on either bus width.
+    logic [31:0] payload;
+    payload = data_write >> (8 * (data_addr % WORD_BYTES));
+    if (data_size !== 3'd2) begin
+      $fatal(1, "* FAILED: incorrect recovery transfer width");
+    end
+    case (p1_transfers)
+      0: begin
+        if (data_we !== 1'b1 || data_addr !== BASE + 'h800 || payload !== 80) begin
+          $fatal(1, "* FAILED: bad sum store");
+        end
+      end
+      1: begin
+        if (data_we !== 1'b0 || data_addr !== BASE + 'h800) begin
+          $fatal(1, "* FAILED: bad forwarded load");
+        end
+      end
+      2: begin
+        if (data_we !== 1'b1 || data_addr !== BASE + 'h804 || payload !== 81) begin
+          $fatal(1, "* FAILED: bad dependent store");
+        end
+      end
+      3: begin
+        if (data_we !== 1'b1 || data_addr !== TOHOST || payload !== 1) begin
+          $fatal(1, "* FAILED: bad completion store");
+        end
+      end
+      default: begin
+        $fatal(1, "* FAILED: extra native transfer during recovery");
+      end
+    endcase
+    p1_transfers = p1_transfers + 1;
+  endtask
+
+  // Check bus effects, the faulting instruction and both retirement slots on each recovery cycle.
+  always @(posedge clk or negedge rst_n) begin : p_directed_recovery
+    if (!rst_n) begin
+      p1_compact   = 0;
+      p1_sums      = 0;
+      p1_events    = '0;
+      p1_traps     = 0;
+      p1_transfers = 0;
+    end else if (P1_CHECK != 0) begin
+      if (cycles > 4000 || P1_CHECK != 1) begin
+        $fatal(1, "* FAILED: directed recovery timeout or mode");
+      end
+      if (data_req) begin
+        check_recovery_transfer();
+      end
+      if (mon_commit_trap) begin
+        if (mon_wb_pc[XLEN-1:0] !== BASE + 'h14c || mon_commit_raw !== 32'hc000_1073 || mon_commit_exception !== 4 ||
+            mon_commit_we !== 1'b0 || mon_commit2_valid !== 1'b0) begin
+          $fatal(1, "* FAILED: imprecise illegal instruction");
+        end
+        p1_traps = p1_traps + 1;
+      end
+      if (mon_wb_valid) begin
+        check_recovery_slot(1'b0);
+      end
+      if (mon_commit2_valid) begin
+        check_recovery_slot(1'b1);
+      end
+    end
+  end
+
+  // The trace must demonstrate recovery, not just reach a passing host store.
+  task automatic finish_recovery;
+    if (p1_compact != 80 || p1_sums != 7 || p1_events !== '1 || p1_traps != 1 || p1_transfers != 4 ||
+        compact_pairs == 0 || second_result_checks == 0) begin
+      $fatal(1, "* FAILED: recovery coverage compact=%0d pairs=%0d sums=%0d events=%h traps=%0d transfers=%0d",
+             p1_compact, compact_pairs, p1_sums, p1_events, p1_traps, p1_transfers);
+    end
+`ifndef PU_RISCV_XSIM_TAPS
+    if (p1_wraps < 3 || occupied_flushes == 0 || cancelled_tags == 0) begin
+      $fatal(1, "* FAILED: incomplete tag recovery coverage");
+    end
+    $display("P1 ROB wraps=%0d occupied=%0d cancelled=%0d", p1_wraps, occupied_flushes, cancelled_tags);
+`endif
+    $display("P1 CHECK 12 compact=%0d pairs=%0d sums=%0d traps=%0d transfers=%0d cycles=%0d", p1_compact,
+             compact_pairs, p1_sums, p1_traps, p1_transfers, cycles);
+  endtask
+
   // Ignore any deasserted startup interval preceding the first reset pulse.
   always @(posedge clk or negedge rst_n) begin : p_commit_order
     if (!rst_n) begin
@@ -1684,6 +1859,7 @@ module pu_riscv_core_testbench #(
   // Keep the generation bit so that reuse of a physical slot cannot match a
   // younger reservation. No result or readiness array from the DUT is used.
   logic [    31:0] live_tags;
+  // Track issue, early execution and completion by live five-bit tag.
   logic [    31:0] issued_tags;
   logic [    31:0] quick_tags;
   logic [    31:0] ready_tags;
@@ -1702,7 +1878,10 @@ module pu_riscv_core_testbench #(
     issued_tags[next_tag] = 1'b0;
     ready_tags[next_tag]  = 1'b0;
     live_pc[next_tag]     = pc;
-    next_tag              = next_tag + 5'd1;
+    if (next_tag == 31) begin
+      p1_wraps = p1_wraps + 1;
+    end
+    next_tag = next_tag + 5'd1;
   endtask
 
   // Each operation must use exactly one execution lane.
@@ -1750,6 +1929,7 @@ module pu_riscv_core_testbench #(
       quick_tags       = '0;
       oldest_tag       = '0;
       next_tag         = '0;
+      p1_wraps         = 0;
       recovery_events  = 0;
       occupied_flushes = 0;
       cancelled_tags   = 0;
@@ -1839,7 +2019,9 @@ module pu_riscv_core_testbench #(
 
 `ifdef PU_RISCV_OBSERVER
   // Pass retirement and terminal software status to the local observer.
-  pu_riscv_observer u_observer (
+  pu_riscv_observer #(
+    .P1_CHECK(P1_CHECK)
+  ) u_observer (
     .valid2_i(mon_commit2_valid && !host_done),
     .pc2_i   (mon_commit2_pc),
     .instr2_i(mon_commit2_instr),
@@ -1916,6 +2098,9 @@ module pu_riscv_core_testbench #(
   // edge, NBA updates and passive trace writers have completed for both lanes.
   always @(negedge clk) begin : p_report_alu_checks
     if (rst_n && host_done) begin
+      if (P1_CHECK != 0) begin
+        finish_recovery();
+      end
       if (transfer_pending !== 1'b0 || transfer_count != 0 || pending !== '0 || data_req !== 1'b0 || status !== 32'd1 ||
           retired == 0) begin
         $fatal(1, "* FAILED: undrained native transaction at completion");

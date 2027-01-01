@@ -86,7 +86,9 @@ package pu_riscv_imem_ctrl_unit_osvvm_pkg is
     -- Expected and captured samples with the actual number of observations.
     constant REFERENCE : in expected_array_t;
     constant OBSERVED  : in expected_array_t;
-    constant COUNT     : in natural
+    constant COUNT     : in natural;
+    -- Separate the scoreboard and coverage model for each cache configuration.
+    constant PROFILE : in string := ""
   );
 end package pu_riscv_imem_ctrl_unit_osvvm_pkg;
 
@@ -132,7 +134,9 @@ package body pu_riscv_imem_ctrl_unit_osvvm_pkg is
     -- Expected and captured samples with the actual number of observations.
     constant REFERENCE : in expected_array_t;
     constant OBSERVED  : in expected_array_t;
-    constant COUNT     : in natural
+    constant COUNT     : in natural;
+    -- Separate the scoreboard and coverage model for each cache configuration.
+    constant PROFILE : in string := ""
   ) is
     ----------------------------------------------------------------------------
     -- Constants
@@ -155,7 +159,7 @@ package body pu_riscv_imem_ctrl_unit_osvvm_pkg is
     -- 15 = misaligned_o
     -- 16 = page_fault_o
     -- The ordered pin list corresponds to the monitor calls below the driver.
-    constant PIN_ID : integer_vector(1 to 20) := (1, 2, 1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 11, 12, 2);
+    constant PIN_ID : integer_vector(1 to 50) := (1, 2, 1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 11, 12, 1, 1, 3, 4, 6, 5, 9, 2, 12, 13, 14, 15, 16, 2, 3, 4, 6, 5, 9, 16, 14, 11, 12, 3, 2, 3, 16, 14, 11, 12, 3);
 
     ----------------------------------------------------------------------------
     -- Types
@@ -197,8 +201,8 @@ package body pu_riscv_imem_ctrl_unit_osvvm_pkg is
   begin
     assert COUNT > 0 and COUNT = REFERENCE'length and COUNT = OBSERVED'length
       report "Missing component observations" severity failure;
-    lanes  := NewID("Expected unit output lanes");
-    points := NewID("Output by response class");
+    lanes  := NewID("Expected unit output lanes" & PROFILE);
+    points := NewID("Output by response class" & PROFILE);
     for i in REFERENCE'range loop
       if not planned(PIN_ID(i), value_class(REFERENCE(i))) then
         AddCross(points, GenBin(PIN_ID(i)), GenBin(value_class(REFERENCE(i))));
@@ -269,6 +273,7 @@ entity pu_riscv_imem_ctrl_unit_dut is
     biu_adro_i     : in    std_logic_vector(PLEN - 1 downto 0);
     biu_q_i        : in    std_logic_vector(XLEN - 1 downto 0);
     biu_ack_i      : in    std_logic;
+    vm_context_i   : in    std_logic_vector(XLEN + 4 downto 0);
     biu_err_i      : in    std_logic;
     stall_nxt_pc_o : out   std_logic;
     parcel_pc_o    : out   std_logic_vector(XLEN - 1 downto 0);

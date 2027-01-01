@@ -195,7 +195,7 @@ begin
       generic map (
         XLEN             => XLEN,
         PLEN             => XLEN,
-        PARCEL_SIZE      => 32,
+        PARCEL_SIZE      => FETCH_BITS,
         MULT_LATENCY     => MULT_LATENCY,
         HAS_FPU          => HAS_FPU,
         HAS_MMU          => HAS_MMU,
@@ -258,7 +258,7 @@ begin
       generic map (
         XLEN         => XLEN,
         PLEN         => XLEN,
-        PARCEL_SIZE  => 32,
+        PARCEL_SIZE  => FETCH_BITS,
         MULT_LATENCY => MULT_LATENCY,
         HAS_FPU      => HAS_FPU,
         HAS_MMU      => HAS_MMU,

@@ -52,59 +52,84 @@ library ieee;
   use work.pu_riscv_pfpu64_addsub_pkg.all;
   use work.pu_riscv_pfpu32_muldiv_pkg.all;
 
--- Issue an F or Zfh instruction, extending the same exact datapath for D when enabled.
-
-entity pu_riscv_pfpu32_top is
-  generic (
-    -- Enable binary64 decoding in the shared front end.
-    HAS_DOUBLE : boolean := false
-  );
-  port (
-    -- Register the instruction, operands and effective rounding controls on issue.
-    clk       : in    std_logic;
-    rstn      : in    std_logic;
-    issue_i   : in    std_logic;
-    insn_i    : in    std_logic_vector(31 downto 0);
-    rfa_i     : in    fp_bits_t;
-    rfb_i     : in    fp_bits_t;
-    rfc_i     : in    fp_bits_t;
-    integer_i : in    fp_bits_t;
-    frm_i     : in    fp_mode_t;
-    plan_o    : out   fp_plan_t;
-    format_o  : out   fp_format_t;
-    mode_o    : out   fp_mode_t
-  );
-end entity pu_riscv_pfpu32_top;
-
--- Capture exact arithmetic and direct results before the common rounding stage.
-architecture rtl of pu_riscv_pfpu32_top is
+-- Both front ends share exact instruction semantics. The standalone narrow
+-- interface remains single-cycle, while PFPU64 registers its intermediate data.
+package pu_riscv_pfpu_plan_pkg is
   ------------------------------------------------------------------------------
   -- Functions
   ------------------------------------------------------------------------------
+  -- FCVT selects the source format independently of the destination.
+  function fp_source_format (
+    -- The complete instruction supplies the opcode and both format selectors.
+    insn : std_logic_vector(31 downto 0)
+  ) return fp_format_t;
   -- Classify the instruction and prepare either a direct result or a rounding request.
   function fp_prepare (
     -- Integer conversions use int_a while the fused instructions consume three floating-point sources.
     insn  : std_logic_vector(31 downto 0);
     a     : fp_bits_t;
-    b     : fp_bits_t;
-    c     : fp_bits_t;
+    lhs : fp_parts_t;
+    rhs : fp_parts_t;
+    third : fp_parts_t;
+    full_product : unsigned(105 downto 0);
     int_a : fp_bits_t;
-    frm   : fp_mode_t
+    frm   : fp_mode_t;
+    pipeline_integer : boolean := false
+  ) return fp_plan_t;
+  -- Keep the standalone narrow pipeline and the registered datapath consistent.
+  function fp_align_terms (
+    -- The incoming plan specifies which term has lower weight.
+    terms : fp_plan_t
+  ) return fp_plan_t;
+  -- Resolve the sum and the polarity of an exact cancellation.
+  function fp_sum_terms (
+    -- Carry the effective rounding mode alongside the aligned operands.
+    aligned_terms : fp_plan_t;
+    rounding_mode : fp_mode_t
+  ) return fp_plan_t;
+end package pu_riscv_pfpu_plan_pkg;
+
+-- Construct a plan from stable, decoded operands without intermediate rounding.
+package body pu_riscv_pfpu_plan_pkg is
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
+  -- Conversion opcodes encode the source format in the second register field.
+  function fp_source_format (
+    -- The complete instruction supplies the opcode and both format selectors.
+    insn : std_logic_vector(31 downto 0)
+  ) return fp_format_t is
+  begin
+    if insn(6 downto 0) = "1010011" and insn(31 downto 27) = "01000" then
+      return insn(21 downto 20);
+    end if;
+    return insn(26 downto 25);
+  end function fp_source_format;
+
+  -- Classify the instruction and prepare either a direct result or a rounding request.
+  function fp_prepare (
+    -- Integer conversions use int_a while the fused instructions consume three floating-point sources.
+    insn  : std_logic_vector(31 downto 0);
+    a     : fp_bits_t;
+    lhs : fp_parts_t;
+    rhs : fp_parts_t;
+    third : fp_parts_t;
+    full_product : unsigned(105 downto 0);
+    int_a : fp_bits_t;
+    frm   : fp_mode_t;
+    pipeline_integer : boolean := false
   ) return fp_plan_t is
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
     -- Resolve source and destination precision and effective rounding mode.
-    variable fmt           : fp_format_t;
-    variable source_format : fp_format_t;
-    variable mode          : fp_mode_t;
-    variable op            : std_logic_vector(4 downto 0);
-    variable field         : fp_mode_t;
-    variable kind          : std_logic_vector(1 downto 0);
-    -- Decode the multiplicands and the unrounded addend.
-    variable lhs    : fp_parts_t;
-    variable rhs    : fp_parts_t;
-    variable addend : fp_parts_t;
+    variable fmt   : fp_format_t;
+    variable mode  : fp_mode_t;
+    variable op    : std_logic_vector(4 downto 0);
+    variable field : fp_mode_t;
+    variable kind  : std_logic_vector(1 downto 0);
+    -- Subtraction can reverse the sign of the third term.
+    variable addend : fp_parts_t := third;
     -- Keep the full product and signed exponents through alignment and cancellation.
     variable result_bits : fp_result_t := (others => '0');
     variable polarity    : std_logic;
@@ -128,17 +153,10 @@ architecture rtl of pu_riscv_pfpu32_top is
     if field = "111" then
       mode := frm;
     end if;
-    op            := insn(31 downto 27);
-    kind          := insn(21 downto 20);
-    fused         := insn(6 downto 0) /= "1010011";
-    product       := fused or op = "00010";
-    source_format := fmt;
-    if not fused and op = "01000" then
-      source_format := kind;
-    end if;
-    lhs    := fp_decode(a, source_format);
-    rhs    := fp_decode(b, fmt);
-    addend := fp_decode(c, fmt);
+    op      := insn(31 downto 27);
+    kind    := insn(21 downto 20);
+    fused   := insn(6 downto 0) /= "1010011";
+    product := fused or op = "00010";
     case fmt is
       when "01" => sign_index := 63;
       when "10" => sign_index := 15;
@@ -222,6 +240,9 @@ architecture rtl of pu_riscv_pfpu32_top is
           end if;
           return fp_direct(result_bits);
         when "11000" =>
+          if pipeline_integer then
+            return FP_IDLE;
+          end if;
           return fp_direct(fp_to_integer(lhs, kind, mode));
         when "11010" =>
           if kind(1) = '0' then
@@ -314,8 +335,107 @@ architecture rtl of pu_riscv_pfpu32_top is
       return fp_direct(result_bits);
     end if;
 
-    return fp_addend(lhs, rhs, addend, product, fused, polarity, mode);
+    return fp_addend(lhs, rhs, addend, full_product, product, fused, polarity, mode);
   end function fp_prepare;
+
+  -- Shift one operand and keep all discarded information in the sticky bit.
+  function fp_align_terms (
+    -- The incoming plan specifies which term has lower weight.
+    terms : fp_plan_t
+  ) return fp_plan_t is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
+    -- Direct and iterative results retain their original selection bits.
+    variable result_plan : fp_plan_t;
+  begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
+    result_plan := terms;
+    if terms.shift_first then
+      result_plan.magnitude := fp_jam(terms.magnitude, terms.distance);
+    else
+      result_plan.addend := fp_jam(terms.addend, terms.distance);
+    end if;
+    return result_plan;
+  end function fp_align_terms;
+
+  -- Combine aligned terms without an intermediate rounding decision.
+  function fp_sum_terms (
+    -- Carry the effective rounding mode alongside the aligned operands.
+    aligned_terms : fp_plan_t;
+    rounding_mode : fp_mode_t
+  ) return fp_plan_t is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
+    -- Direct and iterative results retain their original selection bits.
+    variable result_plan : fp_plan_t;
+  begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
+    result_plan := aligned_terms;
+    if not aligned_terms.subtract then
+      result_plan.magnitude := aligned_terms.magnitude + aligned_terms.addend;
+    elsif aligned_terms.magnitude > aligned_terms.addend then
+      result_plan.magnitude := aligned_terms.magnitude - aligned_terms.addend;
+    elsif aligned_terms.magnitude < aligned_terms.addend then
+      result_plan.magnitude := aligned_terms.addend - aligned_terms.magnitude;
+      result_plan.polarity  := not aligned_terms.polarity;
+    else
+      result_plan.magnitude := (others => '0');
+      result_plan.polarity  := '0';
+      if rounding_mode = "010" then
+        result_plan.polarity := '1';
+      end if;
+    end if;
+    return result_plan;
+  end function fp_sum_terms;
+
+end package body pu_riscv_pfpu_plan_pkg;
+
+library ieee;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.pu_riscv_pfpu32_rnd_pkg.all;
+  use work.pu_riscv_pfpu64_rnd_pkg.all;
+  use work.pu_riscv_pfpu64_cmp_pkg.all;
+  use work.pu_riscv_pfpu32_f2i_pkg.all;
+  use work.pu_riscv_pfpu64_f2i_pkg.all;
+  use work.pu_riscv_pfpu32_i2f_pkg.all;
+  use work.pu_riscv_pfpu64_i2f_pkg.all;
+  use work.pu_riscv_pfpu64_addsub_pkg.all;
+  use work.pu_riscv_pfpu32_muldiv_pkg.all;
+  use work.pu_riscv_pfpu_plan_pkg.all;
+
+-- Issue an F or Zfh instruction, extending the same exact datapath for D when enabled.
+
+entity pu_riscv_pfpu32_top is
+  generic (
+    -- Enable binary64 decoding in the shared front end.
+    HAS_DOUBLE : boolean := false
+  );
+  port (
+    -- Register the instruction, operands and effective rounding controls on issue.
+    clk       : in    std_logic;
+    rstn      : in    std_logic;
+    issue_i   : in    std_logic;
+    insn_i    : in    std_logic_vector(31 downto 0);
+    rfa_i     : in    fp_bits_t;
+    rfb_i     : in    fp_bits_t;
+    rfc_i     : in    fp_bits_t;
+    integer_i : in    fp_bits_t;
+    frm_i     : in    fp_mode_t;
+    plan_o    : out   fp_plan_t;
+    format_o  : out   fp_format_t;
+    mode_o    : out   fp_mode_t
+  );
+end entity pu_riscv_pfpu32_top;
+
+-- Capture exact arithmetic and direct results before the common rounding stage.
+architecture rtl of pu_riscv_pfpu32_top is
 
 begin
   ------------------------------------------------------------------------------
@@ -323,6 +443,12 @@ begin
   ------------------------------------------------------------------------------
   -- Inactive inputs can change during integer execution without decoding FP fields.
   p_prepare : process (clk, rstn)
+    -- Decode and multiply locally for the original single-cycle interface.
+    variable lhs          : fp_parts_t;
+    variable rhs          : fp_parts_t;
+    variable third        : fp_parts_t;
+    variable full_product : unsigned(105 downto 0);
+    variable narrow_mode  : fp_mode_t;
   begin
     if rstn = '0' then
       plan_o   <= FP_IDLE;
@@ -334,7 +460,15 @@ begin
                                (insn_i(6 downto 0) = "1010011" and insn_i(31 downto 27) = "01000" and insn_i(21 downto 20) = "01")) then
           plan_o <= fp_direct("10000" & fp_canonical_nan("00"));
         else
-          plan_o <= fp_prepare(insn_i, rfa_i, rfb_i, rfc_i, integer_i, frm_i);
+          lhs          := fp_decode(rfa_i, fp_source_format(insn_i));
+          rhs          := fp_decode(rfb_i, insn_i(26 downto 25));
+          third        := fp_decode(rfc_i, insn_i(26 downto 25));
+          full_product := resize(('0' & lhs.mantissa) * rhs.mantissa, 106);
+          narrow_mode  := insn_i(14 downto 12);
+          if narrow_mode = "111" then
+            narrow_mode := frm_i;
+          end if;
+          plan_o <= fp_sum_terms(fp_align_terms(fp_prepare(insn_i, rfa_i, lhs, rhs, third, full_product, integer_i, frm_i)), narrow_mode);
         end if;
         format_o <= insn_i(26 downto 25);
         if insn_i(14 downto 12) = "111" then

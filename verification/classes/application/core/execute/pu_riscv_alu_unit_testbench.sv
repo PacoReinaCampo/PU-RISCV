@@ -53,8 +53,12 @@ module pu_riscv_alu_unit_testbench #(
   //////////////////////////////////////////////////////////////////////////////
   // Constants
   //////////////////////////////////////////////////////////////////////////////
+  // Native SystemVerilog uses the binary value directly.
   localparam integer LOGIC_ZERO = 0;
 `endif
+
+  // Six comparisons per pattern, then a held result and its consumer.
+  localparam integer REDUCTION_CHECKS = 6 * (XLEN + 4) + 2 + ((XLEN == 64) ? 6 * (32 + 4) + 2 : 0);
 
   // Match the native port widths and feature configuration.
   localparam ILEN = 64;
@@ -154,7 +158,7 @@ module pu_riscv_alu_unit_testbench #(
 
   // Start one bounded scenario for the selected component.
   initial begin : p_run_scenario
-    environment = new(XLEN, 15, 15);
+    environment = new(XLEN, 15 + REDUCTION_CHECKS, 15 + REDUCTION_CHECKS);
     if (environment == null) begin
       $fatal(1, "* FAILED: alu environment unavailable");
     end

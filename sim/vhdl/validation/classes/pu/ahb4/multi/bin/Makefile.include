@@ -378,6 +378,14 @@ HAS_FPU ?= 1
 HAS_MMU ?= 1
 PARAMETERS += HAS_FPU=$(HAS_FPU) HAS_MMU=$(HAS_MMU)
 PARAMETERS += MEM_LATENCY=$(MEM_LATENCY) MULT_LATENCY=$(MULT_LATENCY)
+# Exercise independent stalls on the instruction and data ports.
+ifeq ($(BUS),ahb4)
+MEM_JITTER ?= 0
+ifeq ($(filter $(MEM_JITTER),0 1),)
+$(error MEM_JITTER must be 0 or 1)
+endif
+PARAMETERS += MEM_JITTER=$(MEM_JITTER)
+endif
 ifeq ($(MODE),core)
 RTL_TOP := pu_riscv_core
 DUT_FILES := $(call deps,core)
@@ -849,3 +857,25 @@ endif
 	$(COMPARE_TRACE)
 	$(if $(LOG),mkdir -p "$(abspath $(dir $(LOG)))"; cp result.log "$(abspath $(LOG))")
 endif
+
+# Change one dimension at a time. LW exercises real data reads, instruction
+# refills and branch redirects. An uncached 64-bit interface is the control
+# for coalescing, which requires a cacheable, permission-checked I-cache hit.
+.PHONY: check-p2
+check-p2:
+	@set -eu; for bits in 32; do \
+	  for i in 0 4; do for d in 0 4; do \
+	    echo "P2 RV$(XLEN) AHB4 fetch=$$bits I=$$i D=$$d waits=0..3"; \
+	    $(MAKE) --no-print-directory run SIM=$(SIM) REQUIRE_ENGINE=1 XLEN=$(XLEN) \
+	      TEST=rv$(XLEN)ui-p-lw MEM_JITTER=1 MEM_LATENCY=3 MULT_LATENCY=1 \
+	      WRITEBUFFER_SIZE=0 ICACHE_SIZE=$$i DCACHE_SIZE=$$d SPIKE=0; \
+	  done; done; \
+	done
+
+# Exercise the successor released with a page fault. The wide RV64 case
+# must fetch the second word after the walker returns to idle.
+.PHONY: check-p2-vm
+check-p2-vm:
+	@$(MAKE) --no-print-directory run SIM=$(SIM) REQUIRE_ENGINE=1 XLEN=$(XLEN) \
+	  TEST=rv$(XLEN)ui-v-lw MEM_JITTER=1 MEM_LATENCY=3 MULT_LATENCY=1 \
+	  WRITEBUFFER_SIZE=0 ICACHE_SIZE=4 DCACHE_SIZE=4 FETCH_BITS=32 SPIKE=0

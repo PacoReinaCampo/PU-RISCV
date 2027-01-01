@@ -76,11 +76,20 @@ end pu_riscv_pmpchk;
 architecture rtl of pu_riscv_pmpchk is
 
   ------------------------------------------------------------------------------
+  -- Signals
+  ------------------------------------------------------------------------------
+  -- Inclusive word bounds and per-entry decisions.
+  signal last_byte    : std_logic_vector(PLEN - 1 downto 0);
+  signal pmp_match    : std_logic_vector(PMP_CNT - 1 downto 0);
+  signal pmp_fault    : std_logic_vector(PMP_CNT - 1 downto 0);
+  signal machine_mode : std_logic;
+
+  ------------------------------------------------------------------------------
   -- Functions
   ------------------------------------------------------------------------------
-  -- convert transfer size in number of bytes in transfer
+  -- Decode the transfer size into a byte count.
   function size2bytes (
-    -- Transfer size and byte address.
+    -- Three-bit bus transfer size.
     size : std_logic_vector(2 downto 0)
   ) return integer is
     ----------------------------------------------------------------------------
@@ -106,250 +115,86 @@ architecture rtl of pu_riscv_pmpchk is
     return size2bytes_return;
   end size2bytes;
 
-  -- Lower and Upper bounds for NA4/NAPOT
-  function napot_lb (
-    na4 : std_logic; -- special case na4
-    pmpddr : std_logic_vector(PLEN - 1 downto 2)
-  ) return std_logic_vector is
-    ----------------------------------------------------------------------------
-    -- Variables
-    ----------------------------------------------------------------------------
-    -- Local iteration and comparison state.
-    variable n               : integer;
-    variable truth           : std_logic;
-    variable mask            : std_logic_vector(PLEN - 1 downto 2);
-    variable napot_lb_return : std_logic_vector(PLEN - 1 downto 2);
-  begin
-    -- find 'n' boundary = 2^(n+2) bytes
-    n := 0;
-    if (na4 = '0') then
-      truth := '1';
-      for i in 0 to PLEN - 3 loop
-        if (truth = '1') then
-          if (pmpddr(i + 2) = '1') then
-            n := n + 1;
-          else
-            truth := '0';
-          end if;
-        end if;
-      end loop;
-      n := n + 1;
-    end if;
-
-    -- create mask
-    mask := std_logic_vector(shift_left(not to_unsigned(0, PLEN - 2), n));
-
-    -- lower bound address
-    napot_lb_return := pmpddr and mask;
-    return napot_lb_return;
-  end napot_lb;
-
-  -- Calculate the upper bound of a naturally aligned region.
-  function napot_ub (
-    na4 : std_logic; -- special case na4
-    pmpddr : std_logic_vector(PLEN - 1 downto 2)
-  ) return std_logic_vector is
-    ----------------------------------------------------------------------------
-    -- Variables
-    ----------------------------------------------------------------------------
-    -- Local iteration and comparison state.
-    variable n               : integer;
-    variable truth           : std_logic;
-    variable mask            : std_logic_vector(PLEN - 1 downto 2);
-    variable napot_ub_return : std_logic_vector(PLEN - 1 downto 2);
-  begin
-    -- find 'n' boundary = 2^(n+2) bytes
-    n := 0;
-    if (na4 = '0') then
-      truth := '1';
-      for i in 0 to PLEN - 3 loop
-        if (truth = '1') then
-          if (pmpddr(i + 2) = '1') then
-            n := n + 1;
-          else
-            truth := '0';
-          end if;
-        end if;
-      end loop;
-      n := n + 1;
-    end if;
-
-    -- create mask and increment
-    mask := std_logic_vector(shift_left(not to_unsigned(0, PLEN - 2), n));
-
-    -- upper bound address
-    napot_ub_return := pmpddr or not mask;
-    return napot_ub_return;
-  end napot_ub;
-
-  -- Is ANY byte of 'access' in pmp range?
-  function match_any (
-    -- Lower and upper address bounds.
-    access_lb : std_logic_vector(PLEN - 1 downto 2);
-    access_ub : std_logic_vector(PLEN - 1 downto 2);
-    pmp_lb    : std_logic_vector(PLEN - 1 downto 2);
-    pmp_ub    : std_logic_vector(PLEN - 1 downto 2)
-
-  ) return std_logic is
-    ----------------------------------------------------------------------------
-    -- Variables
-    ----------------------------------------------------------------------------
-    -- Accumulate the result of match_any.
-    variable match_any_return : std_logic;
-  begin
-    --    Check if ANY byte of the access lies within the PMP range
-    --  *   pmp_lb <= range <= pmp_ub
-    --  *
-    --  *   match_none = (access_lb > pmp_ub) OR (access_ub < pmp_lb)  (1)
-    --  *   match_any  = !match_none                                    (2)
-
-    if (access_lb > pmp_ub) or (access_ub < pmp_lb) then
-      match_any_return := '0';
-    else
-      match_any_return := '1';
-    end if;
-
-    return match_any_return;
-  end match_any;
-
-  -- Are ALL bytes of 'access' in PMP range?
-  function match_all (
-    -- Lower and upper address bounds.
-    access_lb : std_logic_vector(PLEN - 1 downto 2);
-    access_ub : std_logic_vector(PLEN - 1 downto 2);
-    pmp_lb    : std_logic_vector(PLEN - 1 downto 2);
-    pmp_ub    : std_logic_vector(PLEN - 1 downto 2)
-
-  ) return std_logic is
-    ----------------------------------------------------------------------------
-    -- Variables
-    ----------------------------------------------------------------------------
-    -- Accumulate the result of match_all.
-    variable match_all_return : std_logic;
-  begin
-    if (access_lb < pmp_lb) or (access_ub > pmp_ub) then
-      match_all_return := '0';
-    else
-      match_all_return := '1';
-    end if;
-
-    return match_all_return;
-  end match_all;
-
-  -- get highest priority (==lowest number) PMP that matches
-  function highest_priority_match (
-    -- Memory region comparison inputs.
-    m : std_logic_vector(PMP_CNT - 1 downto 0)
-  ) return integer is
-    ----------------------------------------------------------------------------
-    -- Variables
-    ----------------------------------------------------------------------------
-    -- Local iteration and comparison state.
-    variable highest_priority_match_return : integer;
-  begin
-    highest_priority_match_return := 0; -- default value
-    for n in PMP_CNT - 1 downto 0 loop
-      if (m(n) = '1') then
-        highest_priority_match_return := n;
-      end if;
-    end loop;
-    return highest_priority_match_return;
-  end highest_priority_match;
-
-  ------------------------------------------------------------------------------
-  -- Signals
-  ------------------------------------------------------------------------------
-  -- Bounds of the requested memory range.
-  signal access_ub         : std_logic_vector(PLEN - 1 downto 0);
-  signal access_lb         : std_logic_vector(PLEN - 1 downto 0);
-  signal pmp_ub            : std_logic_matrix_t(PMP_CNT - 1 downto 0)(PLEN - 1 downto 2);
-  signal pmp_lb            : std_logic_matrix_t(PMP_CNT - 1 downto 0)(PLEN - 1 downto 2);
-  signal pmp_match         : std_logic_vector(PMP_CNT - 1 downto 0);
-  signal pmp_match_all     : std_logic_vector(PMP_CNT - 1 downto 0);
-  signal matched_pmp       : natural range 0 to PMP_CNT - 1;
-  signal matched_pmpcfg    : std_logic_vector(7 downto 0);
-  signal exception_matched : std_logic;
-  signal exception_pmpcfg  : std_logic;
-
 begin
   ------------------------------------------------------------------------------
   -- Body
   ------------------------------------------------------------------------------
-  --  * Address Range Matching
-  --  * Access Exception
-  --  * Cacheable
-  access_lb <= adr_i;
-  access_ub <= std_logic_vector(unsigned(adr_i) + size2bytes(size_i) - 1);
+  last_byte    <= std_logic_vector(unsigned(adr_i) + (size2bytes(size_i) - 1));
+  machine_mode <= to_stdlogic(st_prv_i = PRV_M);
 
-  -- Replicate regions across the selected range.
+  ------------------------------------------------------------------------------
+  -- Generate
+  ------------------------------------------------------------------------------
+  -- Compare each region and evaluate its permissions in parallel.
   gen_regions : for i in 0 to PMP_CNT - 1 generate
-    -- lower bounds
-    p_lower_bound : process (pmp_ub, st_pmpaddr_i, st_pmpcfg_i)
-    begin
-      case ((st_pmpcfg_i(i)(4 downto 3))) is
-        -- TOR after NAPOT ...
-        when TOR =>
-          if (i = 0) then
-            pmp_lb(i) <= (others => '0');
-          else
-            pmp_lb(i) <= st_pmpaddr_i(i - 1)(PLEN - 3 downto 0);
-          end if;
-        when NA4 =>
-          pmp_lb(i) <= napot_lb('1', st_pmpaddr_i(i)(PLEN - 3 downto 0));
-        when NAPOT =>
-          pmp_lb(i) <= napot_lb('0', st_pmpaddr_i(i)(PLEN - 3 downto 0));
-        when others =>
-          pmp_lb(i) <= (others => 'X');
-      end case;
-    end process p_lower_bound;
+    ----------------------------------------------------------------------------
+    -- Signals
+    ----------------------------------------------------------------------------
+    -- Word addresses omit the two byte-select bits of a physical address.
+    signal base_word     : std_logic_vector(PLEN - 1 downto 2);
+    signal next_word     : std_logic_vector(PLEN - 1 downto 2);
+    signal previous_word : std_logic_vector(PLEN - 1 downto 2);
+    signal lower_word    : std_logic_vector(PLEN - 1 downto 2);
+    signal upper_word    : std_logic_vector(PLEN - 1 downto 2);
 
-    -- upper bounds
-    p_upper_bound : process (st_pmpaddr_i, st_pmpcfg_i)
-    begin
-      case ((st_pmpcfg_i(i)(4 downto 3))) is
-        when TOR =>
-          pmp_ub(i) <= std_logic_vector(unsigned(st_pmpaddr_i(i)(PLEN - 3 downto 0)) - 1);
-        when NA4 =>
-          pmp_ub(i) <= napot_ub('1', st_pmpaddr_i(i)(PLEN - 3 downto 0));
-        when NAPOT =>
-          pmp_ub(i) <= napot_ub('0', st_pmpaddr_i(i)(PLEN - 3 downto 0));
-        when others =>
-          pmp_ub(i) <= (others => 'X');
-      end case;
-    end process p_upper_bound;
+    -- The entry configuration selects the address mode and permitted operations.
+    signal config_byte  : std_logic_vector(7 downto 0);
+    signal tor_region   : boolean;
+    signal napot_region : boolean;
 
-    -- match-any
-    pmp_match(i) <= match_any(access_lb(PLEN - 1 downto 2),
-                              access_ub(PLEN - 1 downto 2),
-                              pmp_lb(i),
-                              pmp_ub(i)) and to_stdlogic(st_pmpcfg_i(i)(4 downto 3) /= OFF and (st_pmpcfg_i(i)(4 downto 3) /= TOR or st_pmpaddr_i(i)(PLEN - 3 downto 0) > pmp_lb(i)));
+    -- An overlapping entry must cover the entire transfer and allow the access.
+    signal full_match : std_logic;
+    signal denied     : std_logic;
+    signal selected   : std_logic;
 
-    pmp_match_all(i) <= match_all(access_lb(PLEN - 1 downto 2),
-                                  access_ub(PLEN - 1 downto 2),
-                                  pmp_lb(i),
-                                  pmp_ub(i));
+  begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
+    config_byte  <= st_pmpcfg_i(i);
+    tor_region   <= config_byte(4 downto 3) = TOR;
+    napot_region <= config_byte(4 downto 3) = NAPOT;
+    base_word    <= st_pmpaddr_i(i)(PLEN - 3 downto 0);
+    next_word    <= std_logic_vector(unsigned(base_word) + 1);
+    -- The first TOR region starts at address zero.
+    gen_first : if i = 0 generate
+      previous_word <= (others => '0');
+    end generate gen_first;
+
+    -- Later TOR regions use the preceding PMP address as their lower bound.
+    gen_previous : if i > 0 generate
+      previous_word <= st_pmpaddr_i(i - 1)(PLEN - 3 downto 0);
+    end generate gen_previous;
+
+    -- Increment toggles the trailing ones and the first zero. AND clears
+    -- exactly those bits and OR sets them, including full-space NAPOT.
+    lower_word <= previous_word when tor_region else (base_word and next_word) when napot_region else base_word;
+    upper_word <= (base_word or next_word) when napot_region else base_word;
+
+    -- TOR has an exclusive upper bound. An empty TOR never participates.
+    pmp_match(i) <= to_stdlogic(config_byte(4 downto 3) /= OFF and last_byte(PLEN - 1 downto 2) >= lower_word and
+                                ((tor_region and previous_word < base_word and adr_i(PLEN - 1 downto 2) < base_word) or
+                                  (not tor_region and adr_i(PLEN - 1 downto 2) <= upper_word)));
+    full_match   <= to_stdlogic(adr_i(PLEN - 1 downto 2) >= lower_word and
+                                ((tor_region and last_byte(PLEN - 1 downto 2) < base_word) or
+                                  (not tor_region and last_byte(PLEN - 1 downto 2) <= upper_word)));
+    denied       <= (not machine_mode or config_byte(7)) and
+                    ((not config_byte(0) and not we_i and not instruction_i) or (not config_byte(1) and we_i) or
+                     (not config_byte(2) and instruction_i));
+
+    -- The first overlap wins even when the access is only partially covered.
+    gen_first_match : if i = 0 generate
+      selected <= pmp_match(i);
+    end generate gen_first_match;
+
+    -- An earlier overlap suppresses the current decision.
+    gen_priority : if i > 0 generate
+      selected <= pmp_match(i) and not (or pmp_match(i - 1 downto 0));
+    end generate gen_priority;
+
+    pmp_fault(i) <= selected and (not full_match or denied);
   end generate gen_regions;
 
-  -- Use the priority encoder result directly as an array index.
-  matched_pmp <= highest_priority_match(pmp_match);
-
-  matched_pmpcfg <= st_pmpcfg_i(matched_pmp);
-
-  -- Access FAIL when:
-  --  * 1. some bytes matched highest priority PMP, but not the entire transfer range OR
-  --  * 2. pmpcfg.l is set AND privilegel level is S or U AND pmpcfg.rwx tests fail OR
-  --  * 3. privilegel level is S or U AND no PMPs matched AND PMPs are implemented
-
-  exception_o <= req_i and (exception_matched or (reduce_or(pmp_match) and exception_pmpcfg));
-
-  -- Apply permissions in lower privilege modes and for locked machine-mode regions.
-  -- Any denied read, write or instruction fetch raises an access fault.
-  exception_pmpcfg <= (to_stdlogic(st_prv_i /= PRV_M) or matched_pmpcfg(7)) and
-                      ((not matched_pmpcfg(0) and not we_i and not instruction_i) or
-                       (not matched_pmpcfg(1) and we_i) or
-                       (not matched_pmpcfg(2) and instruction_i));
-
-  -- Prv.Lvl != M-Mode, no PMP matched, but PMPs implemented -> FAIL
-  exception_matched <= to_stdlogic(st_prv_i /= PRV_M) and to_stdlogic(PMP_CNT > 0)
-                       when reduce_nor(pmp_match) = '1' else not pmp_match_all(matched_pmp);
+  -- With PMP implemented, an unmatched access is permitted only in M mode.
+  exception_o <= req_i and ((or pmp_fault) or (to_stdlogic(PMP_CNT > 0) and not machine_mode and not (or pmp_match)));
 end rtl;

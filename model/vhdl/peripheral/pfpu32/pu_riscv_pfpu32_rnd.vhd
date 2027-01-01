@@ -89,6 +89,11 @@ package pu_riscv_pfpu32_rnd_pkg is
 
   type fp_plan_t is record
     -- The round and iterate controls select the valid fields of the pending result.
+    -- Carry the second term to registered alignment and accumulation.
+    addend      : fp_wide_t;
+    distance    : natural range 0 to 128;
+    shift_first : boolean;
+    subtract    : boolean;
     direct      : fp_result_t;
     magnitude   : fp_wide_t;
     exponent    : integer range -8192 to 8191;
@@ -105,7 +110,7 @@ package pu_riscv_pfpu32_rnd_pkg is
   -- Constants
   ------------------------------------------------------------------------------
   -- Clearing the request disables iteration and returns a zero payload with no flags.
-  constant FP_IDLE : fp_plan_t := (direct => (others => '0'), magnitude => (others => '0'), exponent => 0, polarity => '0', round_en => false, iterate => false, root => false, numerator => (others => '0'), denominator => (others => '0'), odd => false);
+  constant FP_IDLE : fp_plan_t := (addend => (others => '0'), distance => 0, shift_first => false, subtract => false, direct => (others => '0'), magnitude => (others => '0'), exponent => 0, polarity => '0', round_en => false, iterate => false, root => false, numerator => (others => '0'), denominator => (others => '0'), odd => false);
 
   ------------------------------------------------------------------------------
   -- Functions

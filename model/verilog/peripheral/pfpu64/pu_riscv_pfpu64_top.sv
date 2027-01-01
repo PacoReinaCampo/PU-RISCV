@@ -66,25 +66,56 @@ module pu_riscv_pfpu64_top (
   // Signals
   //////////////////////////////////////////////////////////////////////////////
   // Accept one serialized operation and retain all controls until completion.
-  wire         [  4:0] operation = instruction_i[31:27];
-  wire         [  1:0] fmt = instruction_i[26:25];
-  wire                 arithmetic = instruction_i[6:0] == 7'h53;
-  wire         [  1:0] source_fmt = arithmetic && operation == 8 ? instruction_i[21:20] : fmt;
-  wire                 iterative = arithmetic && (operation == 3 || operation == 11);
-  wire         [ 63:0] unboxed_a;
-  wire         [ 63:0] unboxed_b;
-  wire         [ 63:0] unboxed_c;
-  wire         [ 61:0] digits;
-  wire         [127:0] magnitude;
-  wire         [ 68:0] rounded;
-  fp_parts_t           operand_a;
-  fp_parts_t           operand_b;
-  fp_parts_t           operand_c;
-  fp_pending_t         pending;
+  wire [4:0] operation = instruction_i[31:27];
+  wire [1:0] fmt = instruction_i[26:25];
+  wire arithmetic = instruction_i[6:0] == 7'h53;
+  wire [1:0] source_fmt = arithmetic && operation == 8 ? instruction_i[21:20] : fmt;
+  // Hold a single decoded request through multiplication and alignment.
+  logic decoded_valid;
+  logic product_valid;
+  logic [105:0] full_product;
+  logic [31:0] saved_instruction;
+  logic [63:0] saved_raw;
+  logic [63:0] saved_integer;
+  logic [2:0] saved_mode;
+  // Issue one transaction and reserve the iterative engine for FDIV or FSQRT.
+  wire restore_busy;
+  wire accept = issue_i && !busy_o;
+  wire iterative = saved_instruction[6:0] == 7'h53 && (saved_instruction[31:27] == 3 || saved_instruction[31:27] == 11);
+  // Check NaN boxing before decoding the operand fields.
+  wire [63:0] unboxed_a;
+  wire [63:0] unboxed_b;
+  wire [63:0] unboxed_c;
+  // Restoring digits feed the common result and exception packer.
+  wire [61:0] digits;
+  wire [127:0] magnitude;
+  wire [68:0] rounded;
+  // Normalized operand fields and the pending unrounded result.
+  fp_parts_t operand_a;
+  fp_parts_t operand_b;
+  fp_parts_t operand_c;
+  fp_pending_t pending;
+  // Conversion follows the product, preparation and alignment registers.
+  logic [66:0] integer_scaled;
+  logic [64:0] integer_rounded;
+  logic [68:0] integer_result;
+  // Hold the addends before and after exponent alignment.
+  fp_pending_t terms;
+  fp_pending_t aligned_terms;
+  // Occupancy tracks the serialized request until rounding and flag delivery.
+  logic terms_valid;
+  logic aligned_valid;
+  logic sum_valid;
+  logic exponent_valid;
+  logic result_valid;
+  // Keep the exponent and magnitude aligned across the positioning shift.
+  logic signed [13:0] normalized_exp;
+  logic [127:0] normalized_value;
+  logic [127:0] positioned_value;
   // Retain the format and rounding controls until the iterative digits are ready.
-  logic        [  1:0] result_fmt;
-  logic        [  2:0] result_mode;
-  logic                use_digits;
+  logic [1:0] result_fmt;
+  logic [2:0] result_mode;
+  logic use_digits;
 
   //////////////////////////////////////////////////////////////////////////////
   // Functions
@@ -156,6 +187,7 @@ module pu_riscv_pfpu64_top (
     input fp_parts_t x,  // First decoded source.
     input fp_parts_t y,  // Second decoded source.
     input fp_parts_t z,  // Third source for fused multiply-add.
+    input logic [105:0] product,  // Unrounded significand product.
     input logic [63:0] int_a,  // Integer source for moves and conversions.
     input logic [2:0] frm);
     // Track format, sign, exceptional classes and comparison results.
@@ -207,6 +239,7 @@ module pu_riscv_pfpu64_top (
           x,
           y,
           fused ? z : y,
+          product,
           fused || op == 2,
           fused || op != 2,
           fused && insn[3],
@@ -288,7 +321,8 @@ module pu_riscv_pfpu64_top (
             fp_compute = fp_exact(fp_compare(insn[14:12], less, equal, unordered, invalid));
           end
           5'd24: begin
-            fp_compute = fp_exact(fp_to_int(x, insn[21:20], mode));
+            // Integer conversion bypasses the arithmetic shifters.
+            fp_compute = '0;
           end
           5'd26: begin
             // Normalize an unsigned magnitude even for the most negative integer.
@@ -360,49 +394,109 @@ module pu_riscv_pfpu64_top (
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
-  // Isolate normalization logic from instructions that do not access the FPU.
-  always @(*) begin : p_sources
-    operand_a = '0;
-    operand_b = '0;
-    operand_c = '0;
-    if (issue_i) begin
-      operand_a = fp_decode(unboxed_a, source_fmt);
-      operand_b = fp_decode(unboxed_b, fmt);
-      operand_c = fp_decode(unboxed_c, fmt);
+  // No second request can replace the operands until the plan and all
+  // restoring digits have reached their registers. Only validity needs reset.
+  assign busy_o = decoded_valid || product_valid || terms_valid || aligned_valid || sum_valid || exponent_valid ||
+    restore_busy;
+
+  // Clear pipeline occupancy asynchronously and advance the valid bits on each cycle.
+  always @(posedge clk or negedge rstn) begin : p_pipeline
+    if (!rstn) begin
+      decoded_valid  <= 1'b0;
+      product_valid  <= 1'b0;
+      terms_valid    <= 1'b0;
+      aligned_valid  <= 1'b0;
+      sum_valid      <= 1'b0;
+      exponent_valid <= 1'b0;
+      result_valid   <= 1'b0;
+    end else begin
+      decoded_valid  <= accept;
+      product_valid  <= decoded_valid;
+      terms_valid    <= product_valid;
+      aligned_valid  <= terms_valid;
+      sum_valid      <= aligned_valid || (sum_valid && restore_busy);
+      exponent_valid <= sum_valid && !restore_busy;
+      result_valid   <= exponent_valid || (result_valid && !accept);
     end
   end
 
-  // The restoring engine consumes operands only at issue and holds the last digits.
+  // Keep raw data for bitwise moves and a separate normalized representation.
+  always @(posedge clk) begin : p_sources
+    if (accept) begin
+      operand_a         <= fp_decode(unboxed_a, source_fmt);
+      operand_b         <= fp_decode(unboxed_b, fmt);
+      operand_c         <= fp_decode(unboxed_c, fmt);
+      saved_instruction <= instruction_i;
+      saved_integer     <= integer_i;
+      saved_raw         <= a_i;
+      saved_mode        <= frm_i;
+    end
+    if (decoded_valid) begin
+      integer_scaled <= fp_integer_align(operand_a);
+      full_product   <= fp_product(operand_a, operand_b);
+    end
+  end
+
+  // Launch the restoring engine on the same edge that registers its plan.
   pu_riscv_pfpu64_muldiv u_restore (
     .clk        (clk),
     .rstn       (rstn),
-    .start_i    (issue_i && iterative),
-    .root_i     (operation == 11),
+    .start_i    (aligned_valid && iterative),
+    .root_i     (saved_instruction[31:27] == 11),
     .odd_i      (operand_a.exponent[0]),
     .numerator_i(operand_a.significand),
     .divisor_i  (operand_b.significand),
-    .busy_o     (busy_o),
+    .busy_o     (restore_busy),
     .result_o   (digits)
   );
 
   // Split arithmetic from rounding to avoid a second full-width normalization path.
   always @(posedge clk or negedge rstn) begin : p_accept
     if (!rstn) begin
-      pending     <= '0;
+      terms       <= '0;
       result_fmt  <= '0;
       result_mode <= '0;
       use_digits  <= 1'b0;
-    end else if (issue_i) begin
-      pending     <= fp_compute(instruction_i, a_i, operand_a, operand_b, operand_c, integer_i, frm_i);
-      result_fmt  <= fmt;
-      result_mode <= instruction_i[14:12] == 7 ? frm_i : instruction_i[14:12];
-      use_digits  <= iterative;
+    end else if (product_valid) begin
+      terms <= fp_compute(
+        saved_instruction, saved_raw, operand_a, operand_b, operand_c, full_product, saved_integer, saved_mode
+      );
+      result_fmt <= saved_instruction[26:25];
+      result_mode <= saved_instruction[14:12] == 7 ? saved_mode : saved_instruction[14:12];
+      use_digits <= iterative;
     end
   end
 
-  // Bypass rounding for NaNs, signed zero, infinities, exact transfers and integer results.
-  // Hold the packer input quiet while the digit recurrence is incomplete.
-  assign magnitude = use_digits ? {66'b0, busy_o ? 62'b0 : digits} : pending.magnitude;
-  assign rounded   = fp_pack(magnitude, 32'($signed(pending.scale)), pending.negative, result_fmt, result_mode);
-  assign result_o  = busy_o ? 69'b0 : (pending.round_result ? rounded : pending.magnitude[68:0]);
+  // Delay normalization until the restoring unit has deposited its last sticky bit.
+  assign magnitude = use_digits ? {66'b0, digits} : pending.magnitude;
+
+  // Separate sticky alignment, carry propagation and final positioning by clock edges.
+  always @(posedge clk) begin : p_accumulate
+    if (product_valid) begin
+      integer_rounded <= fp_integer_round(integer_scaled, operand_a.sign_bit,
+                                          saved_instruction[14:12] == 7 ? saved_mode : saved_instruction[14:12]);
+    end
+    if (terms_valid) begin
+      integer_result <= fp_integer_finish(operand_a, saved_instruction[21:20], integer_rounded, |integer_scaled[1:0]);
+      aligned_terms  <= fp_align_terms(terms);
+    end
+    if (aligned_valid) begin
+      if (saved_instruction[6:0] == 7'h53 && saved_instruction[31:27] == 24) begin
+        pending <= fp_exact(integer_result);
+      end else begin
+        pending <= fp_sum_terms(aligned_terms, result_mode);
+      end
+    end
+    if (sum_valid && !restore_busy) begin
+      normalized_value <= magnitude;
+      normalized_exp   <= fp_exponent(magnitude, pending.scale, result_fmt);
+    end
+    if (exponent_valid) begin
+      positioned_value <=
+        fp_position(normalized_value, 32'($signed(normalized_exp)), 32'($signed(pending.scale)), result_fmt);
+    end
+  end
+
+  assign rounded  = fp_pack(positioned_value, 32'($signed(normalized_exp)), pending.negative, result_fmt, result_mode);
+  assign result_o = !result_valid ? 69'b0 : (pending.round_result ? rounded : pending.magnitude[68:0]);
 endmodule

@@ -90,27 +90,6 @@ end pu_riscv_alu;
 -- Select an arithmetic result or forward a control register access.
 architecture rtl of pu_riscv_alu is
   ------------------------------------------------------------------------------
-  -- Functions
-  ------------------------------------------------------------------------------
-  -- Extend the sign bit of a 32-bit operand.
-  function sext32 (
-    -- Input operand for arithmetic conversion.
-    operand : std_logic_vector(31 downto 0)
-
-  ) return std_logic_vector is
-    ----------------------------------------------------------------------------
-    -- Variables
-    ----------------------------------------------------------------------------
-    -- Operand sign for the arithmetic result.
-    variable sign          : std_logic;
-    variable sext32_return : std_logic_vector(XLEN - 1 downto 0);
-  begin
-    sign          := operand(31);
-    sext32_return := ((XLEN - 1 downto 31 => sign) & operand(30 downto 0));
-    return sext32_return;
-  end sext32;
-
-  ------------------------------------------------------------------------------
   -- Constants
   ------------------------------------------------------------------------------
   -- Selection field width.
@@ -137,6 +116,86 @@ architecture rtl of pu_riscv_alu is
   -- Shared operation classifier and combinational bit-manipulation result.
   signal bit_operation : bit_operation_t;
   signal bit_result    : std_logic_vector(XLEN - 1 downto 0);
+
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
+  -- Extend the sign bit of a 32-bit operand.
+  function sext32 (
+    -- Input operand for arithmetic conversion.
+    operand : std_logic_vector(31 downto 0)
+  ) return std_logic_vector is
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
+    -- Operand sign for the arithmetic result.
+    variable sign          : std_logic;
+    variable sext32_return : std_logic_vector(XLEN - 1 downto 0);
+  begin
+    sign          := operand(31);
+    sext32_return := ((XLEN - 1 downto 31 => sign) & operand(30 downto 0));
+    return sext32_return;
+  end sext32;
+
+  -- Each leaf holds its scan position or XLEN when its bit is absent.
+  -- All priority decisions and additions operate on equal-sized halves.
+  function count_bits (
+    -- Select a scan direction and width for the unsigned source.
+    operand : unsigned(XLEN - 1 downto 0);
+    operation : bit_operation_t
+  ) return unsigned is
+    ----------------------------------------------------------------------------
+    -- Types
+    ----------------------------------------------------------------------------
+    -- A missing set bit uses the representable sentinel XLEN.
+
+    type count_tree_t is array (1 to 2 * XLEN - 1) of natural range 0 to XLEN;
+
+    ----------------------------------------------------------------------------
+    -- Variables
+    ----------------------------------------------------------------------------
+    -- The root is node one. The second half of the array contains leaves.
+    variable position   : count_tree_t;
+    variable population : count_tree_t;
+    variable scan_bits  : unsigned(XLEN - 1 downto 0);
+    variable word_mode  : boolean;
+  begin
+    word_mode := operation = BM_CLZW or operation = BM_CTZW or operation = BM_CPOPW;
+    scan_bits := operand;
+    for lane in 0 to XLEN - 1 loop
+      if operation = BM_CLZ then
+        scan_bits(lane) := operand(XLEN - 1 - lane);
+      end if;
+      if operation = BM_CLZW then
+        scan_bits(lane) := operand(31 - (lane mod 32));
+      end if;
+      if word_mode and lane >= 32 then
+        scan_bits(lane) := '0';
+      end if;
+      if scan_bits(lane) = '1' then
+        position(XLEN + lane)   := lane;
+        population(XLEN + lane) := 1;
+      else
+        position(XLEN + lane)   := XLEN;
+        population(XLEN + lane) := 0;
+      end if;
+    end loop;
+    -- Select the first nonempty subtree and sum both population counts.
+    for node in XLEN - 1 downto 1 loop
+      if position(2 * node) = XLEN then
+        position(node) := position(2 * node + 1);
+      else
+        position(node) := position(2 * node);
+      end if;
+      population(node) := population(2 * node) + population(2 * node + 1);
+    end loop;
+    if operation = BM_CPOP or operation = BM_CPOPW then
+      return to_unsigned(population(1), XLEN);
+    elsif word_mode and position(1) = XLEN then
+      return to_unsigned(32, XLEN);
+    end if;
+    return to_unsigned(position(1), XLEN);
+  end function count_bits;
 
 begin
   ------------------------------------------------------------------------------
@@ -171,7 +230,6 @@ begin
     variable one_hot       : unsigned(XLEN - 1 downto 0);
     variable product       : unsigned(2 * XLEN - 1 downto 0);
     variable result_value  : unsigned(XLEN - 1 downto 0);
-    variable count         : natural range 0 to XLEN;
     variable amount        : natural range 0 to XLEN - 1;
     variable word_amount   : natural range 0 to 31;
   begin
@@ -186,7 +244,6 @@ begin
     one_hot       := shift_left(to_unsigned(1, XLEN), amount);
     word_unsigned := resize(a(31 downto 0), XLEN);
     product       := (others => '0');
-    count         := 0;
     result_value  := (others => '0');
     case bit_operation is
       when BM_SH1ADD => result_value := shift_left(a, 1) + b;
@@ -201,28 +258,7 @@ begin
       when BM_ORN => result_value := a or not b;
       when BM_XNOR => result_value := a xor not b;
       when BM_CLZ | BM_CTZ | BM_CPOP | BM_CLZW | BM_CTZW | BM_CPOPW =>
-        -- Resetting the count on a set bit leaves the final run of zeroes.
-        for i in 0 to XLEN - 1 loop
-          case bit_operation is
-            when BM_CLZ =>
-              if a(i) = '1' then count := 0; else count := count + 1; end if;
-            when BM_CTZ =>
-              if a(XLEN - 1 - i) = '1' then count := 0; else count := count + 1; end if;
-            when BM_CPOP =>
-              if a(i) = '1' then count := count + 1; end if;
-            when BM_CLZW =>
-              if i < 32 then
-                if a(i) = '1' then count := 0; else count := count + 1; end if;
-              end if;
-            when BM_CTZW =>
-              if i < 32 then
-                if a(31 - i) = '1' then count := 0; else count := count + 1; end if;
-              end if;
-            when others =>
-              if i < 32 and a(i) = '1' then count := count + 1; end if;
-          end case;
-        end loop;
-        result_value := to_unsigned(count, XLEN);
+        result_value := count_bits(a, bit_operation);
       when BM_MIN =>
         if signed(a) < signed(b) then result_value := a; else result_value := b; end if;
       when BM_MINU =>

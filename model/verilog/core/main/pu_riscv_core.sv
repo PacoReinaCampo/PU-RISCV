@@ -331,7 +331,8 @@ module pu_riscv_core #(
     ((dmem_we || atomic_rmw) && trigger_config[1] || !dmem_we && trigger_config[0]);
   assign if_exception = fetch_match ? EXCEPTION_SIZE'(8) : fetch_exception;
   assign ex_exception = data_match ? EXCEPTION_SIZE'(8) : execute_exception;
-  assign dmem_req = memory_request && !data_match;
+  // The WB fault becomes visible on the edge releasing a waiting load.
+  assign dmem_req = memory_request && !data_match && !(|wb_exception);
   assign st_csr_rval = du_stall ? state_value : ex_csr_reg == 12'h7a0 ? '0 :
     ex_csr_reg == 12'h7a1 ? trigger_config : ex_csr_reg == 12'h7a2 ? trigger_address : state_value;
 

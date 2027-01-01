@@ -62,7 +62,9 @@ entity pu_riscv_program_testbench is
     FETCH_BITS  : positive := 32;
     P12_NMI_AT  : natural  := 0;
     P12_HALT_AT : natural  := 0;
-    P12_IF_PAGE : natural  := 0
+    P12_IF_PAGE : natural  := 0;
+    -- Check the directed wrap, recovery and memory side-effect sequence.
+    P1_CHECK : natural range 0 to 1 := 0
   );
 end entity pu_riscv_program_testbench;
 
@@ -221,6 +223,19 @@ begin
 
     type registers_t is array (0 to 31) of unsigned(XLEN - 1 downto 0);
 
+    -- Enumerate the only legal transfers for the selected precision replay.
+
+    type access_kind_t is (DATA_STORE, DATA_LOAD, RESULT_STORE, HOST_STORE, DRAINED);
+
+    -- Compare only the active 32-bit lane, even on an RV64 data port.
+
+    type access_expectation_t is record
+      -- Address relative to reset, direction and expected store value.
+      displacement : natural;
+      writing      : std_logic;
+      payload      : natural;
+    end record access_expectation_t;
+
     -- Distinguish an exact successor from a branch with unknown input data.
 
     type successor_t is (UNPREDICTED, FALL_THROUGH, DIRECT_JUMP, INDIRECT_JUMP, TAKEN_BRANCH, UNTAKEN_BRANCH, EITHER_PATH);
@@ -315,6 +330,11 @@ begin
     variable queue            : queue_t;
     -- Compare committed words to independently addressed program bytes.
     variable retired : natural := 0;
+    -- Sample transfers at issue to detect even a discarded or duplicated store.
+    variable next_access : access_kind_t := DATA_STORE;
+    -- Eight destinations each receive ten consecutive rounds of compressed ADDI.
+    variable increments  : natural := 0;
+    variable trap_values : natural := 0;
     -- A bus acknowledgement alone cannot complete an architectural check.
     variable host_committed : boolean := false;
     -- State evolves on confirmed operations, independently of pipeline latency.
@@ -1360,6 +1380,70 @@ begin
       observed_store := true;
     end procedure observe_host_store;
 
+    -- Observe actual requests separately from acknowledged RAM writes.
+    procedure check_access is
+      -- State advances only when the corresponding physical transfer is seen.
+      variable expected : access_expectation_t;
+      variable lane     : natural;
+    begin
+      assert not is_x(dmem_req) report "Unknown P1 memory request" severity failure;
+      if dmem_req = '0' then
+        return;
+      end if;
+      case next_access is
+        when DATA_STORE => expected := (16#800#, '1', 80);
+        when DATA_LOAD => expected := (16#800#, '0', 0);
+        when RESULT_STORE => expected := (16#804#, '1', 81);
+        when HOST_STORE => expected := (TOHOST_OFFSET, '1', 1);
+        when others =>
+          assert false report "Unexpected P1 transfer" severity failure;
+          return;
+      end case;
+      assert not is_x(dmem_adr) and dmem_size = "010" and dmem_we = expected.writing and
+             unsigned(dmem_adr) = resize(RESET_PC, XLEN) + expected.displacement
+        report "Incorrect or speculative P1 transfer at " & to_hstring(dmem_adr) severity failure;
+      lane := (expected.displacement mod (XLEN / 8)) * 8;
+      if expected.writing = '1' then
+        assert dmem_d(lane + 31 downto lane) = std_logic_vector(to_unsigned(expected.payload, 32))
+          report "Unexpected P1 store payload at " & to_hstring(dmem_adr) severity failure;
+      end if;
+      report "P1 bus cycle=" & natural'image(cycle_id) & " address=" & to_hstring(dmem_adr) &
+             " write=" & std_logic'image(dmem_we) & " lane=" & to_hstring(dmem_d(lane + 31 downto lane));
+      next_access := access_kind_t'succ(next_access);
+    end procedure check_access;
+
+    -- Track all 80 compressed producers through more than two full tag wraps.
+    procedure check_precision (
+      -- Keep the first and second retirements separate, in publication order.
+      constant ITEM : in retirement_t
+    ) is
+      -- Compare each destination and value to the loop index, independently of RAT state.
+      variable offset_pc : unsigned(XLEN - 1 downto 0);
+      variable value     : unsigned(XLEN - 1 downto 0);
+    begin
+      offset_pc := unsigned(ITEM.pc(XLEN - 1 downto 0)) - resize(RESET_PC, XLEN);
+      value     := unsigned(ITEM.result(XLEN - 1 downto 0));
+      report "P1 commit cycle=" & natural'image(cycle_id) & " pc=" & to_hstring(ITEM.pc) &
+             " raw=" & to_hstring(ITEM.raw_instruction) & " trap=" & std_logic'image(ITEM.exception) &
+             " we=" & std_logic'image(ITEM.write_enable) & " rd=" & to_hstring(ITEM.destination) &
+             " value=" & to_hstring(value);
+      if ITEM.exception = '1' then
+        assert offset_pc = 16#14C# and ITEM.raw_instruction = x"C0001073" and ITEM.write_enable = '0'
+          report "Unexpected P1 trap PC, instruction or register side effect" severity failure;
+      elsif offset_pc >= 16#50# and offset_pc < 16#F0# then
+        assert offset_pc = 16#50# + 2 * increments and ITEM.write_enable = '1' and
+               unsigned(ITEM.destination) = 8 + increments mod 8 and value = 1 + increments / 8
+          report "P1 producer lost, repeated or stale after tag wrap" severity failure;
+        increments := increments + 1;
+      elsif offset_pc = 16#120# then
+        assert value = resize(RESET_PC, XLEN) + 16#124# report "Incorrect P1 jump link" severity failure;
+      elsif offset_pc = 16#320# then
+        assert ITEM.raw_instruction = x"34302673" and value = resize(unsigned'(x"C0001073"), XLEN)
+          report "Twelve-stage illegal instruction lost mtval bits" severity failure;
+        trap_values := trap_values + 1;
+      end if;
+    end procedure check_precision;
+
     -- Compare each retired operation with the program stored in memory.
     procedure check_commit (
       -- One scalar event from the passive commit probe.
@@ -1409,6 +1493,9 @@ begin
       pc := unsigned(ITEM.pc(XLEN - 1 downto 0));
       assert not is_x(ITEM.pc) and pc(0) = '0'
         report "Invalid retirement address" severity failure;
+      if P1_CHECK = 1 then
+        check_precision(ITEM);
+      end if;
       if trap_pending then
         -- A second fault at the recovery address is also an architectural event.
         assert redirect_seen and pc = target_pc
@@ -1797,6 +1884,9 @@ begin
           assert not halt_acked report "Duplicate debug acknowledgement" severity failure;
           halt_acked := true;
         end if;
+        if P1_CHECK = 1 then
+          check_access;
+        end if;
         check_window(retirement, second_retirement);
         if queue(MEM_LATENCY).pending then
           dat_state := queue(MEM_LATENCY);
@@ -1829,10 +1919,22 @@ begin
     while not host_committed loop
       wait until rising_edge(clk);
       dmem_ack <= '0';
+      if P1_CHECK = 1 then
+        cycle_id := cycle_id + 1;
+      end if;
       check_window(retirement, second_retirement);
     end loop;
     -- Allow passive trace writers to finish this edge without another clock.
     wait for 0 ns;
+    if P1_CHECK = 1 then
+      assert increments = 80 and hits(PAIR_SHORT_CHECK) > 0 and hits(RAW_CHECK) >= 6
+        report "Missing paired writes or dependent chain in P1" severity failure;
+      assert hits(TAKEN_CHECK) = 1 and hits(JUMP_CHECK) = 1 and hits(TRAP_CHECK) = 1 and
+             hits(RETURN_CHECK) = 1 and trap_values = 1
+        report "Incomplete P1 recovery sequence" severity failure;
+      assert next_access = DRAINED and seen.stores = 3 report "Incomplete P1 memory sequence" severity failure;
+      report "P1 checked 80 producers, recovery, mtval and stores";
+    end if;
     assert retired > 0 report "No observed commit" severity failure;
     assert P12_NMI_AT = 0 or hits(NMI_CHECK) = 1 report "Missing NMI handler retirement" severity failure;
     assert P12_HALT_AT = 0 or hits(HALT_CHECK) = 1 report "Missing debug acknowledge or resume" severity failure;

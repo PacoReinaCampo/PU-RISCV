@@ -241,7 +241,7 @@ module pu_riscv_imem_ctrl_unit_testbench #(
   // Install the typed interface before UVM constructs the agent.
   initial begin : p_configure_test
     u_unit.unit_name    = "imem_ctrl";
-    u_unit.target_count = (XLEN == 32) ? 144 : 157;
+    u_unit.target_count = (XLEN == 32) ? 155 : 176;
     uvm_config_db#(virtual pu_riscv_imem_ctrl_unit_if)::set(null, "uvm_test_top.environment.agent", "unit_vif", u_unit);
     run_test("pu_riscv_imem_ctrl_unit_test");
   end

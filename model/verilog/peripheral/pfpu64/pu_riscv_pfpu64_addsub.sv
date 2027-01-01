@@ -44,6 +44,24 @@ package pu_riscv_pfpu64_addsub_pkg;
   import pu_riscv_pfpu32_muldiv_pkg::*;
   import pu_riscv_pfpu32_addsub_pkg::*;
 
+  // Keep the full significand product independent of alignment and cancellation.
+  function automatic logic [105:0] fp_product(
+  // Multiplicand with the normalized hidden bit in position 52.
+                                              input fp_parts_t x,
+                                              // Multiplier in the same fixed-point representation.
+                                              input fp_parts_t y);
+    // Keep all 106 product bits for alignment before the sole rounding step.
+    logic [105:0] product;
+    begin
+      // Shared 24-bit high limb covers H and S. D contributes three low limbs.
+      product    = {fp_product24(x.significand[52:29], y.significand[52:29]), 58'b0};
+      product    = product + ((x.significand[52:29] * y.significand[28:0]) << 29);
+      product    = product + ((x.significand[28:0] * y.significand[52:29]) << 29);
+      product    = product + x.significand[28:0] * y.significand[28:0];
+      fp_product = product;
+    end
+  endfunction
+
   //////////////////////////////////////////////////////////////////////////////
   // Functions
   //////////////////////////////////////////////////////////////////////////////
@@ -54,6 +72,7 @@ package pu_riscv_pfpu64_addsub_pkg;
     input fp_parts_t x,  // First multiplicand.
     input fp_parts_t y,  // Second multiplicand.
     input fp_parts_t z,  // Addend for fused or standalone addition.
+    input logic [105:0] product,  // Exact product before alignment.
     input logic use_product,  // Include the full-precision product.
     input logic use_addend,  // Align and include the addend.
     input logic negate_product,  // Invert the sign of the product.
@@ -66,24 +85,24 @@ package pu_riscv_pfpu64_addsub_pkg;
     // Variables
     ////////////////////////////////////////////////////////////////////////////
     // Retain the full product until after addition and cancellation.
-    logic   [105:0] product;
-    logic   [127:0] left;
-    logic   [127:0] right;
-    logic   [127:0] magnitude;
-    logic           left_negative;
-    logic           right_negative;
-    logic           negative;
-    logic           left_infinite;
-    logic           right_infinite;
-    logic           invalid_product;
-    logic           invalid;
-    logic           any_nan;
+
+    logic        [127:0] left;
+    logic        [127:0] right;
+    fp_pending_t         terms;
+    logic                left_negative;
+    logic                right_negative;
+    logic                negative;
+    logic                left_infinite;
+    logic                right_infinite;
+    logic                invalid_product;
+    logic                invalid;
+    logic                any_nan;
     // Use signed exponents when aligning operands of different magnitudes.
-    integer         left_exp;
-    integer         right_exp;
-    integer         exponent;
-    logic   [127:0] aligned;
-    logic           swap;
+    integer              left_exp;
+    integer              right_exp;
+    integer              exponent;
+    integer              distance;
+    logic                swap;
     begin
       //////////////////////////////////////////////////////////////////////////
       // Body
@@ -102,11 +121,6 @@ package pu_riscv_pfpu64_addsub_pkg;
         negative        = left_infinite ? left_negative : right_negative;
         fp_multiply_add = fp_exact({5'b0, fp_box(fp_infinity(fmt) | (negative ? sign_mask : 64'b0), fmt)});
       end else begin
-        // Shared 24-bit high limb covers H and S. D contributes three low limbs.
-        product  = {fp_product24(x.significand[52:29], y.significand[52:29]), 58'b0};
-        product  = product + ((x.significand[52:29] * y.significand[28:0]) << 29);
-        product  = product + ((x.significand[28:0] * y.significand[52:29]) << 29);
-        product  = product + x.significand[28:0] * y.significand[28:0];
         left     = use_product ? {2'b0, product, 20'b0} : {3'b0, x.significand, 72'b0};
         right    = use_addend ? {3'b0, z.significand, 72'b0} : '0;
         left_exp = 32'($signed(x.exponent));
@@ -120,25 +134,63 @@ package pu_riscv_pfpu64_addsub_pkg;
         if (right == 0) begin
           right_exp = left_exp;
         end
-        swap     = left_exp < right_exp;
-        exponent = swap ? right_exp : left_exp;
-        aligned  = fp_shift_jam(swap ? left : right, swap ? right_exp - left_exp : left_exp - right_exp);
-        if (swap) begin
-          left = aligned;
-        end else begin
-          right = aligned;
-        end
-        if (!use_addend || left_negative == right_negative) begin
-          magnitude = left + right;
-          negative  = left_negative;
-        end else if (left == right) begin
-          magnitude = '0;
-          negative  = mode == 2;
-        end else begin
-          magnitude = left > right ? left - right : right - left;
-          negative  = left > right ? left_negative : right_negative;
-        end
-        fp_multiply_add = fp_pending(magnitude, exponent - 124, negative);
+        swap                  = left_exp < right_exp;
+        exponent              = swap ? right_exp : left_exp;
+        distance              = swap ? right_exp - left_exp : left_exp - right_exp;
+        terms                 = fp_pending(left, exponent - 124, left_negative);
+        terms.addend          = right;
+        terms.shift_left_term = swap;
+        terms.distance_bits   = distance[6:0];
+        terms.far_shift       = distance >= 128;
+        terms.subtract        = use_addend && (left_negative != right_negative);
+        fp_multiply_add       = terms;
+      end
+    end
+  endfunction
+  // Shift only the smaller term. A shift beyond the accumulator retains sticky.
+  function automatic fp_pending_t fp_align_terms(
+  // The exponent comparison identifies the operand to shift.
+                                                 input fp_pending_t terms);
+    ////////////////////////////////////////////////////////////////////////////
+    // Variables
+    ////////////////////////////////////////////////////////////////////////////
+    // Preserve discarded bits through the least significant bit.
+    logic [127:0] aligned;
+    begin
+      //////////////////////////////////////////////////////////////////////////
+      // Body
+      //////////////////////////////////////////////////////////////////////////
+      aligned = fp_shift_jam(terms.shift_left_term ? terms.magnitude : terms.addend,
+                             {24'b0, terms.far_shift, terms.distance_bits});
+      fp_align_terms = terms;
+      if (terms.shift_left_term) begin
+        fp_align_terms.magnitude = aligned;
+      end else begin
+        fp_align_terms.addend = aligned;
+      end
+    end
+  endfunction
+
+  // Keep the 128-bit carry chain on its own cycle. Exact cancellation uses RDN.
+  function automatic fp_pending_t fp_sum_terms(
+    // Aligned magnitudes and rounding direction determine the sign of exact zero.
+    input fp_pending_t terms,  // Both terms now use the same binary exponent.
+    input logic [2:0] mode);
+    begin
+      //////////////////////////////////////////////////////////////////////////
+      // Body
+      //////////////////////////////////////////////////////////////////////////
+      fp_sum_terms = terms;
+      if (!terms.subtract) begin
+        fp_sum_terms.magnitude = terms.magnitude + terms.addend;
+      end else if (terms.magnitude == terms.addend) begin
+        fp_sum_terms.magnitude = '0;
+        fp_sum_terms.negative  = mode == 2;
+      end else if (terms.magnitude > terms.addend) begin
+        fp_sum_terms.magnitude = terms.magnitude - terms.addend;
+      end else begin
+        fp_sum_terms.magnitude = terms.addend - terms.magnitude;
+        fp_sum_terms.negative  = !terms.negative;
       end
     end
   endfunction

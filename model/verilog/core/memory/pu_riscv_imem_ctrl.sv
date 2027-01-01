@@ -134,20 +134,66 @@ module pu_riscv_imem_ctrl #(
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
+  // Keep the permission result aligned with its physical request.
+  // Reserve the permission result until its own bus grant. Retain the
+  // virtual PC separately from the next translated request.
+  logic              piped_fetch;
+  logic              hold_access;
+  logic              repeat_check;
+  logic              pending_page;
+  logic              pending_error;
+  logic              ordered_error;
+  logic              denied_fetch;
+  logic              drain_fault;
+  logic              address_empty;
+  logic              push_address;
+  logic [  XLEN-1:0] granted_pc;
+  logic [  XLEN-1:0] access_pc;
+  logic [  XLEN-1:0] fault_pc;
+  logic [  XLEN-1:0] checked_pc;
+  logic              check_preq;
+  logic [PLEN - 1:0] check_padr;
+  logic [       2:0] check_psize;
+  logic              check_plock;
+  logic [       2:0] check_pprot;
+  logic              check_misaligned;
+  logic              check_pma_exception;
+  logic              check_pmp_exception;
+  logic              check_is_cache_access;
+  logic              check_is_tcm_access;
+  logic              check_is_ext_access;
+  logic              check_pma_misaligned;
+  logic              probe_request;
+  logic [PLEN - 1:0] probe_address;
+  logic [       2:0] probe_size;
+  logic              probe_lock;
+  logic              check_instruction;
+  logic [       1:0] check_mode;
+  logic              probe_walk;
+  logic              checking_walk;
+  logic              walk_denied;
+
+  // Keep the accepted PC and its request together across the cache timing boundary.
+  wire               queued_req;
+  wire  [  XLEN-1:0] queued_pc;
+  // A redirect cancels the buffered request at the RV32 cache boundary.
+  logic              raw_req;
   // The walker retains the virtual address and all write attributes during a miss.
-  wire              raw_req;
-  wire [2*XLEN+4:0] raw_data;
-  wire [2*XLEN+4:0] translated_data;
-  wire [  PLEN-1:0] translated_address;
-  wire              translation_fault;
-  wire              walk_access_error;
-  wire              walk_request;
-  wire              walk_pmp_error;
-  wire              walk_pma_error;
-  wire [  PLEN-1:0] walk_pointer;
-  wire [       2:0] walk_size;
-  wire [       1:0] access_mode;
-  wire [  XLEN-1:0] raw_pc;
+  wire  [2*XLEN+4:0] raw_data;
+  wire  [2*XLEN+4:0] translated_data;
+  wire  [  PLEN-1:0] translated_address;
+  wire               translation_fault;
+  wire               walk_access_error;
+  wire               walk_request;
+  // Hold the PTE permission failures until the walker leaves the issue phase.
+  logic              walk_pmp_error;
+  logic              walk_pma_error;
+  // The walker supplies the physical PTE address and supervisor transfer size.
+  wire  [  PLEN-1:0] walk_pointer;
+  wire  [       2:0] walk_size;
+  wire  [       1:0] access_mode;
+  // Keep the virtual PC aligned with the request accepted by the walker.
+  logic [  XLEN-1:0] raw_pc;
 
   // Buffered memory request signals
   // Virtual memory access signals
@@ -163,6 +209,8 @@ module pu_riscv_imem_ctrl #(
   logic nxt_pc_queue_req;
   logic nxt_pc_queue_empty;
   logic nxt_pc_queue_full;
+  // Issue a word only when both FIFOs and the data cache can advance.
+  wire  queue_ready;
 
   // Misalignment check
   logic misaligned;
@@ -285,6 +333,11 @@ module pu_riscv_imem_ctrl #(
   //////////////////////////////////////////////////////////////////////////////
   // Instances
   //////////////////////////////////////////////////////////////////////////////
+  // Launch the synchronous tag lookup one cycle before its physical permission.
+  // RV64 checks PTE reads in the same protection stage as instruction reads.
+  wire            cache_launch = XLEN == 64 ? check_preq && !checking_walk : buf_req;
+  wire [XLEN-1:0] cache_pc = XLEN == 64 ? buf_adr_dly : buf_adr;
+
   // Hookup Access Buffer
   pu_riscv_membuf #(
     .DEPTH(2),
@@ -296,25 +349,101 @@ module pu_riscv_imem_ctrl #(
     .clr_i(flush_i),
     .ena_i(1'b1),
 
-    .req_i(~stall_nxt_pc_o),
+    .req_i(queue_ready),
     .d_i  (nxt_pc_i),
 
-    .req_o(raw_req),
-    .q_o  (raw_pc),
+    .req_o(queued_req),
+    .q_o  (queued_pc),
     .ack_i(buf_ack),
 
     .empty_o(),
     .full_o (nxt_pc_queue_full)
   );
 
-  // stall nxt_pc when queues full, or when DCACHE is flushing
-  assign stall_nxt_pc_o = nxt_pc_queue_full | parcel_queue_full | ~dcflush_rdy_i;
+  // Only cached RV32 fetches register the buffered PC before the page walker.
+  // RV64 instead registers the permission result after PMP, alongside the cache tag read.
+  generate
+    // A redirect cancels an accepted address before the walker can consume it.
+    if (XLEN != 64 && ICACHE_SIZE > 0) begin : gen_cached_request
+      // Register only requests presented by the memory buffer.
+      always @(posedge clk_i or negedge rst_ni) begin : p_cache_request
+        if (!rst_ni) begin
+          raw_req <= 1'b0;
+          raw_pc  <= '0;
+        end else begin
+          raw_req <= queued_req && !flush_i;
+          raw_pc  <= queued_pc;
+        end
+      end
+    end else if (XLEN == 64 && ICACHE_SIZE > 0) begin : gen_walk_replay  // Retry a successor after a walk fault.
+      // The buffer can release the next PC on the same edge that the walker
+      // reports a fault. Present that PC once the walker is idle again.
+      logic            replay_valid;
+      logic [XLEN-1:0] replay_pc;
+      // Translation and PTE access failures both release the pending address.
+      wire             walk_fault = translation_fault || walk_access_error;
 
-  assign page_fault = translation_fault;
-  assign buf_ack    = parcel_queue_d_error | page_fault | ext_access_ack | cache_ack | tcm_ack;
-  assign buf_size   = WORD;
-  assign buf_lock   = 1'b0;
-  assign buf_prot   = PROT_INSTRUCTION | ((access_mode == PRV_U) ? PROT_USER : PROT_PRIVILEGED);
+      // Keep the accepted PC for one cycle unless a redirect invalidates it.
+      always @(posedge clk_i or negedge rst_ni) begin : p_save_successor
+        if (!rst_ni) begin
+          replay_valid <= 1'b0;
+          replay_pc    <= '0;
+        end else begin
+          replay_valid <= queued_req && walk_fault && !flush_i;
+          replay_pc    <= queued_pc;
+        end
+      end
+      assign raw_req = !flush_i && (replay_valid || (queued_req && !walk_fault));
+      assign raw_pc  = replay_valid ? replay_pc : queued_pc;
+    end else begin : gen_direct_request  // Uncached fetches use the original bypass.
+      assign raw_req = queued_req;
+      assign raw_pc  = queued_pc;
+    end
+  endgenerate
+
+  // stall nxt_pc when queues full, or when DCACHE is flushing
+  assign queue_ready    = ~nxt_pc_queue_full & ~parcel_queue_full & dcflush_rdy_i;
+  // Scalar IF advances by one word even when the response port is wider.
+  assign stall_nxt_pc_o = !queue_ready;
+
+  // Return the address credit at the permission boundary. Bus stalls
+  // freeze both pipeline words without repeating an accepted transfer.
+  assign piped_fetch = ICACHE_SIZE == 0;
+  assign denied_fetch = pma_exception || pmp_exception || pma_misaligned;
+  assign hold_access = piped_fetch && preq && (denied_fetch ? !address_empty : !ext_access_ack);
+  assign repeat_check = hold_access && check_preq && !checking_walk;
+  assign checked_pc = repeat_check ? buf_adr_dly : buf_adr;
+  assign push_address = piped_fetch ? ext_access_ack : ext_access_req && !pmp_exception;
+  assign granted_pc = (XLEN == 64 || piped_fetch) ? access_pc : buf_adr_dly;
+  assign drain_fault = !piped_fetch || (address_empty && !preq);
+  assign page_fault = (translation_fault || pending_page) && drain_fault;
+  assign ordered_error = (walk_access_error || pending_error) && drain_fault;
+  assign buf_ack = piped_fetch ? (check_preq && !checking_walk && !hold_access) || page_fault || ordered_error :
+    parcel_queue_d_error | page_fault | ext_access_ack | cache_ack | tcm_ack;
+
+  // A walk failure must never displace a returning instruction parcel.
+  always @(posedge clk_i or negedge rst_ni) begin : p_order_fault
+    if (!rst_ni) begin
+      pending_page  <= 1'b0;
+      pending_error <= 1'b0;
+    end else if (flush_i || drain_fault) begin
+      pending_page  <= 1'b0;
+      pending_error <= 1'b0;
+    end else begin
+      pending_page  <= pending_page || translation_fault;
+      pending_error <= pending_error || walk_access_error;
+    end
+  end
+
+  // Keep the address of a delayed fault independent of the queue head.
+  always @(posedge clk_i) begin : p_fault_address
+    if (translation_fault || walk_access_error) begin
+      fault_pc <= buf_adr;
+    end
+  end
+  assign buf_size = WORD;
+  assign buf_lock = 1'b0;
+  assign buf_prot = PROT_INSTRUCTION | ((access_mode == PRV_U) ? PROT_USER : PROT_PRIVILEGED);
 
   assign raw_data    = {raw_pc, WORD, 2'b00, {XLEN{1'b0}}};
   assign buf_adr     = translated_data[2*XLEN+4:XLEN+5];
@@ -339,7 +468,7 @@ module pu_riscv_imem_ctrl #(
     .address_o     (translated_address),
     .fault_o       (translation_fault),
     .access_error_o(walk_access_error),
-    .denied_i      (walk_pma_error | walk_pmp_error),
+    .denied_i      (walk_denied),
     .read_o        (walk_request),
     .pointer_o     (walk_pointer),
     .grant_i       (biu_stb_ack[2]),
@@ -351,64 +480,33 @@ module pu_riscv_imem_ctrl #(
   // Page table entries are naturally aligned, single-beat supervisor reads.
   assign walk_size   = XLEN == 32 ? WORD : DWORD;
   assign biu_size[2] = walk_size;
-  assign biu_stb[2]  = walk_request && !walk_pma_error && !walk_pmp_error;
   assign biu_adri[2] = walk_pointer;
-
-  // Implicit page-table reads obey supervisor physical memory protection.
-  pu_riscv_pmpchk #(
-    .XLEN   (XLEN),
-    .PLEN   (PLEN),
-    .PMP_CNT(PMP_CNT)
-  ) u_walk_pmp (
-    .st_pmpcfg_i  (st_pmpcfg_i),
-    .st_pmpaddr_i (st_pmpaddr_i),
-    .st_prv_i     (pu_riscv_verilog_pkg::PRV_S),
-    .instruction_i(1'b0),
-    .req_i        (walk_request),
-    .adr_i        (walk_pointer),
-    .size_i       (walk_size),
-    .we_i         (1'b0),
-    .exception_o  (walk_pmp_error)
-  );
-  // Check physical access attributes for the page table read.
-  pu_riscv_pmachk #(
-    .XLEN   (XLEN),
-    .PLEN   (PLEN),
-    .PMA_CNT(PMA_CNT)
-  ) u_walk_pma (
-    .pma_cfg_i        (pma_cfg_i),
-    .pma_adr_i        (pma_adr_i),
-    .misaligned_i     (1'b0),
-    .instruction_i    (1'b0),
-    .req_i            (walk_request),
-    .adr_i            (walk_pointer),
-    .size_i           (walk_size),
-    .lock_i           (1'b0),
-    .we_i             (1'b0),
-    .exception_o      (walk_pma_error),
-    .pma_o            (),
-    .misaligned_o     (),
-    .is_cache_access_o(),
-    .is_ext_access_o  (),
-    .is_tcm_access_o  ()
-  );
+  assign walk_denied = walk_pma_error || walk_pmp_error;
   assign biu_type[2] = SINGLE;
   assign biu_lock[2] = 1'b0;
   assign biu_we[2]   = 1'b0;
   assign biu_prot[2] = PROT_DATA | PROT_PRIVILEGED;
   assign biu_d[2]    = '0;
 
-  // Hookup misalignment check
+  // The registered permission path shares the MMU input with supervisor PTE reads.
+  assign probe_request     = buf_req || probe_walk || repeat_check;
+  assign probe_address     = repeat_check ? check_padr : probe_walk ? walk_pointer : translated_address;
+  assign probe_size        = probe_walk ? walk_size : buf_size;
+  assign probe_lock        = !probe_walk && buf_lock;
+  assign check_mode        = checking_walk ? pu_riscv_verilog_pkg::PRV_S : access_mode;
+  assign check_instruction = !checking_walk;
+
+  // Check alignment on the original virtual address before any PTE probe.
   pu_riscv_memmisaligned #(
     .XLEN   (XLEN),
     .HAS_RVC(HAS_RVC)
   ) u_misaligned (
     .clk_i        (clk_i),
-    .instruction_i(1'b1),       // instruction access
-    .req_i        (buf_req),
-    .adr_i        (buf_adr),
+    .instruction_i(1'b1),                     // instruction access
+    .req_i        (buf_req || repeat_check),
+    .adr_i        (checked_pc),
     .size_i       (buf_size),
-    .misaligned_o (misaligned)
+    .misaligned_o (check_misaligned)
   );
 
   // Register the translated physical request.
@@ -421,19 +519,19 @@ module pu_riscv_imem_ctrl #(
     .clk_i (clk_i),
     .clr_i (flush_i),
 
-    .vreq_i (buf_req),
-    .vadr_i (translated_address),
-    .vsize_i(buf_size),
-    .vlock_i(buf_lock),
+    .vreq_i (probe_request),
+    .vadr_i (probe_address),
+    .vsize_i(probe_size),
+    .vlock_i(probe_lock),
     .vprot_i(buf_prot),
-    .vwe_i  (1'b0),                // instructions only read
-    .vd_i   ({XLEN{1'b0}}),        // no write data
+    .vwe_i  (1'b0),           // instructions only read
+    .vd_i   ({XLEN{1'b0}}),   // no write data
 
-    .preq_o (preq),
-    .padr_o (padr),
-    .psize_o(psize),
-    .plock_o(plock),
-    .pprot_o(pprot),
+    .preq_o (check_preq),
+    .padr_o (check_padr),
+    .psize_o(check_psize),
+    .plock_o(check_plock),
+    .pprot_o(check_pprot),
     .pwe_o  (),
     .pd_o   (),
     .pq_i   ({XLEN{1'b0}}),
@@ -442,7 +540,7 @@ module pu_riscv_imem_ctrl #(
     .page_fault_o()
   );
 
-  // Hookup Physical Memory Atrributes Unit
+  // Select the physical memory region and its access attributes.
   pu_riscv_pmachk #(
     .XLEN   (XLEN),
     .PLEN   (PLEN),
@@ -453,26 +551,26 @@ module pu_riscv_imem_ctrl #(
     .pma_adr_i(pma_adr_i),
 
     // misaligned
-    .misaligned_i(misaligned),
+    .misaligned_i(check_misaligned),
 
     // Memory Access
-    .instruction_i(1'b1),   // Instruction access
-    .req_i        (preq),
-    .adr_i        (padr),
-    .size_i       (psize),
-    .lock_i       (plock),
+    .instruction_i(check_instruction),  // Implicit PTE reads use data permissions.
+    .req_i        (check_preq),
+    .adr_i        (check_padr),
+    .size_i       (check_psize),
+    .lock_i       (check_plock),
     .we_i         (1'b0),
 
     // Output
     .pma_o            (),
-    .exception_o      (pma_exception),
-    .misaligned_o     (pma_misaligned),
-    .is_cache_access_o(is_cache_access),
-    .is_ext_access_o  (is_ext_access),
-    .is_tcm_access_o  (is_tcm_access)
+    .exception_o      (check_pma_exception),
+    .misaligned_o     (check_pma_misaligned),
+    .is_cache_access_o(check_is_cache_access),
+    .is_ext_access_o  (check_is_ext_access),
+    .is_tcm_access_o  (check_is_tcm_access)
   );
 
-  // Hookup Physical Memory Protection Unit
+  // Check execute and data permissions at the effective privilege.
   pu_riscv_pmpchk #(
     .XLEN   (XLEN),
     .PLEN   (PLEN),
@@ -480,16 +578,147 @@ module pu_riscv_imem_ctrl #(
   ) u_pmpchk (
     .st_pmpcfg_i (st_pmpcfg_i),
     .st_pmpaddr_i(st_pmpaddr_i),
-    .st_prv_i    (access_mode),
+    .st_prv_i    (check_mode),
 
-    .instruction_i(1'b1),   // Instruction access
-    .req_i        (preq),   // Memory access request
-    .adr_i        (padr),   // Physical Memory address (i.e. after translation)
-    .size_i       (psize),  // Transfer size
-    .we_i         (1'b0),   // Read/Write enable
+    .instruction_i(check_instruction),  // Implicit PTE reads use data permissions.
+    .req_i        (check_preq),         // Memory access request
+    .adr_i        (check_padr),         // Physical Memory address (i.e. after translation)
+    .size_i       (check_psize),        // Transfer size
+    .we_i         (1'b0),               // Read/Write enable
 
-    .exception_o(pmp_exception)
+    .exception_o(check_pmp_exception)
   );
+
+  generate
+    // Register the PMP decision for RV64 and uncached RV32 requests.
+    if (XLEN == 64 || ICACHE_SIZE == 0) begin : gen_registered_access
+      // Retain a single permission decision until the BIU accepts the PTE read.
+      logic walk_ready;
+      assign probe_walk = walk_request && !checking_walk && !walk_ready && !buf_req && !hold_access;
+      assign biu_stb[2] = walk_request && walk_ready && !walk_denied;
+
+      // A killed walk cannot authorize a later request, even with a stalled bus.
+      always @(posedge clk_i or negedge rst_ni) begin : p_walk_permission
+        if (!rst_ni) begin
+          checking_walk  <= 1'b0;
+          walk_ready     <= 1'b0;
+          walk_pma_error <= 1'b0;
+          walk_pmp_error <= 1'b0;
+        end else if (!walk_request || biu_stb_ack[2]) begin
+          checking_walk  <= 1'b0;
+          walk_ready     <= 1'b0;
+          walk_pma_error <= 1'b0;
+          walk_pmp_error <= 1'b0;
+        end else begin
+          checking_walk <= probe_walk;
+          if (checking_walk && check_preq) begin
+            walk_ready     <= 1'b1;
+            walk_pma_error <= check_pma_exception;
+            walk_pmp_error <= check_pmp_exception;
+          end
+        end
+      end
+
+      // Data and controls cross the permission boundary on the same edge.
+      always @(posedge clk_i) begin : p_access_payload
+        if (!hold_access) begin
+          access_pc <= buf_adr_dly;
+          padr      <= check_padr;
+          psize     <= check_psize;
+          plock     <= check_plock;
+          pprot     <= check_pprot;
+        end
+      end
+
+      // Suppress a flushed transfer and never deliver a PTE as a CPU response.
+      always @(posedge clk_i or negedge rst_ni) begin : p_access_valid
+        if (!rst_ni) begin
+          preq            <= 1'b0;
+          misaligned      <= 1'b0;
+          pma_exception   <= 1'b0;
+          pmp_exception   <= 1'b0;
+          is_cache_access <= 1'b0;
+          is_tcm_access   <= 1'b0;
+          is_ext_access   <= 1'b0;
+          pma_misaligned  <= 1'b0;
+        end else if (flush_i || (!hold_access && (checking_walk || !check_preq))) begin
+          preq            <= 1'b0;
+          misaligned      <= 1'b0;
+          pma_exception   <= 1'b0;
+          pmp_exception   <= 1'b0;
+          is_cache_access <= 1'b0;
+          is_tcm_access   <= 1'b0;
+          is_ext_access   <= 1'b0;
+          pma_misaligned  <= 1'b0;
+        end else if (!hold_access) begin
+          preq            <= check_preq;
+          misaligned      <= check_misaligned;
+          pma_exception   <= check_pma_exception;
+          pmp_exception   <= check_pmp_exception;
+          is_cache_access <= check_is_cache_access;
+          is_tcm_access   <= check_is_tcm_access;
+          is_ext_access   <= check_is_ext_access;
+          pma_misaligned  <= check_pma_misaligned;
+        end
+      end
+    end else begin : gen_direct_access  // Check cached RV32 fetches directly.
+      assign probe_walk      = 1'b0;
+      assign checking_walk   = 1'b0;
+      assign biu_stb[2]      = walk_request && !walk_denied;
+      assign preq            = check_preq;
+      assign padr            = check_padr;
+      assign psize           = check_psize;
+      assign plock           = check_plock;
+      assign pprot           = check_pprot;
+      assign misaligned      = check_misaligned;
+      assign pma_exception   = check_pma_exception;
+      assign pmp_exception   = check_pmp_exception;
+      assign is_cache_access = check_is_cache_access;
+      assign is_tcm_access   = check_is_tcm_access;
+      assign is_ext_access   = check_is_ext_access;
+      assign pma_misaligned  = check_pma_misaligned;
+
+      // Independent supervisor read checks for the direct path.
+      pu_riscv_pmpchk #(
+        .XLEN   (XLEN),
+        .PLEN   (PLEN),
+        .PMP_CNT(PMP_CNT)
+      ) u_walk_pmp (
+        .st_pmpcfg_i  (st_pmpcfg_i),
+        .st_pmpaddr_i (st_pmpaddr_i),
+        .st_prv_i     (pu_riscv_verilog_pkg::PRV_S),
+        .instruction_i(1'b0),
+        .req_i        (walk_request),
+        .adr_i        (walk_pointer),
+        .size_i       (walk_size),
+        .we_i         (1'b0),
+        .exception_o  (walk_pmp_error)
+      );
+      // Check physical access attributes for the page table read.
+      pu_riscv_pmachk #(
+        .XLEN   (XLEN),
+        .PLEN   (PLEN),
+        .PMA_CNT(PMA_CNT)
+      ) u_walk_pma (
+        .pma_cfg_i        (pma_cfg_i),
+        .pma_adr_i        (pma_adr_i),
+        .misaligned_i     (1'b0),
+        .instruction_i    (1'b0),
+        .req_i            (walk_request),
+        .adr_i            (walk_pointer),
+        .size_i           (walk_size),
+        .lock_i           (1'b0),
+        .we_i             (1'b0),
+        .exception_o      (walk_pma_error),
+        .pma_o            (),
+        .misaligned_o     (),
+        .is_cache_access_o(),
+        .is_ext_access_o  (),
+        .is_tcm_access_o  ()
+      );
+    end
+  endgenerate
+
 
   //////////////////////////////////////////////////////////////////////////////
   // Generate
@@ -518,9 +747,9 @@ module pu_riscv_imem_ctrl #(
         .clr_i (flush_i),
 
         // from MMU/PMA
-        .mem_vreq_i(buf_req),
+        .mem_vreq_i(cache_launch),
         .mem_preq_i(is_cache_access & ~pmp_exception),
-        .mem_vadr_i(buf_adr),
+        .mem_vadr_i(cache_pc),
         .mem_padr_i(padr),
         .mem_size_i(buf_size),
         .mem_lock_i(buf_lock),
@@ -631,26 +860,25 @@ module pu_riscv_imem_ctrl #(
       .clr_i(flush_i),
       .ena_i(1'b1),
 
-      .we_i(ext_access_req & ~pmp_exception),
-      .d_i (buf_adr_dly),
+      .we_i(push_address),
+      .d_i (granted_pc),
 
-      .re_i(ext_ack),
+      .re_i(ext_ack || ext_err),
       .q_o (ext_vadr),
 
       .almost_empty_o(),
       .almost_full_o (),
-      .empty_o       (),
-      .full_o        ()   // stall access requests when full (AXI bus ...)
+      .empty_o       (address_empty),
+      .full_o        ()                // stall access requests when full (AXI bus ...)
     );
   endgenerate
 
-  // Hookup BIU mux
-  // Arbitrate cache and uncached requests onto a single physical bus.
+  // Arbitrate the cache, uncached and PTE channels on the same BIU.
   pu_riscv_mux #(
     .XLEN (XLEN),
     .PLEN (PLEN),
     .PORTS(MUX_PORTS)
-  ) u_pu_riscv_mux (
+  ) u_pu_riscv_mux (  // Return each response to the port that issued the request.
     .rst_ni(rst_ni),
     .clk_i (clk_i),
 
@@ -686,7 +914,8 @@ module pu_riscv_imem_ctrl #(
   );
 
   // Results back to CPU
-  assign parcel_valid = {2{ext_ack | cache_ack | tcm_ack | page_fault | parcel_queue_d_error}};
+  assign
+    parcel_valid = {2{ext_ack | cache_ack | tcm_ack | page_fault | parcel_queue_d_error | parcel_queue_d_misaligned}};
 
   // Instruction Queue
   always @(posedge clk_i) begin : p_delay_fetch_address
@@ -695,7 +924,8 @@ module pu_riscv_imem_ctrl #(
     end
   end
 
-  assign parcel_queue_d_pc = (page_fault || walk_access_error) ? buf_adr : ext_ack ? ext_vadr : buf_adr_dly;
+  assign parcel_queue_d_pc = (page_fault || ordered_error) ?
+    ((pending_page || pending_error) ? fault_pc : buf_adr) : (ext_ack || ext_err) ? ext_vadr : granted_pc;
 
   // Select the returning instruction parcel for the fetch queue.
   always @(*) begin : p_select_parcel
@@ -714,16 +944,18 @@ module pu_riscv_imem_ctrl #(
     endcase
   end
 
-  assign parcel_queue_d_valid      = parcel_valid;
-  assign parcel_queue_d_misaligned = pma_misaligned;
+  assign parcel_queue_d_valid = parcel_valid;
+  assign parcel_queue_d_misaligned = pma_misaligned && !hold_access;
   assign parcel_queue_d_page_fault = page_fault;
-  assign parcel_queue_d_error      = ext_err | cache_err | pma_exception | pmp_exception | walk_access_error;
+  assign
+    parcel_queue_d_error = ext_err || cache_err || ((pma_exception || pmp_exception) && !hold_access) || ordered_error;
 
   // Instruction queue
   // Add some extra words for inflight instructions
   pu_riscv_ram_queue #(
-    .DEPTH                 (8),
+    .DEPTH                 (ICACHE_SIZE == 0 ? 10 : 8),
     .DBITS                 (XLEN + PARCEL_SIZE + PARCEL_SIZE / 16 + 3),
+    // Reserve room for two additional in-flight words on the pipelined path.
     .ALMOST_FULL_THRESHOLD (4),
     .ALMOST_EMPTY_THRESHOLD(0)
   ) u_parcel_queue (

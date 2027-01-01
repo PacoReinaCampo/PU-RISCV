@@ -132,7 +132,11 @@ architecture rtl of pu_riscv_dcache_core is
 
   -- Index payload and replacement state separately from valid bits.
 
-  type lines_t is array (0 to DCACHE_WAYS * SETS * WORDS - 1) of word_t;
+  type way_data_t is array (0 to DCACHE_WAYS - 1) of word_t;
+
+  -- Each lane has one write port and an asynchronous read.
+
+  type lane_memory_t is array (0 to SETS * WORDS - 1) of std_logic_vector(7 downto 0);
 
   -- A refill becomes visible only after its final beat.
 
@@ -150,10 +154,16 @@ architecture rtl of pu_riscv_dcache_core is
   -- Signals
   ------------------------------------------------------------------------------
   -- Physically indexed set-associative cache and round-robin replacement.
-  signal tags   : tags_t;
-  signal valid  : valid_t;
-  signal lines  : lines_t;
-  signal victim : replacement_t;
+  signal tags     : tags_t;
+  signal valid    : valid_t;
+  signal way_data : way_data_t;
+
+  -- The set index is independent of the hit way.
+  signal read_index  : natural range 0 to SETS * WORDS - 1;
+  signal write_index : natural range 0 to SETS * WORDS - 1;
+  signal write_en    : std_logic_vector(XLEN / 8 - 1 downto 0);
+  signal write_data  : word_t;
+  signal victim      : replacement_t;
 
   -- Capture payload one cycle before PMA qualifies the address.
   signal saved_size      : std_logic_vector(2 downto 0);
@@ -196,6 +206,63 @@ begin
   critical   <= transfer_address(PLEN - 1 downto LANE_BITS) = biu_adro_i(PLEN - 1 downto LANE_BITS);
   read_hit   <= lookup and saved_we = '0' and hit_way >= 0;
 
+  -- Check a hit in parallel with all data ways. Invalid data needs no reset.
+  read_index <= set_index * WORDS + word_index;
+  write_data <= transfer_data when transfer_write = '1' else biu_q_i;
+
+  -- Multiplex refills and stores ahead of a single write port per lane.
+  p_lane_control : process (all)
+    -- Byte offsets and lengths select the acknowledged write-through lanes.
+    variable lane_start : natural range 0 to XLEN / 8 - 1;
+    variable lane_count : natural range 1 to 8;
+  begin
+    write_index <= 0;
+    write_en    <= (others => '0');
+    if rst_ni = '1' and state = STATE_RECEIVE and biu_ack_i = '1' and biu_err_i = '0' and transfer_way >= 0 then
+      if transfer_write = '1' then
+        write_index <= transfer_set * WORDS + to_integer(unsigned(transfer_address(LINE_BITS - 1 downto LANE_BITS)));
+        lane_start  := to_integer(unsigned(transfer_address(LANE_BITS - 1 downto 0)));
+        case transfer_size is
+          when BYTE => lane_count := 1;
+          when HWORD => lane_count := 2;
+          when WORD => lane_count := 4;
+          when others => lane_count := 8;
+        end case;
+        for lane in 0 to XLEN / 8 - 1 loop
+          if lane >= lane_start and lane < lane_start + lane_count then
+            write_en(lane) <= '1';
+          end if;
+        end loop;
+      else
+        write_index <= transfer_set * WORDS + to_integer(unsigned(biu_adro_i(LINE_BITS - 1 downto LANE_BITS)));
+        write_en    <= (others => '1');
+      end if;
+    end if;
+  end process p_lane_control;
+
+  -- Avoid selecting the memory address through the tag comparison.
+  gen_data_way : for bank in 0 to DCACHE_WAYS - 1 generate
+    -- Byte enables preserve untouched bytes on partial stores.
+    gen_data_lane : for lane in 0 to XLEN / 8 - 1 generate
+      -- A distributed data array retains the original hit latency.
+      signal bytes : lane_memory_t;
+
+    begin
+      -- Bus errors and stores that missed the cache leave the array unchanged.
+      p_write_lane : process (clk_i)
+      begin
+        if rising_edge(clk_i) then
+          if transfer_way = bank and write_en(lane) = '1' then
+            bytes(write_index) <= write_data(lane * 8 + 7 downto lane * 8);
+          end if;
+        end if;
+      end process p_write_lane;
+
+      way_data(bank)(lane * 8 + 7 downto lane * 8) <= bytes(read_index);
+    end generate gen_data_lane;
+
+  end generate gen_data_way;
+
   -- Match the complete physical tag. A partially received line is never valid.
   p_lookup : process (all)
   begin
@@ -216,7 +283,7 @@ begin
   biu_prot_o <= transfer_prot or PROT_CACHEABLE;
   biu_we_o   <= transfer_write;
   biu_d_o    <= transfer_data when transfer_write = '1' else first_beat;
-  mem_q_o    <= lines((hit_way * SETS + set_index) * WORDS + word_index) when read_hit and hit_way >= 0 else biu_q_i;
+  mem_q_o    <= way_data(hit_way) when read_hit and hit_way >= 0 else biu_q_i;
   mem_ack_o  <= '1' when read_hit or (state = STATE_RECEIVE and biu_ack_i = '1' and biu_err_i = '0' and (transfer_write = '1' or critical)) else '0';
   mem_err_o  <= biu_err_i when state /= STATE_IDLE else '0';
   flushrdy_o <= not (flush_i or flush_pending);
@@ -224,13 +291,6 @@ begin
   -- Write through to memory, updating hit bytes only after a successful store.
   -- This keeps page tables and self-modifying code visible to other ports.
   p_cache : process (clk_i, rst_ni)
-    ----------------------------------------------------------------------------
-    -- Variables
-    ----------------------------------------------------------------------------
-    -- Use the beat position and the write size to select valid byte lanes.
-    variable beat       : natural range 0 to WORDS - 1;
-    variable lane_start : natural range 0 to XLEN / 8 - 1;
-    variable lane_count : natural range 1 to 8;
   begin
     if rst_ni = '0' then
       state          <= STATE_IDLE;
@@ -294,30 +354,8 @@ begin
             state <= STATE_IDLE;
           elsif biu_ack_i = '1' then
             if transfer_write = '1' then
-              if transfer_way >= 0 then
-                beat       := to_integer(unsigned(transfer_address(LINE_BITS - 1 downto LANE_BITS)));
-                lane_start := to_integer(unsigned(transfer_address(LANE_BITS - 1 downto 0)));
-                -- Wider stores cover all remaining lanes in the current word.
-                case transfer_size is
-                  when BYTE =>
-                    lane_count := 1;
-                  when HWORD =>
-                    lane_count := 2;
-                  when WORD =>
-                    lane_count := 4;
-                  when others =>
-                    lane_count := 8;
-                end case;
-                for lane in 0 to XLEN / 8 - 1 loop
-                  if lane >= lane_start and lane < lane_start + lane_count then
-                    lines((transfer_way * SETS + transfer_set) * WORDS + beat)(lane * 8 + 7 downto lane * 8) <= transfer_data(lane * 8 + 7 downto lane * 8);
-                  end if;
-                end loop;
-              end if;
               state <= STATE_IDLE;
             else
-              beat                                                       := to_integer(unsigned(biu_adro_i(LINE_BITS - 1 downto LANE_BITS)));
-              lines((transfer_way * SETS + transfer_set) * WORDS + beat) <= biu_q_i;
               if beat_count = 0 then
                 first_beat <= biu_q_i;
               end if;

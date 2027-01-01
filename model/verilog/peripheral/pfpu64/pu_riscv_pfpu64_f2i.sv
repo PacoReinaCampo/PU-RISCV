@@ -47,32 +47,51 @@ package pu_riscv_pfpu64_f2i_pkg;
   //////////////////////////////////////////////////////////////////////////////
   // Functions
   //////////////////////////////////////////////////////////////////////////////
-  // Saturate invalid integer conversions. Invalid supersedes the inexact flag.
-  function automatic [68:0] fp_to_int(
-  // The conversion kind selects signedness and integer width.
-                                      input fp_parts_t operand,  // Decoded floating-point operand.
-                                      input logic [1:0] kind,  // Signedness and width of the integer result.
-                                      input logic [2:0] mode);
+  // Bit one is guard and bit zero accumulates all discarded bits.
+  function automatic [66:0] fp_integer_align(
+    input fp_parts_t operand  // Unpacked source operand.
+      );
     ////////////////////////////////////////////////////////////////////////////
     // Variables
     ////////////////////////////////////////////////////////////////////////////
-    // Track overflow separately from the final integer bit pattern.
-    logic   [127:0] aligned;
-    logic   [ 64:0] rounded;
-    logic   [ 64:0] maximum;
-    logic   [ 63:0] result_bits;
-    logic           invalid;
-    logic           negative;
-    integer         shift_count;
+    // The shift folds all discarded bits into the low bit.
+    logic [127:0] scaled;
     begin
       //////////////////////////////////////////////////////////////////////////
       // Body
       //////////////////////////////////////////////////////////////////////////
-      negative    = operand.sign_bit && !operand.nan;
-      shift_count = 50 - 32'($signed(operand.exponent));
-      aligned     = {75'b0, operand.significand};
-      aligned     = shift_count < 0 ? (aligned << (-shift_count)) : fp_shift_jam(aligned, shift_count);
-      rounded     = aligned[66:2] + {64'b0, fp_increment(mode, negative, aligned[2], aligned[1], aligned[0])};
+      scaled           = fp_shift_jam({3'b000, operand.significand, 72'b0}, 122 - 32'($signed(operand.exponent)));
+      fp_integer_align = scaled[66:0];
+    end
+  endfunction
+
+  // Keep the carry above bit 63 to detect unsigned overflow after rounding.
+  function automatic [64:0] fp_integer_round(input logic [66:0] aligned,  // Significand including guard and sticky.
+                                             input logic negative,  // Sign of the operand.
+                                             input logic [2:0] mode  // Active rounding mode.
+                                               );
+    fp_integer_round = aligned[66:2] + {64'b0, fp_increment(mode, negative, aligned[2], aligned[1], aligned[0])};
+  endfunction
+
+  // Compare magnitude in parallel with sign conversion to bound the carry chain.
+  function automatic [68:0] fp_integer_finish(input fp_parts_t operand,  // Unpacked source operand.
+                                              input logic [1:0] kind,  // Width and destination signedness.
+                                              input logic [64:0] rounded,  // Magnitude including carry.
+                                              input logic inexact  // Discarded fraction is nonzero.
+                                                );
+    ////////////////////////////////////////////////////////////////////////////
+    // Variables
+    ////////////////////////////////////////////////////////////////////////////
+    // Use the signed or unsigned limit for the requested width.
+    logic [64:0] maximum;
+    logic [63:0] result_bits;
+    logic        invalid;
+    logic        negative;
+    begin
+      //////////////////////////////////////////////////////////////////////////
+      // Body
+      //////////////////////////////////////////////////////////////////////////
+      negative = operand.sign_bit && !operand.nan;
       case (kind)
         2'b00, 2'b01: begin
           maximum = {33'b0, fp_word_limit(negative, kind[0])};
@@ -85,14 +104,33 @@ package pu_riscv_pfpu64_f2i_pkg;
         end
       endcase
       invalid     = operand.nan || operand.infinity || (32'($signed(operand.exponent)) > 63) || (rounded > maximum);
-      result_bits = invalid ? maximum[63:0] : rounded[63:0];
-      if (negative) begin
-        result_bits = -result_bits;
+      result_bits = negative ? -rounded[63:0] : rounded[63:0];
+      if (invalid) begin
+        result_bits = negative ? -maximum[63:0] : maximum[63:0];
       end
       if (!kind[1]) begin
         result_bits = {{32{result_bits[31]}}, result_bits[31:0]};
       end
-      fp_to_int = {invalid, 3'b000, (!invalid && (|aligned[1:0])), result_bits};
+      fp_integer_finish = {invalid, 3'b000, (!invalid && inexact), result_bits};
+    end
+  endfunction
+
+  // The standalone package API uses the same three operations as the pipeline.
+  function automatic [68:0] fp_to_int(input fp_parts_t operand,  // Unpacked source operand.
+                                      input logic [1:0] kind,  // Width and destination signedness.
+                                      input logic [2:0] mode  // Active rounding mode.
+                                        );
+    ////////////////////////////////////////////////////////////////////////////
+    // Variables
+    ////////////////////////////////////////////////////////////////////////////
+    // Pass the low two bits separately to detect an inexact conversion.
+    logic [66:0] aligned;
+    begin
+      //////////////////////////////////////////////////////////////////////////
+      // Body
+      //////////////////////////////////////////////////////////////////////////
+      aligned   = fp_integer_align(operand);
+      fp_to_int = fp_integer_finish(operand, kind, fp_integer_round(aligned, operand.sign_bit, mode), |aligned[1:0]);
     end
   endfunction
 endpackage

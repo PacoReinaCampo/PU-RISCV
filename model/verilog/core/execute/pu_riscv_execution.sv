@@ -274,23 +274,77 @@ module pu_riscv_execution #(
     // Allocate the arithmetic and register datapath only when requested.
     if (HAS_FPU) begin : gen_floating
       // Each floating-point register holds the full boxed operand at either XLEN.
-      logic [63:0] fp_registers[0:31];
+      logic [63:0] fp_registers        [0:31];
+      // A single launch pulse precedes the wait for the registered response.
+      logic        request_valid;
+      logic        response_pending;
+      logic [68:0] response_data;
+      // The PFPU returns five exception flags above the 64-bit result.
+      wire         unit_busy;
+      wire  [68:0] unit_result;
+      // The saved instruction, operands and rounding mode remain stable throughout execution.
+      logic [31:0] request_instruction;
+      logic [63:0] request_a;
+      logic [63:0] request_b;
+      logic [63:0] request_c;
+      logic [63:0] request_integer;
+      logic [ 2:0] request_mode;
+
+      //////////////////////////////////////////////////////////////////////////
+      // Body
+      //////////////////////////////////////////////////////////////////////////
       assign fp_store_data = fp_registers[id_instr[24:20]];
       assign du_frdata     = fp_registers[du_faddr][XLEN-1:0];
-      // The PFPU accepts an operation only when ID advances. During restoring
-      // division or square root, keep EX stable and feed bubbles to memory.
+      assign fp_busy       = request_valid || response_pending;
+      assign fp_result     = response_data;
+
+      // Sample all sources on the same ID advance. Memory protection may
+      // block admission but never drives normalization or fused arithmetic.
+      always @(posedge clk) begin : p_floating_payload
+        if (fp_issue && !ex_stall) begin
+          request_instruction <= id_instr[31:0];
+          request_a           <= fp_registers[id_instr[19:15]];
+          request_b           <= fp_registers[id_instr[24:20]];
+          request_c           <= fp_registers[id_instr[31:27]];
+          request_integer     <= {{64 - XLEN{1'b0}}, op_a};
+          request_mode        <= fp_rm;
+        end
+      end
+
+      // Launch once, then hold EX until the rounded data and flags are
+      // registered. Downstream backpressure cannot replay the operation.
+      always @(posedge clk or negedge rstn) begin : p_floating_transaction
+        if (!rstn) begin
+          request_valid    <= 1'b0;
+          response_pending <= 1'b0;
+          response_data    <= '0;
+        end else begin
+          request_valid <= fp_issue && !ex_stall;
+          if (request_valid) begin
+            response_pending <= 1'b1;
+          end else if (response_pending && !unit_busy) begin
+            response_data    <= unit_result;
+            response_pending <= 1'b0;
+          end
+        end
+      end
+
+      //////////////////////////////////////////////////////////////////////////
+      // Instances
+      //////////////////////////////////////////////////////////////////////////
+      // Drive the arithmetic unit exclusively from the registered request.
       pu_riscv_pfpu64_top u_floating (
         .clk          (clk),
         .rstn         (rstn),
-        .issue_i      (fp_issue && !ex_stall),
-        .instruction_i(id_instr[31:0]),
-        .a_i          (fp_registers[id_instr[19:15]]),
-        .b_i          (fp_registers[id_instr[24:20]]),
-        .c_i          (fp_registers[id_instr[31:27]]),
-        .integer_i    ({{64 - XLEN{1'b0}}, op_a}),
-        .frm_i        (fp_rm),
-        .busy_o       (fp_busy),
-        .result_o     (fp_result)
+        .issue_i      (request_valid),
+        .instruction_i(request_instruction),
+        .a_i          (request_a),
+        .b_i          (request_b),
+        .c_i          (request_c),
+        .integer_i    (request_integer),
+        .frm_i        (request_mode),
+        .busy_o       (unit_busy),
+        .result_o     (unit_result)
       );
 
       // Suppress the CSR sideband when the instruction stalls or is discarded.

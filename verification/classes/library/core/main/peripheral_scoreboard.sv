@@ -47,6 +47,7 @@ class core_scoreboard;
   //////////////////////////////////////////////////////////////////////////////
   // Count instruction commits since reset and retain the first direct jump target.
   int unsigned commits;
+  int unsigned precision_events;
   logic [63:0] entry_target;
   bit check_target;
 
@@ -55,8 +56,9 @@ class core_scoreboard;
   //////////////////////////////////////////////////////////////////////////////
   // Start a new boot sequence.
   function void clear();
-    commits      = 0;
-    check_target = 1'b0;
+    commits          = 0;
+    precision_events = 0;
+    check_target     = 1'b0;
   endfunction
 
   // The reset vector contains a direct jump in the standard RISC-V test images.
@@ -80,6 +82,74 @@ class core_scoreboard;
       check_target = 1'b0;
     end
     commits = commits + 1;
+  endfunction
+
+  // Check the order of the handler, resume and dependent results on the
+  // observed instruction stream independently of the native memory port.
+  function void observe_precision(input int profile,  // Directed program selected by the driver.
+                                  input logic [63:0] address);  // Accepted architectural PC.
+    integer event_index;
+    event_index = -1;
+    if (profile == 1) begin
+      case (address)
+        64'h0000_0000_8000_0050: begin
+          event_index = 0;
+        end
+        64'h0000_0000_8000_00ee: begin
+          event_index = 1;
+        end
+        64'h0000_0000_8000_00f0: begin
+          event_index = 2;
+        end
+        64'h0000_0000_8000_0108: begin
+          event_index = 3;
+        end
+        64'h0000_0000_8000_0110: begin
+          event_index = 4;
+        end
+        64'h0000_0000_8000_011c: begin
+          event_index = 5;
+        end
+        64'h0000_0000_8000_0120: begin
+          event_index = 6;
+        end
+        64'h0000_0000_8000_012c: begin
+          event_index = 7;
+        end
+        64'h0000_0000_8000_0138: begin
+          event_index = 8;
+        end
+        64'h0000_0000_8000_013c: begin
+          event_index = 9;
+        end
+        64'h0000_0000_8000_0300: begin
+          event_index = 10;
+        end
+        64'h0000_0000_8000_0320: begin
+          event_index = 11;
+        end
+        64'h0000_0000_8000_0158: begin
+          event_index = 12;
+        end
+        default: begin
+          // Instructions outside this ordered subset use the normal checker.
+        end
+      endcase
+    end
+    if (event_index >= 0) begin
+      if (event_index != precision_events) begin
+        $fatal(1, $sformatf("Expected event %0d, observed %0d at PC %h", precision_events, event_index, address));
+      end
+      precision_events++;
+    end
+  endfunction
+
+  // Require every checkpoint before reporting software completion.
+  function void drain_precision();
+    if (precision_events != 13) begin
+      $fatal(1, "Incomplete precision sequence");
+    end
+    $display("CLASSES P1 events=%0d", precision_events);
   endfunction
 
   // At least one instruction after the reset vector must have retired.

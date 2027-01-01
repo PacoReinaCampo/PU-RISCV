@@ -246,14 +246,14 @@ begin
         wait for 1 ns;
       end procedure tick;
 
-      -- An uncached RV64 physical access crosses one registered permission
+      -- An RV64 or cached access crosses one registered permission
       -- boundary. A page table request also registers its probe address.
       procedure check_permission_delay (
         -- Number of permission cycles before the first legal response.
         constant CYCLES : in positive
       ) is
       begin
-        if XLEN = 64 and DCACHE_SIZE = 0 then
+        if XLEN = 64 or DCACHE_SIZE > 0 then
           for stage in 1 to CYCLES loop
             assert biu_stb_o = '0' and mem_ack_o = '0' and mem_err_o = '0' and
                    mem_misaligned_o = '0' and mem_page_fault_o = '0'

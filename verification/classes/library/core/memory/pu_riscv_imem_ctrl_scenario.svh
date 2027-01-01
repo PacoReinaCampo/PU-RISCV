@@ -42,14 +42,25 @@
 ////////////////////////////////////////////////////////////////////////////////
 // Tasks
 ////////////////////////////////////////////////////////////////////////////////
-// The uncached RV64 path registers one permission decision for an ordinary
-// transfer. Page-table requests also occupy the probe register for one cycle.
+// RV64 registers permissions before both cache lookup and direct access.
+// Page-table requests also occupy the probe register for one cycle.
 task automatic check_permission_delay(input integer cycles);  // Quiet edges before the first permitted request.
-  if (no_cache && XLEN == 64) begin
+  if (XLEN == 64) begin
     repeat (cycles) begin
       check_value({biu_stb_o, parcel_valid_o}, 0);
       tick();
     end
+  end
+endtask
+
+// Only cached RV32 requests pay the launch delay before the walker.
+// The other profiles apply the permission latency at the output instead.
+task automatic check_launch_delay(input integer cycles);  // Registered permission latency.
+  if (no_cache || XLEN == 64) begin
+    check_permission_delay(cycles);
+  end else begin
+    check_value({biu_stb_o, parcel_valid_o}, 0);
+    tick();
   end
 endtask
 
@@ -69,24 +80,35 @@ task automatic accept_read(input logic [PLEN-1:0] address,  // Expected physical
   biu_stb_ack_i = 1'b0;
 endtask
 
+// Flush a pending virtual fetch and reject both leaked PTE reads and parcels.
+task automatic check_redirect(input bit after_probe);  // Select the cancellation edge.
+  nxt_pc_i      = 'h1000;
+  dcflush_rdy_i = 1'b1;
+  tick();
+  dcflush_rdy_i = 1'b0;
+  if (after_probe) begin
+    check_permission_delay(1);
+  end else begin
+    check_value({biu_stb_o, parcel_valid_o}, 0);
+  end
+  flush_i = 1'b1;
+  tick();
+  flush_i = 1'b0;
+  repeat (3) begin
+    check_value({biu_stb_o, parcel_valid_o}, 0);
+    tick();
+  end
+endtask
+
 // The virtual address selects root entry 256 in Sv32 and entry 1 in Sv39.
 // An aligned superpage maps the request to physical address 0x180.
 task automatic check_superpage;
-  // A redirect between the probe and its authorization must discard both
-  // the pending permission and the original upper-word fetch.
-  if (no_cache && XLEN == 64) begin
-    nxt_pc_i      = 'h1000;
-    dcflush_rdy_i = 1'b1;
-    tick();
-    dcflush_rdy_i = 1'b0;
-    check_permission_delay(1);
-    flush_i = 1'b1;
-    tick();
-    flush_i = 1'b0;
-    repeat (3) begin
-      check_value({biu_stb_o, parcel_valid_o}, 0);
-      tick();
-    end
+  if (!no_cache || XLEN == 64) begin
+    check_redirect(no_cache);
+  end
+  // Cached RV64 must also cancel after the translation probe is registered.
+  if (!no_cache && XLEN == 64) begin
+    check_redirect(1'b1);
   end
 
   nxt_pc_i      = 'h4000_0180;
@@ -94,7 +116,7 @@ task automatic check_superpage;
   tick();
   dcflush_rdy_i = 1'b0;
   #1;
-  check_permission_delay(2);
+  check_launch_delay(2);
   accept_read((XLEN == 32) ? 'h2400 : 'h2008, (XLEN == 32) ? 3'd2 : 3'd3, 3'b011);
 
   // The PTE response belongs only to the walker.
@@ -136,7 +158,7 @@ task automatic run_component_scenario;
   tick();
   dcflush_rdy_i = 1'b0;
   #1;
-  check_permission_delay(1);
+  check_launch_delay(1);
   check_value(biu_stb_o, 1'b1);
   check_value(biu_adri_o, 16'h100);
   check_value(biu_we_o, 1'b0);
@@ -173,10 +195,12 @@ task automatic run_component_scenario;
   #1;
   check_value(stall_nxt_pc_o, 1'b1);
   tick();
+  // Expose queue backpressure while the saved upper request is registered.
+  check_value(stall_nxt_pc_o, !no_cache);
   dcflush_rdy_i = 1'b0;
   #1;
   check_value(parcel_valid_o, 4'b0000);
-  check_permission_delay(1);
+  check_launch_delay(1);
   check_value(biu_stb_o, 1'b1);
   check_value(biu_adri_o, 16'h104);
   check_value(biu_we_o, 1'b0);
@@ -220,7 +244,7 @@ task automatic run_component_scenario;
   tick();
   dcflush_rdy_i = 1'b0;
   #1;
-  check_permission_delay(2);
+  check_launch_delay(2);
   check_value(biu_stb_o, 64'h1);
   check_value(biu_adri_o, 64'h2000);
   check_value(biu_size_o, (XLEN == 32 ? 2 : 3));
@@ -267,7 +291,7 @@ task automatic run_component_scenario;
   tick();
   dcflush_rdy_i = 1'b0;
   #1;
-  check_permission_delay(2);
+  check_launch_delay(2);
   check_value(biu_stb_o, 64'h0);
   tick();
   tick();

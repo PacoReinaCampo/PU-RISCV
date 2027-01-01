@@ -80,26 +80,11 @@ module pu_riscv_alu #(
 );
 
   //////////////////////////////////////////////////////////////////////////////
-  // Functions
-  //////////////////////////////////////////////////////////////////////////////
-
-  // Sign-extend a word to the configured register width.
-  function [XLEN-1:0] sext32;
-    // Input value before conversion.
-    input [31:0] operand;
-    // Sign bit used to extend the operand.
-    logic sign;
-
-    sign   = operand[31];
-    sext32 = {{XLEN - 31{sign}}, operand[30:0]};
-  endfunction
-
-  //////////////////////////////////////////////////////////////////////////////
   // Constants
   //////////////////////////////////////////////////////////////////////////////
 
   // Number of bits needed to encode a shift amount.
-  localparam SBITS = $clog2(XLEN);
+  localparam SBITS = ($clog2(XLEN));
 
   //////////////////////////////////////////////////////////////////////////////
   // Variables
@@ -120,6 +105,69 @@ module pu_riscv_alu #(
   logic [             4:0] shamt32;
   logic [XLEN        -1:0] csri;
 
+  // Address generation and integer bit manipulation. Shift amounts come from
+  // the forwarded register or from the decoded immediate, modulo the operand width.
+  bit_operation_t            bit_operation;
+  // Keep the selected bit manipulation result at the architectural width.
+  logic           [XLEN-1:0] bit_result;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Functions
+  //////////////////////////////////////////////////////////////////////////////
+
+  // Sign-extend a word to the configured register width.
+  function [XLEN-1:0] sext32;
+    // Input value before conversion.
+    input [31:0] operand;
+    // Sign bit used to extend the operand.
+    logic sign;
+
+    sign   = operand[31];
+    sext32 = {{XLEN - 31{sign}}, operand[30:0]};
+  endfunction
+
+  // The leaves are in scan order. XLEN marks a subtree without a set bit.
+  // CPOP sums both halves while CLZ and CTZ select the first nonempty half.
+  function automatic logic [XLEN-1:0] count_bits(
+  // Unsigned source before the scan direction is selected.
+                                                 input logic [XLEN-1:0] operand,
+                                                 // Select whether the full register or only its low word contributes.
+                                                 input bit_operation_t operation);
+    ////////////////////////////////////////////////////////////////////////////
+    // Variables
+    ////////////////////////////////////////////////////////////////////////////
+    // A word operation terminates at bit 32, even with zero in the upper half.
+    logic [XLEN-1:0] scan_bits;
+    logic [ SBITS:0] position  [1:2*XLEN-1];
+    logic [ SBITS:0] population[1:2*XLEN-1];
+    logic            word_mode;
+    word_mode = operation == BM_CLZW || operation == BM_CTZW || operation == BM_CPOPW;
+    scan_bits = operand;
+    for (integer lane = 0; lane < XLEN; lane = lane + 1) begin
+      if (operation == BM_CLZ) begin
+        scan_bits[lane] = operand[XLEN-1-lane];
+      end
+      if (operation == BM_CLZW) begin
+        scan_bits[lane] = operand[31-(lane%32)];
+      end
+      if (word_mode && lane >= 32) begin
+        scan_bits[lane] = 1'b0;
+      end
+      position[XLEN+lane]   = scan_bits[lane] ? (SBITS + 1)'(lane) : (SBITS + 1)'(XLEN);
+      population[XLEN+lane] = {{SBITS{1'b0}}, scan_bits[lane]};
+    end
+    // Children have larger indices than their parent in the binary tree.
+    for (integer node = XLEN - 1; node > 0; node = node - 1) begin
+      position[node]   = position[2*node][SBITS] ? position[2*node+1] : position[2*node];
+      population[node] = population[2*node] + population[2*node+1];
+    end
+    if (operation == BM_CPOP || operation == BM_CPOPW) begin
+      count_bits = XLEN'(population[1]);
+    end else begin
+      count_bits = word_mode && position[1][SBITS] ? XLEN'(32) : XLEN'(position[1]);
+    end
+  endfunction
+
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
@@ -137,13 +185,6 @@ module pu_riscv_alu #(
   assign shamt   = opb[SBITS-1:0];
   assign shamt32 = opb[4:0];
 
-  // Expanded compressed jumps carry 01 in the low bits and link to PC + 2.
-  // Address generation and integer bit manipulation. Shift amounts come from
-  // the forwarded register or from the decoded immediate, modulo the operand width.
-  bit_operation_t            bit_operation;
-  // Keep the selected bit manipulation result at the architectural width.
-  logic           [XLEN-1:0] bit_result;
-
   assign bit_operation = pu_riscv_verilog_pkg::decode_bit_operation(id_instr[31:0], xlen32);
 
   // Evaluate bit operations using the decoded register or immediate shift amount.
@@ -152,12 +193,10 @@ module pu_riscv_alu #(
     logic   [  XLEN-1:0] one_hot;
     logic   [  XLEN-1:0] word_unsigned;
     logic   [2*XLEN-1:0] product;
-    integer              count;
     integer              i;
     one_hot       = {{(XLEN - 1) {1'b0}}, 1'b1} << shamt;
     word_unsigned = {{(XLEN - 32) {1'b0}}, op_a32};
     product       = '0;
-    count         = 0;
     bit_result    = '0;
     case (bit_operation)
       BM_SH1ADD: begin
@@ -194,36 +233,7 @@ module pu_riscv_alu #(
         bit_result = opa ^ ~opb;
       end
       BM_CLZ, BM_CTZ, BM_CPOP, BM_CLZW, BM_CTZW, BM_CPOPW: begin
-        // Resetting the count on a set bit leaves the final run of zeroes.
-        for (i = 0; i < XLEN; i = i + 1) begin
-          case (bit_operation)
-            BM_CLZ: begin
-              count = opa[i] ? 0 : count + 1;
-            end
-            BM_CTZ: begin
-              count = opa[XLEN-1-i] ? 0 : count + 1;
-            end
-            BM_CPOP: begin
-              count = count + opa[i];
-            end
-            BM_CLZW: begin
-              if (i < 32) begin
-                count = opa[i] ? 0 : count + 1;
-              end
-            end
-            BM_CTZW: begin
-              if (i < 32) begin
-                count = opa[31-i] ? 0 : count + 1;
-              end
-            end
-            default: begin
-              if (i < 32) begin
-                count = count + opa[i];
-              end
-            end
-          endcase
-        end
-        bit_result = {{(XLEN - 32) {1'b0}}, count[31:0]};
+        bit_result = count_bits(opa, bit_operation);
       end
       BM_MIN: begin
         bit_result = $signed(opa) < $signed(opb) ? opa : opb;

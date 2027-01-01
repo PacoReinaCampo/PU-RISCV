@@ -64,7 +64,9 @@ entity pu_riscv_program_testbench is
     MEM_LATENCY      : natural              := 1;
     HEX_FILE         : string               := "test.hex";
     TOHOST_OFFSET    : natural              := 4096;
-    MAX_CYCLES       : positive             := 1000000
+    MAX_CYCLES       : positive             := 1000000;
+    -- Cycle through zero to MEM_LATENCY waits independently on each port.
+    MEM_JITTER : natural range 0 to 1 := 0
   );
 end entity pu_riscv_program_testbench;
 
@@ -112,6 +114,26 @@ architecture test of pu_riscv_program_testbench is
     done    : boolean;
     status  : std_logic_vector(31 downto 0);
   end record observation_t;
+
+  -- Sampled address phase and response history for one AHB4 port.
+
+  type wait_monitor_t is record
+    -- Record active data phases separately from the next pipelined address.
+    active  : boolean;
+    writing : boolean;
+    control : std_logic_vector(XLEN + 14 downto 0);
+    payload : word_t;
+    -- The passive monitor counts bus edges independently of the driver.
+    low_cycles  : natural;
+    next_wait   : natural;
+    completions : natural;
+    total_waits : natural;
+    zero_waits  : natural;
+    max_waits   : natural;
+    reads       : natural;
+    sequences   : natural;
+    ram_read    : boolean;
+  end record wait_monitor_t;
 
   ------------------------------------------------------------------------------
   -- Signals
@@ -307,6 +329,12 @@ begin
     variable sample    : word_t;
     variable dat_state : transaction_t;
     variable ins_state : transaction_t;
+    -- The RAM driver advances its own beat number only on acceptance.
+    variable ins_issued : natural := 0;
+    variable dat_issued : natural := 0;
+    -- Independent, passive observations of each transfer including burst beats.
+    variable ins_monitor : wait_monitor_t := (false, false, (others => '0'), (others => '0'), 0, 0, 0, 0, 0, 0, 0, 0, false);
+    variable dat_monitor : wait_monitor_t := (false, false, (others => '0'), (others => '0'), 0, 0, 0, 0, 0, 0, 0, 0, false);
     -- Record independent transaction goals and the expected software result.
     variable events          : CoverageIDType;
     variable expected_status : ScoreboardIDType;
@@ -743,6 +771,112 @@ begin
       retired := retired + 1;
     end procedure check_writeback;
 
+    -- Keep fixed latency unchanged unless the variable profile is selected.
+    procedure schedule_wait (
+      -- This index is local to the selected memory port.
+      variable issued       : inout natural;
+      variable delay_cycles : out natural
+    ) is
+    begin
+      if MEM_JITTER = 1 then
+        delay_cycles := issued mod (MEM_LATENCY + 1);
+      else
+        delay_cycles := MEM_LATENCY;
+      end if;
+      issued := issued + 1;
+    end procedure schedule_wait;
+
+    -- Count sampled HREADY lows, then verify the completed transfer independently.
+    procedure observe_wait (
+      -- The data phase belongs to the previously accepted address.
+      variable history : inout wait_monitor_t;
+      -- Sample HREADY at the same edge as the address and data phases.
+      constant READY : in std_logic;
+      -- Check the next address phase and retain all control fields during a wait.
+      constant SELECTED : in std_logic;
+      constant TRANSFER : in std_logic_vector(1 downto 0);
+      constant WRITING  : in std_logic;
+      constant ADDRESS  : in word_t;
+      constant FIELDS   : in std_logic_vector;
+      -- Check data stability only for a previously accepted write.
+      constant WRITE_DATA : in word_t
+    ) is
+      -- Hold the complete following address phase until HREADY rises.
+      variable control : std_logic_vector(XLEN + 14 downto 0);
+    begin
+      control := SELECTED & TRANSFER & WRITING & ADDRESS & FIELDS;
+      assert not is_x(READY & SELECTED & TRANSFER) report "Unknown AHB4 handshake" severity failure;
+      if history.low_cycles > 0 then
+        assert history.control = control report "AHB4 address changed during a wait" severity failure;
+        assert not history.writing or history.payload = WRITE_DATA
+          report "AHB4 write data changed during a wait" severity failure;
+      end if;
+      if READY = '0' then
+        assert history.active report "AHB4 wait without an active data phase" severity failure;
+        history.control    := control;
+        history.payload    := WRITE_DATA;
+        history.low_cycles := history.low_cycles + 1;
+        assert history.low_cycles <= history.next_wait report "Wrong AHB4 wait count" severity failure;
+        return;
+      end if;
+      if history.active then
+        assert history.low_cycles = history.next_wait report "Wrong AHB4 wait count" severity failure;
+        history.completions := history.completions + 1;
+        history.total_waits := history.total_waits + history.low_cycles;
+        if history.low_cycles = 0 then
+          history.zero_waits := history.zero_waits + 1;
+          ICover(events, 3);
+        end if;
+        if history.low_cycles = MEM_LATENCY then
+          history.max_waits := history.max_waits + 1;
+          ICover(events, 4);
+          history.next_wait := 0;
+        else
+          history.next_wait := history.next_wait + 1;
+        end if;
+        history.low_cycles := 0;
+      end if;
+      history.active  := TRANSFER(1) = '1';
+      history.writing := WRITING = '1';
+      if history.active then
+        assert SELECTED = '1' and not is_x(control) report "Invalid active AHB4 control" severity failure;
+        if WRITING = '0' then
+          history.reads := history.reads + 1;
+          -- Host and UART accesses intentionally bypass the data cache.
+          if unsigned(ADDRESS) >= RESET_PC and unsigned(ADDRESS) < resize(RESET_PC, XLEN) + MEMORY_BYTES and
+             (unsigned(ADDRESS) < TOHOST or unsigned(ADDRESS) >= TOHOST + 128) then
+            history.ram_read := true;
+          end if;
+        end if;
+        if TRANSFER = "11" then
+          history.sequences := history.sequences + 1;
+        end if;
+      end if;
+    end procedure observe_wait;
+
+    -- The terminal host write must complete. Speculative fetches may remain in flight.
+    procedure check_profile is
+    begin
+      assert dat_monitor.completions = dat_issued and not dat_monitor.active and
+             ins_monitor.completions + boolean'pos(ins_monitor.active) = ins_issued
+        report "AHB4 outstanding transfer mismatch at tohost" severity failure;
+      assert ins_monitor.zero_waits > 0 and dat_monitor.zero_waits > 0 and
+             (ins_monitor.completions <= MEM_LATENCY or ins_monitor.max_waits > 0) and
+             (dat_monitor.completions <= MEM_LATENCY or dat_monitor.max_waits > 0)
+        report "AHB4 latency endpoints not exercised" severity failure;
+      assert (ICACHE_SIZE > 0) = (ins_monitor.sequences > 0)
+        report "Unexpected instruction cache refill activity" severity failure;
+      assert DCACHE_SIZE = 0 or not dat_monitor.ram_read or dat_monitor.sequences > 0
+        report "Missing data cache refill for a cold RAM read" severity failure;
+      assert DCACHE_SIZE > 0 or dat_monitor.sequences = 0
+        report "Data refill with cache disabled" severity failure;
+      report "P2 AHB4 I=" & natural'image(ICACHE_SIZE) & " D=" & natural'image(DCACHE_SIZE) &
+             " max=" & natural'image(MEM_LATENCY) & " i_done=" & natural'image(ins_monitor.completions) &
+             " i_wait=" & natural'image(ins_monitor.total_waits) & " i_seq=" & natural'image(ins_monitor.sequences) &
+             " d_done=" & natural'image(dat_monitor.completions) & " d_wait=" & natural'image(dat_monitor.total_waits) &
+             " d_seq=" & natural'image(dat_monitor.sequences) & " d_reads=" & natural'image(dat_monitor.reads);
+    end procedure check_profile;
+
     -- Only a fetch at the architectural reset vector can start a program.
     procedure load (
       -- Address and transfer parameters supplied by the requester.
@@ -793,15 +927,25 @@ begin
   ------------------------------------------------------------------------------
   begin
     load_image(ram, HEX_FILE);
-    events          := NewID("Program interface activity");
+    events := NewID("Program interface activity");
     AddBins(events, "Instruction fetch", GenBin(0));
     AddBins(events, "Host completion", GenBin(1));
+    if MEM_JITTER = 1 then
+      AddBins(events, "Zero wait response", GenBin(3));
+      AddBins(events, "Maximum wait response", GenBin(4));
+    end if;
     expected_status := NewID("Program exit value");
     Push(expected_status, 1);
     while not seen.done loop
       wait until rising_edge(hclk);
       if hresetn = '1' then
         check_writeback(retirement);
+        if MEM_JITTER = 1 then
+          observe_wait(ins_monitor, ins_hready, ins_hsel, ins_htrans, ins_hwrite,
+                       ins_haddr, ins_hsize & ins_hburst & ins_hprot & ins_hmastlock, ins_hwdata);
+          observe_wait(dat_monitor, dat_hready, dat_hsel, dat_htrans, dat_hwrite,
+                       dat_haddr, dat_hsize & dat_hburst & dat_hprot & dat_hmastlock, dat_hwdata);
+        end if;
         -- Apply instruction and data handshakes in a deterministic order.
         if ins_hready = '1' then
           if ins_state.pending and ins_state.writing then
@@ -817,8 +961,8 @@ begin
               load(ins_haddr, true, sample);
               ins_hrdata <= sample;
             end if;
-            ins_state.delay := MEM_LATENCY;
-            if MEM_LATENCY > 0 then
+            schedule_wait(ins_issued, ins_state.delay);
+            if ins_state.delay > 0 then
               ins_hready <= '0';
             end if;
           end if;
@@ -843,8 +987,8 @@ begin
               load(dat_haddr, false, sample);
               dat_hrdata <= sample;
             end if;
-            dat_state.delay := MEM_LATENCY;
-            if MEM_LATENCY > 0 then
+            schedule_wait(dat_issued, dat_state.delay);
+            if dat_state.delay > 0 then
               dat_hready <= '0';
             end if;
           end if;
@@ -856,6 +1000,9 @@ begin
         end if;
       end if;
     end loop;
+    if MEM_JITTER = 1 then
+      check_profile;
+    end if;
     assert retired > 0 report "No observed writeback" severity failure;
     report "Checked retirements " & natural'image(retired);
     AffirmIf(seen.fetches > 0, "Program fetched at least one instruction");

@@ -42,6 +42,58 @@
 ////////////////////////////////////////////////////////////////////////////////
 // Tasks
 ////////////////////////////////////////////////////////////////////////////////
+
+// Check the reduction against closed-form counts for each source pattern.
+// The DUT may implement a tree, but the expected data never traverse it.
+task automatic check_population(input logic word_mode,  // Ignore the high half on RV64 word operations.
+                                input logic [63:0] pattern,  // Raw source before truncation to XLEN.
+                                input integer leading,  // Number of zero bits before the first one.
+                                input integer trailing,  // Number of zero bits after the last one.
+                                input integer population);  // Number of set bits in the active width.
+  op_a     = pattern[XLEN-1:0];
+  id_instr = word_mode ? 32'h6000_919b : 32'h6000_9193;
+  tick();
+  check_value({alu_bubble, ex_csr_we}, 0);
+  check_value(alu_r, leading);
+  id_instr = word_mode ? 32'h6010_919b : 32'h6010_9193;
+  tick();
+  check_value({alu_bubble, ex_csr_we}, 0);
+  check_value(alu_r, trailing);
+  id_instr = word_mode ? 32'h6020_919b : 32'h6020_9193;
+  tick();
+  check_value({alu_bubble, ex_csr_we}, 0);
+  check_value(alu_r, population);
+endtask
+
+// Check every singleton and the boundary between the two reduction halves.
+task automatic exercise_reduction(input logic word_mode);  // Select CLZW, CTZW and CPOPW.
+  // In word mode, poison the upper half to expose accidental full-width counts.
+  integer        width;
+  logic   [63:0] upper;
+  width     = word_mode ? 32 : XLEN;
+  upper     = word_mode ? 64'hffff_ffff_0000_0000 : 0;
+  id_bubble = 0;
+  op_b      = '0;
+  for (integer lane = 0; lane < width; lane = lane + 1) begin
+    check_population(word_mode, upper | (64'd1 << lane), width - lane - 1, lane, 1);
+  end
+  check_population(word_mode, upper, width, width, 0);
+  check_population(word_mode, upper | (64'd3 << (width / 2 - 1)), width / 2 - 1, width / 2 - 1, 2);
+  check_population(word_mode, 64'haaaa_aaaa_aaaa_aaaa, 0, 1, width / 2);
+  check_population(word_mode, '1, 0, 0, width);
+
+  // The result must remain available to an ADD across a held execute edge.
+  id_instr = 32'h0021_8233;
+  op_a     = alu_r;
+  op_b     = 1;
+  ex_stall = 1;
+  tick();
+  check_value(alu_r, width);
+  ex_stall = 0;
+  tick();
+  check_value(alu_r, width + 1);
+endtask
+
 // Directed uvm transactions for the alu interface.
 task automatic run_component_scenario;
   // ADD x3,x1,x2. Check both issue and the arithmetic result.
@@ -111,4 +163,10 @@ task automatic run_component_scenario;
   id_bubble = 1;
   tick();
   check_value(ex_csr_we, 0);
+
+  // Exercise the same source boundaries at full width and in RV64 word mode.
+  exercise_reduction(1'b0);
+  if (XLEN == 64) begin
+    exercise_reduction(1'b1);
+  end
 endtask

@@ -223,6 +223,133 @@ begin
         report "Incorrect maximum shift or unexpected side effect" severity failure;
     end procedure check_shift;
 
+    -- Exercise the registered count tree, including each one-hot source bit.
+    procedure exercise_counts is
+      -- The immediate distinguishes CLZ, CTZ and CPOP. Bit 3 selects W.
+
+      type count_op_t is (COUNT_LEADING, COUNT_TRAILING, COUNT_POPULATION);
+
+      -- Keep the complete register, including ignored upper word bits.
+
+      subtype operand_t is std_logic_vector(XLEN - 1 downto 0);
+
+      -- A serial reference avoids the DUT's tree topology and masks.
+      function reference_count (
+        -- Select the reduction, source register and number of active low bits.
+        constant KIND   : in count_op_t;
+        constant VALUE  : in operand_t;
+        constant BITS   : in positive
+      ) return natural is
+        -- Increment only for a set bit within the active range.
+        variable population : natural := 0;
+      begin
+        for bit_index in 0 to BITS - 1 loop
+          case KIND is
+            when COUNT_LEADING =>
+              if VALUE(BITS - 1 - bit_index) = '1' then
+                return bit_index;
+              end if;
+            when COUNT_TRAILING =>
+              if VALUE(bit_index) = '1' then
+                return bit_index;
+              end if;
+            when COUNT_POPULATION =>
+              if VALUE(bit_index) = '1' then
+                population := population + 1;
+              end if;
+          end case;
+        end loop;
+        if KIND = COUNT_POPULATION then
+          return population;
+        end if;
+        return BITS;
+      end function reference_count;
+
+      -- Advance coverage only after a stable, side-effect-free response.
+      variable source_bits : operand_t;
+      variable width_bits  : positive;
+      variable checked     : natural := 0;
+
+      -- The pins change before the active edge and are sampled after settling.
+      procedure check_count (
+        -- The encoding drives the ALU while the other arguments drive the oracle.
+        constant KIND     : in count_op_t;
+        constant VALUE    : in operand_t;
+        constant BITS     : in positive;
+        constant ENCODING : in natural
+      ) is
+        ------------------------------------------------------------------------
+        -- Constants
+        ------------------------------------------------------------------------
+        -- Compute the reference before driving the instruction.
+        constant EXPECTED : natural := reference_count(KIND, VALUE, BITS);
+
+      --------------------------------------------------------------------------
+      -- Body
+      --------------------------------------------------------------------------
+      begin
+        id_instr <= std_logic_vector(to_unsigned(ENCODING, ILEN));
+        op_a     <= VALUE;
+        tick;
+        assert alu_r = std_logic_vector(to_unsigned(EXPECTED, XLEN)) and alu_bubble = '0' and ex_csr_we = '0'
+          report "Count mismatch " & count_op_t'image(KIND) & " source=" & to_hstring(VALUE)
+          severity failure;
+        checked  := checked + 1;
+      end procedure check_count;
+
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
+    begin
+      -- With W encodings, high one-hot operands must produce a zero word.
+      for form in 0 to XLEN / 32 - 1 loop
+        width_bits := XLEN - 32 * form;
+        for pattern in 0 to XLEN + 4 loop
+          if pattern = XLEN then
+            source_bits := (others => '0');
+          elsif pattern = XLEN + 1 then
+            source_bits := (others => '1');
+          elsif pattern = XLEN + 2 then
+            source_bits := std_logic_vector(resize(unsigned'(x"5A3CC395F0811028"), XLEN));
+          elsif pattern = XLEN + 3 then
+            source_bits := std_logic_vector(resize(unsigned'(x"AAAAAAAAAAAAAAAA"), XLEN));
+          elsif pattern = XLEN + 4 then
+            source_bits := std_logic_vector(shift_left(to_unsigned(3, XLEN), width_bits / 2 - 1));
+          else
+            source_bits          := (others => '0');
+            source_bits(pattern) := '1';
+          end if;
+          -- Poison the ignored half so an incorrect full-width W reduction fails.
+          if form = 1 and pattern /= XLEN + 3 then
+            source_bits(XLEN - 1 downto 32) := (others => '1');
+          end if;
+          for kind in count_op_t loop
+            check_count(kind, source_bits, width_bits, 16#60009193# + count_op_t'pos(kind) * 16#100000# + 8 * form);
+          end loop;
+        end loop;
+      end loop;
+      assert checked = 3 * (XLEN / 32) * (XLEN + 5) report "Incomplete count sweep" severity failure;
+
+      -- Hold CPOP(all ones) while a dependent ADD waits, then consume the held value.
+      op_a     <= (others => '1');
+      id_instr <= std_logic_vector(to_unsigned(16#60209193#, ILEN));
+      tick;
+      assert alu_r = std_logic_vector(to_unsigned(XLEN, XLEN)) and alu_bubble = '0' and ex_csr_we = '0'
+        report "Incorrect population count before stall" severity failure;
+      op_a     <= alu_r;
+      op_b     <= std_logic_vector(to_unsigned(1, XLEN));
+      id_instr <= std_logic_vector(to_unsigned(16#218233#, ILEN));
+      ex_stall <= '1';
+      tick;
+      assert alu_r = std_logic_vector(to_unsigned(XLEN, XLEN)) and alu_bubble = '0' and ex_csr_we = '0'
+        report "Count overwritten during stall" severity failure;
+      ex_stall <= '0';
+      tick;
+      assert alu_r = std_logic_vector(to_unsigned(XLEN + 1, XLEN)) and alu_bubble = '0' and ex_csr_we = '0'
+        report "Dependent ADD result lost on release" severity failure;
+      report "P0 count vectors=" & natural'image(checked) & " hold and release checked";
+    end procedure exercise_counts;
+
     -- Apply directed transactions and capture responses after settling.
     procedure exercise is
     begin
@@ -318,6 +445,7 @@ begin
     exercise;
     check_shift(16#2091B3#, ONE, MSB);
     check_shift(16#20D1B3#, MSB, ONE);
+    exercise_counts;
     if XLEN = 32 then
       check_sequence(expected_rv32, observed, count);
     else

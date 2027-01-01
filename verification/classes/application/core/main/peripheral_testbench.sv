@@ -44,7 +44,10 @@
 `include "peripheral_scoreboard.sv"
 
 // Sample level-specific activity before the common checker consumes completion.
-module pu_riscv_observer (
+module pu_riscv_observer #(
+  // Optional precision sequence selected by the program driver.
+  parameter integer P1_CHECK = 0
+) (
   // Sample retirement and host completion on the rising edge.
   input wire        clk_i,
   input wire        rst_ni,
@@ -86,12 +89,21 @@ module pu_riscv_observer (
     end else begin
       if (valid_i) begin
         level_board.compare(pc_i, instr_i);
+        if (P1_CHECK != 0) begin
+          level_board.observe_precision(P1_CHECK, pc_i);
+        end
         if (valid2_i) begin
           level_board.compare(pc2_i, instr2_i);
+          if (P1_CHECK != 0) begin
+            level_board.observe_precision(P1_CHECK, pc2_i);
+          end
         end
       end
       if (done_i) begin
         level_board.drain();
+        if (P1_CHECK != 0) begin
+          level_board.drain_precision();
+        end
       end
     end
   endfunction

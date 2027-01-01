@@ -44,17 +44,27 @@
 
 # Both widths use the same Artix-7 and the dedicated JTAG port.
 if {![llength $argv]} {set argv {rtl 32 xc7a200tsbg484-1 20 0 1}}
-if {[llength $argv] != 6} {error "Expected rtl|resume|timing XLEN PART PERIOD CACHE IMPLEMENT"}
+if {[llength $argv] != ([lindex $argv 0] eq "integration" ? 10 : 6)} {error "Expected rtl|resume|timing|integration XLEN PART PERIOD CACHE IMPLEMENT [IN_MIN IN_MAX OUT_MIN OUT_MAX]"}
 lassign $argv mode width part period cache implement
-if {$mode ni {rtl resume timing}} {error "Use rtl, resume or timing"}
+if {$mode ni {rtl resume timing integration}} {error "Use rtl, resume, timing or integration"}
 if {$width ni {32 64}} {error "XLEN must be 32 or 64"}
 if {$implement ni {0 1}} {error "IMPLEMENT must be 0 or 1"}
 if {![string is double -strict $period] || $period <= 0} {error "Invalid clock period"}
 if {$cache ni {0 1 2 4 8 16 32 64}} {error "Invalid cache size in KiB"}
 if {$implement && $part ne "xc7a200tsbg484-1"} {error "The JTAG profile targets xc7a200tsbg484-1"}
+set icache [expr {[info exists ::env(ICACHE)] ? $::env(ICACHE) : $cache}]
+set dcache [expr {[info exists ::env(DCACHE)] ? $::env(DCACHE) : $cache}]
+set parcel [expr {[info exists ::env(FETCH_BITS)] ? $::env(FETCH_BITS) : 32}]
+if {$icache ni {0 1 2 4 8 16 32 64} || $dcache ni {0 1 2 4 8 16 32 64}} {error "Invalid I/D cache geometry"}
+if {$parcel ni {32 64}} {error "Invalid parcel width"}
 set_param general.maxThreads 3
 # Keep RV32 standalone synthesis reproducible on memory-limited hosts.
-if {$width == 32 && $mode eq "rtl"} {set_param general.maxThreads 1}
+if {$width == 32 && $mode eq "rtl"} {set icache [expr {[info exists ::env(ICACHE)] ? $::env(ICACHE) : $cache}]
+set dcache [expr {[info exists ::env(DCACHE)] ? $::env(DCACHE) : $cache}]
+set parcel [expr {[info exists ::env(FETCH_BITS)] ? $::env(FETCH_BITS) : 32}]
+if {$icache ni {0 1 2 4 8 16 32 64} || $dcache ni {0 1 2 4 8 16 32 64}} {error "Invalid I/D cache geometry"}
+if {$parcel ni {32 64}} {error "Invalid parcel width"}
+set_param general.maxThreads 1}
 set top pu_riscv_ahb4
 set name ${top}_rv$width
 
@@ -170,6 +180,54 @@ proc attach_scan {name clock_port reset_port} {
   puts "USER1 chain: $size bits, [llength $inputs] inputs, [llength $outputs] outputs"
 }
 
+# Synchronous timing harness at the netlist boundary. Each external input
+# drives a launch FF and each output is observed by a capture FF. This is
+# a timing model of a registered peer, not an inline bus latency adapter.
+proc attach_parent {period in_min in_max out_min out_max} {
+  foreach v [list $in_min $in_max $out_min $out_max] {
+    if {![string is double -strict $v] || abs($v) >= $period} {error "Invalid interface budget: $v"}
+  }
+  if {$in_min > $in_max || $out_min > $out_max} {error "Inverted I/O delay range"}
+  set source [get_ports hclk]
+  set clk [get_nets -of_objects $source]
+  if {[llength $clk] != 1} {error "Expected a single functional clock net"}
+  reset_timing
+  disconnect_net -net $clk -objects $source
+  foreach n {raw high low} {create_net parent_$n}
+  connect_net -net parent_raw -objects $source
+  scan_node BUFG parent_buf I parent_raw O $clk
+  scan_node VCC parent_vcc P parent_high
+  scan_node GND parent_gnd G parent_low
+  set inputs [get_ports -filter {DIRECTION == IN && NAME != hclk}]
+  set outputs [get_ports -filter {DIRECTION == OUT}]
+  set count 0
+  foreach p [concat $inputs $outputs] {
+    set n [get_nets -quiet -of_objects $p]
+    if {![llength $n] && [get_property DIRECTION $p] eq "IN"} {continue}
+    if {[llength $n] != 1} {error "Invalid boundary connection at $p"}
+    disconnect_net -net $n -objects $p
+    set wire parent_io_$count
+    create_net $wire
+    connect_net -net $wire -objects $p
+    if {[get_property DIRECTION $p] eq "IN"} {
+      scan_node FDRE parent_launch_$count C $clk CE parent_high R parent_low D $wire Q $n
+    } else {
+      scan_node FDRE parent_capture_$count C $clk CE parent_high R parent_low D $n Q $wire
+    }
+    incr count
+  }
+  create_clock -name cpu_functional -period $period $source
+  set_input_delay -clock cpu_functional -min $in_min $inputs
+  set_input_delay -clock cpu_functional -max $in_max $inputs
+  set_output_delay -clock cpu_functional -min $out_min $outputs
+  set_output_delay -clock cpu_functional -max $out_max $outputs
+  puts "Synchronous parent: $count FFs, input $in_min..$in_max ns, output $out_min..$out_max ns"
+}
+
+set geometry [list $top $part $width $cache $period]
+if {$parcel != 32 || $icache != $cache || $dcache != $cache} {
+  lappend geometry $icache $dcache $parcel
+}
 if {$mode eq "rtl"} {
   read_vhdl -vhdl2008 ../../../../../rtl/vhdl/pkg/core/vhdl_pkg.vhd
   read_vhdl -vhdl2008 ../../../../../rtl/vhdl/pkg/core/peripheral_biu_vhdl_pkg.vhd
@@ -224,8 +282,8 @@ if {$mode eq "rtl"} {
   read_vhdl -vhdl2008 ../../../../../rtl/vhdl/module/ahb4/pu_riscv_ahb4.vhd
 
   synth_design -mode out_of_context -part $part -top pu_riscv_ahb4 \
-    -generic XLEN=$width -generic PLEN=$width -generic PARCEL_SIZE=32 \
-    -generic ICACHE_SIZE=$cache -generic ICACHE_WAYS=1 -generic DCACHE_SIZE=$cache \
+    -generic XLEN=$width -generic PLEN=$width -generic PARCEL_SIZE=$parcel \
+    -generic ICACHE_SIZE=$icache -generic ICACHE_WAYS=1 -generic DCACHE_SIZE=$dcache \
     -generic WRITEBUFFER_SIZE=0
   set unresolved [get_cells -quiet -hier -filter {IS_BLACKBOX == 1}]
   if {[llength $unresolved]} {error "Unresolved cells $unresolved"}
@@ -236,7 +294,7 @@ if {$mode eq "rtl"} {
   report_timing_summary -file ${name}_synth.rpt
   write_checkpoint -force ${name}_synth.dcp
   set profile [open ${name}_profile.rpt w]
-  puts $profile [list $top $part $width $cache $period]
+  puts $profile $geometry
   close $profile
   puts "Completed standalone synthesis of $name"
 } else {
@@ -244,7 +302,7 @@ if {$mode eq "rtl"} {
   set profile [open ${name}_profile.rpt r]
   set saved [gets $profile]
   close $profile
-  if {$saved ne [list $top $part $width $cache $period]} {
+  if {$saved ne $geometry} {
     error "Checkpoint profile mismatch. Run the rtl target for this configuration."
   }
   open_checkpoint ${name}_synth.dcp
@@ -254,17 +312,20 @@ if {$mode eq "rtl"} {
 }
 # Time the functional clock without replacing it with the USER1 scan clock.
 # This is a block implementation. The parent design owns the external I/O.
-if {$mode eq "timing"} {
+if {$mode in {timing integration}} {
   set cpu_clock [get_clocks -quiet cpu_functional]
   if {[llength $cpu_clock] != 1 || abs([get_property PERIOD $cpu_clock] - $period) > 0.0005} {
     error "Functional clock missing or inconsistent with the synthesis profile"
   }
-  # The existing XC7A200T JTAG integration uses this global clock site.
-  # Model the incoming clock tree for OOC setup and hold analysis.
-  set_property HD.CLK_SRC BUFGCTRL_X0Y17 [get_ports hclk]
+  if {$mode eq "integration"} {
+    attach_parent $period {*}[lrange $argv 6 9]
+    append name _parent
+  } else {
+    set_property HD.CLK_SRC BUFGCTRL_X0Y17 [get_ports hclk]
+  }
   # Close the uncached RV64 functional clock with timing-driven placement.
   # Keep the optional spread strategy for comparison on the same device.
-  if {$width == 64 && $cache == 0 && ![info exists ::env(RISCV_TIMING_EXPLORE)]} {
+  if {$width == 64 && ($mode eq "integration" || ($icache == 0 && $dcache == 0)) && ![info exists ::env(RISCV_TIMING_EXPLORE)]} {
     # Place the complete RV64 netlist with routing delay and setup constraints active.
     opt_design
     place_design -directive Explore
@@ -316,6 +377,28 @@ if {$mode eq "timing"} {
   }
   set setup [get_property SLACK [get_timing_paths -delay_type max -max_paths 1]]
   set hold [get_property SLACK [get_timing_paths -delay_type min -max_paths 1]]
+  if {$mode eq "integration"} {
+    set report [open ${name}_functional.rpt r]
+    set summary [read $report]
+    close $report
+    foreach check {no_clock unconstrained_internal_endpoints no_input_delay no_output_delay partial_input_delay partial_output_delay loops} {
+      if {[string first "checking $check (0)" $summary] < 0} {error "Check failed: $check"}
+    }
+    if {![regexp {WNS\(ns\)[^\n]*\n[^\n]*\n[^\n]*} $summary header] ||
+        ![regexp {^\s*[-0-9.]+} [lindex [split $header "\n"] end]] ||
+        [lindex [lindex [split $header "\n"] end] 8] < 0} {error "Pulse width check failed"}
+    foreach side {input output} {
+      if {$side eq "input"} {
+        set selection [list -from [get_ports -filter {DIRECTION == IN && NAME != hclk}]]
+      } else {
+        set selection [list -to [get_ports -filter {DIRECTION == OUT}]]
+      }
+      foreach delay {min max} {
+        if {![llength [get_timing_paths {*}$selection -delay_type $delay -max_paths 1]]} {error "Missing $side timing"}
+        report_timing {*}$selection -delay_type $delay -max_paths 3 -file ${name}_functional_${side}_${delay}.rpt
+      }
+    }
+  }
   puts "Functional timing $name period=$period setup=$setup hold=$hold"
   if {![string is double -strict $setup] || ![string is double -strict $hold] || $setup < 0 || $hold < 0} {
     error "Functional timing failed. See ${name}_functional.rpt"

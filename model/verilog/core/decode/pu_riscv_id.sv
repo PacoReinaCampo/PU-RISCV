@@ -893,11 +893,15 @@ module pu_riscv_id #(
       id_stall = 1'b1;
     end else
       if (!if_bubble && (serialize_memory || if_opcode == OPC_LOAD || if_opcode == OPC_STORE || if_opcode == OPC_AMO) &&
-          ((!id_bubble && (id_opcode == OPC_LOAD || id_opcode == OPC_STORE)) ||
-           (!ex_bubble && (ex_opcode == OPC_LOAD || ex_opcode == OPC_STORE || ex_opcode == OPC_AMO)))) begin
-      // Separate memory requests so one acknowledgement cannot retire two operations.
+      // ID may still issue a memory transfer before this instruction.
+      ((!id_bubble && (id_opcode == OPC_LOAD || id_opcode == OPC_STORE)) ||
+      // In EX an AMO excludes all younger transfers.
+      (!ex_bubble &&
+       (ex_opcode == OPC_AMO || (if_opcode != OPC_LOAD && (ex_opcode == OPC_LOAD || ex_opcode == OPC_STORE)))))) begin
+      // An independent load may enter ID behind an EX transfer. WB holds
+      // it until completion. The RAW checks below still cover its base.
       id_stall = 1'b1;
-    end else if (id_opcode == OPC_LOAD && !id_bubble) begin
+    end else if (id_opcode == OPC_LOAD && !id_bubble && (|id_dst)) begin
       casex (if_opcode)
         OPC_OP_IMM: begin
           id_stall = (if_src1 == id_dst);
@@ -930,7 +934,7 @@ module pu_riscv_id #(
           id_stall = 'b0;
         end
       endcase
-    end else if ((ex_opcode == OPC_LOAD || ex_opcode == OPC_AMO) && !ex_bubble) begin
+    end else if ((ex_opcode == OPC_LOAD || ex_opcode == OPC_AMO) && !ex_bubble && (|ex_dst)) begin
       casex (if_opcode)
         OPC_OP_IMM: begin
           id_stall = (if_src1 == ex_dst);

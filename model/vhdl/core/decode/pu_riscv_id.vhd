@@ -823,10 +823,12 @@ begin
       id_stall_sgn <= '1';
     elsif if_bubble = '0' and (serialize_memory = '1' or if_opcode = OPC_LOAD or if_opcode = OPC_STORE or if_opcode = OPC_AMO) and
           ((id_bubble_sgn = '0' and (id_opcode = OPC_LOAD or id_opcode = OPC_STORE)) or
-           (ex_bubble = '0' and (ex_opcode = OPC_LOAD or ex_opcode = OPC_STORE or ex_opcode = OPC_AMO))) then
-      -- Separate memory requests so one acknowledgement cannot retire two operations.
+           (ex_bubble = '0' and (ex_opcode = OPC_AMO or
+                                  (if_opcode /= OPC_LOAD and (ex_opcode = OPC_LOAD or ex_opcode = OPC_STORE))))) then
+      -- A following independent load waits in ID for WB. Its base
+      -- register is still checked for RAW hazards below.
       id_stall_sgn <= '1';
-    elsif (id_opcode = OPC_LOAD and id_bubble_sgn = '0') then
+    elsif (id_opcode = OPC_LOAD and id_bubble_sgn = '0' and id_dst /= "00000") then
       case ((if_opcode)) is
         when OPC_OP_IMM =>
           id_stall_sgn <= to_stdlogic(if_src1 = id_dst);
@@ -849,7 +851,7 @@ begin
         when others =>
           id_stall_sgn <= '0';
       end case;
-    elsif ((ex_opcode = OPC_LOAD or ex_opcode = OPC_AMO) and ex_bubble = '0') then
+    elsif ((ex_opcode = OPC_LOAD or ex_opcode = OPC_AMO) and ex_bubble = '0' and ex_dst /= "00000") then
       case (if_opcode) is
         when OPC_OP_IMM =>
           id_stall_sgn <= to_stdlogic(if_src1 = ex_dst);

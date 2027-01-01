@@ -57,7 +57,9 @@ entity pu_riscv_program_testbench is
     MEM_LATENCY      : natural  := 1;
     HEX_FILE         : string   := "test.hex";
     TOHOST_OFFSET    : natural  := 4096;
-    MAX_CYCLES       : positive := 1000000
+    MAX_CYCLES       : positive := 1000000;
+    -- Select NMI during LW (1), NMI during FDIV.D (2) or a load access fault (3).
+    P1_CHECK : natural range 0 to 3 := 0
   );
 end entity pu_riscv_program_testbench;
 
@@ -114,6 +116,7 @@ architecture test of pu_riscv_program_testbench is
   -- Signals
   ------------------------------------------------------------------------------
   -- Public processor connections.
+  signal ext_nmi              : std_logic                           := '0';
   signal debug_done           : std_logic                           := '0';
   signal rstn                 : std_logic                           := '0';
   signal clk                  : std_logic                           := '0';
@@ -180,7 +183,8 @@ begin
       dmem_ack             => dmem_ack,
       dmem_err             => dmem_err,
       dmem_misaligned      => dmem_misaligned,
-      dmem_page_fault      => dmem_page_fault
+      dmem_page_fault      => dmem_page_fault,
+      ext_nmi              => ext_nmi
     );
 
   assert not WRAPPER report "A bare core has no module wrapper" severity failure;
@@ -204,6 +208,43 @@ begin
 
     type registers_t is array (0 to 31) of unsigned(XLEN - 1 downto 0);
 
+    -- Expected integer results for the eight instructions before the load fault.
+
+    type load_result_t is array (0 to 7) of unsigned(XLEN - 1 downto 0);
+
+    -- Compare only the active 32-bit lane, even on an RV64 data port.
+
+    type access_expectation_t is record
+      -- Address relative to reset, direction and expected store value.
+      displacement : natural;
+      writing      : std_logic;
+      payload      : natural;
+    end record access_expectation_t;
+
+    -- Store the independent request sequence for each software image.
+
+    type access_plan_t is array (natural range <>) of access_expectation_t;
+
+    -- Accumulate independent evidence of the interrupt and exception path.
+
+    type precision_event_t is (NMI_SAMPLE, DRAINED_OP, NMI_ENTRY, NMI_RETURN_PC, PRODUCER, FIRST_ADD, CONSUMER, TRAP_ENTRY, TRAP_PC, TRAP_VALUE);
+
+    -- Each observed write must occur exactly once.
+
+    type precision_hits_t is array (precision_event_t) of natural;
+
+    ----------------------------------------------------------------------------
+    -- Constants
+    ----------------------------------------------------------------------------
+    -- Check the x0 read and a load whose base depends on its predecessor.
+    constant LOAD_PLAN : access_plan_t(0 to 8) := ((16#800#, '0', 0), (16#800#, '0', 0), (16#804#, '0', 0), (16#808#, '1', 42), (16#808#, '0', 0), (16#818#, '0', 0), (16#804#, '0', 0), (16#810#, '0', 0), (TOHOST_OFFSET, '1', 1));
+
+    -- The division case starts at the result store.
+    constant NMI_PLAN : access_plan_t(0 to 2) := ((16#800#, '0', 0), (16#804#, '1', 43), (TOHOST_OFFSET, '1', 1));
+
+    -- The first instruction writes x0, and the fifth is a store.
+    constant LOAD_RESULT : load_result_t := (to_unsigned(0, XLEN), to_unsigned(19, XLEN), to_unsigned(23, XLEN), to_unsigned(42, XLEN), to_unsigned(0, XLEN), to_unsigned(42, XLEN), resize(RESET_PC, XLEN) + 16#800#, to_unsigned(23, XLEN));
+
     ----------------------------------------------------------------------------
     -- Variables
     ----------------------------------------------------------------------------
@@ -215,6 +256,14 @@ begin
     variable queue     : queue_t;
     -- Compare committed words to independently addressed program bytes.
     variable retired : natural := 0;
+    -- Sample transfers at issue to detect even a discarded or duplicated store.
+    variable next_access : natural range 0 to 9 := 0;
+    variable load_index  : natural range 0 to 8 := 0;
+    variable fault_sent  : boolean              := false;
+    -- A long continuous EX stall distinguishes division from short conversions.
+    variable stall_cycles : natural          := 0;
+    variable cycle_id     : natural          := 0;
+    variable precision    : precision_hits_t := (others => 0);
     -- The writeback registers hold their values when the previous edge stalled.
     variable stalled_at_capture : std_logic := '0';
     -- An exception can leave one younger word ahead of the trap target.
@@ -534,6 +583,146 @@ begin
       end if;
     end procedure read_instruction;
 
+    -- Observe actual requests separately from acknowledged RAM writes.
+    procedure check_access is
+      -- State advances only when the corresponding physical transfer is seen.
+      variable expected : access_expectation_t;
+      variable lane     : natural;
+    begin
+      assert not is_x(dmem_req) report "Unknown P1 memory request" severity failure;
+      if dmem_req = '0' then
+        return;
+      end if;
+      if P1_CHECK = 3 then
+        assert next_access < LOAD_PLAN'length report "Unexpected transfer after load fault" severity failure;
+        expected := LOAD_PLAN(next_access);
+      else
+        assert next_access < NMI_PLAN'length report "Unexpected transfer after NMI" severity failure;
+        expected := NMI_PLAN(next_access);
+      end if;
+      assert not is_x(dmem_adr) and dmem_size = "010" and dmem_we = expected.writing and
+             unsigned(dmem_adr) = resize(RESET_PC, XLEN) + expected.displacement
+        report "Incorrect or speculative P1 transfer at " & to_hstring(dmem_adr) severity failure;
+      lane := (expected.displacement mod (XLEN / 8)) * 8;
+      if expected.writing = '1' then
+        assert dmem_d(lane + 31 downto lane) = std_logic_vector(to_unsigned(expected.payload, 32))
+          report "Unexpected P1 store payload at " & to_hstring(dmem_adr) severity failure;
+      end if;
+      report "P1 bus cycle=" & natural'image(cycle_id) & " address=" & to_hstring(dmem_adr) &
+             " write=" & std_logic'image(dmem_we) & " lane=" & to_hstring(dmem_d(lane + 31 downto lane));
+      next_access := next_access + 1;
+    end procedure check_access;
+
+    -- Record only observed, qualified events. Reject a repeated event immediately.
+    procedure observe_precision (
+      -- Each phase belongs to one accepted instruction or the sampled NMI.
+      constant EVENT_KIND : in precision_event_t
+    ) is
+    begin
+      assert precision(EVENT_KIND) = 0 report "Repeated " & precision_event_t'image(EVENT_KIND) severity failure;
+      precision(EVENT_KIND) := precision(EVENT_KIND) + 1;
+    end procedure observe_precision;
+
+    -- Pulse the interrupt once. Confirm it is sampled before the older work drains.
+    procedure drive_nmi is
+    begin
+      ext_nmi <= '0';
+      if execution_stalled = '1' then
+        stall_cycles := stall_cycles + 1;
+      else
+        stall_cycles := 0;
+      end if;
+      if ext_nmi = '1' then
+        assert (P1_CHECK = 1 and retirement.stall = '1' and dmem_ack = '0') or
+               (P1_CHECK = 2 and stall_cycles > 20)
+          report "NMI was not sampled during a pending load or division" severity failure;
+        observe_precision(NMI_SAMPLE);
+        report "P1 NMI cycle=" & natural'image(cycle_id) & " EX stall=" & natural'image(stall_cycles);
+      elsif precision(NMI_SAMPLE) = 0 then
+        if (P1_CHECK = 1 and dmem_req = '1' and dmem_we = '0') or (P1_CHECK = 2 and stall_cycles = 20) then
+          ext_nmi <= '1';
+        end if;
+      end if;
+    end procedure drive_nmi;
+
+    -- Validate the software-visible interruption boundary and dependent writes.
+    procedure check_precision (
+      -- One actual, unheld and nontrapping writeback sample.
+      constant ITEM : in retirement_t
+    ) is
+      -- Offsets refer to the directed program linked at RESET_PC.
+      variable offset_pc : unsigned(XLEN - 1 downto 0);
+      variable value     : unsigned(XLEN - 1 downto 0);
+    begin
+      offset_pc := unsigned(ITEM.pc(XLEN - 1 downto 0)) - resize(RESET_PC, XLEN);
+      value     := unsigned(ITEM.result(XLEN - 1 downto 0));
+      report "P1 WB cycle=" & natural'image(cycle_id) & " pc=" & to_hstring(ITEM.pc) &
+             " raw=" & to_hstring(ITEM.instruction) & " we=" & std_logic'image(ITEM.write_enable) &
+             " rd=" & to_hstring(ITEM.destination) & " value=" & to_hstring(value);
+      if P1_CHECK = 3 and offset_pc >= 16#30# and offset_pc < 16#50# then
+        assert offset_pc = 16#30# + 4 * load_index report "Load sequence reordered" severity failure;
+        if load_index = 0 or load_index = 4 then
+          assert ITEM.write_enable = '0' report "Store or load to x0 published data" severity failure;
+        else
+          assert ITEM.write_enable = '1' and value = LOAD_RESULT(load_index)
+            report "Wrong value in dependent load sequence" severity failure;
+        end if;
+        load_index := load_index + 1;
+        return;
+      elsif P1_CHECK = 3 and offset_pc = 16#50# then
+        assert load_index = 8 and value = 65 report "Load consumer result mismatch" severity failure;
+        observe_precision(CONSUMER);
+      elsif P1_CHECK = 3 and offset_pc >= 16#5C# and offset_pc < 16#6C# then
+        assert false report "Faulting or younger instruction reached writeback" severity failure;
+      end if;
+      if (P1_CHECK = 1 and offset_pc = 16#38#) or (P1_CHECK = 2 and offset_pc = 16#50#) then
+        assert precision(NMI_SAMPLE) = 1 and precision(NMI_ENTRY) = 0 and
+               ((P1_CHECK = 1 and ITEM.instruction = x"000CA283") or
+                (P1_CHECK = 2 and ITEM.instruction = x"1A107153"))
+          report "NMI did not overlap the older load or FP operation" severity failure;
+        observe_precision(DRAINED_OP);
+      end if;
+      if offset_pc = 16#200# then
+        assert precision(DRAINED_OP) = 1 and value = 1 report "Unexpected NMI handler entry" severity failure;
+        observe_precision(NMI_ENTRY);
+      elsif offset_pc = 16#214# then
+        assert precision(NMI_ENTRY) = 1 and ITEM.instruction = x"341028F3" and
+               ((P1_CHECK = 1 and value = resize(RESET_PC, XLEN) + 16#3C#) or
+                (P1_CHECK = 2 and value = resize(RESET_PC, XLEN) + 16#54#))
+          report "NMI mepc does not point to the first unissued instruction" severity failure;
+        observe_precision(NMI_RETURN_PC);
+      elsif offset_pc = 16#300# then
+        assert (precision(NMI_RETURN_PC) = 1 or fault_sent) and value = 1
+          report "Unexpected trap handler entry" severity failure;
+        observe_precision(TRAP_ENTRY);
+      elsif offset_pc = 16#310# then
+        assert precision(TRAP_ENTRY) = 1 and
+               ((P1_CHECK /= 3 and ITEM.instruction = x"341027F3") or
+                (P1_CHECK = 3 and ITEM.instruction = x"341025F3")) and
+               ((P1_CHECK = 1 and value = resize(RESET_PC, XLEN) + 16#58#) or
+                (P1_CHECK = 2 and value = resize(RESET_PC, XLEN) + 16#74#) or
+                (P1_CHECK = 3 and value = resize(RESET_PC, XLEN) + 16#5C#))
+          report "Trap mepc points to the wrong PC" severity failure;
+        observe_precision(TRAP_PC);
+      elsif offset_pc = 16#320# then
+        assert precision(TRAP_PC) = 1 and ITEM.instruction = x"34302673" and
+               ((P1_CHECK /= 3 and value = 0) or (P1_CHECK = 3 and value = resize(RESET_PC, XLEN) + 16#810#))
+          report "Incorrect mtval for illegal instruction or load access fault" severity failure;
+        observe_precision(TRAP_VALUE);
+      elsif (P1_CHECK = 1 and offset_pc = 16#38#) or (P1_CHECK = 2 and offset_pc = 16#54#) then
+        assert value = 19 and (P1_CHECK = 1 or precision(NMI_RETURN_PC) = 1)
+          report "Wrong producer result or premature conversion" severity failure;
+        observe_precision(PRODUCER);
+      elsif (P1_CHECK = 1 and offset_pc = 16#3C#) or (P1_CHECK = 2 and offset_pc = 16#58#) then
+        assert precision(NMI_RETURN_PC) = 1 and precision(PRODUCER) = 1 and value = 42
+          report "First dependent write did not resume correctly" severity failure;
+        observe_precision(FIRST_ADD);
+      elsif (P1_CHECK = 1 and offset_pc = 16#40#) or (P1_CHECK = 2 and offset_pc = 16#5C#) then
+        assert precision(FIRST_ADD) = 1 and value = 43 report "Lost or stale dependent instruction" severity failure;
+        observe_precision(CONSUMER);
+      end if;
+    end procedure check_precision;
+
     -- Compare each retired operation with the program stored in memory.
     procedure check_writeback (
       -- One unfiltered writeback observation from the passive probe.
@@ -657,6 +846,9 @@ begin
           known(rd)     := '1';
         end if;
       end if;
+      if P1_CHECK /= 0 then
+        check_precision(ITEM);
+      end if;
       retired := retired + 1;
     end procedure check_writeback;
 
@@ -707,6 +899,9 @@ begin
   ------------------------------------------------------------------------------
   begin
     load_image(ram, HEX_FILE);
+    if P1_CHECK = 2 then
+      next_access := 1;
+    end if;
     while not seen.done loop
       -- The instruction return is prepared on the opposite edge from capture.
       wait until falling_edge(clk);
@@ -724,12 +919,25 @@ begin
       end if;
       wait until rising_edge(clk);
       dmem_ack        <= '0';
+      dmem_err        <= '0';
       dmem_misaligned <= '0';
       if rstn = '1' then
+        if P1_CHECK /= 0 then
+          cycle_id := cycle_id + 1;
+          if P1_CHECK /= 3 then
+            drive_nmi;
+          end if;
+          check_access;
+        end if;
         check_writeback(retirement);
         if queue(MEM_LATENCY).pending then
           dat_state := queue(MEM_LATENCY);
-          if to_integer(unsigned(dat_state.address(2 downto 0))) mod (2 ** to_integer(unsigned(dat_state.size))) /= 0 then
+          if P1_CHECK = 3 and unsigned(dat_state.address) = resize(RESET_PC, XLEN) + 16#810# then
+            assert not fault_sent and not dat_state.writing report "Duplicate or invalid load fault" severity failure;
+            dmem_err   <= '1';
+            fault_sent := true;
+            report "P1 access fault cycle=" & natural'image(cycle_id);
+          elsif to_integer(unsigned(dat_state.address(2 downto 0))) mod (2 ** to_integer(unsigned(dat_state.size))) /= 0 then
             dmem_misaligned <= '1';
           else
             dmem_ack <= '1';
@@ -751,6 +959,21 @@ begin
         queue(0).size    := dmem_size;
       end if;
     end loop;
+    if P1_CHECK /= 0 then
+      for kind in precision_event_t loop
+        if P1_CHECK /= 3 or kind >= CONSUMER then
+          assert precision(kind) = 1 report "Missing " & precision_event_t'image(kind) severity failure;
+        end if;
+      end loop;
+      assert seen.stores = 2 report "Wrong P1 store count" severity failure;
+      if P1_CHECK = 3 then
+        assert next_access = LOAD_PLAN'length and fault_sent report "Missing P1 load fault" severity failure;
+        report "P1 checked consecutive loads, fault, mtval and cancellation";
+      else
+        assert next_access = NMI_PLAN'length report "Incomplete P1 memory sequence" severity failure;
+        report "P1 checked NMI, restart, producer, consumer, mtval and stores";
+      end if;
+    end if;
     assert retired > 0 report "No observed writeback" severity failure;
     report "Checked retirements " & natural'image(retired);
     check_completion(seen, debug_done);

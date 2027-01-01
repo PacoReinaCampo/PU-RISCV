@@ -494,6 +494,8 @@ module pu_riscv_core #(
   // Classify each slot at rename to shorten the ready selection path.
   logic [  16-1:0] rob_memory;
   logic [  16-1:0] fast_capable;
+  // EX bypass class aligned with the full producer tag.
+  logic            forward_integer;
   logic [  16-1:0] fast_taken;
   // Mark previously issued operations when the in-order frontier catches up.
   logic            sch_skip;
@@ -1110,7 +1112,28 @@ module pu_riscv_core #(
   // The main path serves the oldest unissued operation. The LSU and PFPU own the
   // head exclusively through COMMIT. No memory request can pass an older fault.
   assign sch_pc = sch_valid ? rob_pc[issue_idx] : '0;
-  assign sch_instr = sch_valid ? ILEN'(rob_instr[issue_idx]) : ILEN'(32'h13);
+
+  // Read the next instruction at the DIS/SCH boundary, before ALU decode.
+  // DIS cannot expose a slot on its allocation edge. Operand wakeups may
+  // still update the ROB during a stall, so only the immutable word is held.
+  always @(posedge clk or negedge rstn) begin : p_schedule_word
+    // Keep the wrap bit for the empty-queue comparison.
+    logic [4:0] next_head;
+    if (!rstn) begin
+      sch_instr <= ILEN'(32'h13);
+    end else begin
+      next_head = sch_head;
+      if (sch_issue || sch_skip) begin
+        next_head = sch_head + (issue_pair ? 5'd2 : 5'd1);
+      end
+      if (frontend_flush || (next_head == dis_tail && !dis_valid)) begin
+        sch_instr <= ILEN'(32'h13);
+      end else begin
+        sch_instr <= ILEN'(rob_instr[next_head[3:0]]);
+      end
+    end
+  end
+
   assign sch_prediction = sch_valid ? rob_predict[issue_idx] : '0;
   assign sch_a = rob_a[issue_idx];
   assign sch_b = rob_b[issue_idx];
@@ -1193,6 +1216,14 @@ module pu_riscv_core #(
     end
   end
 
+  // Register eligibility at issue. Only fault-free, single-cycle integer
+  // producers may wake consumers early. WB still owns ROB completion.
+  always @(posedge clk) begin : p_forward_class
+    if (!ex_stall) begin
+      forward_integer <= fast_capable[issue_idx];
+    end
+  end
+
   // Only live tag matches wake operands. A newer WAW mapping survives retirement.
   always @(posedge clk or negedge rstn) begin : p_rob
     if (!rstn) begin
@@ -1222,6 +1253,20 @@ module pu_riscv_core #(
         end
         if (commit_we && rat_tag[commit_rd] == rob_head) begin
           rat_valid[commit_rd] <= 1'b0;
+        end
+      end
+      // Only a matching live producer can replace a pending operand.
+      // Compare all five tag bits so reuse after wrap cannot wake a stale slot.
+      if (ex_valid && forward_integer && !ex_bubble && !ex_stall && !(|ex_exception)) begin
+        for (integer entry = 0; entry < 16; entry = entry + 1) begin
+          if (wait_a[entry] && producer_a[entry] == ex_tag) begin
+            rob_a[entry]  <= ex_r;
+            wait_a[entry] <= 1'b0;
+          end
+          if (wait_b[entry] && producer_b[entry] == ex_tag) begin
+            rob_b[entry]  <= ex_r;
+            wait_b[entry] <= 1'b0;
+          end
         end
       end
       if (wb_valid && rob_tag[wb_idx] == wb_tag) begin

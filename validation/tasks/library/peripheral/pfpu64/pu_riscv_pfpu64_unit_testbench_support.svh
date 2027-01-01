@@ -43,6 +43,9 @@ task automatic execute_vector(input logic [31:0] op,  // Encoded floating-point 
                               input logic [63:0] expected,  // Expected response for this test vector.
                               input logic [4:0] flags);  // Expected accrued exception bits.
   integer cycles;
+  // Predict occupancy from the request, independent of the observed busy pin.
+  integer expected_cycles;
+  expected_cycles = (op[6:0] == 7'h53 && (op[31:27] == 5'd3 || op[31:27] == 5'd11)) ? 67 : 6;
   instruction     = op;
   a               = lhs;
   b               = rhs;
@@ -53,7 +56,7 @@ task automatic execute_vector(input logic [31:0] op,  // Encoded floating-point 
   tick();
   issue  = 0;
   cycles = 0;
-  while (busy === 1'b1 && cycles < 65) begin
+  while (busy === 1'b1 && cycles < expected_cycles) begin
     if (result !== 69'b0) begin
       $fatal(1, "Early FP result");
     end
@@ -63,8 +66,8 @@ task automatic execute_vector(input logic [31:0] op,  // Encoded floating-point 
   if (busy !== 1'b0 || result !== {flags, expected}) begin
     $fatal(1, "PFPU64 vector %0d op=%h got %h expected %h", samples, op, result, {flags, expected});
   end
-  if (op[6:0] == 7'h53 && (op[31:27] == 3 || op[31:27] == 11) && cycles == 0) begin
-    $fatal(1, "Iterative operation did not assert busy");
+  if (cycles != expected_cycles) begin
+    $fatal(1, "PFPU64 op=%h occupied %0d cycles, expected %0d", op, cycles, expected_cycles);
   end
   samples = samples + 1;
 endtask

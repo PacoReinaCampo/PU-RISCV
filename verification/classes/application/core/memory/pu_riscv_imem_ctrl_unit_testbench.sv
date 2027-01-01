@@ -254,7 +254,7 @@ module pu_riscv_imem_ctrl_unit_testbench #(
 
   // Start one bounded scenario for the selected component.
   initial begin : p_run_scenario
-    environment = new(XLEN, 144, 157);
+    environment = new(XLEN, 155, 176);
     if (environment == null) begin
       $fatal(1, "* FAILED: imem_ctrl environment unavailable");
     end

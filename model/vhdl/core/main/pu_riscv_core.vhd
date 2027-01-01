@@ -942,11 +942,12 @@ begin
                   (((dmem_we = '1' or atomic_rmw) and trigger_config(1) = '1') or (dmem_we = '0' and trigger_config(0) = '1'));
   if_exception <= (CAUSE_BREAKPOINT => '1', others => '0') when fetch_match else fetch_exception;
   ex_exception <= (CAUSE_BREAKPOINT => '1', others => '0') when data_match else execute_exception;
-  dmem_req     <= '0' when data_match else memory_request;
-  st_csr_rval  <= state_value when du_stall = '1' else
-                  (others => '0') when ex_csr_reg = TSELECT else
-                  trigger_config when ex_csr_reg = TDATA1 else
-                  trigger_address when ex_csr_reg = TDATA2 else state_value;
+  -- Kill a younger load on the edge after a fault released the WB stall.
+  dmem_req    <= '0' when data_match or (or wb_exception) = '1' else memory_request;
+  st_csr_rval <= state_value when du_stall = '1' else
+                 (others => '0') when ex_csr_reg = TSELECT else
+                 trigger_config when ex_csr_reg = TDATA1 else
+                 trigger_address when ex_csr_reg = TDATA2 else state_value;
 
   -- Suppress matching transfers before they can modify memory.
   p_address_trigger : process (clk, rstn)

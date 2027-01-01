@@ -440,7 +440,7 @@ module pu_riscv_dmem_ctrl #(
     end
   end
 
-  // The uncached RV64 path multiplexes PTE probes onto the MMU input.
+  // Registered accesses share the MMU input with read-only PTE probes.
   assign probe_request = request_valid || probe_walk;
   assign probe_address = probe_walk ? walk_pointer : request_address;
   assign probe_size    = probe_walk ? walk_size : request_size;
@@ -542,8 +542,8 @@ module pu_riscv_dmem_ctrl #(
   );
 
   generate
-    // Share the MMU and register the permission decision on the uncached RV64 path.
-    if (XLEN == 64 && DCACHE_SIZE == 0) begin : gen_registered_access
+    // Register permissions before routing requests on RV64 and on cached RV32.
+    if (XLEN == 64 || DCACHE_SIZE > 0) begin : gen_registered_access
       // Retain a single permission decision until the BIU accepts the PTE read.
       logic walk_ready;
       assign probe_walk = walk_request && !checking_walk && !walk_ready && !request_valid;
@@ -610,7 +610,7 @@ module pu_riscv_dmem_ctrl #(
           is_ext_access   <= check_is_ext_access;
         end
       end
-    end else begin : gen_direct_access  // Preserve direct timing for cached and RV32 transfers.
+    end else begin : gen_direct_access  // Keep the direct permission check for uncached RV32.
       assign probe_walk      = 1'b0;
       assign checking_walk   = 1'b0;
       assign biu_stb[2]      = walk_request && !walk_denied;

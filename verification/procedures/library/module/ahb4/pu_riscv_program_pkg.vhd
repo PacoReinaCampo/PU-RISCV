@@ -100,6 +100,9 @@ package pu_riscv_program_pkg is
   -- Both records describe the same clock edge in architectural order.
   signal second_retirement : retirement_t;
 
+  -- Observe accepted, unflushed four-halfword parcels at the core boundary.
+  signal wide_accepted : std_logic;
+
   ------------------------------------------------------------------------------
   -- Procedures
   ------------------------------------------------------------------------------
@@ -369,7 +372,9 @@ entity pu_riscv_program_dut is
     ICACHE_SIZE      : natural              := 4;
     DCACHE_SIZE      : natural              := 4;
     WRITEBUFFER_SIZE : natural              := 0;
-    WRAPPER          : boolean              := false
+    WRAPPER          : boolean              := false;
+    -- The fetch parcel width is independent of XLEN.
+    FETCH_BITS : positive := 32
   );
   port (
     -- Clock, reset and bus transactions for the selected processor interface.
@@ -443,7 +448,9 @@ entity pu_riscv_writeback_probe is
     second_order_i : in    std_logic_vector(63 downto 0);
     second_we_i    : in    std_logic;
     second_rd_i    : in    std_logic_vector(4 downto 0);
-    second_data_i  : in    std_logic_vector(63 downto 0)
+    second_data_i  : in    std_logic_vector(63 downto 0);
+    -- A default keeps older launchers compatible with the narrow mode.
+    wide_i : in    std_logic := '0'
   );
 end entity pu_riscv_writeback_probe;
 
@@ -479,8 +486,9 @@ begin
     end if;
   end process p_track_context;
 
-  retirement <= (pc_i, instr_i, raw_i, valid_i, order_i, exception_i, redirect_i, target_i, we_i, rd_i, data_i,
-                  commit_context(63 downto 0), commit_context(65 downto 64));
+  wide_accepted <= wide_i;
+  retirement    <= (pc_i, instr_i, raw_i, valid_i, order_i, exception_i, redirect_i, target_i, we_i, rd_i, data_i,
+                     commit_context(63 downto 0), commit_context(65 downto 64));
 
   -- The second integer operation shares the first operation's translation context.
   second_retirement <= (second_pc_i, second_instr_i, second_raw_i, second_valid_i, second_order_i,

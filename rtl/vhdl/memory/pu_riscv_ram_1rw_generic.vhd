@@ -81,9 +81,16 @@ begin
   begin
     if rising_edge(clk_i) then
       if we_i = '0' then
-        for bit_index in 0 to DBITS - 1 loop
-          if be_i(bit_index / 8) = '0' then
-            mem_array(to_integer(unsigned(addr_i)))(bit_index) <= din_i(bit_index);
+        -- Use one enable per byte so the FPGA can pack a wide cache line
+        -- into byte-write RAMs instead of inferring one memory per bit.
+        for lane in 0 to (DBITS + 7) / 8 - 1 loop
+          if be_i(lane) = '0' then
+            if lane * 8 + 8 <= DBITS then
+              mem_array(to_integer(unsigned(addr_i)))(lane * 8 + 7 downto lane * 8) <= din_i(lane * 8 + 7 downto lane * 8);
+            else
+              -- A partial tag lane contains only the remaining high bits.
+              mem_array(to_integer(unsigned(addr_i)))(DBITS - 1 downto lane * 8) <= din_i(DBITS - 1 downto lane * 8);
+            end if;
           end if;
         end loop;
       end if;

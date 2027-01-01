@@ -238,7 +238,7 @@ module pu_riscv_imem_ctrl_unit_testbench #(
   initial begin : p_test
     // Drive the directed transactions before checking the final comparison count.
     run_scenarios();
-    if (samples != ((XLEN == 32) ? 144 : 157)) begin
+    if (samples != ((XLEN == 32) ? 155 : 176)) begin
       $fatal(1, "Incomplete imem_ctrl sequence");
     end
     $display("TASKS imem_ctrl checks=%0d", samples);

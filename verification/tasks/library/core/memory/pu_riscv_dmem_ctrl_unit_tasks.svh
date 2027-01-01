@@ -52,10 +52,10 @@ task automatic check_value(input logic [63:0] actual,  // Four-state DUT observa
   samples = samples + 1;
 endtask
 
-// The uncached RV64 path registers one permission decision for an ordinary
-// transfer. Page-table requests also occupy the probe register for one cycle.
+// RV64 and cached RV32 requests cross the permission register.
+// Page-table requests also occupy the probe register for one cycle.
 task automatic check_permission_delay(input integer cycles);  // Quiet edges before the first permitted request.
-  if (no_cache && XLEN == 64) begin
+  if (XLEN == 64 || !no_cache) begin
     repeat (cycles) begin
       check_value({biu_stb_o, mem_ack_o, mem_page_fault_o, mem_err_o, mem_misaligned_o}, 0);
       tick();

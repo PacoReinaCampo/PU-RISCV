@@ -45,7 +45,10 @@
 `include "peripheral_uvm_test.sv"
 
 // Translate the harness signals into the virtual interfaces used by UVM.
-module pu_riscv_observer (
+module pu_riscv_observer #(
+  // Optional precision sequence selected by the program driver.
+  parameter integer P1_CHECK = 0
+) (
   // Observe processor writeback and completion on the rising edge.
   input logic        clk_i,
   input logic        rst_ni,
@@ -81,6 +84,7 @@ module pu_riscv_observer (
     // Bind the writeback stream to the agent before construction.
     uvm_config_db#(virtual pu_riscv_retire_if)::set(null, "uvm_test_top.environment.agent.*", "vif", u_observations);
     // Start the configured test through the UVM factory.
+    uvm_config_db#(int)::set(null, "uvm_test_top", "precision_profile", P1_CHECK);
     run_test("pu_riscv_core_test");
   end
 endmodule

@@ -18,3 +18,23 @@ rv64%: ABI=lp64
 	$(OBJDUMP) -d -s $< > $@
 clean:
 	rm -f $(addsuffix .elf,$(CASES)) $(addsuffix .hex,$(CASES)) $(addsuffix .dump,$(CASES))
+
+# Directed pipeline images for the six core program benches. Keep generated
+# files outside the source tree and use a private directory for each run.
+.PHONY: p1
+p1:
+	@set -eu; \
+	out="$${P1_DIR:-$$(mktemp -d "$${TMPDIR:-/tmp}/pu-riscv-p1.XXXXXXXX")}"; \
+	mkdir -p "$$out"; \
+	for x in 32 64; do \
+	  abi=ilp32; if [ "$$x" = 64 ]; then abi=lp64; fi; \
+	  for test in 5_lsu 5_fp 5_load 12; do \
+	    name="$$out/rv$${x}_p1_$$test"; \
+	    macro=$$(printf '%s' "$$test" | tr '[:lower:]' '[:upper:]'); \
+	    $(CC) -march=rv$${x}imafdc_zicsr -mabi="$$abi" -nostdlib -nostartfiles \
+	      -Wl,--no-relax,--build-id=none,-T,layout.ld -DP1_$$macro -o "$$name.elf" conformance.S; \
+	    $(OBJCOPY) -O ihex "$$name.elf" "$$name.hex"; \
+	    $(OBJDUMP) -d "$$name.elf" > "$$name.dump"; \
+	  done; \
+	done; \
+	printf '%s\n' "$$out"

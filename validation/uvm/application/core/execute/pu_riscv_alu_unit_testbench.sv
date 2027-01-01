@@ -53,8 +53,12 @@ module pu_riscv_alu_unit_testbench #(
   //////////////////////////////////////////////////////////////////////////////
   // Constants
   //////////////////////////////////////////////////////////////////////////////
+  // Native SystemVerilog uses the binary value directly.
   localparam integer LOGIC_ZERO = 0;
 `endif
+
+  // Six comparisons per pattern, then a held result and its consumer.
+  localparam integer REDUCTION_CHECKS = 6 * (XLEN + 4) + 2 + ((XLEN == 64) ? 6 * (32 + 4) + 2 : 0);
 
   // Match the native port widths and feature configuration.
   localparam ILEN = 64;
@@ -141,7 +145,7 @@ module pu_riscv_alu_unit_testbench #(
   // Install the typed interface before UVM constructs the agent.
   initial begin : p_configure_test
     u_unit.unit_name    = "alu";
-    u_unit.target_count = 18;
+    u_unit.target_count = 18 + REDUCTION_CHECKS;
     uvm_config_db#(virtual pu_riscv_alu_unit_if)::set(null, "uvm_test_top.environment.agent", "unit_vif", u_unit);
     run_test("pu_riscv_alu_unit_test");
   end

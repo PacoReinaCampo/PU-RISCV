@@ -822,7 +822,7 @@ begin
     end if;
   end process p_split_access;
 
-  -- The uncached RV64 path multiplexes PTE probes onto the MMU input.
+  -- Registered accesses share the MMU input with read-only PTE probes.
   probe_request <= request_valid or probe_walk;
   probe_address <= walk_pointer when probe_walk = '1' else request_address;
   probe_size    <= walk_size when probe_walk = '1' else request_size;
@@ -935,8 +935,8 @@ begin
       exception_o => check_pmp_exception
     );
 
-  -- Share the MMU and register the permission decision on the uncached RV64 path.
-  gen_access : if gen_registered_access : XLEN = 64 and DCACHE_SIZE = 0 generate
+  -- Register permissions before routing requests on RV64 and on cached RV32.
+  gen_access : if gen_registered_access : XLEN = 64 or DCACHE_SIZE > 0 generate
     -- Retain the permission decision while the bus is stalled.
     signal walk_ready : std_logic;
 
@@ -1016,7 +1016,7 @@ begin
     end process p_access_valid;
 
   else gen_direct_access : generate
-    -- Cached and RV32 requests keep their original response latency.
+    -- Uncached RV32 requests keep their original response latency.
     probe_walk      <= '0';
     checking_walk   <= '0';
     biu_stb(2)      <= walk_request and not walk_denied;

@@ -49,7 +49,9 @@ module pu_riscv_core_testbench #(
   parameter integer        MEM_LATENCY  = 1,
   parameter                HEX_FILE     = "test.hex",
   // Software reports completion through the address of its linked tohost symbol.
-  parameter         [31:0] TOHOST       = 32'h8000_1000
+  parameter         [31:0] TOHOST       = 32'h8000_1000,
+  // Directed precision profile. Zero preserves ordinary software execution.
+  parameter integer        P1_CHECK     = 0
 );
   // ModelSim maps integer generics to std_logic by enumeration position.
   // Positions two and three represent the driving values zero and one.
@@ -105,6 +107,7 @@ module pu_riscv_core_testbench #(
   // Memory response and alignment status.
   logic [XLEN-1:0] data_read;
   logic            data_ack;
+  logic            data_error;
   logic            data_misaligned;
 
   // Keep the accepted transactions in program order during memory waits.
@@ -114,6 +117,24 @@ module pu_riscv_core_testbench #(
   logic [          2:0] sizes    [0:MEM_LATENCY];
   logic [MEM_LATENCY:0] writes;
 
+  // Drive a single NMI while a request is outstanding. A twelve-cycle
+  // execution wait excludes the short conversions preceding FDIV.D.
+  logic         p1_nmi;
+  logic         p1_fired;
+  integer       p1_fp_wait;
+  integer       p1_handlers;
+  integer       p1_resumes;
+  integer       p1_tvals;
+  integer       p1_transfers;
+  integer       p1_results;
+  integer       p1_complete;
+  // Count every native transfer, including the injected load fault.
+  integer       p1_load_requests;
+  integer       p1_first_load;
+  integer       p1_load_span;
+  integer       p1_load_errors;
+  logic   [9:0] p1_load_events;
+
   // Coverage and termination status for the current reset epoch.
   integer        cycles;
   integer        retired;
@@ -121,6 +142,7 @@ module pu_riscv_core_testbench #(
   integer        stores;
   logic   [31:0] status;
   logic   [ 1:0] host_drain;
+  logic          p1_reported;
   wire           host_done = host_drain[1];  // Qualify host completion after the final pipeline drain.
 
   //////////////////////////////////////////////////////////////////////////////
@@ -290,7 +312,7 @@ module pu_riscv_core_testbench #(
   //////////////////////////////////////////////////////////////////////////////
   // Instances
   //////////////////////////////////////////////////////////////////////////////
-  // Disable external stimuli to isolate the core from debug and bus wrappers.
+  // Only directed precision tests can drive the NMI input.
   pu_riscv_core #(
     .XLEN         (XLEN),
     .PLEN         (PLEN),
@@ -336,14 +358,14 @@ module pu_riscv_core_testbench #(
     .dmem_size           (data_size),
     .dmem_req            (data_req),
     .dmem_ack            (data_ack),
-    .dmem_err            (1'b0),
+    .dmem_err            (data_error),
     .dmem_misaligned     (data_misaligned),
     .dmem_page_fault     (1'b0),
     .st_prv              (),
     .st_pmpcfg           (),
     .st_pmpaddr          (),
     .bu_cacheflush       (),
-    .ext_nmi             (1'b0),
+    .ext_nmi             (p1_nmi),
     .ext_tint            (1'b0),
     .ext_sint            (1'b0),
     .ext_int             (4'b0),
@@ -386,7 +408,10 @@ module pu_riscv_core_testbench #(
     if (^size === 1'bx || width > WORD_BYTES || (write_enable !== 1'b0 && write_enable !== 1'b1)) begin
       $fatal(1, "Invalid native request at %h", addr);
     end
-    if (offset % width != 0) begin
+    // One directed read returns an access fault instead of an acknowledgement.
+    if (P1_CHECK == 3 && !write_enable && addr == BASE + 'h810) begin
+      data_error <= 1'b1;
+    end else if (offset % width != 0) begin
       data_misaligned <= 1'b1;
     end else begin
       data_ack <= 1'b1;
@@ -416,6 +441,7 @@ module pu_riscv_core_testbench #(
     // Advance the pending transactions in memory response order.
     integer step;
     data_ack        <= 1'b0;
+    data_error      <= 1'b0;
     data_misaligned <= 1'b0;
     if (!rst_n) begin
       pending <= '0;
@@ -466,9 +492,308 @@ module pu_riscv_core_testbench #(
   wire retiring = !u_dut.wb_bubble && !u_dut.wb_stall && !(|u_dut.wb_exception);
 `endif
 
+  // Drive one NMI on the falling edge while the targeted load or floating-point operation is pending.
+  always @(negedge clk) begin : p_inject_nmi
+    p1_nmi = 1'b0;
+    if (rst_n && !p1_fired) begin
+      if (P1_CHECK == 1 && pending[0] && !writes[0] && addresses[0] == BASE + 'h800) begin
+        p1_nmi = 1'b1;
+      end
+      if (P1_CHECK == 2 && p1_fp_wait == 12) begin
+        p1_nmi = 1'b1;
+      end
+    end
+  end
+
+  // Require the architectural destination and result at the same WB edge.
+  // The restricted mixed-language wrapper checks data in software instead.
+  task automatic check_writeback(input logic [4:0] destination,  // Architectural register index.
+                                 input logic [XLEN-1:0] value);  // Independently calculated register value.
+`ifndef PU_RISCV_XSIM_TAPS
+    if (u_dut.wb_we !== 1'b1 || u_dut.wb_dst !== destination || u_dut.wb_r !== value) begin
+      $fatal(1, "* FAILED: WB expected x%0d=%h observed x%0d=%h we=%b", destination, value, u_dut.wb_dst, u_dut.wb_r,
+             u_dut.wb_we);
+    end
+`endif
+  endtask
+
+  // A single accepted request is one memory effect, regardless of wait cycles.
+  task automatic check_native_request(input integer ordinal);  // Zero-based transfer index.
+    // Select the addressed 32-bit lane on either bus width.
+    logic [31:0] payload;
+    payload = data_write >> (8 * (data_addr % WORD_BYTES));
+    if (data_size !== 3'd2) begin
+      $fatal(1, "* FAILED: unexpected transfer width");
+    end
+    case (ordinal)
+      0: begin
+        if (data_we !== 1'b0 || data_addr !== BASE + 'h800) begin
+          $fatal(1, "* FAILED: missing source load");
+        end
+      end
+      1: begin
+        if (data_we !== 1'b1 || data_addr !== BASE + 'h804 || payload !== 43) begin
+          $fatal(1, "* FAILED: incorrect dependent store");
+        end
+      end
+      2: begin
+        if (data_we !== 1'b1 || data_addr !== TOHOST || payload !== 1) begin
+          $fatal(1, "* FAILED: unexpected host write");
+        end
+      end
+      default: begin
+        $fatal(1, "* FAILED: duplicate request after completion");
+      end
+    endcase
+  endtask
+
+  // Check register results, handler entry and return without using the
+  // pipeline's internal pending-interrupt or exception arbitration state.
+  task automatic check_precise_pc(input logic [XLEN-1:0] pc);  // Accepted WB address.
+    if (pc == BASE + (P1_CHECK == 1 ? 'h38 : 'h50)) begin
+      if (!p1_fired || p1_handlers != 0) begin
+        $fatal(1, "* FAILED: missing or replayed interrupted operation");
+      end
+      if (P1_CHECK == 1) begin
+        check_writeback(5, 19);
+      end
+      p1_complete <= p1_complete + 1;
+    end
+    if (pc == BASE + 'h200) begin
+      if (!p1_fired || p1_complete != 1) begin
+        $fatal(1, "* FAILED: interrupt before interrupted operation drained");
+      end
+      p1_handlers <= p1_handlers + 1;
+    end
+    if (pc == BASE + 'h214) begin
+      check_writeback(17, BASE + (P1_CHECK == 1 ? 'h3c : 'h54));
+    end
+    if (pc == BASE + (P1_CHECK == 1 ? 'h3c : 'h54)) begin
+      if (p1_handlers != 1) begin
+        $fatal(1, "* FAILED: resumed before the NMI handler");
+      end
+      check_writeback(P1_CHECK == 1 ? 6 : 5, P1_CHECK == 1 ? 42 : 19);
+      p1_resumes <= p1_resumes + 1;
+    end
+    if (pc == BASE + (P1_CHECK == 1 ? 'h40 : 'h5c)) begin
+      check_writeback(6, 43);
+      p1_results <= p1_results + 1;
+    end
+    if (pc == BASE + 'h310) begin
+      check_writeback(15, BASE + (P1_CHECK == 1 ? 'h58 : 'h74));
+    end
+    if (pc == BASE + 'h320) begin
+      // The scalar front end does not retain the unexpanded parcel.
+      check_writeback(12, 0);
+      p1_tvals <= p1_tvals + 1;
+    end
+  endtask
+
+  always @(posedge clk) begin : p_precise_nmi
+    if (!rst_n) begin
+      p1_fired     <= 1'b0;
+      p1_fp_wait   <= 0;
+      p1_handlers  <= 0;
+      p1_resumes   <= 0;
+      p1_results   <= 0;
+      p1_complete  <= 0;
+      p1_tvals     <= 0;
+      p1_transfers <= 0;
+    end else if (P1_CHECK != 0 && P1_CHECK != 3) begin
+      if (cycles > 4000 || (P1_CHECK != 1 && P1_CHECK != 2)) begin
+        $fatal(1, "* FAILED: directed NMI timeout or mode");
+      end
+      p1_fp_wait <= mon_vm_ex_stall && !mon_vm_wb_stall ? p1_fp_wait + 1 : 0;
+      if (p1_nmi) begin
+        if (p1_fired || (P1_CHECK == 1 && (data_ack !== 1'b0 || pending[0] !== 1'b1)) ||
+            (P1_CHECK == 2 && mon_vm_ex_stall !== 1'b1)) begin
+          $fatal(1, "* FAILED: interrupt outside the busy interval");
+        end
+`ifndef PU_RISCV_XSIM_TAPS
+        if (P1_CHECK == 2 && u_dut.u_execution_unit.fp_busy !== 1'b1) begin
+          $fatal(1, "* FAILED: PFPU idle during NMI");
+        end
+`endif
+        p1_fired <= 1'b1;
+      end
+      if (data_req) begin
+        check_native_request(p1_transfers + (P1_CHECK == 2 ? 1 : 0));
+        p1_transfers <= p1_transfers + 1;
+      end
+      if (retiring) begin
+`ifdef PU_RISCV_VHDL
+        check_precise_pc(mon_wb_pc[XLEN-1:0]);
+`else
+        check_precise_pc(u_dut.wb_pc);
+`endif
+      end
+    end
+  end
+
+  // Drain before observers see host completion at the next rising edge.
+  always @(negedge clk) begin : p_report_nmi
+    if (rst_n && host_done && !p1_reported && P1_CHECK != 0 && P1_CHECK != 3) begin
+      if (!p1_fired || p1_complete != 1 || p1_handlers != 1 || p1_resumes != 1 || p1_results != 1 || p1_tvals != 1 ||
+          p1_transfers != (P1_CHECK == 1 ? 3 : 2) || pending !== '0 || data_req !== 1'b0) begin
+        $fatal(1, "* FAILED: incomplete precise interrupt sequence");
+      end
+      if (P1_CHECK == 1) begin
+        $display("P1 CHECK 5_lsu nmi=1 resume=1 mtval=0 transfers=%0d cycles=%0d", p1_transfers, cycles);
+      end else begin
+        $display("P1 CHECK 5_fp nmi=1 resume=1 mtval=0 transfers=%0d cycles=%0d", p1_transfers, cycles);
+      end
+    end
+  end
+
+  // Track loads to x0, two consecutive loads, a store-to-load dependency
+  // and a load whose value supplies the base of another request.
+  task automatic check_load_transfer;
+    // The request ordinal selects the next reference address.
+    logic [XLEN-1:0] expected;
+    // Select the addressed 32-bit lane on either bus width.
+    logic [    31:0] payload;
+    expected = BASE;
+    payload  = data_write >> (8 * (data_addr % WORD_BYTES));
+    case (p1_load_requests)
+      0, 1: begin
+        expected = BASE + 'h800;
+      end
+      2, 6: begin
+        expected = BASE + 'h804;
+      end
+      3, 4: begin
+        expected = BASE + 'h808;
+      end
+      5: begin
+        expected = BASE + 'h818;
+      end
+      7: begin
+        expected = BASE + 'h810;
+      end
+      8: begin
+        expected = TOHOST;
+      end
+      default: begin
+        $fatal(1, "* FAILED: extra request after the fault");
+      end
+    endcase
+    if (data_size !== 3'd2 || data_addr !== expected || data_we !== (p1_load_requests == 3 || p1_load_requests == 8) ||
+        (p1_load_requests == 3 && payload !== 42) || (p1_load_requests == 8 && payload !== 1)) begin
+      $fatal(1, "* FAILED: load sequence index %0d expected %h observed %h write=%b payload=%h", p1_load_requests,
+             expected, data_addr, data_we, payload);
+    end
+    if (p1_load_requests == 0) begin
+      p1_first_load <= cycles;
+    end
+    if (p1_load_requests == 2) begin
+      p1_load_span <= cycles - p1_first_load;
+    end
+    p1_load_requests <= p1_load_requests + 1;
+  endtask
+
+  // The register file accepts a pulse on the first stalled edge. The WB PC
+  // can remain visible until the next transfer finishes, so count writes
+  // independently of the observer's unstalled retirement qualifier.
+  task automatic check_load_value(input integer index,  // Unique write in the directed sequence.
+                                  input logic [4:0] rd,  // Architectural destination.
+                                  input logic [XLEN-1:0] value);  // Expected write data.
+    if (p1_load_events[index] !== 1'b0) begin
+      $fatal(1, "* FAILED: repeated write at load event %0d", index);
+    end
+    check_writeback(rd, value);
+    p1_load_events[index] <= 1'b1;
+  endtask
+
+  task automatic check_load_pc(input logic [XLEN-1:0] pc,  // Stable WB address.
+                               input logic writing);  // Real register file enable.
+    if ((retiring || writing) && pc >= BASE + 'h5c && pc <= BASE + 'h68) begin
+      $fatal(1, "* FAILED: cancelled instruction visible at %h", pc);
+    end
+    if (writing) begin
+      case (pc - BASE)
+        'h34: begin
+          check_load_value(0, 5, 19);
+        end
+        'h38: begin
+          check_load_value(1, 6, 23);
+        end
+        'h3c: begin
+          check_load_value(2, 7, 42);
+        end
+        'h44: begin
+          check_load_value(3, 28, 42);
+        end
+        'h48: begin
+          check_load_value(4, 29, BASE + 'h800);
+        end
+        'h4c: begin
+          check_load_value(5, 30, 23);
+        end
+        'h50: begin
+          check_load_value(6, 31, 65);
+        end
+        'h304: begin
+          check_load_value(7, 11, 5);
+        end
+        'h310: begin
+          check_load_value(8, 11, BASE + 'h5c);
+        end
+        'h320: begin
+          check_load_value(9, 12, BASE + 'h810);
+        end
+        default: begin
+          // The general retirement checker covers all other instructions.
+        end
+      endcase
+    end
+  endtask
+
+  always @(posedge clk) begin : p_precise_load
+    if (!rst_n) begin
+      p1_load_requests <= 0;
+      p1_first_load    <= 0;
+      p1_load_span     <= 0;
+      p1_load_errors   <= 0;
+      p1_load_events   <= '0;
+    end else if (P1_CHECK == 3) begin
+      if (cycles > 4000) begin
+        $fatal(1, "* FAILED: directed load timeout");
+      end
+      if (data_req) begin
+        check_load_transfer();
+      end
+      if (data_error) begin
+        if (data_ack !== 1'b0 || p1_load_requests != 8) begin
+          $fatal(1, "* FAILED: load error timing");
+        end
+        p1_load_errors <= p1_load_errors + 1;
+      end
+`ifdef PU_RISCV_XSIM_TAPS
+      // Only architectural retirements are exposed on this wrapper.
+      check_load_pc(mon_wb_pc[XLEN-1:0], retiring);
+`else
+      check_load_pc(u_dut.wb_pc, u_dut.wb_we);
+`endif
+    end
+  end
+
+  always @(negedge clk) begin : p_report_load
+    if (rst_n && host_done && !p1_reported && P1_CHECK == 3) begin
+      if (p1_load_requests != 9 || p1_load_errors != 1 || p1_load_events !== '1 || pending !== '0 ||
+          data_req !== 1'b0) begin
+        $fatal(1, "* FAILED: incomplete load sequence requests=%0d faults=%0d events=%h", p1_load_requests,
+               p1_load_errors, p1_load_events);
+      end
+      $display("P1 CHECK 5_load transfers=%0d faults=%0d events=%h span=%0d cycles=%0d", p1_load_requests,
+               p1_load_errors, p1_load_events, p1_load_span, cycles);
+    end
+  end
+
 `ifdef PU_RISCV_OBSERVER
   // Pass retirement and terminal software status to the local observer.
-  pu_riscv_observer u_observer (
+  pu_riscv_observer #(
+    .P1_CHECK(P1_CHECK)
+  ) u_observer (
     .clk_i   (clk),
     .rst_ni  (rst_n),
     // The completion sample terminates the trace before any further retirement.
@@ -523,6 +848,11 @@ module pu_riscv_core_testbench #(
     end
   end
 `endif
+
+  // UVM can retain host_done through a second falling edge while draining.
+  always @(posedge clk) begin : p_mark_reported
+    p1_reported <= rst_n && host_done;
+  end
 
   // The memory response precedes writeback. Keep the final store observable.
   always @(posedge clk or negedge rst_n) begin : p_drain_host_store

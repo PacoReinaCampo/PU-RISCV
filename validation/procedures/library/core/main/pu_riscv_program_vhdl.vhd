@@ -100,7 +100,7 @@ begin
       st_pmpcfg            => open,
       st_pmpaddr           => open,
       bu_cacheflush        => open,
-      ext_nmi              => '0',
+      ext_nmi              => ext_nmi,
       ext_tint             => '0',
       ext_sint             => '0',
       ext_int              => (others => '0'),

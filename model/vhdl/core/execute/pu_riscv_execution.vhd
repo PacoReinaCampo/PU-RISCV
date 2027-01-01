@@ -445,6 +445,29 @@ begin
   ------------------------------------------------------------------------------
   -- Instantiate the arithmetic unit and architectural register file only for a floating-point core.
   gen_floating : if gen_with_fpu : HAS_FPU = '1' generate
+    ----------------------------------------------------------------------------
+    -- Signals
+    ----------------------------------------------------------------------------
+    -- A single launch pulse precedes the wait for the registered response.
+    signal request_valid    : std_logic;
+    signal response_pending : std_logic;
+
+    -- The PFPU returns five exception flags above the 64-bit result.
+    signal unit_busy   : std_logic;
+    signal unit_result : std_logic_vector(68 downto 0);
+
+    -- The saved instruction, operands and rounding mode remain stable throughout execution.
+    signal request_instruction : std_logic_vector(31 downto 0);
+    signal request_a           : std_logic_vector(63 downto 0);
+    signal request_b           : std_logic_vector(63 downto 0);
+    signal request_c           : std_logic_vector(63 downto 0);
+    signal request_integer     : std_logic_vector(63 downto 0);
+    signal request_mode        : std_logic_vector(2 downto 0);
+
+  begin
+    ----------------------------------------------------------------------------
+    -- Body
+    ----------------------------------------------------------------------------
     du_frdata <= fp_registers(to_integer(unsigned(du_faddr)))(XLEN - 1 downto 0)
                  when not is_x(du_faddr) else (others => '0');
     fp_issue  <= '1' when ex_stall_sgn = '0' and id_bubble = '0' and
@@ -454,26 +477,66 @@ begin
 
     -- Guard the asynchronous register reads until their addresses are valid.
     fp_a <= fp_registers(to_integer(unsigned(id_instr(19 downto 15))))
-            when fp_issue = '1' and not is_x(id_instr(19 downto 15)) else (others => '0');
+            when not is_x(id_instr(19 downto 15)) else (others => '0');
     fp_b <= fp_registers(to_integer(unsigned(id_instr(24 downto 20))))
-            when fp_issue = '1' and not is_x(id_instr(24 downto 20)) else (others => '0');
+            when not is_x(id_instr(24 downto 20)) else (others => '0');
     fp_c <= fp_registers(to_integer(unsigned(id_instr(31 downto 27))))
-            when fp_issue = '1' and not is_x(id_instr(31 downto 27)) else (others => '0');
+            when not is_x(id_instr(31 downto 27)) else (others => '0');
 
-    -- Keep the architectural floating-point register file outside the arithmetic unit.
+    fp_busy <= request_valid or response_pending;
+
+    -- Sample all sources on the same ID advance. Memory protection may
+    -- block admission but never drives normalization or fused arithmetic.
+    p_floating_payload : process (clk)
+    begin
+      if rising_edge(clk) then
+        if fp_issue = '1' then
+          request_instruction <= id_instr(31 downto 0);
+          request_a           <= fp_a;
+          request_b           <= fp_b;
+          request_c           <= fp_c;
+          request_integer     <= std_logic_vector(resize(unsigned(opa), 64));
+          request_mode        <= fp_rm;
+        end if;
+      end if;
+    end process p_floating_payload;
+
+    -- Launch once, then hold EX until the rounded data and flags are
+    -- registered. Downstream backpressure cannot replay the operation.
+    p_floating_transaction : process (clk, rstn)
+    begin
+      if rstn = '0' then
+        request_valid    <= '0';
+        response_pending <= '0';
+        fp_result        <= (others => '0');
+      elsif rising_edge(clk) then
+        request_valid <= fp_issue;
+        if request_valid = '1' then
+          response_pending <= '1';
+        elsif response_pending = '1' and unit_busy = '0' then
+          fp_result        <= unit_result;
+          response_pending <= '0';
+        end if;
+      end if;
+    end process p_floating_transaction;
+
+    ----------------------------------------------------------------------------
+    -- Instances
+    ----------------------------------------------------------------------------
+    -- Drive the arithmetic unit exclusively from the registered request.
     u_pfpu : entity work.pu_riscv_pfpu64_top
       port map (
         clk       => clk,
         rstn      => rstn,
-        issue_i   => fp_issue,
-        insn_i    => id_instr(31 downto 0),
-        rfa_i     => fp_a,
-        rfb_i     => fp_b,
-        rfc_i     => fp_c,
-        integer_i => std_logic_vector(resize(unsigned(opa), 64)),
-        frm_i     => fp_rm,
-        busy_o    => fp_busy,
-        result_o  => fp_result
+        issue_i   => request_valid,
+        insn_i    => request_instruction,
+        rfa_i     => request_a,
+        rfb_i     => request_b,
+        rfc_i     => request_c,
+        integer_i => request_integer,
+        frm_i     => request_mode,
+        busy_o    => unit_busy,
+        result_o  => unit_result
       );
 
     fp_store_data <= fp_registers(to_integer(unsigned(id_instr(24 downto 20))))

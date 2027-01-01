@@ -104,6 +104,10 @@ module `PU_RISCV_AHB4_TB_NAME;
 
   // Number of nodes in the configured grid.
   parameter NODES = X * Y * Z;
+  // Enable per-beat variation independently on each AHB port.
+  parameter MEM_JITTER = 0;
+  // Instruction supply width, independent of the processor and bus width.
+  parameter FETCH_BITS = 32;
 
   //////////////////////////////////////////////////////////////////////////////
   // Constants
@@ -207,7 +211,11 @@ module `PU_RISCV_AHB4_TB_NAME;
   assign pma_cfg[3] = {MEM_TYPE_MAIN, 8'b1111_0000, AMO_TYPE_NONE, TOR};
 
   // Sample the translation root and privilege, never the translated fetch address.
-  wire  [63:0] mon_vm_satp;
+  wire [63:0] mon_vm_satp;
+`ifdef PU_RISCV_XSIM_TAPS
+  // The XSim adapter exposes accepted wide responses at its boundary.
+  wire mon_wide;
+`endif
   wire  [ 1:0] mon_vm_prv;
   wire         mon_vm_ex_stall;
   wire         mon_vm_wb_stall;
@@ -789,6 +797,7 @@ module `PU_RISCV_AHB4_TB_NAME;
     .HAS_FPU     (LOGIC_ZERO + HAS_FPU),
     .HAS_MMU     (LOGIC_ZERO + HAS_MMU),
     .MULT_LATENCY(MULLAT),
+    .PARCEL_SIZE (FETCH_BITS),
 
     .PMA_CNT          (PMA_CNT),
     .ICACHE_SIZE      (ICACHE_SIZE),
@@ -806,6 +815,7 @@ module `PU_RISCV_AHB4_TB_NAME;
 `endif
   ) u_dut (
 `ifdef PU_RISCV_XSIM_TAPS
+    .mon_wide            (mon_wide),
     .mon_vm_satp         (mon_vm_satp),
     .mon_vm_prv          (mon_vm_prv),
     .mon_vm_ex_stall     (mon_vm_ex_stall),
@@ -931,12 +941,164 @@ module `PU_RISCV_AHB4_TB_NAME;
   assign dat_hready    = mem_hready[1];
   assign dat_hresp     = mem_hresp[1];
 
+  // Track completions at the master pins, independently of the RAM counters.
+  integer       completed       [0:1];
+  integer       pending_wait    [0:1];
+  integer       wait_edges      [0:1];
+  integer       reads           [0:1];
+  integer       bursts          [0:1];
+  integer       cache_replies   [0:1];
+  // Sample the cache acknowledgement on each port where it is visible.
+  wire    [1:0] cache_response;
+  // Measure progress only after reset has actually been observed.
+  integer       elapsed_edges;
+  // This flag arms the timing checks at the first reset edge.
+  bit           monitor_enabled;
+
+  // Separate snapshots keep overlapping instruction and data phases distinct.
+  generate
+    // The two ports advance independently when one memory stalls.
+    for (genvar port_index = 0; port_index < 2; port_index++) begin : gen_bus_monitor
+      // Remember the previous transfer and freeze its payload during waits.
+      logic            active;
+      logic            writing;
+      logic            holding_control;
+      logic            holding_data;
+      logic [PLEN+8:0] address_phase;
+      logic [XLEN-1:0] write_phase;
+      // Compare only the fields belonging to the address phase.
+      wire  [PLEN+8:0] controls;
+      assign controls = {
+        mem_htrans[port_index],
+        mem_haddr[port_index],
+        mem_hwrite[port_index],
+        mem_hsize[port_index],
+        mem_hburst[port_index]
+      };
+
+      // Check the previous data phase before sampling a new address phase.
+      always @(posedge hclk or negedge hreset_n) begin : p_check_transfer
+        if (!hreset_n) begin
+          active                    <= 1'b0;
+          writing                   <= 1'b0;
+          holding_control           <= 1'b0;
+          holding_data              <= 1'b0;
+          pending_wait[port_index]  <= 0;
+          completed[port_index]     <= 0;
+          reads[port_index]         <= 0;
+          wait_edges[port_index]    <= 0;
+          bursts[port_index]        <= 0;
+          cache_replies[port_index] <= 0;
+        end else if (monitor_enabled && MEM_JITTER != 0) begin
+          if ((^{mem_hready[port_index], mem_hresp[port_index], mem_htrans[port_index]}) === 1'bx ||
+              mem_hresp[port_index] !== 1'b0) begin
+            $fatal(1, "* FAILED: unknown transfer or unexpected AHB response on port %0d", port_index);
+          end
+          if (holding_control && controls !== address_phase) begin
+            $fatal(1, "* FAILED: AHB control changed while stalled on port %0d", port_index);
+          end
+          if (holding_data && mem_hwdata[port_index] !== write_phase) begin
+            $fatal(1, "* FAILED: stalled AHB write data changed on port %0d", port_index);
+          end
+          holding_control <= !mem_hready[port_index] && mem_htrans[port_index][1];
+          holding_data    <= !mem_hready[port_index] && active && writing;
+          address_phase   <= controls;
+          write_phase     <= mem_hwdata[port_index];
+          if (cache_response[port_index]) begin
+            cache_replies[port_index] <= cache_replies[port_index] + 1;
+          end
+          if (!mem_hready[port_index]) begin
+            if (!active || pending_wait[port_index] >= MEM_LATENCY) begin
+              $fatal(1, "* FAILED: unexpected or excessive AHB wait on port %0d", port_index);
+            end
+            pending_wait[port_index] <= pending_wait[port_index] + 1;
+            wait_edges[port_index]   <= wait_edges[port_index] + 1;
+          end else begin
+            if (active) begin
+              if (pending_wait[port_index] != completed[port_index] % (MEM_LATENCY + 1)) begin
+                $fatal(1, "* FAILED: AHB wait mismatch port=%0d beat=%0d observed=%0d", port_index,
+                       completed[port_index], pending_wait[port_index]);
+              end
+              completed[port_index] <= completed[port_index] + 1;
+              if (!writing) begin
+                reads[port_index] <= reads[port_index] + 1;
+              end
+            end
+            pending_wait[port_index] <= 0;
+            active                   <= mem_htrans[port_index][1];
+            writing                  <= mem_hwrite[port_index];
+            if (mem_htrans[port_index][1] &&
+                ((^controls) === 1'bx || (port_index == 0 && mem_hwrite[port_index]))) begin
+              $fatal(1, "* FAILED: invalid AHB address phase on port %0d", port_index);
+            end
+            if (mem_htrans[port_index] == 2'b11) begin
+              bursts[port_index] <= bursts[port_index] + 1;
+            end
+          end
+        end
+      end
+    end
+  endgenerate
+
+  // Ignore the initial high reset value until a real reset has been sampled.
+  always @(posedge hclk or negedge hreset_n) begin : p_count_edges
+    if (!hreset_n) begin
+      monitor_enabled <= 1'b1;
+      elapsed_edges   <= 0;
+    end else if (monitor_enabled && MEM_JITTER != 0) begin
+      elapsed_edges <= elapsed_edges + 1;
+    end
+  end
+
+  // A coalesced hit may be discarded by a redirect. Count hits separately
+  // from accepted four-halfword responses reaching the fetch unit.
+  wire    pair_hit;
+  wire    wide_accepted;
+  // Count speculative pairs and accepted pairs independently.
+  integer pairs_formed;
+  integer pairs_delivered;
+
+  // Only a registered wide response with all four lanes valid counts.
+  always @(posedge hclk or negedge hreset_n) begin : p_monitor_fetch
+    if (!hreset_n) begin
+      pairs_formed    <= 0;
+      pairs_delivered <= 0;
+    end else if (monitor_enabled && MEM_JITTER != 0) begin
+      if (pair_hit) begin
+        pairs_formed <= pairs_formed + 1;
+      end
+      if (wide_accepted) begin
+        pairs_delivered <= pairs_delivered + 1;
+      end
+    end
+  end
+
+`ifdef PU_RISCV_XSIM_TAPS
+  assign cache_response = '0;
+  assign pair_hit       = 1'b0;
+  assign wide_accepted  = mon_wide;
+`elsif PU_RISCV_VHDL
+  assign cache_response = {u_dut.u_dmem_ctrl.cache_ack, u_dut.u_imem_ctrl.cache_ack};
+  assign pair_hit       = u_dut.u_imem_ctrl.pair_hit;
+  assign wide_accepted  = FETCH_BITS == 64 && (&u_dut.if_parcel_valid) && !u_dut.if_stall && !u_dut.if_flush;
+`elsif PU_RISCV_MODULE
+  assign cache_response = {u_dut.u_pu.u_dmem_ctrl.cache_ack, u_dut.u_pu.u_imem_ctrl.cache_ack};
+  assign pair_hit = u_dut.u_pu.u_imem_ctrl.pair_hit;
+  assign
+    wide_accepted = FETCH_BITS == 64 && (&u_dut.u_pu.if_parcel_valid) && !u_dut.u_pu.if_stall && !u_dut.u_pu.if_flush;
+`else
+  assign cache_response = {u_dut.u_dmem_ctrl.cache_ack, u_dut.u_imem_ctrl.cache_ack};
+  assign pair_hit       = u_dut.u_imem_ctrl.pair_hit;
+  assign wide_accepted  = FETCH_BITS == 64 && (&u_dut.if_parcel_valid) && !u_dut.if_stall && !u_dut.if_flush;
+`endif
+
   // hookup memory model
   pu_riscv_memory_model_ahb4 #(
     .XLEN       (XLEN),
     .PLEN       (PLEN),
     .BASE       (BASE),
     .MEM_LATENCY(MEM_LATENCY),
+    .MEM_JITTER (MEM_JITTER),
     .HEX_FILE   (HEX_FILE),
     .MEM_FILE   (MEM_FILE)
   ) u_memory_model (
@@ -1321,6 +1483,49 @@ module `PU_RISCV_AHB4_TB_NAME;
       // Acknowledge the host store before stopping the retirement checker.
       logic [3:0] host_drain;
       wire        host_done = host_drain[3];  // Qualify host completion after the final pipeline drain.
+      // Report measured waits before the completion observer can terminate.
+      bit         timing_reported;
+
+      // Report once after the rising-edge counters have settled.
+      always @(negedge hclk) begin : p_report_timing
+        if (!hreset_n) begin
+          timing_reported <= 1'b0;
+        end else if (MEM_JITTER != 0 && host_done && !timing_reported) begin
+          timing_reported <= 1'b1;
+          if (completed[0] == 0 || completed[1] == 0 ||
+              (MEM_LATENCY > 0 && completed[0] > 1 && wait_edges[0] == 0)) begin
+            $fatal(1, "* FAILED: incomplete AHB timing coverage");
+          end
+          if (MEM_LATENCY < 0 || MEM_JITTER != 1) begin
+            $fatal(1, "* FAILED: invalid AHB delay settings");
+          end
+          $display(
+            "P2 AHB4 cycles=%0d beats_i=%0d beats_d=%0d waits_i=%0d waits_d=%0d reads_d=%0d seq_i=%0d seq_d=%0d",
+            elapsed_edges, completed[0], completed[1], wait_edges[0], wait_edges[1], reads[1], bursts[0], bursts[1]);
+          $display("P2 PENDING open_i=%0d open_d=%0d", pending_wait[0], pending_wait[1]);
+`ifndef PU_RISCV_XSIM_TAPS
+          if ((ICACHE_SIZE > 0) != (cache_replies[0] > 0) || (DCACHE_SIZE == 0 && cache_replies[1] != 0) ||
+              (bursts[1] > 0 && DCACHE_SIZE > 0 && cache_replies[1] == 0)) begin
+            $fatal(1, "* FAILED: missing or unexpected cache response");
+          end
+          $display("P2 CACHE replies_i=%0d replies_d=%0d", cache_replies[0], cache_replies[1]);
+`endif
+`ifndef PU_RISCV_XSIM_TAPS
+          if ((FETCH_BITS == 64 && ICACHE_SIZE > 0) != (pairs_formed > 0)) begin
+            $fatal(1, "* FAILED: missing or unexpected paired instruction cache hit");
+          end
+          $display("P2 FETCH bits=%0d pairs=%0d delivered=%0d", FETCH_BITS, pairs_formed, pairs_delivered);
+`else
+          $display("P2 FETCH bits=%0d delivered=%0d", FETCH_BITS, pairs_delivered);
+`endif
+          if ((FETCH_BITS != 32 && FETCH_BITS != 64) ||
+              (FETCH_BITS == 64 && ICACHE_SIZE > 0) != (pairs_delivered > 0)) begin
+            $fatal(1, "* FAILED: wrong wide instruction delivery coverage");
+          end
+        end
+      end
+
+      // Delay completion until the accepted host store leaves the pipeline.
       always @(posedge hclk or negedge hreset_n) begin : p_drain_host_store
         if (!hreset_n) begin
           host_drain <= '0;

@@ -96,6 +96,9 @@ package pu_riscv_program_pkg is
   -- Each test elaborates a single core and a single observation driver.
   signal retirement : retirement_t;
 
+  -- Sample the existing EX stall probe when injecting the directed NMI.
+  signal execution_stalled : std_logic;
+
   ------------------------------------------------------------------------------
   -- Procedures
   ------------------------------------------------------------------------------
@@ -387,7 +390,9 @@ entity pu_riscv_program_dut is
     dmem_ack             : in    std_logic;
     dmem_err             : in    std_logic;
     dmem_misaligned      : in    std_logic;
-    dmem_page_fault      : in    std_logic
+    dmem_page_fault      : in    std_logic;
+    -- The default leaves ordinary program execution undisturbed.
+    ext_nmi : in    std_logic := '0'
   );
 end entity pu_riscv_program_dut;
 
@@ -444,6 +449,7 @@ begin
     end if;
   end process p_track_context;
 
-  retirement <= (pc_i, instr_i, bubble_i, stall_i, exception_i, redirect_i, target_i, we_i, rd_i, data_i,
-                  wb_context(63 downto 0), wb_context(65 downto 64));
+  execution_stalled <= ex_stall_i;
+  retirement        <= (pc_i, instr_i, bubble_i, stall_i, exception_i, redirect_i, target_i, we_i, rd_i, data_i,
+                         wb_context(63 downto 0), wb_context(65 downto 64));
 end architecture passive;

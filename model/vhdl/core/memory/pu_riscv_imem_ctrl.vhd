@@ -607,13 +607,19 @@ architecture rtl of pu_riscv_imem_ctrl is
   signal parcel_queue_full  : std_logic;
 
   -- Next address advance control.
-  signal stall_nxt_pc_not : std_logic;
+  signal queue_ready : std_logic;
 
   -- Queue read enable.
   signal we_i_queue : std_logic;
   signal re_i_queue : std_logic;
 
   -- Payloads retain the virtual address while the walker reads physical PTEs.
+  -- Keep the accepted PC and its request together across the cache timing boundary.
+  -- Tag lookup and permission results must refer to the same instruction.
+  signal cache_launch       : std_logic;
+  signal cache_pc           : std_logic_vector(XLEN - 1 downto 0);
+  signal queued_req         : std_logic;
+  signal queued_pc          : std_logic_vector(XLEN - 1 downto 0);
   signal raw_req            : std_logic;
   signal raw_data           : std_logic_vector(2 * XLEN + 4 downto 0);
   signal translated_data    : std_logic_vector(2 * XLEN + 4 downto 0);
@@ -631,11 +637,49 @@ architecture rtl of pu_riscv_imem_ctrl is
   signal access_mode        : std_logic_vector(1 downto 0);
   signal raw_pc             : std_logic_vector(XLEN - 1 downto 0);
 
+  -- Keep the permission result aligned with its physical request.
+  -- Keep the accepted virtual PC with the corresponding permission result.
+  signal piped_fetch           : std_logic;
+  signal hold_access           : std_logic;
+  signal repeat_check          : std_logic;
+  signal pending_page          : std_logic;
+  signal pending_error         : std_logic;
+  signal ordered_error         : std_logic;
+  signal denied_fetch          : std_logic;
+  signal drain_fault           : std_logic;
+  signal address_empty         : std_logic;
+  signal push_address          : std_logic;
+  signal granted_pc            : std_logic_vector(XLEN - 1 downto 0);
+  signal access_pc             : std_logic_vector(XLEN - 1 downto 0);
+  signal fault_pc              : std_logic_vector(XLEN - 1 downto 0);
+  signal checked_pc            : std_logic_vector(XLEN - 1 downto 0);
+  signal check_preq            : std_logic;
+  signal check_padr            : std_logic_vector(PLEN - 1 downto 0);
+  signal check_psize           : std_logic_vector(2 downto 0);
+  signal check_plock           : std_logic;
+  signal check_pprot           : std_logic_vector(2 downto 0);
+  signal check_misaligned      : std_logic;
+  signal check_pma_exception   : std_logic;
+  signal check_pmp_exception   : std_logic;
+  signal check_is_cache_access : std_logic;
+  signal check_is_tcm_access   : std_logic;
+  signal check_is_ext_access   : std_logic;
+  signal check_pma_misaligned  : std_logic;
+  signal probe_request         : std_logic;
+  signal probe_address         : std_logic_vector(PLEN - 1 downto 0);
+  signal probe_size            : std_logic_vector(2 downto 0);
+  signal probe_lock            : std_logic;
+  signal check_instruction     : std_logic;
+  signal check_mode            : std_logic_vector(1 downto 0);
+  signal probe_walk            : std_logic;
+  signal checking_walk         : std_logic;
+
 begin
   ------------------------------------------------------------------------------
   -- Body
   ------------------------------------------------------------------------------
-  parcel_queue_d <= (parcel_queue_d_pc & parcel_queue_d_parcel & parcel_queue_d_valid & parcel_queue_d_misaligned & parcel_queue_d_page_fault & parcel_queue_d_error);
+  parcel_queue_d <= (parcel_queue_d_pc & parcel_queue_d_parcel & parcel_queue_d_valid &
+                     parcel_queue_d_misaligned & parcel_queue_d_page_fault & parcel_queue_d_error);
 
   parcel_queue_q_pc         <= parcel_queue_q(parcel_queue_q'high downto PARCEL_SIZE + PARCEL_SIZE / 16 + 3);
   parcel_queue_q_parcel     <= parcel_queue_q(PARCEL_SIZE + PARCEL_SIZE / 16 + 2 downto PARCEL_SIZE / 16 + 3);
@@ -664,6 +708,11 @@ begin
   --    end
   --  end
 
+  -- Launch the synchronous tag lookup one cycle before its physical permission.
+  -- RV64 checks PTE reads in the same protection stage as instruction reads.
+  cache_launch <= check_preq and not checking_walk when XLEN = 64 else buf_req;
+  cache_pc     <= buf_adr_dly when XLEN = 64 else buf_adr;
+
   -- Hookup Access Buffer
   u_nxt_pc_queue : pu_riscv_membuf
     generic map (
@@ -677,28 +726,114 @@ begin
       clr_i => flush_i,
       ena_i => '1',
 
-      req_i => stall_nxt_pc_not,
+      req_i => queue_ready,
       d_i   => nxt_pc_i,
 
-      req_o => raw_req,
-      q_o   => raw_pc,
+      req_o => queued_req,
+      q_o   => queued_pc,
       ack_i => buf_ack,
 
       empty_o => open,
       full_o  => nxt_pc_queue_full
     );
 
+  -- Only cached RV32 fetches register the buffered PC before the page walker.
+  -- RV64 instead registers the permission result after PMP, alongside the cache tag read.
+  gen_cached_request : if gen_registered_request : XLEN /= 64 and ICACHE_SIZE > 0 generate
+    -- A redirect cancels an accepted address before the walker can consume it.
+    p_cache_request : process (clk_i, rst_ni)
+    begin
+      if rst_ni = '0' then
+        raw_req <= '0';
+        raw_pc  <= (others => '0');
+      elsif rising_edge(clk_i) then
+        raw_req <= queued_req and not flush_i;
+        raw_pc  <= queued_pc;
+      end if;
+    end process p_cache_request;
+
+  -- A fault releases a buffer entry while the walker still owns the old PC.
+  elsif gen_walk_replay : XLEN = 64 and ICACHE_SIZE > 0 generate
+    -- Capture the successor PC and qualify it for one cycle after either kind of walk failure.
+    signal replay_valid : std_logic;
+    signal replay_pc    : std_logic_vector(XLEN - 1 downto 0);
+    signal walk_fault   : std_logic;
+
+  begin
+    walk_fault <= translation_fault or walk_access_error;
+    -- Preserve the successor for the first idle cycle unless a redirect kills it.
+    p_save_successor : process (clk_i, rst_ni)
+    begin
+      if rst_ni = '0' then
+        replay_valid <= '0';
+        replay_pc    <= (others => '0');
+      elsif rising_edge(clk_i) then
+        replay_valid <= queued_req and walk_fault and not flush_i;
+        replay_pc    <= queued_pc;
+      end if;
+    end process p_save_successor;
+
+    raw_req <= not flush_i and (replay_valid or (queued_req and not walk_fault));
+    raw_pc  <= replay_pc when replay_valid = '1' else queued_pc;
+
+  -- Uncached fetches use the original bypass.
+  else gen_uncached_request : generate
+    raw_req <= queued_req;
+    raw_pc  <= queued_pc;
+  end generate gen_cached_request;
+
   -- stall nxt_pc when queues full, or when DCACHE is flushing
-  stall_nxt_pc_o <= nxt_pc_queue_full or parcel_queue_full or not dcflush_rdy_i;
+  queue_ready <= not (nxt_pc_queue_full or parcel_queue_full or not dcflush_rdy_i);
+  -- Scalar IF advances by one word even when the response port is wider.
+  stall_nxt_pc_o <= not queue_ready;
 
-  stall_nxt_pc_not <= not (nxt_pc_queue_full or parcel_queue_full or not dcflush_rdy_i);
+  -- Release the input credit at the permission boundary. A stalled
+  -- transfer holds both words and writes its PC exactly once on grant.
+  piped_fetch   <= '1' when ICACHE_SIZE = 0 else '0';
+  denied_fetch  <= pma_exception or pmp_exception or pma_misaligned;
+  hold_access   <= piped_fetch and preq and not address_empty when denied_fetch = '1' else
+                   piped_fetch and preq and not ext_access_ack;
+  repeat_check  <= hold_access and check_preq and not checking_walk;
+  checked_pc    <= buf_adr_dly when repeat_check = '1' else buf_adr;
+  push_address  <= ext_access_ack when piped_fetch = '1' else ext_access_req and not pmp_exception;
+  granted_pc    <= access_pc when XLEN = 64 or piped_fetch = '1' else buf_adr_dly;
+  drain_fault   <= not piped_fetch or (address_empty and not preq);
+  page_fault    <= (translation_fault or pending_page) and drain_fault;
+  ordered_error <= (walk_access_error or pending_error) and drain_fault;
+  buf_ack       <= (check_preq and not checking_walk and not hold_access) or page_fault or ordered_error when piped_fetch = '1' else
+                   parcel_queue_d_error or page_fault or ext_access_ack or cache_ack or tcm_ack;
 
-  page_fault <= translation_fault;
-  buf_ack    <= parcel_queue_d_error or page_fault or ext_access_ack or cache_ack or tcm_ack;
-  buf_size   <= WORD;
-  buf_lock   <= '0';
-  buf_prot   <= (PROT_INSTRUCTION or PROT_USER) when access_mode = PRV_U else
-                (PROT_INSTRUCTION or PROT_PRIVILEGED);
+  -- Hold walker faults until all older responses have entered the queue.
+  p_order_fault : process (clk_i, rst_ni)
+  begin
+    if rst_ni = '0' then
+      pending_page  <= '0';
+      pending_error <= '0';
+    elsif rising_edge(clk_i) then
+      if flush_i = '1' or drain_fault = '1' then
+        pending_page  <= '0';
+        pending_error <= '0';
+      else
+        pending_page  <= pending_page or translation_fault;
+        pending_error <= pending_error or walk_access_error;
+      end if;
+    end if;
+  end process p_order_fault;
+
+  -- Keep the address of a delayed fault independent of the queue head.
+  p_fault_address : process (clk_i)
+  begin
+    if rising_edge(clk_i) then
+      if translation_fault = '1' or walk_access_error = '1' then
+        fault_pc <= buf_adr;
+      end if;
+    end if;
+  end process p_fault_address;
+
+  buf_size <= WORD;
+  buf_lock <= '0';
+  buf_prot <= (PROT_INSTRUCTION or PROT_USER) when access_mode = PRV_U else
+              (PROT_INSTRUCTION or PROT_PRIVILEGED);
 
   -- Hookup misalignment check
   raw_data    <= raw_pc & WORD & "00" & (XLEN - 1 downto 0 => '0');
@@ -743,59 +878,19 @@ begin
   walk_size   <= WORD when XLEN = 32 else DWORD;
   walk_denied <= walk_pma_error or walk_pmp_error;
   biu_size(2) <= walk_size;
-  biu_stb(2)  <= walk_request and not walk_denied;
-
-  -- Physical accesses by the walker are implicit supervisor reads.
-  u_walk_pmp : pu_riscv_pmpchk
-    generic map (
-      XLEN    => XLEN,
-      PLEN    => PLEN,
-      PMP_CNT => PMP_CNT
-    )
-    port map (
-      st_pmpcfg_i  => st_pmpcfg_i,
-      st_pmpaddr_i => st_pmpaddr_i,
-      st_prv_i     => PRV_S,
-      -- The PTE itself is data, including during instruction fetch.
-      instruction_i => '0',
-      req_i         => walk_request,
-      adr_i         => walk_pointer,
-      size_i        => walk_size,
-      we_i          => '0',
-      exception_o   => walk_pmp_error
-    );
-
-  -- The walker uses the permission result only. It never writes or locks a PTE.
-  u_walk_pma : pu_riscv_pmachk
-    generic map (
-      XLEN    => XLEN,
-      PLEN    => PLEN,
-      PMA_CNT => PMA_CNT
-    )
-    port map (
-      pma_cfg_i     => pma_cfg_i,
-      pma_adr_i     => pma_adr_i,
-      misaligned_i  => '0',
-      instruction_i => '0',
-      req_i         => walk_request,
-      adr_i         => walk_pointer,
-      size_i        => walk_size,
-      lock_i        => '0',
-      we_i          => '0',
-      exception_o   => walk_pma_error,
-      -- Routing and alignment are established by the walker.
-      pma_o             => open,
-      misaligned_o      => open,
-      is_cache_access_o => open,
-      is_ext_access_o   => open,
-      is_tcm_access_o   => open
-    );
-
   biu_type(2) <= SINGLE;
   biu_we(2)   <= '0';
   biu_lock(2) <= '0';
   biu_prot(2) <= PROT_DATA or PROT_PRIVILEGED;
   biu_d(2)    <= (others => '0');
+
+  -- The registered permission path shares the MMU input with supervisor PTE reads.
+  probe_request     <= buf_req or probe_walk or repeat_check;
+  probe_address     <= check_padr when repeat_check = '1' else walk_pointer when probe_walk = '1' else translated_address;
+  probe_size        <= walk_size when probe_walk = '1' else buf_size;
+  probe_lock        <= not probe_walk and buf_lock;
+  check_mode        <= PRV_S when checking_walk = '1' else access_mode;
+  check_instruction <= not checking_walk;
 
   -- Use the configured instruction alignment for the fetch request.
   u_misaligned : pu_riscv_memmisaligned
@@ -806,10 +901,10 @@ begin
     port map (
       clk_i         => clk_i,
       instruction_i => '1',             -- instruction access
-      req_i         => buf_req,
-      adr_i         => buf_adr,
+      req_i         => buf_req or repeat_check,
+      adr_i         => checked_pc,
       size_i        => buf_size,
-      misaligned_o  => misaligned
+      misaligned_o  => check_misaligned
     );
 
   -- Hookup MMU
@@ -823,19 +918,19 @@ begin
       clk_i  => clk_i,
       clr_i  => flush_i,
 
-      vreq_i  => buf_req,
-      vadr_i  => translated_address,
-      vsize_i => buf_size,
-      vlock_i => buf_lock,
+      vreq_i  => probe_request,
+      vadr_i  => probe_address,
+      vsize_i => probe_size,
+      vlock_i => probe_lock,
       vprot_i => buf_prot,
       vwe_i   => '0',             -- instructions only read
       vd_i    => (others => '0'), -- no write data
 
-      preq_o  => preq,
-      padr_o  => padr,
-      psize_o => psize,
-      plock_o => plock,
-      pprot_o => pprot,
+      preq_o  => check_preq,
+      padr_o  => check_padr,
+      psize_o => check_psize,
+      plock_o => check_plock,
+      pprot_o => check_pprot,
       pwe_o   => open,
       pd_o    => open,
       pq_i    => (others => '0'),
@@ -844,7 +939,7 @@ begin
       page_fault_o => open
     );
 
-  -- Hookup Physical Memory Atrributes Unit
+  -- Select the physical memory region and its access attributes.
   u_pmachk : pu_riscv_pmachk
     generic map (
       XLEN    => XLEN,
@@ -857,26 +952,26 @@ begin
       pma_adr_i => pma_adr_i,
 
       -- misaligned
-      misaligned_i => misaligned,
+      misaligned_i => check_misaligned,
 
       -- Memory Access
-      instruction_i => '1',             -- Instruction access
-      req_i         => preq,
-      adr_i         => padr,
-      size_i        => psize,
-      lock_i        => plock,
+      instruction_i => check_instruction, -- Implicit PTE reads use data permissions.
+      req_i         => check_preq,
+      adr_i         => check_padr,
+      size_i        => check_psize,
+      lock_i        => check_plock,
       we_i          => '0',
 
       -- Output
       pma_o             => open,
-      exception_o       => pma_exception,
-      misaligned_o      => pma_misaligned,
-      is_cache_access_o => is_cache_access,
-      is_ext_access_o   => is_ext_access,
-      is_tcm_access_o   => is_tcm_access
+      exception_o       => check_pma_exception,
+      misaligned_o      => check_pma_misaligned,
+      is_cache_access_o => check_is_cache_access,
+      is_ext_access_o   => check_is_ext_access,
+      is_tcm_access_o   => check_is_tcm_access
     );
 
-  -- Hookup Physical Memory Protection Unit
+  -- Check execute and data permissions at the effective privilege.
   u_pmpchk : pu_riscv_pmpchk
     generic map (
       XLEN    => XLEN,
@@ -886,16 +981,165 @@ begin
     port map (
       st_pmpcfg_i  => st_pmpcfg_i,
       st_pmpaddr_i => st_pmpaddr_i,
-      st_prv_i     => access_mode,
+      st_prv_i     => check_mode,
 
-      instruction_i => '1',   -- Instruction access
-      req_i         => preq,  -- Memory access request
-      adr_i         => padr,  -- Physical Memory address (i.e. after translation)
-      size_i        => psize, -- Transfer size
-      we_i          => '0',   -- Read/Write enable
+      instruction_i => check_instruction, -- Implicit PTE reads use data permissions.
+      req_i         => check_preq,        -- Memory access request
+      adr_i         => check_padr,        -- Physical Memory address (i.e. after translation)
+      size_i        => check_psize,       -- Transfer size
+      we_i          => '0',               -- Read/Write enable
 
-      exception_o => pmp_exception
+      exception_o => check_pmp_exception
     );
+
+  -- Register the PMP decision for RV64 and uncached RV32 requests.
+  gen_access : if gen_registered_access : XLEN = 64 or ICACHE_SIZE = 0 generate
+    -- Retain the permission decision while the bus is stalled.
+    signal walk_ready : std_logic;
+
+  begin
+    probe_walk <= walk_request and not checking_walk and not walk_ready and not buf_req and not hold_access;
+    biu_stb(2) <= walk_request and walk_ready and not walk_denied;
+
+    -- A killed walk cannot authorize a later request.
+    p_walk_permission : process (clk_i, rst_ni)
+    begin
+      if rst_ni = '0' then
+        checking_walk  <= '0';
+        walk_ready     <= '0';
+        walk_pma_error <= '0';
+        walk_pmp_error <= '0';
+      elsif rising_edge(clk_i) then
+        if walk_request = '0' or biu_stb_ack(2) = '1' then
+          checking_walk  <= '0';
+          walk_ready     <= '0';
+          walk_pma_error <= '0';
+          walk_pmp_error <= '0';
+        else
+          checking_walk <= probe_walk;
+          if checking_walk = '1' and check_preq = '1' then
+            walk_ready     <= '1';
+            walk_pma_error <= check_pma_exception;
+            walk_pmp_error <= check_pmp_exception;
+          end if;
+        end if;
+      end if;
+    end process p_walk_permission;
+
+    -- Data and controls cross the permission boundary on the same edge.
+    p_access_payload : process (clk_i)
+    begin
+      if rising_edge(clk_i) then
+        if hold_access = '0' then
+          access_pc <= buf_adr_dly;
+          padr      <= check_padr;
+          psize     <= check_psize;
+          plock     <= check_plock;
+          pprot     <= check_pprot;
+        end if;
+      end if;
+    end process p_access_payload;
+
+    -- Suppress a flushed transfer and never deliver a PTE as a CPU response.
+    p_access_valid : process (clk_i, rst_ni)
+    begin
+      if rst_ni = '0' then
+        preq            <= '0';
+        misaligned      <= '0';
+        pma_exception   <= '0';
+        pmp_exception   <= '0';
+        is_cache_access <= '0';
+        is_tcm_access   <= '0';
+        is_ext_access   <= '0';
+        pma_misaligned  <= '0';
+      elsif rising_edge(clk_i) then
+        if flush_i = '1' or (hold_access = '0' and (checking_walk = '1' or check_preq = '0')) then
+          preq            <= '0';
+          misaligned      <= '0';
+          pma_exception   <= '0';
+          pmp_exception   <= '0';
+          is_cache_access <= '0';
+          is_tcm_access   <= '0';
+          is_ext_access   <= '0';
+          pma_misaligned  <= '0';
+        elsif hold_access = '0' then
+          preq            <= check_preq;
+          misaligned      <= check_misaligned;
+          pma_exception   <= check_pma_exception;
+          pmp_exception   <= check_pmp_exception;
+          is_cache_access <= check_is_cache_access;
+          is_tcm_access   <= check_is_tcm_access;
+          is_ext_access   <= check_is_ext_access;
+          pma_misaligned  <= check_pma_misaligned;
+        end if;
+      end if;
+    end process p_access_valid;
+
+  else gen_direct_access : generate
+    -- Cached RV32 fetches use the direct permission check.
+    probe_walk      <= '0';
+    checking_walk   <= '0';
+    biu_stb(2)      <= walk_request and not walk_denied;
+    preq            <= check_preq;
+    padr            <= check_padr;
+    psize           <= check_psize;
+    plock           <= check_plock;
+    pprot           <= check_pprot;
+    misaligned      <= check_misaligned;
+    pma_exception   <= check_pma_exception;
+    pmp_exception   <= check_pmp_exception;
+    is_cache_access <= check_is_cache_access;
+    is_tcm_access   <= check_is_tcm_access;
+    is_ext_access   <= check_is_ext_access;
+    pma_misaligned  <= check_pma_misaligned;
+
+    -- Independent supervisor read checks for the direct path.
+    u_walk_pmp : pu_riscv_pmpchk
+      generic map (
+        XLEN    => XLEN,
+        PLEN    => PLEN,
+        PMP_CNT => PMP_CNT
+      )
+      port map (
+        st_pmpcfg_i  => st_pmpcfg_i,
+        st_pmpaddr_i => st_pmpaddr_i,
+        st_prv_i     => PRV_S,
+        -- The PTE itself is data, including during instruction fetch.
+        instruction_i => '0',
+        req_i         => walk_request,
+        adr_i         => walk_pointer,
+        size_i        => walk_size,
+        we_i          => '0',
+        exception_o   => walk_pmp_error
+      );
+
+    -- The walker uses the permission result only. It never writes or locks a PTE.
+    u_walk_pma : pu_riscv_pmachk
+      generic map (
+        XLEN    => XLEN,
+        PLEN    => PLEN,
+        PMA_CNT => PMA_CNT
+      )
+      port map (
+        pma_cfg_i     => pma_cfg_i,
+        pma_adr_i     => pma_adr_i,
+        misaligned_i  => '0',
+        instruction_i => '0',
+        req_i         => walk_request,
+        adr_i         => walk_pointer,
+        size_i        => walk_size,
+        lock_i        => '0',
+        we_i          => '0',
+        exception_o   => walk_pma_error,
+        -- Routing and alignment are established by the walker.
+        pma_o             => open,
+        misaligned_o      => open,
+        is_cache_access_o => open,
+        is_ext_access_o   => open,
+        is_tcm_access_o   => open
+      );
+
+  end generate gen_access;
 
   -- Hookup Cache, TCM, external-interface
 
@@ -922,9 +1166,9 @@ begin
         clr_i  => flush_i,
 
         -- from MMU/PMA
-        mem_vreq_i => buf_req,
+        mem_vreq_i => cache_launch,
         mem_preq_i => is_cache_access and not pmp_exception,
-        mem_vadr_i => buf_adr,
+        mem_vadr_i => cache_pc,
         mem_padr_i => padr,
         mem_size_i => buf_size,
         mem_lock_i => buf_lock,
@@ -1032,15 +1276,15 @@ begin
       clr_i => flush_i,
       ena_i => '1',
 
-      we_i => ext_access_req and not pmp_exception,
-      d_i  => buf_adr_dly,
+      we_i => push_address,
+      d_i  => granted_pc,
 
-      re_i => ext_ack,
+      re_i => ext_ack or ext_err,
       q_o  => ext_vadr,
 
       almost_empty_o => open,
       almost_full_o  => open,
-      empty_o        => open,
+      empty_o        => address_empty,
       full_o         => open
     );
 
@@ -1090,7 +1334,7 @@ begin
 
   -- Results back to CPU
   -- Each fetch requests one 32-bit instruction, even on a wider bus.
-  parcel_valid <= std_logic_vector(resize(unsigned'(1 downto 0 => ext_ack or cache_ack or tcm_ack or page_fault or parcel_queue_d_error), parcel_valid'length));
+  parcel_valid <= std_logic_vector(resize(unsigned'(1 downto 0 => ext_ack or cache_ack or tcm_ack or page_fault or parcel_queue_d_error or parcel_queue_d_misaligned), parcel_valid'length));
 
   -- Instruction Queue
   p_delay_fetch_address : process (clk_i)
@@ -1102,8 +1346,9 @@ begin
     end if;
   end process p_delay_fetch_address;
 
-  parcel_queue_d_pc <= buf_adr when page_fault = '1' or walk_access_error = '1' else ext_vadr
-                       when ext_ack = '1' else buf_adr_dly;
+  parcel_queue_d_pc <= fault_pc when (page_fault = '1' or ordered_error = '1') and (pending_page = '1' or pending_error = '1') else
+                       buf_adr when page_fault = '1' or ordered_error = '1' else
+                       ext_vadr when ext_ack = '1' or ext_err = '1' else granted_pc;
 
   -- Select the returning instruction parcel for the fetch queue.
   p_select_parcel : process (cache_ack, cache_q, ext_ack, ext_q, parcel_queue_d_pc, tcm_ack, tcm_q)
@@ -1121,17 +1366,21 @@ begin
         parcel_queue_d_parcel <= cache_q;
       when "100" =>
         -- Align the external data only for an acknowledged return.
-        parcel_queue_d_parcel <= std_logic_vector(resize(shift_right(unsigned(ext_q),
-                                                                     16 * to_integer(unsigned(parcel_queue_d_pc(integer(log2(real(XLEN / 16))) downto 1)))), PARCEL_SIZE));
+        parcel_queue_d_parcel <=
+                                 std_logic_vector(resize(
+                                                          shift_right(unsigned(ext_q),
+                                                                       16 * to_integer(unsigned(
+                                                                                                 parcel_queue_d_pc(integer(log2(real(XLEN / 16))) downto 1)))),
+                                                          PARCEL_SIZE));
       when others =>
         parcel_queue_d_parcel <= (others => '0');
     end case;
   end process p_select_parcel;
 
   parcel_queue_d_valid      <= parcel_valid;
-  parcel_queue_d_misaligned <= pma_misaligned;
+  parcel_queue_d_misaligned <= pma_misaligned and not hold_access;
   parcel_queue_d_page_fault <= page_fault;
-  parcel_queue_d_error      <= ext_err or cache_err or pma_exception or pmp_exception or walk_access_error;
+  parcel_queue_d_error      <= ext_err or cache_err or ((pma_exception or pmp_exception) and not hold_access) or ordered_error;
 
   -- Instruction queue
   -- Add some extra words for inflight instructions
@@ -1139,8 +1388,9 @@ begin
   -- Queue each accepted parcel with its PC and access fault indicators.
   u_parcel_queue : pu_riscv_ram_queue
     generic map (
-      DEPTH                  => 4 + 4,
-      DBITS                  => XLEN + PARCEL_SIZE + PARCEL_SIZE / 16 + 3,
+      DEPTH => 8 + 2 * boolean'pos(ICACHE_SIZE = 0),
+      DBITS => XLEN + PARCEL_SIZE + PARCEL_SIZE / 16 + 3,
+      -- Reserve two extra response slots for the pipelined permission path.
       ALMOST_FULL_THRESHOLD  => 4,
       ALMOST_EMPTY_THRESHOLD => 0
     )

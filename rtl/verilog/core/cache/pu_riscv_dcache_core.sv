@@ -117,10 +117,12 @@ module pu_riscv_dcache_core #(
   // Signals
   //////////////////////////////////////////////////////////////////////////////
   // Tags, replacement pointers and lines are indexed by physical set.
-  logic [TAG_BITS-1:0]               tags   [           0:DCACHE_WAYS-1] [0:SETS-1];
-  logic [    SETS-1:0]               valid  [           0:DCACHE_WAYS-1];
-  // Keep a single word address for RAM inference across ways and sets.
-  logic [    XLEN-1:0]               lines  [0:DCACHE_WAYS*SETS*WORDS-1];
+  wire  [TAG_BITS-1:0]               way_tag [0:DCACHE_WAYS-1];
+  // Only valid entries participate in the lookup. The tag memories need no reset.
+  logic [    SETS-1:0]               valid   [0:DCACHE_WAYS-1];
+  // Each way reads the same physical set in parallel with the tag comparison.
+  wire  [    XLEN-1:0]               way_data[0:DCACHE_WAYS-1];
+  // Remember the next replacement way independently for each set.
   logic [    SETS-1:0][WAY_BITS-1:0] victim;
 
   // Payload captured one cycle before PMA qualifies the address.
@@ -160,11 +162,53 @@ module pu_riscv_dcache_core #(
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
+  // Share the write port between acknowledged refills and write-through hits.
+  // Invalid lines need no reset. Separate byte enables preserve narrow stores.
+  wire [31:0] read_index = set_index * WORDS + word_index;
+  wire [31:0] write_index;
+  assign write_index = transfer_set * WORDS + (transfer_write ? 32'(transfer_address[LINE_BITS-1:LANE_BITS]) : beat);
+  // Acknowledge one beat at a time and suppress writes on errors.
+  wire [XLEN-1:0] write_data = transfer_write ? transfer_data : biu_q_i;
+  wire            write_valid = rst_ni && state == STATE_RECEIVE && biu_ack_i && !biu_err_i;
+
+  generate
+    // An independent memory per way avoids selecting the read address through the tag path.
+    for (genvar bank = 0; bank < DCACHE_WAYS; bank = bank + 1) begin : gen_data_way
+      // A single write address per way keeps the tag array in distributed RAM.
+      logic [TAG_BITS-1:0] line_tag[0:SETS-1];
+      // Publish the tag only with the final successful refill beat.
+      always @(posedge clk_i) begin : p_write_tag
+        if (write_valid && !transfer_write && beat_count == WORDS - 1 && transfer_way == bank) begin
+          line_tag[transfer_set] <= transfer_address[PLEN-1:LINE_BITS+SET_BITS];
+        end
+      end
+      assign way_tag[bank] = line_tag[set_index];
+
+      // Store hits update only the addressed lanes. Refills replace all lanes.
+      for (genvar lane = 0; lane < XLEN / 8; lane = lane + 1) begin : gen_data_lane
+        // The unregistered read preserves the hit response cycle.
+        logic [7:0] bytes    [0:SETS*WORDS-1];
+        // Writes affect only lanes within the addressed transfer.
+        wire        selected;
+        assign selected = !transfer_write ||
+          (lane >> transfer_size) == (32'(transfer_address[LANE_BITS-1:0]) >> transfer_size);
+
+        // Bus errors and stores that missed the cache leave the array unchanged.
+        always @(posedge clk_i) begin : p_write_lane
+          if (write_valid && transfer_way == bank && selected) begin
+            bytes[write_index] <= write_data[lane*8+:8];
+          end
+        end
+        assign way_data[bank][lane*8+:8] = bytes[read_index];
+      end
+    end
+  endgenerate
+
   // Compare all ways against the requested physical page and line.
   always @(*) begin : p_lookup
     hit_way = -1;
     for (integer way = 0; way < DCACHE_WAYS; way = way + 1) begin
-      if (valid[way][set_index] && tags[way][set_index] == tag) begin
+      if (valid[way][set_index] && way_tag[way] == tag) begin
         hit_way = way;
       end
     end
@@ -178,7 +222,7 @@ module pu_riscv_dcache_core #(
   assign biu_prot_o = transfer_prot | PROT_CACHEABLE;
   assign biu_we_o   = transfer_write;
   assign biu_d_o    = transfer_write ? transfer_data : first_beat;
-  assign mem_q_o    = read_hit ? lines[(hit_way*SETS+set_index)*WORDS+word_index] : biu_q_i;
+  assign mem_q_o    = read_hit ? way_data[hit_way] : biu_q_i;
   assign mem_ack_o  = read_hit || (state == STATE_RECEIVE && biu_ack_i && !biu_err_i && (transfer_write || critical));
   assign mem_err_o  = state != STATE_IDLE && biu_err_i;
   assign flushrdy_o = !(flush_i || flush_pending);
@@ -253,22 +297,12 @@ module pu_riscv_dcache_core #(
             state <= STATE_IDLE;
           end else if (biu_ack_i) begin
             if (transfer_write) begin
-              if (transfer_way >= 0) begin
-                for (integer lane = 0; lane < XLEN / 8; lane = lane + 1) begin
-                  if ((lane >> transfer_size) == (32'(transfer_address[LANE_BITS-1:0]) >> transfer_size)) begin
-                    lines[(transfer_way*SETS+transfer_set)*WORDS+32'(transfer_address[LINE_BITS-1:LANE_BITS])][
-                      lane*8+:8] <= transfer_data[lane*8+:8];
-                  end
-                end
-              end
               state <= STATE_IDLE;
             end else begin
-              lines[(transfer_way*SETS+transfer_set)*WORDS+beat] <= biu_q_i;
               if (beat_count == 0) begin
                 first_beat <= biu_q_i;
               end
               if (beat_count == WORDS - 1) begin
-                tags[transfer_way][transfer_set]  <= transfer_address[PLEN-1:LINE_BITS+SET_BITS];
                 valid[transfer_way][transfer_set] <= 1'b1;
                 victim[transfer_set]              <= WAY_BITS'((transfer_way + 1) % DCACHE_WAYS);
                 state                             <= STATE_IDLE;

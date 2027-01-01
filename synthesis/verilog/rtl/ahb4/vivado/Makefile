@@ -43,7 +43,7 @@
 ###################################################################################
 
 # An ordinary build produces the JTAG bitstream. The rtl target stops at synthesis.
-.PHONY: all synthesize rtl bitstream implement timing clean
+.PHONY: all synthesize rtl bitstream implement timing integration clean
 all: bitstream
 synthesize: bitstream
 XLEN ?= 32
@@ -51,6 +51,17 @@ PART ?= xc7a200tsbg484-1
 # Functional CPU budget in ns. The XDC keeps dedicated JTAG at 1 MHz.
 PERIOD ?= 20
 CACHE ?= 0
+# CACHE sets both capacities (KiB). Override either to isolate I or D.
+ICACHE ?= $(CACHE)
+DCACHE ?= $(CACHE)
+FETCH_BITS ?= 32
+export ICACHE DCACHE FETCH_BITS
+# Reference interface budget in ns, measured relative to the rising hclk edge.
+# Replace with the actual peer and interconnect delays when integrating.
+IN_MIN ?= 4.0
+IN_MAX ?= 8.0
+OUT_MIN ?= -0.5
+OUT_MAX ?= 4.0
 rtl: IMPLEMENT ?= 0
 bitstream: IMPLEMENT := 1
 
@@ -63,6 +74,12 @@ rtl bitstream:
 timing: rtl
 	vivado -nojournal -log timing_rv$(XLEN).log -mode batch -source system.tcl \
 	  -tclargs timing $(XLEN) $(PART) $(PERIOD) $(CACHE) 1
+
+# Route a synchronous parent with a real BUFG and registered bus peer.
+# No board pin assignments or JTAG clock are involved.
+integration: rtl
+	vivado -nojournal -log integration_rv$(XLEN).log -mode batch -source system.tcl \
+	  -tclargs integration $(XLEN) $(PART) $(PERIOD) $(CACHE) 1 $(IN_MIN) $(IN_MAX) $(OUT_MIN) $(OUT_MAX)
 
 # Explicitly resume from the matching local synthesis checkpoint.
 implement:

@@ -158,7 +158,7 @@ begin
       biu_d_o          => biu_d_o,
       biu_q_i          => biu_q_i,
       biu_ack_i        => biu_ack_i,
-      vm_context_i     => (others => '0'),
+      vm_context_i     => vm_context_i,
       biu_err_i        => biu_err_i
     );
 

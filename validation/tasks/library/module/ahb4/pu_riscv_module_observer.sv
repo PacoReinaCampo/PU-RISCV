@@ -57,16 +57,19 @@ module pu_riscv_observer (
   // Signals
   //////////////////////////////////////////////////////////////////////////////
   // Maintain separate counts for the CPU and wrapper interfaces.
-  integer retired;
-  integer acknowledged;
+  integer        retired;
+  integer        acknowledged;
+  // Latch status on the completion edge so the report uses the same sample.
+  bit            completion_pending;
+  logic   [31:0] completion_status;
 
   //////////////////////////////////////////////////////////////////////////////
   // Tasks
   //////////////////////////////////////////////////////////////////////////////
   // Require both debug activity and retirement before accepting success.
   task automatic check_completion;
-    if (status_i !== 1 || retired == 0 || acknowledged == 0) begin
-      $fatal(1, "Module completion failed status=%h retired=%0d debug=%0d", status_i, retired, acknowledged);
+    if (completion_status !== 1 || retired == 0 || acknowledged == 0) begin
+      $fatal(1, "Module completion failed status=%h retired=%0d debug=%0d", completion_status, retired, acknowledged);
     end
     $display("MODULE retired=%0d debug=%0d", retired, acknowledged);
     $display("* PASSED 1");
@@ -79,8 +82,10 @@ module pu_riscv_observer (
   // Reset the activity counters asynchronously and check each rising-edge event.
   always @(posedge clk_i or negedge rst_ni) begin : p_wrapper_activity
     if (!rst_ni) begin
-      retired      <= 0;
-      acknowledged <= 0;
+      retired            <= 0;
+      acknowledged       <= 0;
+      completion_pending <= 1'b0;
+      completion_status  <= '0;
     end else begin
       if ((^{debug_ack_i, valid_i, done_i}) === 1'bx) begin
         $fatal(1, "* FAILED: unknown module observation");
@@ -94,9 +99,15 @@ module pu_riscv_observer (
         end
         retired <= retired + 1;
       end
+      completion_pending <= done_i;
       if (done_i) begin
-        check_completion();
+        completion_status <= status_i;
       end
     end
+  end
+
+  // Observe the settled counters from the terminal edge without another clock.
+  always @(posedge completion_pending) begin : p_report_completion
+    check_completion();
   end
 endmodule

@@ -252,7 +252,7 @@ module pu_riscv_dmem_ctrl_unit_testbench #(
 
   // Start one bounded scenario for the selected component.
   initial begin : p_run_scenario
-    environment = new(XLEN, 106, 116);
+    environment = new(XLEN, 116, 126);
     if (environment == null) begin
       $fatal(1, "* FAILED: dmem_ctrl environment unavailable");
     end

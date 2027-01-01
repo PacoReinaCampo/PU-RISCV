@@ -1,6 +1,223 @@
-/* The simulator builds these images in its private run directory.
-   Keep the trap vector, page boundary and interrupt window deterministic. */
-#ifdef PIPELINE12
+/* P1 images use the core testbench's P1_CHECK selector. Keep code
+   addresses stable for the restart, cancellation and mtval checks. */
+#if defined(P1_5_LOAD)
+/* A failing load must prevent younger transfers from reaching the BIU. */
+.option norvc
+.section .text
+.globl _start
+_start:
+    .word 0x51300013
+    .word 0x6ab00013
+    la s8, tohost
+    la s9, scratch
+    la a6, load_handler
+    csrw mtvec, a6
+    li s11, 0
+    li a4, 68
+    li a5, 85
+    lw x0, 0(s9)
+    lw t0, 0(s9)
+    lw t1, 4(s9)
+    add t2, t0, t1
+    sw t2, 8(s9)
+    lw t3, 8(s9)
+#if __riscv_xlen == 64
+    lwu t4, 24(s9)
+#else
+    lw t4, 24(s9)
+#endif
+    lw t5, 4(t4)
+    add t6, t3, t5
+    li a0, 65
+    bne t6, a0, fail
+fault:
+    lw a4, 16(s9)
+    lw a5, 20(s9)
+    sw t0, 28(s9)
+    j fail
+resume:
+    li a3, 68
+    bne a4, a3, fail
+    li a3, 85
+    bne a5, a3, fail
+    li a3, 1
+    bne s11, a3, fail
+    sw a3, 0(s8)
+    j .
+fail:
+    li a3, 3
+    sw a3, 0(s8)
+    j .
+    .org 0x300
+load_handler:
+    addi s11, s11, 1
+    csrr a1, mcause
+    li a6, 5
+    bne a1, a6, fail
+    csrr a1, mepc
+    la a6, fault
+    bne a1, a6, fail
+    csrr a2, mtval
+    addi a6, s9, 16
+    bne a2, a6, fail
+    la a1, resume
+    csrw mepc, a1
+    mret
+.section .regions,"aw"
+scratch:
+    .word 19,23,0,0,0,7,0x80000800,0
+.section .tohost,"aw"
+.globl tohost
+tohost:
+    .zero 72
+
+#elif defined(P1_12) || defined(P1_5_LSU) || defined(P1_5_FP)
+/* Distinct two-word signatures select the expected interrupt window.
+   The paired stream wraps the ROB before the deliberate illegal CSR. */
+.option norvc
+.section .text
+.globl _start
+_start:
+#if defined(P1_12)
+    .word 0x51200013
+#elif defined(P1_5_FP)
+    .word 0x51f00013
+#else
+    .word 0x51500013
+#endif
+    .word 0x6ab00013
+    la s8, tohost
+    la s9, scratch
+    la a6, illegal_handler
+    csrw mtvec, a6
+    li s10, 0
+    li s11, 0
+#if defined(P1_12)
+    li s0, 0
+    li s1, 0
+    li a0, 0
+    li a1, 0
+    li a2, 0
+    li a3, 0
+    li a4, 0
+    li a5, 0
+    nop
+    .option rvc
+    .rept 10
+    c.addi s0, 1
+    c.addi s1, 1
+    c.addi a0, 1
+    c.addi a1, 1
+    c.addi a2, 1
+    c.addi a3, 1
+    c.addi a4, 1
+    c.addi a5, 1
+    .endr
+    .option norvc
+    add t0, s0, s1
+    add t0, t0, a0
+    add t0, t0, a1
+    add t0, t0, a2
+    add t0, t0, a3
+    add t0, t0, a4
+    add t0, t0, a5
+    li t1, 80
+    beq t0, t1, taken
+poison_branch:
+    sw t1, 12(s9)
+    j fail
+taken:
+    sw t0, 0(s9)
+    jal t2, target
+poison_jump:
+    sw t1, 16(s9)
+    j fail
+target:
+    la a7, poison_jump
+    bne t2, a7, fail
+    lw t3, 0(s9)
+    addi t3, t3, 1
+    sw t3, 4(s9)
+    li t4, 81
+    bne t3, t4, fail
+#else
+    la a6, nmi_handler
+    csrw 0x7c0, a6
+#ifdef P1_5_FP
+    li a5, 0x6000
+    csrs mstatus, a5
+    li a4, 38
+    li a5, 2
+    fcvt.d.w f0, a4
+    fcvt.d.w f1, a5
+fdiv:
+    fdiv.d f2, f0, f1
+    fcvt.w.d t0, f2, rtz
+#else
+    lw t0, 0(s9)
+#endif
+    addi t1, t0, 23
+    addi t1, t1, 1
+    li t2, 43
+    bne t1, t2, fail
+    li t2, 1
+    bne s10, t2, fail
+    sw t1, 4(s9)
+#endif
+illegal:
+    .word 0xc0001073
+poison_fault:
+    sw t1, 20(s9)
+    j fail
+resume:
+    li a3, 1
+    bne s11, a3, fail
+    sw a3, 0(s8)
+    j .
+fail:
+    li a3, 3
+    sw a3, 0(s8)
+    j .
+    .org 0x200
+nmi_handler:
+    addi s10, s10, 1
+    csrr a5, mcause
+    li a6, 1
+    slli a6, a6, __riscv_xlen - 1
+    bne a5, a6, fail
+    csrr a7, mepc
+    mret
+    .org 0x300
+illegal_handler:
+    addi s11, s11, 1
+    csrr a5, mcause
+    li a6, 2
+    bne a5, a6, fail
+    csrr a5, mepc
+    la a6, illegal
+    bne a5, a6, fail
+    /* The scalar decoder discards the original encoding and reports
+       zero. The ROB retains the raw instruction for a precise trap. */
+    csrr a2, mtval
+#if defined(P1_12)
+    li a6, 0xc0001073
+    bne a2, a6, fail
+#else
+    bnez a2, fail
+#endif
+    la a5, resume
+    csrw mepc, a5
+    mret
+.section .regions,"aw"
+scratch:
+    .word 19
+    .zero 28
+.section .tohost,"aw"
+.globl tohost
+tohost:
+    .zero 72
+
+#elif defined(PIPELINE12)
 .option norvc
 .global _start
 .text

@@ -58,8 +58,10 @@ module pu_riscv_memory_model_ahb4 #(
   parameter BURST   = 8,
 
   // Program image and memory initialization file names.
-  parameter HEX_FILE = "test.hex",
-  parameter MEM_FILE = "test.mem"
+  parameter HEX_FILE   = "test.hex",
+  parameter MEM_FILE   = "test.mem",
+  // Set to one for a repeating zero-to-MEM_LATENCY response profile.
+  parameter MEM_JITTER = 0
 ) (
   // Clock for the processor and memory links.
   input hclk,
@@ -323,7 +325,27 @@ module pu_riscv_memory_model_ahb4 #(
 
       // Generate ACK
 
-      if (MEM_LATENCY > 0) begin : gen_wait_cycles
+      // The first accepted beat has no delay. Rotate through the full range
+      // independently on each port, including sequential burst beats.
+      if (MEM_JITTER != 0) begin : gen_variable_wait
+        // Keep the next beat delay separate from the current countdown.
+        integer next_wait;
+        integer remaining;
+
+        // Only a completed transfer can accept a new address phase.
+        always @(posedge hclk or negedge hreset_n) begin : p_variable_wait
+          if (!hreset_n) begin
+            next_wait <= 0;
+            remaining <= 0;
+          end else if (remaining > 0) begin
+            remaining <= remaining - 1;
+          end else if (htrans[u][1]) begin
+            remaining <= next_wait;
+            next_wait <= next_wait == MEM_LATENCY ? 0 : next_wait + 1;
+          end
+        end
+        assign hready[u] = remaining == 0;
+      end else if (MEM_LATENCY > 0) begin : gen_wait_cycles  // Fixed peripheral latency.
         // Delay completion by the configured number of clock edges.
         always @(posedge hclk, negedge hreset_n) begin : p_wait_cycles
           if (!hreset_n) begin

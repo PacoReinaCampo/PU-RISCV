@@ -95,6 +95,25 @@ module pu_riscv_dmem_ctrl_unit_testbench #(
   // Carry the translation and privilege context of this request.
   logic [XLEN+4:0] vm_context_i;
 
+  // Select observations only from the active instance.
+  logic no_cache;
+
+  // Retain distinct response wires for the two controller configurations.
+  wire [XLEN-1:0] response_mem_q_o         [0:1];
+  wire            response_mem_ack_o       [0:1];
+  wire            response_mem_err_o       [0:1];
+  wire            response_mem_misaligned_o[0:1];
+  wire            response_mem_page_fault_o[0:1];
+  wire            response_dcflush_rdy_o   [0:1];
+  wire            response_biu_stb_o       [0:1];
+  wire [PLEN-1:0] response_biu_adri_o      [0:1];
+  wire [     2:0] response_biu_size_o      [0:1];
+  wire [     2:0] response_biu_type_o      [0:1];
+  wire            response_biu_we_o        [0:1];
+  wire            response_biu_lock_o      [0:1];
+  wire [     2:0] response_biu_prot_o      [0:1];
+  wire [XLEN-1:0] response_biu_d_o         [0:1];
+
   // Observe only the DUT response pins.
   wire [XLEN-1:0] mem_q_o;
   wire            mem_ack_o;
@@ -117,56 +136,78 @@ module pu_riscv_dmem_ctrl_unit_testbench #(
   //////////////////////////////////////////////////////////////////////////////
   // Instances
   //////////////////////////////////////////////////////////////////////////////
-  // Bind all pins explicitly so interface changes fail during elaboration.
-  pu_riscv_dmem_ctrl #(
-    .XLEN              (XLEN),
-    .PLEN              (PLEN),
-    .HAS_RVC           (LOGIC_ZERO + HAS_RVC),
-    .PMA_CNT           (PMA_CNT),
-    .PMP_CNT           (PMP_CNT),
-    .DCACHE_SIZE       (DCACHE_SIZE),
-    .DCACHE_BLOCK_SIZE (DCACHE_BLOCK_SIZE),
-    .DCACHE_WAYS       (DCACHE_WAYS),
-    .DCACHE_REPLACE_ALG(DCACHE_REPLACE_ALG),
-    .DTCM_SIZE         (DTCM_SIZE),
-    .TECHNOLOGY        (TECHNOLOGY)
-  ) u_dut (
-    .rst_ni          (rst_ni),
-    .clk_i           (clk_i),
-    .pma_cfg_i       (pma_cfg_i),
-    .pma_adr_i       (pma_adr_i),
-    .vm_context_i    (vm_context_i),
-    .mem_req_i       (mem_req_i),
-    .mem_adr_i       (mem_adr_i),
-    .mem_size_i      (mem_size_i),
-    .mem_lock_i      (mem_lock_i),
-    .mem_we_i        (mem_we_i),
-    .mem_d_i         (mem_d_i),
-    .mem_q_o         (mem_q_o),
-    .mem_ack_o       (mem_ack_o),
-    .mem_err_o       (mem_err_o),
-    .mem_misaligned_o(mem_misaligned_o),
-    .mem_page_fault_o(mem_page_fault_o),
-    .cache_flush_i   (cache_flush_i),
-    .dcflush_rdy_o   (dcflush_rdy_o),
-    .st_pmpcfg_i     (st_pmpcfg_i),
-    .st_pmpaddr_i    (st_pmpaddr_i),
-    .st_prv_i        (st_prv_i),
-    .biu_stb_o       (biu_stb_o),
-    .biu_stb_ack_i   (biu_stb_ack_i),
-    .biu_d_ack_i     (biu_d_ack_i),
-    .biu_adri_o      (biu_adri_o),
-    .biu_adro_i      (biu_adro_i),
-    .biu_size_o      (biu_size_o),
-    .biu_type_o      (biu_type_o),
-    .biu_we_o        (biu_we_o),
-    .biu_lock_o      (biu_lock_o),
-    .biu_prot_o      (biu_prot_o),
-    .biu_d_o         (biu_d_o),
-    .biu_q_i         (biu_q_i),
-    .biu_ack_i       (biu_ack_i),
-    .biu_err_i       (biu_err_i)
-  );
+  assign mem_q_o          = response_mem_q_o[no_cache];
+  assign mem_ack_o        = response_mem_ack_o[no_cache];
+  assign mem_err_o        = response_mem_err_o[no_cache];
+  assign mem_misaligned_o = response_mem_misaligned_o[no_cache];
+  assign mem_page_fault_o = response_mem_page_fault_o[no_cache];
+  assign dcflush_rdy_o    = response_dcflush_rdy_o[no_cache];
+  assign biu_stb_o        = response_biu_stb_o[no_cache];
+  assign biu_adri_o       = response_biu_adri_o[no_cache];
+  assign biu_size_o       = response_biu_size_o[no_cache];
+  assign biu_type_o       = response_biu_type_o[no_cache];
+  assign biu_we_o         = response_biu_we_o[no_cache];
+  assign biu_lock_o       = response_biu_lock_o[no_cache];
+  assign biu_prot_o       = response_biu_prot_o[no_cache];
+  assign biu_d_o          = response_biu_d_o[no_cache];
+
+  generate
+    // Use the ordinary cached controller and the uncached timing profile.
+    for (genvar variant = 0; variant < 2; variant++) begin : gen_memory_profile
+      // Slot zero has a cache. Slot one exercises the uncached permission path.
+      localparam integer SLOT = variant;
+      // Bind all pins explicitly so interface changes fail during elaboration.
+      pu_riscv_dmem_ctrl #(
+        .XLEN              (XLEN),
+        .PLEN              (PLEN),
+        .HAS_RVC           (LOGIC_ZERO + HAS_RVC),
+        .PMA_CNT           (PMA_CNT),
+        .PMP_CNT           (PMP_CNT),
+        .DCACHE_SIZE       (SLOT == 0 ? DCACHE_SIZE : 0),
+        .DCACHE_BLOCK_SIZE (DCACHE_BLOCK_SIZE),
+        .DCACHE_WAYS       (DCACHE_WAYS),
+        .DCACHE_REPLACE_ALG(DCACHE_REPLACE_ALG),
+        .DTCM_SIZE         (DTCM_SIZE),
+        .TECHNOLOGY        (TECHNOLOGY)
+      ) u_dut (
+        .rst_ni          (rst_ni && (no_cache == SLOT)),
+        .clk_i           (clk_i),
+        .pma_cfg_i       (pma_cfg_i),
+        .pma_adr_i       (pma_adr_i),
+        .vm_context_i    (vm_context_i),
+        .mem_req_i       (mem_req_i),
+        .mem_adr_i       (mem_adr_i),
+        .mem_size_i      (mem_size_i),
+        .mem_lock_i      (mem_lock_i),
+        .mem_we_i        (mem_we_i),
+        .mem_d_i         (mem_d_i),
+        .mem_q_o         (response_mem_q_o[SLOT]),
+        .mem_ack_o       (response_mem_ack_o[SLOT]),
+        .mem_err_o       (response_mem_err_o[SLOT]),
+        .mem_misaligned_o(response_mem_misaligned_o[SLOT]),
+        .mem_page_fault_o(response_mem_page_fault_o[SLOT]),
+        .cache_flush_i   (cache_flush_i),
+        .dcflush_rdy_o   (response_dcflush_rdy_o[SLOT]),
+        .st_pmpcfg_i     (st_pmpcfg_i),
+        .st_pmpaddr_i    (st_pmpaddr_i),
+        .st_prv_i        (st_prv_i),
+        .biu_stb_o       (response_biu_stb_o[SLOT]),
+        .biu_stb_ack_i   (biu_stb_ack_i),
+        .biu_d_ack_i     (biu_d_ack_i),
+        .biu_adri_o      (response_biu_adri_o[SLOT]),
+        .biu_adro_i      (biu_adro_i),
+        .biu_size_o      (response_biu_size_o[SLOT]),
+        .biu_type_o      (response_biu_type_o[SLOT]),
+        .biu_we_o        (response_biu_we_o[SLOT]),
+        .biu_lock_o      (response_biu_lock_o[SLOT]),
+        .biu_prot_o      (response_biu_prot_o[SLOT]),
+        .biu_d_o         (response_biu_d_o[SLOT]),
+        .biu_q_i         (biu_q_i),
+        .biu_ack_i       (biu_ack_i),
+        .biu_err_i       (biu_err_i)
+      );
+    end
+  endgenerate
 
   //////////////////////////////////////////////////////////////////////////////
   // Tasks
@@ -193,8 +234,9 @@ module pu_riscv_dmem_ctrl_unit_testbench #(
 
   // Completion requires the full directed test, including the last comparison.
   initial begin : p_test
+    // Drive the directed transactions before checking the final comparison count.
     run_scenarios();
-    if (samples != 33) begin
+    if (samples != 126) begin
       $fatal(1, "Incomplete dmem_ctrl sequence");
     end
     $display("TASKS dmem_ctrl checks=%0d", samples);
